@@ -121,6 +121,8 @@ export interface MapViewInput {
     cameraFor?: (index: EntryIndex, pieces: PieceIndex) => Camera;
     /** Spec 038: a capture lights these factions and dims the rest of the whole round (as the reveal tours end); none is the plain drawing. */
     marks?: { lit: readonly number[]; dim: number };
+    /** Spec 041: a capture draws faction names only (no conquered-territory label, no dimmed label); the regular viewer never sets it. */
+    factionLabelsOnly?: boolean;
   };
   /** Called after every frame the loop draws (the debug scene measures frame times here). */
   onFrame?: (nowMs: number) => void;
@@ -414,7 +416,7 @@ export function createMapView(input: MapViewInput): MapView {
         texts,
         scale: camera.scale,
         detail,
-        ...(start.marks !== undefined ? { captureLit: new Set(start.marks.lit) } : {}),
+        ...(start.factionLabelsOnly === true ? { capture: { lit: new Set(start.marks?.lit ?? []) } } : {}),
       });
       drawn = resolveFrameLabels(contextual, camera, viewport, READABLE_PARAMS, detail);
     }
