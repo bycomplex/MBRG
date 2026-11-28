@@ -2,8 +2,8 @@
 Durable decisions, limits and lessons; no per-task diary (that is `specs/<id>/PROGRESS.md`; live work is `docs/board.md`). Area lessons: `docs/lessons/{web,bot,server,map}.md`. Keep <= ~4 KB.
 
 ## State
-Specs 001-039 implemented and merged into `main`; 040 (capture performance, #110) and 041 (Discord rounds UX) in PR. Branch from `main`, PR into `main`.
-Production: Coolify project `factionfall`, https://factionfall.bycomplex.dev (server under `/api`, bot worker, 5 maps; imported maps on the server volume): `docs/deployment.md`.
+Specs 001-039 and 041 implemented and merged into `main`; 040 (capture performance, #110) in PR. Branch from `main`, PR into `main`.
+Production: Coolify project `factionfall`, https://factionfall.bycomplex.dev (server under `/api`, bot worker, 5 maps; imported maps on the server volume): `docs/deployment.md`. Private for now: viewer and `/api` allow only listed IPs ("Access restriction" there).
 Predefined maps: `maps/spain-provinces` (52 provinces), `maps/world-countries` (193 countries, 8 sea zones, Robinson; data in `tools/build-map/data/world-countries/`).
 Next: viewer follow-ups V3 (`docs/board.md`), landing page and map selection, painted-image importer (route A), replay of finished matches.
 
