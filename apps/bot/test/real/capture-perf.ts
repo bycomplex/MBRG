@@ -124,6 +124,8 @@ async function main(): Promise<void> {
     MBRG_OPERATOR_CREDENTIAL: OPERATOR,
     MBRG_MAPS: JSON.stringify(maps),
     MBRG_DATABASE: ':memory:',
+    // The run polls and loads the match far more than a spectator: lift the per-address limit (120 a minute) or captures fail with 429.
+    MBRG_LIMIT_ANONYMOUS: '1000000',
     MBRG_PORT: '8787',
   });
   start([join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--outDir', resolve(DIST as string), '--port', VIEWER_PORT, '--strictPort', '--host', 'localhost'], join(ROOT, 'apps', 'web'));
@@ -137,9 +139,22 @@ async function main(): Promise<void> {
       const times: number[] = [];
       const peaks: number[] = [];
       for (let run = 1; run <= RUNS; run++) {
+        // Debug: MBRG_PERF_DEBUG=1 prints why a browser start or a shot failed (the service only logs a code).
+        const real = createChromeDriver(CHROME as string, process.env.MBRG_CHROME_NO_SANDBOX === '1');
+        const driver: typeof real = process.env.MBRG_PERF_DEBUG !== '1' ? real : {
+          async launch() {
+            try {
+              const session = await real.launch();
+              return { ...session, shoot: async (shot) => session.shoot(shot).catch((error: unknown) => { console.log('shoot-error', shot.url, String(error)); throw error; }) };
+            } catch (error) {
+              console.log('launch-error', String(error));
+              throw error;
+            }
+          },
+        };
         const service = createCaptureService({
           viewerUrl: VIEWER,
-          driver: createChromeDriver(CHROME as string, process.env.MBRG_CHROME_NO_SANDBOX === '1'),
+          driver,
           mapSize: async (id) => pngSize(new Uint8Array(await (await fetch(`${SERVER}/maps/${id}/ids.png`)).arrayBuffer())),
           after: realAfter,
           log: (code) => console.log('log', code),
