@@ -19,6 +19,8 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const CACHE_ENTRIES = 32;
 export const IDLE_MS = 10_000;
 export const CAPTURE_TIMEOUT_MS = 20_000;
+/** Spec 041 FR-754: the most a round announcement waits for its image, counted from the receipt of the event. */
+export const IMAGE_WAIT_MS = 6_000;
 
 export interface Size {
   readonly width: number;

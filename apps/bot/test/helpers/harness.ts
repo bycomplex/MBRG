@@ -9,7 +9,7 @@ import { parseCustomId } from '../../src/core/custom-ids';
 import type { OutMessage, Reply } from '../../src/core/model';
 import { createBoards, registerSent, updateSent } from '../../src/io/boards';
 import type { Boards } from '../../src/io/boards';
-import type { CaptureService } from '../../src/io/capture';
+import type { After, CaptureService } from '../../src/io/capture';
 import { createFollower, createNames } from '../../src/io/follower';
 import type { Follower, Poster } from '../../src/io/follower';
 import { createHandler } from '../../src/io/handler';
@@ -77,6 +77,10 @@ export interface Bot {
   failPosts: number;
   /** While true every edit fails. */
   failEdits: boolean;
+  /** While true a post that carries an image fails (Discord refuses the file). */
+  failImagePosts: boolean;
+  /** The bot's clock for the lateness of a countdown (spec 041 FR-756), in ms; a test moves it by hand. */
+  wall: number;
   /** While true an edit takes 40 ms to finish (an edit in flight). */
   slowEdits: boolean;
   /** A press on a history button of message `messageId`, as the shell does it: the walk it knows, the handler, then the walk updated in place (spec 024). */
@@ -106,7 +110,7 @@ export const tempState = (): { path: string; remove: () => void } => {
  * Boots a bot on a state file; booting again on the same file is a restart. `posts` may be shared across boots. The server is
  * only its base address: the fake server of the unit tests or the real server of the e2e harness (spec 023).
  */
-export function boot(server: { readonly url: string }, statePath: string, options: { posts?: Posted[]; viewerUrl?: string; capture?: Pick<CaptureService, 'reveal' | 'request'> } = {}): Bot {
+export function boot(server: { readonly url: string }, statePath: string, options: { posts?: Posted[]; viewerUrl?: string; capture?: Pick<CaptureService, 'reveal' | 'request'>; after?: After } = {}): Bot {
   const loaded = loadState(statePath);
   if (!loaded.ok) throw new Error('state unreadable');
   const store = createStateStore(statePath, loaded.state);
@@ -171,6 +175,8 @@ export function boot(server: { readonly url: string }, statePath: string, option
     logs,
     failPosts: 0,
     failEdits: false,
+    failImagePosts: false,
+    wall: 0,
     slowEdits: false,
     follower: undefined as unknown as Follower,
     run: undefined as unknown as Bot['run'],
@@ -182,6 +188,7 @@ export function boot(server: { readonly url: string }, statePath: string, option
         bot.failPosts -= 1;
         throw new Error('discord down');
       }
+      if (bot.failImagePosts && message.image !== undefined) throw new Error('file refused');
       posts.push({ channelId, message });
       return `message-${posts.length}`;
     },
@@ -200,7 +207,7 @@ export function boot(server: { readonly url: string }, statePath: string, option
     periods.push(ms);
     return () => timers.delete(tick);
   };
-  const follower = createFollower({ baseUrl: server.url, client, store, poster, boards, names, viewerUrl: options.viewerUrl, capture: options.capture, log: (code) => logs.push(code), sleep: () => new Promise((resolve) => setTimeout(resolve, 10)), every });
+  const follower = createFollower({ baseUrl: server.url, client, store, poster, boards, names, viewerUrl: options.viewerUrl, capture: options.capture, ...(options.after === undefined ? {} : { after: options.after }), now: () => bot.wall, log: (code) => logs.push(code), sleep: () => new Promise((resolve) => setTimeout(resolve, 10)), every });
   let n = 0;
   const handler = createHandler({ client, store, follower, names, newRequestId: () => `request-${(n += 1)}`, viewerUrl: options.viewerUrl, capture: options.capture });
   Object.assign(bot, {

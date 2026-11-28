@@ -32,3 +32,42 @@ export function matchCandidates(text: string, candidates: readonly Named[], max:
   }
   return [...prefix, ...inner].slice(0, max);
 }
+
+/** The candidates in alphabetical order (accents and case ignored, no locale), equal names by number (spec 041 FR-745). */
+export function sortedCandidates(candidates: readonly Named[]): Named[] {
+  return candidates
+    .map((c) => ({ c, key: normalizeText(c.name) }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.c.id - b.c.id))
+    .map((x) => x.c);
+}
+
+/** Edit distance between two texts: insert, delete, replace and swap of two neighbours each cost one. */
+function distance(a: string, b: string): number {
+  const rows: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j += 1) rows[0]![j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let best = Math.min(rows[i - 1]![j]! + 1, rows[i]![j - 1]! + 1, rows[i - 1]![j - 1]! + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) best = Math.min(best, rows[i - 2]![j - 2]! + 1);
+      rows[i]![j] = best;
+    }
+  }
+  return rows[a.length]![b.length]!;
+}
+
+/**
+ * The `max` candidates closest to the typed text (spec 041 FR-748): the distance of the text to the whole name or to the start of the
+ * name as long as the text, the smaller one; ties in alphabetical order, then by number. Never empty for a non-empty list.
+ */
+export function closestCandidates(text: string, candidates: readonly Named[], max: number = DISCORD.optionsPerMenu): Named[] {
+  const query = normalizeText(text);
+  return candidates
+    .map((c) => {
+      const name = normalizeText(c.name);
+      return { c, name, score: query === '' ? 0 : Math.min(distance(query, name), distance(query, name.slice(0, query.length))) };
+    })
+    .sort((a, b) => a.score - b.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.c.id - b.c.id))
+    .slice(0, max)
+    .map((x) => x.c);
+}

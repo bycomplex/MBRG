@@ -4,7 +4,8 @@ import type { PhaseKind } from './model';
 
 export const START_ID = 'mbrg:start';
 export const PREDICT_ID = 'mbrg:predict';
-export const pickId = (kind: PhaseKind, round: number): string => `mbrg:pick:${kind}:${round}`;
+/** A pick menu; with `group` (spec 041 FR-745) the menus of one message get one id each, and every id still reads as a pick of the phase. */
+export const pickId = (kind: PhaseKind, round: number, group?: number): string => `mbrg:pick:${kind}:${round}${group === undefined ? '' : `:g${group}`}`;
 export const findId = (kind: PhaseKind, round: number): string => `mbrg:find:${kind}:${round}`;
 /** Leaderboard paging (spec 017 FR-477): the TARGET page; p and n keep the two ids of one message different. */
 export const boardId = (dir: 'p' | 'n', page: number): string => `mbrg:bd:${dir}:${page}`;
@@ -29,7 +30,7 @@ const BOARD = /^mbrg:bd:[pn]:([1-9][0-9]{0,5})$/;
 const MINE = /^mbrg:bm:[pn]:([1-9][0-9]{0,5}):([A-Za-z0-9_.-]{1,64})$/;
 const HISTORY = /^mbrg:hs:[pn]:([1-9][0-9]{0,5})$/;
 const RANKING = /^mbrg:rk:[pn]:([1-9][0-9]{0,5})$/;
-const PHASED =/^mbrg:(pick|find):(victim|absorber):([1-9][0-9]{0,15})$/;
+const PHASED = /^mbrg:(pick|find):(victim|absorber):([1-9][0-9]{0,15})(?::g([1-9][0-9]?))?$/;
 
 export function parseCustomId(id: string): ParsedId | undefined {
   if (id === START_ID) return { type: 'start' };
@@ -44,6 +45,8 @@ export function parseCustomId(id: string): ParsedId | undefined {
   if (ranking !== null) return { type: 'ranking', page: Number(ranking[1]) };
   const found = PHASED.exec(id);
   if (found === null) return undefined;
+  // Only a pick menu has a group (spec 041 FR-745); the text window never does.
+  if (found[4] !== undefined && found[1] !== 'pick') return undefined;
   const round = Number(found[3]);
   if (!Number.isSafeInteger(round)) return undefined;
   return { type: found[1] as 'pick' | 'find', kind: found[2] as PhaseKind, round };
