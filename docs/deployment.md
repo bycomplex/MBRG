@@ -200,6 +200,55 @@ add it to `MBRG_MAPS` (and `MBRG_PUBLIC_MAPS`), and restart the server app.
   host blocks the user namespaces Chrome's sandbox needs).
 - web: `VITE_MBRG_SERVER` (build time).
 
+### Access restriction (private testing)
+
+The viewer and `/api` answer only to an IP list; anyone else gets `403`, so match
+links shared in Discord open only for listed addresses. It is enforced by the
+Coolify proxy (Traefik 3), not by the app, and has two parts:
+
+1. **The list**: `/data/coolify/proxy/dynamic/factionfall-allow.yaml` on the
+   host (also editable in Coolify: Servers -> localhost -> Proxy -> Dynamic
+   Configurations). Traefik reloads it on save: no restart, no redeploy. The
+   real addresses live only there, never in the repo.
+
+   ```yaml
+   http:
+     middlewares:
+       factionfall-allow:
+         ipAllowList:
+           sourceRange:
+             - <owner-public-ip>/32
+             - 10.0.1.1/32   # this server: the bot's captures
+   ```
+
+   `10.0.1.1` is the gateway of the `coolify` Docker network: the bot loads the
+   viewer through the public address and reaches the proxy with that source.
+   Without it the round images and `/ff mapa` fail. Other containers on the
+   same host share it; outside clients keep their own address (IPv4 and IPv6).
+
+2. **The hook**: in the custom container labels of `factionfall-web` and
+   `factionfall-server` (Coolify -> app -> General -> Container Labels), the
+   `https-0-<uuid>` router lists `factionfall-allow@file` first in
+   `middlewares`. To edit labels, "Readonly labels" is off on both apps; Coolify
+   keeps them across redeploys. Turning it back on, or resetting the labels to
+   default, **removes the restriction**. A later change of domain needs the
+   labels edited by hand.
+
+- **Your IP changed** (most home connections): edit the `/32` line. Find the
+  current one with `ssh <host> 'echo $SSH_CLIENT'` (first field). Mobile data is
+  a different address and is refused unless added.
+- **Open to everyone**: first replace `sourceRange` with `0.0.0.0/0` and `::/0`
+  (immediate). To remove it for good, then delete `factionfall-allow@file,` from
+  both apps' labels, redeploy both, and only then delete the file. Deleting the
+  file while a label still names it takes the site down (`404`).
+- **Check**: `curl -s -o /dev/null -w '%{http_code}' https://factionfall.bycomplex.dev/api/config`
+  prints `200` from a listed address and `403` from any other (run it on the
+  host itself for a quick unlisted source: it arrives with the server's public
+  address).
+
+The bot is not affected otherwise: it calls the server over the Docker network,
+not through the proxy.
+
 ## Keeping it up: systemd
 
 Two units, one per process. Keep the environment in files **outside the repo**,
