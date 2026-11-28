@@ -197,18 +197,37 @@ describe('FR-454 predictions', () => {
     expect(fake.predictions[0]?.faction).toBe(3);
     const found = await bot.run({ type: 'autocomplete', option: 'faction', text: 'ESP' }, MEMBER);
     expect(found).toEqual({ type: 'suggest', choices: [{ name: 'España', value: '2' }] });
-    expect(textOf(await bot.run({ type: 'predict', faction: 'zzz' }, MEMBER))).toContain('Ninguna facción');
+    expect((await bot.run({ type: 'predict', faction: 'zzz' }, MEMBER)).type).toBe('select');
     expect(await bot.run({ type: 'autocomplete', option: 'map', text: 'eur' }, MEMBER)).toEqual({ type: 'suggest', choices: [{ name: 'europe', value: 'europe' }] });
   });
 
-  it('FR-454 a 100+ faction match: the press opens the text window, a typed text finds candidates and the channel never receives a list', async () => {
+  it('FR-745 FR-746 a 130 faction match: the press gives menus only the member sees and a pick in any of them is a prediction', async () => {
     const factions = Array.from({ length: 130 }, (_, i) => ({ id: i + 1, name: `Region ${i + 1}` }));
     const { fake, bot } = await world({ factions });
     await createAndStart(fake, bot);
     fake.match = baseMatch({ stage: 'phase-1', schedule: SCHEDULE, state: { mode: 'classic', round: 0, owners: factions.map((f) => [f.id, f.id] as const) }, lastSeq: fake.match.lastSeq });
+    const reply = await bot.run({ type: 'button', customId: PREDICT_ID, canManage: false, userId: MEMBER.userId }, MEMBER);
+    expect(reply.type).toBe('menus');
+    if (reply.type !== 'menus') return;
+    expect(reply.messages.map((m) => m.menus.length)).toEqual([5, 1]);
+    const last = reply.messages[1]!.menus[0]!;
+    const pick = last.options[last.options.length - 1]!;
+    expect(textOf(await bot.run({ type: 'select', customId: last.customId, values: [pick.value] }, MEMBER))).toBe(`Elegido: ${pick.label}.`);
+    expect(fake.predictions).toEqual([{ playerId: MEMBER.userId, kind: 'victim', round: 1, faction: Number(pick.value) }]);
+    // Nothing but the announcements reached the channel.
+    expect(bot.posts).toHaveLength(1);
+  });
+
+  it('FR-454 FR-747 FR-748 a 300 faction match: the press opens the text window, a typed text finds candidates, a miss gives the closest names and the channel never receives a list', async () => {
+    const factions = Array.from({ length: 300 }, (_, i) => ({ id: i + 1, name: `Region ${i + 1}` }));
+    const { fake, bot } = await world({ factions });
+    await createAndStart(fake, bot);
+    fake.match = baseMatch({ stage: 'phase-1', schedule: SCHEDULE, state: { mode: 'classic', round: 0, owners: factions.map((f) => [f.id, f.id] as const) }, lastSeq: fake.match.lastSeq });
     const window = await bot.run({ type: 'button', customId: PREDICT_ID, canManage: false, userId: MEMBER.userId }, MEMBER);
-    expect(window).toEqual({ type: 'modal', customId: findId('victim', 1), title: 'Buscar facción', label: 'Parte del nombre' });
-    expect(textOf(await bot.run({ type: 'modal', customId: findId('victim', 1), text: 'zzz' }, MEMBER))).toContain('Ninguna facción');
+    expect(window).toEqual({ type: 'modal', customId: findId('victim', 1), title: 'Buscar facción', label: 'Parte del nombre (o /ff predict)' });
+    const near = await bot.run({ type: 'modal', customId: findId('victim', 1), text: 'regoin 117' }, MEMBER);
+    expect(near.type === 'select' && near.options[0]).toEqual({ label: 'Region 117', value: '117' });
+    expect(near.type === 'select' && near.text).toContain('/ff predict faction:');
     const several = await bot.run({ type: 'modal', customId: findId('victim', 1), text: 'region 1' }, MEMBER);
     expect(several.type === 'select' && several.options.length).toBe(25);
     expect(fake.predictions).toHaveLength(0);

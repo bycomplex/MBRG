@@ -143,6 +143,17 @@ export function replyPayload(reply: Reply, isPrivate: boolean, view: View = TEXT
           ...flags,
         },
       ];
+    case 'menus':
+      // Spec 041 FR-745: one message per group of at most five menus, one row each; every menu has its own id.
+      return reply.messages.map((message) => ({
+        content: message.text,
+        allowedMentions: { parse: [] as string[] },
+        components: message.menus.map((menu) => ({
+          type: ACTION_ROW,
+          components: [{ type: STRING_SELECT, custom_id: menu.customId, placeholder: menu.placeholder, min_values: 1, max_values: 1, options: menu.options.map((o) => ({ label: o.label, value: o.value })) }],
+        })),
+        ...flags,
+      }));
     default:
       return [{ content: STRINGS.errUnexpected, ...flags }];
   }

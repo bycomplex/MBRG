@@ -78,7 +78,8 @@ export function createShell(options: ShellOptions): Shell {
       const parts = splitMessage(message.text);
       let firstId: string | undefined;
       for (const [i, part] of parts.entries()) {
-        const sent = await channel.send(raw(messagePayload({ text: part, buttons: i === 0 ? message.buttons : [] })));
+        // Spec 041 FR-753: the image of a round announcement travels with the first part, as a file, when the embed is not used.
+        const sent = await channel.send(raw(messagePayload({ text: part, buttons: i === 0 ? message.buttons : [], ...(i === 0 && message.image !== undefined ? { image: message.image } : {}) })));
         if (i === 0) firstId = sent.id;
       }
       return firstId;
@@ -144,8 +145,10 @@ export function createShell(options: ShellOptions): Shell {
         await i.showModal(raw(modalPayload(reply)));
         return;
       }
-      const [first] = replyPayload(reply, true);
+      // Spec 041 FR-745: a big phase is several private messages; the first answers the press, the others follow it.
+      const [first, ...rest] = replyPayload(reply, true);
       await i.reply(raw(first));
+      for (const next of rest) await i.followUp(raw(next));
       return;
     }
     if (delivery === 'update') {

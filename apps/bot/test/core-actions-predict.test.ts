@@ -111,14 +111,20 @@ describe('FR-454 prediction flow', () => {
     }
   });
 
-  it('FR-454 more than 25 candidates (100+ factions): the text window, never a list', () => {
+  it('FR-745 more than 25 candidates (120 factions): menus of the member, never a list in the channel', () => {
     const reply = offerFor(open(matchOf({ stage: 'phase-1' }, many)), manyNames);
-    expect(reply).toEqual({ type: 'modal', customId: findId('victim', 2), title: 'Buscar facción', label: 'Parte del nombre' });
+    expect(reply.type).toBe('menus');
   });
 
-  it('FR-454 typed text: none matching says so, a single match is chosen at once, several give a menu of at most 25', () => {
+  it('FR-747 more than 250 candidates: the text window', () => {
+    const huge = Array.from({ length: 260 }, (_, i) => i + 1);
+    const reply = offerFor(open(matchOf({ stage: 'phase-1' }, huge)), nameBook(huge.map((id) => ({ id, name: `Region ${id}` }))));
+    expect(reply).toEqual({ type: 'modal', customId: findId('victim', 2), title: 'Buscar facción', label: 'Parte del nombre (o /ff predict)' });
+  });
+
+  it('FR-454 typed text: none matching offers the closest names, a single match is chosen at once, several give a menu of at most 25', () => {
     const o = open(matchOf({ stage: 'phase-1' }, many));
-    expect(resolveText(o, manyNames, 'zzz')).toMatchObject({ type: 'none', reply: { type: 'text' } });
+    expect(resolveText(o, manyNames, 'zzz')).toMatchObject({ type: 'many', reply: { type: 'select' } });
     expect(resolveText(o, manyNames, 'REGION 117')).toEqual({ type: 'one', faction: 117 });
     expect(resolveText(o, manyNames, '42')).toEqual({ type: 'one', faction: 42 });
     const several = resolveText(o, manyNames, 'region 1');

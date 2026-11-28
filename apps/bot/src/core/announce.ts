@@ -135,20 +135,43 @@ export function buildAnnouncement(event: MatchEvent, ctx: AnnounceContext, extra
   }
 }
 
-const secondsUntil = (anchor: number, reportedTime: number): number | undefined => {
-  const left = Math.ceil((anchor - reportedTime) / 1000);
+const secondsUntil = (anchor: number, reportedTime: number, lateMs: number): number | undefined => {
+  const left = Math.ceil((anchor - reportedTime - lateMs) / 1000);
   return left > 0 ? left : undefined;
 };
 
 /**
  * Seconds left in the phase an event opens, from the server's own schedule (FR-465): the anchor C1 of a phase-1 schedule or
- * C2 of a free victim reveal, minus the server time the event reports. None for any other event, a forced reveal, a manual
- * timing (no anchors) or an anchor already past.
+ * C2 of a free victim reveal, minus the server time the event reports and minus `lateMs`, how late the bot posts it (spec 041
+ * FR-756). None for any other event, a forced reveal, a manual timing (no anchors) or an anchor already past.
  */
-export function openPhaseSeconds(event: MatchEvent): number | undefined {
-  if (event.type === 'schedule' && event.stage === 'phase-1' && event.schedule !== undefined) return secondsUntil(event.schedule.c1, event.reportedTime);
-  if (event.type === 'victim-revealed' && event.forced !== true && event.c2 !== null) return secondsUntil(event.c2, event.reportedTime);
+export function openPhaseSeconds(event: MatchEvent, lateMs = 0): number | undefined {
+  if (event.type === 'schedule' && event.stage === 'phase-1' && event.schedule !== undefined) return secondsUntil(event.schedule.c1, event.reportedTime, lateMs);
+  if (event.type === 'victim-revealed' && event.forced !== true && event.c2 !== null) return secondsUntil(event.c2, event.reportedTime, lateMs);
   return undefined;
+}
+
+/** The server's instant of an event when it has one: its report, the time a round was applied or the time a phase closed. */
+export function serverTimeOf(event: MatchEvent): number | undefined {
+  if ('reportedTime' in event && typeof event.reportedTime === 'number') return event.reportedTime;
+  if (event.type === 'round-applied') return event.appliedAt;
+  if (event.type === 'phase-closed') return event.at;
+  return undefined;
+}
+
+/** The server instant and the bot's own clock at the last event handled: two clocks that never need to agree, only to tick alike. */
+export interface TimeAnchor {
+  readonly server: number;
+  readonly bot: number;
+}
+
+/**
+ * How late the bot is with an event (spec 041 FR-756): the time it took since the anchor, minus the time the server says passed
+ * between the two events. Never negative; none without an anchor or a server instant (a first event, a reconnection).
+ */
+export function lateByMs(anchor: TimeAnchor | undefined, botNow: number, serverTime: number | undefined): number {
+  if (anchor === undefined || serverTime === undefined) return 0;
+  return Math.max(0, botNow - anchor.bot - (serverTime - anchor.server));
 }
 
 /** Whether this event ends the open phase whose message counts down (the phase closes, the round or the match moves on). */

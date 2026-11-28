@@ -32,6 +32,7 @@ const replyLines = (entry: Extract<RunEntry, { kind: 'reply' }>): string[] => {
   if (r.type === 'channel') return r.messages.flatMap((m) => messageLines(`[canal]`, m));
   if (r.type === 'image') return [`[solo ${entry.to}] (imagen ${r.image.name})`];
   if (r.type === 'modal') return [`[solo ${entry.to}] ${r.title}: ${r.label}`];
+  if (r.type === 'menus') return r.messages.map((m) => `[solo ${entry.to}] ${m.text} (menús: ${m.menus.map((x) => x.placeholder).join('; ')})`);
   return [`[solo ${entry.to}] (sugerencias: ${r.choices.map((c) => c.name).join(', ')})`];
 };
 

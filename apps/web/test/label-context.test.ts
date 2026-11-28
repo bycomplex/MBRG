@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   LABEL_CONTEXT_PARAMS,
@@ -75,7 +77,7 @@ describe('spec 039 subordinate territory label context (FR-727, NFR-192)', () =>
     expect(closeUzb?.factor).toBeCloseTo(1, 6);
   });
 
-  it('FR-728 in round capture dims non-absorber labels, pins absorber faction label at 100%, and avoids duplicate homeland label', () => {
+  it('FR-758 FR-759 in capture mode (round with an absorber) no conquered-territory label is drawn, no label is dimmed, and the absorber faction label is pinned with no duplicate homeland label', () => {
     const draws: ReadableDraw[] = [
       makeBoxDraw('Kazajistán', 'faction', 1),
       makeBoxDraw('Francia', 'faction', 2),
@@ -83,13 +85,7 @@ describe('spec 039 subordinate territory label context (FR-727, NFR-192)', () =>
       makeBoxDraw('Uzbekistán', 'territory', 2),
       makeBoxDraw('Francia', 'territory', 3),
     ];
-    const focused = applyLabelContext(draws, {
-      table,
-      texts,
-      scale: 2.4,
-      detail: 1,
-      captureLit: new Set([1]),
-    });
+    const focused = applyLabelContext(draws, { table, texts, scale: 2.4, detail: 1, capture: { lit: new Set([1]) } });
     const kazFac = focused.find((d) => d.role === 'faction' && d.text === 'Kazajistán');
     const fraFac = focused.find((d) => d.role === 'faction' && d.text === 'Francia');
     const kazTer = focused.find((d) => d.role === 'territory' && d.text === 'Kazajistán');
@@ -100,12 +96,58 @@ describe('spec 039 subordinate territory label context (FR-727, NFR-192)', () =>
     expect(kazFac?.pinned).toBe(true);
     // Even at scale 2.4 (> fadeFull = 2.0), a pinned faction label keeps full alpha 1.
     expect(labelAlpha(kazFac as AnyLabelDraw, 2.4, LABEL_PARAMS)).toBeCloseTo(1, 6);
-    // Homeland territory label is suppressed when absorber faction label is pinned visible to avoid duplicate text.
+    // The homeland territory label is suppressed when the absorber faction label is pinned (no duplicate text).
     expect(kazTer).toBeUndefined();
-    // Conquered province of absorber stays at subordinate opacity (45%), not double-dimmed.
-    expect(uzbTer?.factor).toBeCloseTo(LABEL_CONTEXT_PARAMS.subordinateMinAlpha, 6);
-    // Non-absorber labels are attenuated to captureDimAlpha.
-    expect(fraFac?.factor).toBeCloseTo(LABEL_CONTEXT_PARAMS.captureDimAlpha, 6);
-    expect(fraTer?.factor).toBeCloseTo(LABEL_CONTEXT_PARAMS.captureDimAlpha, 6);
+    // The conquered territory of the absorber (and of anyone) is not drawn at all.
+    expect(uzbTer).toBeUndefined();
+    // Nothing else is dimmed: other factions and independent countries keep their normal opacity.
+    expect(fraFac?.factor).toBeCloseTo(1, 6);
+    expect(fraFac?.pinned).toBeUndefined();
+    expect(fraTer?.factor).toBeCloseTo(1, 6);
+  });
+
+  it('FR-758 FR-759 capture mode without an absorber (round 0, a full map): conquered labels are still dropped, nothing is dimmed or pinned', () => {
+    const draws: ReadableDraw[] = [
+      makeBoxDraw('Kazajistán', 'faction', 1),
+      makeBoxDraw('Kazajistán', 'territory', 1),
+      makeBoxDraw('Uzbekistán', 'territory', 2),
+      makeBoxDraw('Norte', 'territory', 4),
+      makeBoxDraw('Francia', 'territory', 3),
+    ];
+    const out = applyLabelContext(draws, { table, texts, scale: 2.4, detail: 1, capture: { lit: new Set() } });
+    expect(out.map((d) => `${d.role}:${d.text}`)).toEqual(['faction:Kazajistán', 'territory:Kazajistán', 'territory:Francia']);
+    for (const d of out) {
+      expect(d.factor).toBeCloseTo(1, 6);
+      expect(d.pinned).toBeUndefined();
+    }
+  });
+
+  it('FR-758 capture mode at close zoom still drops conquered labels (no ramp to 100%)', () => {
+    const draws: ReadableDraw[] = [makeBoxDraw('Uzbekistán', 'territory', 2), makeBoxDraw('Francia', 'territory', 3)];
+    const out = applyLabelContext(draws, { table, texts, scale: 8, detail: 1, capture: { lit: new Set([1]) } });
+    expect(out.map((d) => d.text)).toEqual(['Francia']);
+  });
+
+  it('FR-760 outside capture mode the labels are as spec 039 left them: conquered ones soften, nothing is dropped, dimmed or pinned', () => {
+    const draws: ReadableDraw[] = [makeBoxDraw('Kazajistán', 'faction', 1), makeBoxDraw('Uzbekistán', 'territory', 2), makeBoxDraw('Francia', 'territory', 3)];
+    const out = applyLabelContext(draws, { table, texts, scale: 2.4, detail: 1 });
+    expect(out).toHaveLength(3);
+    expect(out[1]?.factor).toBeCloseTo(LABEL_CONTEXT_PARAMS.subordinateMinAlpha, 6);
+    expect(out[2]?.factor).toBeCloseTo(1, 6);
+    expect(out.some((d) => d.pinned === true)).toBe(false);
+  });
+});
+
+describe('spec 041 FR-758 FR-760 who asks for faction-only labels', () => {
+  const read = (path: string): string => readFileSync(join(__dirname, '..', 'src', path), 'utf8');
+
+  it('FR-758 the capture page asks for faction names only, and the view hands that to the label context only then', () => {
+    expect(read('ui/capture-main.ts')).toContain('factionLabelsOnly: true');
+    const view = read('ui/map-view.ts');
+    expect(view).toContain('start.factionLabelsOnly === true');
+  });
+
+  it('FR-760 no other page asks for it', () => {
+    for (const file of ['ui/entry.ts', 'ui/enter.ts', 'ui/live-panel.ts']) expect(read(file)).not.toContain('factionLabelsOnly');
   });
 });

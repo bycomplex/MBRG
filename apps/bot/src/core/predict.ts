@@ -4,10 +4,10 @@
 import type { ErrorReply, PublicMatch } from '@mbrg/protocol';
 import { findId, pickId } from './custom-ids';
 import { DISCORD, clip } from './limits';
-import type { PhaseKind, Reply } from './model';
+import type { PhaseKind, Reply, SelectMenu } from './model';
 import type { NameBook } from './names';
 import { STRINGS, fill } from './strings';
-import { matchCandidates } from './text';
+import { closestCandidates, matchCandidates, sortedCandidates } from './text';
 import type { Named } from './text';
 
 export type ClosedReason = 'not-started' | 'closed' | 'finished' | 'halted' | 'forced' | 'expired';
@@ -82,11 +82,37 @@ const phaseSentence = (kind: PhaseKind): string => (kind === 'victim' ? STRINGS.
 
 const optionsOf = (candidates: readonly Named[]) => candidates.map((c) => ({ label: clip(c.name, DISCORD.labelChars), value: String(c.id) }));
 
-/** What a member is offered: a select menu for 25 candidates or fewer, otherwise the text window (FR-454). */
+/** The menus of one big phase (spec 041 FR-745): alphabetical runs of equal size to within one, five menus per private message. */
+function menusFor(open: Extract<OpenPhase, { open: true }>, names: NameBook): Reply {
+  const sorted = sortedCandidates(names.named(open.candidates));
+  const count = Math.ceil(sorted.length / DISCORD.optionsPerMenu);
+  const base = Math.floor(sorted.length / count);
+  const longer = sorted.length % count;
+  const menus: SelectMenu[] = [];
+  let at = 0;
+  for (let g = 0; g < count; g += 1) {
+    const options = optionsOf(sorted.slice(at, at + base + (g < longer ? 1 : 0)));
+    at += options.length;
+    const from = options[0]?.label ?? '';
+    const to = options[options.length - 1]?.label ?? '';
+    menus.push({ customId: pickId(open.kind, open.round, g + 1), placeholder: clip(fill(STRINGS.pickRange, { from, to }), DISCORD.placeholderChars), options });
+  }
+  const messages: { text: string; menus: SelectMenu[] }[] = [];
+  for (let i = 0; i < menus.length; i += DISCORD.menusPerMessage) {
+    messages.push({ text: i === 0 ? `${phaseSentence(open.kind)} ${STRINGS.typeHint}` : STRINGS.pickMore, menus: menus.slice(i, i + DISCORD.menusPerMessage) });
+  }
+  return { type: 'menus', messages };
+}
+
+/**
+ * What a member is offered: a select menu for 25 candidates or fewer, up to 250 as menus in alphabetical runs, the text window beyond
+ * (FR-454, spec 041 FR-745, FR-747, FR-752).
+ */
 export function offerFor(open: Extract<OpenPhase, { open: true }>, names: NameBook): Reply {
   if (open.candidates.length <= DISCORD.optionsPerMenu) {
     return { type: 'select', text: phaseSentence(open.kind), customId: pickId(open.kind, open.round), placeholder: STRINGS.pickPlaceholder, options: optionsOf(names.named(open.candidates)) };
   }
+  if (open.candidates.length <= DISCORD.menuCandidates) return menusFor(open, names);
   return { type: 'modal', customId: findId(open.kind, open.round), title: STRINGS.findTitle, label: STRINGS.findLabel };
 }
 
@@ -96,19 +122,23 @@ export type Resolution =
   | { readonly type: 'many'; readonly reply: Reply };
 
 /**
- * Typed text against the candidates: none matching says so, a single match is chosen at once, several are offered as a select
- * menu of at most 25 (FR-454). An exact number naming a candidate is that candidate (the autocomplete value).
+ * Typed text against the candidates: a single match is chosen at once, several are offered as a select menu of at most 25 (FR-454),
+ * and none gives the 25 closest names as a menu (spec 041 FR-748); both end with the pointer to the command with autocomplete (FR-750).
+ * An exact number naming a candidate is that candidate (the autocomplete value).
  */
 export function resolveText(open: Extract<OpenPhase, { open: true }>, names: NameBook, text: string): Resolution {
   const trimmed = text.trim();
   if (/^[0-9]{1,16}$/.test(trimmed) && open.candidates.includes(Number(trimmed))) return { type: 'one', faction: Number(trimmed) };
-  const found = matchCandidates(text, names.named(open.candidates));
+  const candidates = names.named(open.candidates);
+  const found = matchCandidates(text, candidates);
   const only = found[0];
   if (only !== undefined && found.length === 1) return { type: 'one', faction: only.id };
-  if (only === undefined) return { type: 'none', reply: { type: 'text', text: fill(STRINGS.findNone, { text: clip(text, 40) }) } };
+  const shown = only === undefined ? closestCandidates(text, candidates) : found;
+  if (shown.length === 0) return { type: 'none', reply: { type: 'text', text: fill(STRINGS.findNone, { text: clip(text, 40) }) } };
+  const sentence = fill(only === undefined ? STRINGS.findNear : STRINGS.findPick, { text: clip(text, 40) });
   return {
     type: 'many',
-    reply: { type: 'select', text: fill(STRINGS.findPick, { text: clip(text, 40) }), customId: pickId(open.kind, open.round), placeholder: STRINGS.pickPlaceholder, options: optionsOf(found) },
+    reply: { type: 'select', text: `${sentence} ${STRINGS.typeHint}`, customId: pickId(open.kind, open.round), placeholder: STRINGS.pickPlaceholder, options: optionsOf(shown) },
   };
 }
 

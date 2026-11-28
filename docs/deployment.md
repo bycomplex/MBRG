@@ -96,6 +96,7 @@ Run from the repo root: `npm run start -w @mbrg/bot`.
 | `MBRG_BOT_STATE_FILE` | path of the bot's JSON state (channels followed, last matches). A missing file is an empty state; writes are atomic (temp file + rename). **required** |
 | `MBRG_VIEWER_URL` | the viewer's public base address, e.g. `https://mbrg.example.com`. Announcements link to `<viewer>?match=<id>&round=N&spectate=1`. Without it the bot posts no viewer links. With `MBRG_CHROME_PATH` it also turns map images on (below). optional |
 | `MBRG_CHROME_PATH` | absolute path of the `chrome-headless-shell` executable. With `MBRG_VIEWER_URL` it turns on the map images (spec 038): the image of each round and `/ff mapa`. Missing either one: images are off, the bot logs `[bot] images-disabled` once at start and everything else works as before. optional |
+| `MBRG_CHROME_NO_SANDBOX` | `1` starts Chrome with `--no-sandbox`. Only for a container whose host blocks unprivileged user namespaces (Chrome then dies with `No usable sandbox!`), as on the Coolify host. Any other value keeps the sandbox. optional |
 
 A missing variable prints `Falta la variable de entorno <NAME>.` (UI strings are
 Spanish) and exits 1 — no connection is attempted. On success it prints
@@ -155,6 +156,99 @@ form to submit predictions from the browser): put it in
 `http://127.0.0.1:8787` by default — the server's own host and default port —
 so a local server and a dev viewer need no configuration at all.
 
+## Production: Coolify (factionfall.bycomplex.dev)
+
+The live deployment runs on Coolify (https://coolify.bycomplex.dev), project
+`factionfall`, environment `production`, from `agarcial16/MBRG` branch `main`
+through the GitHub App (a push to `main` redeploys). Three applications:
+
+| App | Coolify uuid | Build | Address |
+|---|---|---|---|
+| `factionfall-web` (viewer) | `5ktyvvtpv5fiis9lzopm302h` | Railpack static, publish `/apps/web/dist`, nginx | `https://factionfall.bycomplex.dev` |
+| `factionfall-server` | `zdzbz91ck79h4cawa658eccc` | Dockerfile `deploy/server.Dockerfile`, port 8787, consistent container name | `https://factionfall.bycomplex.dev/api` (Traefik strips `/api`) |
+| `factionfall-bot` | `8kdvzgswv7m3dnqn44nda42p` | Dockerfile `deploy/bot.Dockerfile` (includes chrome-headless-shell) | no domain |
+
+**One origin.** The server's routes live at the root, and the viewer joins
+`VITE_MBRG_SERVER` and a path by plain concatenation, so the server is mounted
+under `/api` of the viewer's own domain: `VITE_MBRG_SERVER=https://factionfall.bycomplex.dev/api`
+(build-time variable of the web app). Viewer and server share one origin, so no
+CORS setting is needed for the play page; `MBRG_ALLOWED_ORIGINS` is still set to
+the viewer origin.
+
+**Volumes.** `factionfall-server-data` is mounted at `/data` on the server: the
+SQLite database (`MBRG_DATABASE=/data/mbrg.sqlite`, set in the Dockerfile) and
+the imported map packages that are never committed, under `/data/maps/<folder>`.
+The predefined maps ship in the image under `/app/maps`. `factionfall-bot-data`
+is mounted at `/data` on the bot (`MBRG_BOT_STATE_FILE=/data/bot-state.json`).
+To add an imported map: copy its folder into the server volume
+(`/var/lib/docker/volumes/<volume>/_data/maps/` on the host, owned by uid 1000),
+add it to `MBRG_MAPS` (and `MBRG_PUBLIC_MAPS`), and restart the server app.
+
+**Environment** (Coolify env UI; secrets live only there):
+
+- server: `MBRG_OPERATOR_CREDENTIAL` (random, generated at setup), `MBRG_CLIENTS`
+  (the `discord` client), `MBRG_MAPS` (the five maps: `dev`, `spain-provinces`,
+  `world-countries` from `/app/maps`; `spain-municipios`, `world-1815` from
+  `/data/maps`), `MBRG_PUBLIC_MAPS` (all five), `MBRG_ALLOWED_ORIGINS`,
+  `MBRG_TRUSTED_PROXY_HOPS=1`, `MBRG_FORCED_PHASE_SECONDS=10`. Host, port and
+  database path come from the Dockerfile.
+- bot: `DISCORD_TOKEN`, `MBRG_DISCORD_CREDENTIAL` (same value as in
+  `MBRG_CLIENTS`), `MBRG_SERVER_URL=http://zdzbz91ck79h4cawa658eccc:8787` (the
+  server container on the Docker network, not the public address),
+  `MBRG_VIEWER_URL=https://factionfall.bycomplex.dev`. `MBRG_CHROME_PATH`,
+  `MBRG_CHROME_NO_SANDBOX=1` and the state file come from the Dockerfile (the
+  host blocks the user namespaces Chrome's sandbox needs).
+- web: `VITE_MBRG_SERVER` (build time).
+
+### Access restriction (private testing)
+
+The viewer and `/api` answer only to an IP list; anyone else gets `403`, so match
+links shared in Discord open only for listed addresses. It is enforced by the
+Coolify proxy (Traefik 3), not by the app, and has two parts:
+
+1. **The list**: `/data/coolify/proxy/dynamic/factionfall-allow.yaml` on the
+   host (also editable in Coolify: Servers -> localhost -> Proxy -> Dynamic
+   Configurations). Traefik reloads it on save: no restart, no redeploy. The
+   real addresses live only there, never in the repo.
+
+   ```yaml
+   http:
+     middlewares:
+       factionfall-allow:
+         ipAllowList:
+           sourceRange:
+             - <owner-public-ip>/32
+             - 10.0.1.1/32   # this server: the bot's captures
+   ```
+
+   `10.0.1.1` is the gateway of the `coolify` Docker network: the bot loads the
+   viewer through the public address and reaches the proxy with that source.
+   Without it the round images and `/ff mapa` fail. Other containers on the
+   same host share it; outside clients keep their own address (IPv4 and IPv6).
+
+2. **The hook**: in the custom container labels of `factionfall-web` and
+   `factionfall-server` (Coolify -> app -> General -> Container Labels), the
+   `https-0-<uuid>` router lists `factionfall-allow@file` first in
+   `middlewares`. To edit labels, "Readonly labels" is off on both apps; Coolify
+   keeps them across redeploys. Turning it back on, or resetting the labels to
+   default, **removes the restriction**. A later change of domain needs the
+   labels edited by hand.
+
+- **Your IP changed** (most home connections): edit the `/32` line. Find the
+  current one with `ssh <host> 'echo $SSH_CLIENT'` (first field). Mobile data is
+  a different address and is refused unless added.
+- **Open to everyone**: first replace `sourceRange` with `0.0.0.0/0` and `::/0`
+  (immediate). To remove it for good, then delete `factionfall-allow@file,` from
+  both apps' labels, redeploy both, and only then delete the file. Deleting the
+  file while a label still names it takes the site down (`404`).
+- **Check**: `curl -s -o /dev/null -w '%{http_code}' https://factionfall.bycomplex.dev/api/config`
+  prints `200` from a listed address and `403` from any other (run it on the
+  host itself for a quick unlisted source: it arrives with the server's public
+  address).
+
+The bot is not affected otherwise: it calls the server over the Docker network,
+not through the proxy.
+
 ## Keeping it up: systemd
 
 Two units, one per process. Keep the environment in files **outside the repo**,
@@ -213,8 +307,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now mbrg-server mbrg-bot
 ```
 
-Docker would also work, but it is not set up here: the stack is minimal on
-purpose and new tooling needs a decision.
+For a plain VPS without Coolify; the Coolify deployment above uses the
+Dockerfiles in `deploy/` instead.
 
 ## TLS
 
@@ -397,6 +491,6 @@ on stderr, nothing written in the output folder), and `2` on usage error.
    `presentation.json`, `ids.png`) onto the VPS, add its map id and **absolute**
    path to `MBRG_MAPS` (for example
    `{"dev":"/opt/mbrg/maps/dev","spain":"/opt/mbrg/maps/spain"}`), and
-   optionally add the id to `MBRG_PUBLIC_MAPS` so Discord `/mbrg create` offers
+   optionally add the id to `MBRG_PUBLIC_MAPS` so Discord `/ff create` offers
    it. Restart the server (`systemctl restart mbrg-server`) and check
    `GET /config` if the map is public.
