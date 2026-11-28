@@ -1,5 +1,5 @@
 # Spec 041 — Discord rounds UX
-Status: approved (2026-11-28, user: "aprobada")
+Status: implemented (approved 2026-11-28, user: "aprobada")
 Tier: Light SDD (the Discord bot and the viewer's capture mode; no server, protocol, sim or shared change, no access to unrevealed rounds, no new dependency). Depends on 012 (bot), 038 (map images), 039 (label context). Coordinates with 040 (capture performance, PR #110, same capture code). Ids: FR-745..FR-760, NFR-204..NFR-208 (highest in use: FR-744, NFR-203 of spec 040; 039 holds FR-727..FR-734).
 
 ## Context and goal
