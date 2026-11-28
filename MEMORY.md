@@ -5,7 +5,7 @@ Durable decisions, limits and lessons; no per-task diary (that is `specs/<id>/PR
 Specs 001-039 and 041 implemented and merged into `main`; 040 (capture performance, #110) in PR. Branch from `main`, PR into `main`.
 Production: Coolify project `factionfall`, https://factionfall.bycomplex.dev (server under `/api`, bot worker, 5 maps; imported maps on the server volume): `docs/deployment.md`. Private for now: viewer and `/api` allow only listed IPs ("Access restriction" there).
 Predefined maps: `maps/spain-provinces` (52 provinces), `maps/world-countries` (193 countries, 8 sea zones, Robinson; data in `tools/build-map/data/world-countries/`).
-Next: viewer follow-ups V3 (`docs/board.md`), landing page and map selection, painted-image importer (route A), replay of finished matches.
+Next: viewer follow-ups V3, landing page and map selection, painted-image importer (route A), replay of finished matches (`docs/board.md`).
 
 ## Game
 Spectator battle royale on EU4/RISK-style maps ("Clásico"): each round a random alive faction dies; a random neighbor takes all its territories; repeat until one remains. Players predict; they never control.
@@ -19,7 +19,7 @@ Spectator battle royale on EU4/RISK-style maps ("Clásico"): each round a random
 - Per-server history (024): the bot sends only a SHA-256 community key (never the guild id), in request bodies. Ranking windows (027): rolling 7/30 days, the floor fixed at the first page.
 - Viewer limits (029/033): a package beyond 65,535 territories or 65,535 factions is refused at load naming the limit; owner tables are 16-bit (2 bytes/entry). Faction colouring: 20-colour curated palette (`core/theme.ts`), soft-sea relaxation, deterministic procedural last resort (`core/palette.ts`).
 - Map building: 028 offline vector importer (GeoJSON + curation), 035 ocean tiles (on by default), 036 Robinson for the world map (`params.projection`; square stays the importer default) with `minFootprint`.
-- Map images (038): the bot screenshots the viewer's capture mode (`?capture=1`) with puppeteer-core + chrome-headless-shell, one at a time, 32-image cache, `/ff mapa` ephemeral. Off without `MBRG_VIEWER_URL` + `MBRG_CHROME_PATH`.
+- Map images (038): the bot screenshots the viewer's capture mode (`?capture=1`) with puppeteer-core + chrome-headless-shell, one at a time, 32-image cache, `/ff mapa` ephemeral. Off without `MBRG_VIEWER_URL` + `MBRG_CHROME_PATH`. 040: a capture lays out only the labels its fixed camera draws (same pixels; ~2.5 s in page, was ~6 s; no saving with a whole-world frame). `spain-municipios` (8778 territories) cannot be captured under SwiftShader (max texture 8192).
 - Discord UX (041): the round announcement is posted WITH its image, waiting <= 6 s (the next prediction window opens right after `round-applied`); 26-250 candidates are menus, beyond that search + closest names; captures draw faction names only.
 - Readable labels (032): in-land abbreviation tiers, screen-space height bounds, per-role overlap resolution, hover/tap full name. 037: at close zoom faction labels follow the province placement rules. 039: subordinate (conquered) territory labels render at 45% opacity at province zoom and ramp to 100% at close zoom in the viewer; round captures pin the absorber faction label and frame by main pieces (excluding tiny distant outlier islands); tiny pure-island territories (`<= 1.2%` map side) get Pacific-style dashed maritime borders in viewer and capture. 041: captures drop conquered labels and the label dimming.
 
