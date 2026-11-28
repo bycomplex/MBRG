@@ -38,3 +38,28 @@
   after, base on the host. Deployed as a spare Coolify app on branch `feat/040-capture-perf`; results are read from its logs.
 - Cherry-picked `3b72ff1` (`MBRG_CHROME_NO_SANDBOX`, also in PR #111); the two are the same patch and merge cleanly.
 - Branch `feat/040-capture-perf`, PR #110 open, not merged. Next: read the host measurements, fold them into the table, delete the spare app.
+
+## Entry: measurements on the Coolify host (4 vCPU Haswell, 7.7 GB, Linux, live server beside it)
+Throwaway app `factionfall-capture-perf`, branch `feat/040-capture-perf`, order base / after / after / base, 3 runs each, cold
+Chrome per run. Median ms per pass (pass 1 / pass 2); peak = sum of RSS of chrome-headless-shell processes (overstates: shared
+pages count per process). Each pass uses its own match, so the two viewers never see the same seed.
+
+| map | frame | base | after | peak MB base / after |
+|---|---|---|---|---|
+| dev | round | 5113 / 4494 | 3844 / 3775 | 743 / 725 |
+| dev | full | 5972 / 6223 | 6935 / 5796 | 724 / 731 |
+| world-countries | round | 9051 / 8916 | 9492 (wide framing) / 3737 | 885 / 873 |
+| world-countries | full | 13859 / 13829 | 9862 / 10110 | 1103 / 1078 |
+| world-1815 | round | 10958 / 10157 | 4945 / 4966 | 966 / 944 |
+| world-1815 | full | 19983 / 19623 | 16570 / 17144 | 1374 / 1421 |
+
+- The saving depends on the framing of the round: pass 1 of world-countries had a whole-world frame (Russia's absorption), so
+  every region is in scope and the time equals the base (9.5 s); pass 2 framed Scandinavia and took 3.7 s. Worst case = base.
+- The host is not faster than the dev machine: a tiny map (`dev`) already takes 3.7-5 s, so the fixed cost (Chrome start + page +
+  readback) is ~3.5 s and leaves ~1.5 s for layout and drawing under the 5 s goal.
+- Harness fix found on the way: the server rate-limits anonymous reads to 120 a minute per address and the run polled past it, so
+  captures got 429; the script now lifts `MBRG_LIMIT_ANONYMOUS`.
+- `spain-municipios` (imported) fails in capture mode on both viewers (`data-capture=error`, no HTTP or script error): it is not
+  caused by this spec; the likely cause is `checkCapabilities` or another gate of `draw()` under SwiftShader. Not investigated.
+- Branch `feat/040-capture-perf`, PR #110 open, not merged. Next: decide the wide-framing worst case and the municipios failure;
+  delete the throwaway Coolify app `gfji1mmh0nmklnfvmgtwa4uc` and its volume `gfji1mmh0nmklnfvmgtwa4uc-perf-maps` (needs the user's OK).
