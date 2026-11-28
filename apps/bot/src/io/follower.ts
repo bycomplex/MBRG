@@ -3,15 +3,17 @@
 // before the save throws, the stream is re-opened after the backoff and the same event is tried again; an event whose number is
 // not above the saved one is never announced again (a restart or a re-sent event). The bot never asks for a future round.
 import { readEvent } from '@mbrg/protocol';
-import { COUNTDOWN_STEP, advanceFollow, buildAnnouncement, closedMessage, closesPhase, countdownMessage, endsFollowing, needOf, openPhaseSeconds } from '../core/announce';
-import type { Extras } from '../core/announce';
-import type { OutMessage } from '../core/model';
+import { COUNTDOWN_STEP, advanceFollow, buildAnnouncement, closedMessage, closesPhase, countdownMessage, endsFollowing, lateByMs, needOf, openPhaseSeconds, serverTimeOf } from '../core/announce';
+import type { Extras, TimeAnchor } from '../core/announce';
+import { IMAGE_WAIT_MS } from '../core/capture';
+import type { ImageFile, OutMessage } from '../core/model';
 import { nameBook } from '../core/names';
 import type { NameBook } from '../core/names';
 import { summarizeWinners } from '../core/results';
 import type { SseFrame } from '../core/sse-parser';
 import type { Boards } from './boards';
-import type { CaptureService } from './capture';
+import { realAfter } from './capture';
+import type { After, CaptureService } from './capture';
 import { registerSent } from './boards';
 import type { ServerClient } from './server-client';
 import type { StateStore } from './state-file';
@@ -71,6 +73,10 @@ export interface FollowerOptions {
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** The repeating timer of the countdown (injected by the tests). */
   readonly every?: Every;
+  /** Spec 041 FR-754: the one-shot timer of the wait for a round image (injected by the tests). */
+  readonly after?: After;
+  /** The bot's clock in ms, to tell how late a countdown message is posted (spec 041 FR-756); injected by the tests. */
+  readonly now?: () => number;
 }
 
 export interface Follower {
@@ -87,6 +93,10 @@ export function createFollower(options: FollowerOptions): Follower {
   const { client, store, poster, names, boards, log } = options;
   const running = new Map<string, AbortController>();
   const every = options.every ?? everyMs;
+  const after = options.after ?? realAfter;
+  const now = options.now ?? Date.now;
+  /** The server instant and the bot's clock at the last event of each channel: how late a message is posted is measured against it. */
+  const anchors = new Map<string, TimeAnchor>();
   interface Countdown {
     readonly cancel: () => void;
     readonly messageId: string;
@@ -190,35 +200,58 @@ export function createFollower(options: FollowerOptions): Follower {
       return;
     }
     const { event } = read;
-    // Spec 038 FR-717, FR-719: a received round is revealed, and its image is asked for at once (it runs while the announcement is read and posted).
+    // How late this event is handled against the last one (spec 041 FR-756): a wait for an image is not the server's time.
+    const handledAt = now();
+    const serverTime = serverTimeOf(event);
+    const lateMs = lateByMs(anchors.get(channelId), handledAt, serverTime);
+    if (serverTime !== undefined) anchors.set(channelId, { server: serverTime, bot: handledAt });
+    // Spec 038 FR-717, FR-719: a received round is revealed, and its image is asked for at once (it runs while the announcement is read).
+    // Spec 041 FR-753, FR-754: the announcement waits for it at most IMAGE_WAIT_MS from now, then goes out as it is.
     let shot: Promise<Uint8Array | undefined> | undefined;
+    let limit: Promise<undefined> | undefined;
+    let cancelLimit: (() => void) | undefined;
     if (event.type === 'round-applied' && options.capture !== undefined) {
       options.capture.reveal(entry.matchId, event.round);
       shot = options.capture.request({ matchId: entry.matchId, mapId: entry.mapId, round: event.round, frame: 'round' });
+      limit = new Promise<undefined>((resolve) => {
+        cancelLimit = after(IMAGE_WAIT_MS, () => resolve(undefined));
+      });
     }
-    const extras = await extrasFor(channelId, entry.matchId, needOf(event, entry));
-    const book = await names.get(entry.mapId);
-    const messages = buildAnnouncement(event, { follow: entry, names: book, ...(options.viewerUrl === undefined ? {} : { viewerUrl: options.viewerUrl }) }, extras);
-    const seconds = openPhaseSeconds(event);
+    let messages: OutMessage[];
+    try {
+      const extras = await extrasFor(channelId, entry.matchId, needOf(event, entry));
+      const book = await names.get(entry.mapId);
+      messages = buildAnnouncement(event, { follow: entry, names: book, ...(options.viewerUrl === undefined ? {} : { viewerUrl: options.viewerUrl }) }, extras);
+    } catch (error) {
+      cancelLimit?.();
+      throw error;
+    }
+    const seconds = openPhaseSeconds(event, lateMs);
+    let image: ImageFile | undefined;
+    if (shot !== undefined && limit !== undefined && event.type === 'round-applied') {
+      const png = await Promise.race([shot, limit]);
+      cancelLimit?.();
+      if (png === undefined) log('image-missing');
+      else image = { name: `round-${event.round}.png`, data: png };
+    }
     let firstId: string | undefined;
     for (const [i, message] of messages.entries()) {
       // The first label already shows the seconds when the schedule is known.
-      const id = await poster.post(channelId, i === 0 && seconds !== undefined ? countdownMessage(message, seconds) : message);
+      const base = i === 0 && seconds !== undefined ? countdownMessage(message, seconds) : message;
+      let id: string | undefined;
+      if (i === 0 && image !== undefined) {
+        // FR-753, FR-755: the announcement carries its image; a post Discord refuses is made once more without it, never dropped.
+        try {
+          id = await poster.post(channelId, { ...base, image });
+        } catch {
+          log('image-post-failed');
+          id = await poster.post(channelId, base);
+        }
+      } else {
+        id = await poster.post(channelId, base);
+      }
       if (i === 0) firstId = id;
       registerSent(boards, channelId, id, message);
-    }
-    // FR-718: the image is added by an edit when it is ready; no image, a refused edit or a closed channel leave the announcement as it is.
-    const announced = messages[0];
-    if (shot !== undefined && firstId !== undefined && announced !== undefined && event.type === 'round-applied') {
-      const name = `round-${event.round}.png`;
-      void shot.then(async (png) => {
-        if (png === undefined) return;
-        try {
-          await poster.edit(channelId, firstId as string, { ...announced, image: { name, data: png } });
-        } catch {
-          log('image-edit-failed');
-        }
-      });
     }
     // The channel may have been stopped or replaced while this event was being read and posted: then nothing is saved.
     const current = store.get(channelId);
@@ -246,7 +279,10 @@ export function createFollower(options: FollowerOptions): Follower {
       signal: controller.signal,
       sleep: options.sleep ?? sleepMs,
       log,
-      onDrop: () => stopCountdown(channelId),
+      onDrop: () => {
+        stopCountdown(channelId);
+        anchors.delete(channelId);
+      },
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     });
   }
@@ -255,6 +291,7 @@ export function createFollower(options: FollowerOptions): Follower {
     running.get(channelId)?.abort();
     running.delete(channelId);
     stopCountdown(channelId);
+    anchors.delete(channelId);
     store.retire(channelId);
   }
 

@@ -6,6 +6,13 @@ export const DISCORD = Object.freeze({
   buttonsPerRow: 5,
   optionsPerMenu: 25,
   labelChars: 100,
+  /** Select menus in one message (one per row, five rows). */
+  menusPerMessage: 5,
+  /** Spec 041 FR-745: the most candidates offered as menus (ten menus in two private messages); beyond it the search window. */
+  menuCandidates: 250,
+  placeholderChars: 150,
+  /** The title and the label of a text window. */
+  modalChars: 45,
 });
 
 /** The text cut to `max` characters, the last one a dot when something was removed. */

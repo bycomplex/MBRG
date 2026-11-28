@@ -81,8 +81,16 @@ export interface SelectOption {
 }
 
 /** What an interaction is answered with. `text`, `select` and `modal` are seen only by the member; `channel` is public. */
+export interface SelectMenu {
+  readonly customId: string;
+  readonly placeholder: string;
+  readonly options: readonly SelectOption[];
+}
+
 export type Reply =
   | { readonly type: 'text'; readonly text: string }
+  /** Spec 041 FR-745: several menus, at most five per private message; the first message carries the question, the others a short line. */
+  | { readonly type: 'menus'; readonly messages: readonly { readonly text: string; readonly menus: readonly SelectMenu[] }[] }
   | { readonly type: 'channel'; readonly messages: readonly OutMessage[] }
   /** Spec 038 FR-720: the image of the current map, seen only by the member. */
   | { readonly type: 'image'; readonly image: ImageFile }

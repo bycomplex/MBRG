@@ -12,15 +12,12 @@ export interface LabelContextParams {
   readonly closeDetailStart: number;
   /** Scale (at detail = 1) where subordinate territory labels reach 100% opacity (FR-727). */
   readonly closeDetailFull: number;
-  /** Opacity factor for dimmed (non-absorber) labels in round-capture mode (FR-728). */
-  readonly captureDimAlpha: number;
 }
 
 export const LABEL_CONTEXT_PARAMS: LabelContextParams = {
   subordinateMinAlpha: 0.45,
   closeDetailStart: 3.0,
   closeDetailFull: 4.5,
-  captureDimAlpha: 0.35,
 };
 
 /**
@@ -55,17 +52,20 @@ export interface LabelContextInput {
   readonly texts: LabelTexts;
   readonly scale: number;
   readonly detail?: number;
-  /** Non-empty set of lit faction indices during round-capture mode (FR-728); absent in the regular viewer. */
-  readonly captureLit?: ReadonlySet<number>;
+  /**
+   * Present in capture mode only (spec 041 FR-758, FR-759): `lit` holds the absorber of the round (empty for round 0 or when the
+   * round has none). The regular viewer never sets it.
+   */
+  readonly capture?: { readonly lit: ReadonlySet<number> };
   readonly fadeStart?: number;
 }
 
 /**
- * Applies Spec 039 opacity and focus rules to resolved or round label draws (FR-727, FR-728):
- * - Subordinate territories soften at province zoom and ramp to 100% at close zoom (viewer + capture).
- * - In round-capture mode, dimmed (non-absorber) labels attenuate to `captureDimAlpha`, the absorber's faction label
- *   is pinned visible at 100% even above `fadeStart`, and its homeland territory label is suppressed when pinned so
- *   the absorber name is never drawn twice.
+ * Applies the label context rules to resolved or round label draws:
+ * - Viewer (spec 039 FR-727, FR-760): subordinate territories soften at province zoom and ramp to 100% at close zoom.
+ * - Capture mode (spec 041 FR-758, FR-759): factions only. The labels of conquered (subordinate) territories are not drawn at all,
+ *   no label is dimmed, the absorber's faction label is pinned visible at 100% even above `fadeStart`, and its homeland territory
+ *   label is suppressed when pinned so the absorber name is never drawn twice.
  */
 export function applyLabelContext(
   draws: readonly ReadableDraw[],
@@ -74,38 +74,25 @@ export function applyLabelContext(
 ): ReadableDraw[] {
   const detail = ctx.detail ?? 1;
   const subFactor = subordinateAlphaFactor(ctx.scale, detail, params);
-  const captureActive = ctx.captureLit !== undefined && ctx.captureLit.size > 0;
+  const lit = ctx.capture?.lit;
   const fadeStart = (ctx.fadeStart ?? LABEL_PARAMS.fadeStart) * detail;
-  const pinAbsorber = captureActive && ctx.scale >= fadeStart;
+  const pinAbsorber = lit !== undefined && lit.size > 0 && ctx.scale >= fadeStart;
 
   const out: ReadableDraw[] = [];
   for (const d of draws) {
     if (d.role === 'faction') {
-      if (!captureActive) {
-        out.push(d);
-        continue;
-      }
-      const lit = d.id !== undefined && ctx.captureLit!.has(d.id);
-      if (lit) {
-        out.push(pinAbsorber ? { ...d, pinned: true } : d);
-      } else {
-        out.push({ ...d, factor: d.factor * params.captureDimAlpha });
-      }
+      out.push(pinAbsorber && d.id !== undefined && lit.has(d.id) ? { ...d, pinned: true } : d);
       continue;
     }
 
     const entry = d.id;
-    const owner = entry !== undefined && entry > 0 ? (ctx.table[entry] ?? 0) : 0;
     const subordinate = entry !== undefined && isSubordinateTerritory(entry, ctx.table, ctx.texts);
 
-    if (captureActive) {
-      const lit = owner > 0 && ctx.captureLit!.has(owner);
-      if (lit) {
-        if (pinAbsorber && !subordinate) continue;
-        out.push(subordinate ? { ...d, factor: d.factor * subFactor } : d);
-      } else {
-        out.push({ ...d, factor: d.factor * params.captureDimAlpha });
-      }
+    if (lit !== undefined) {
+      if (subordinate) continue;
+      const owner = entry !== undefined && entry > 0 ? (ctx.table[entry] ?? 0) : 0;
+      if (pinAbsorber && owner > 0 && lit.has(owner)) continue;
+      out.push(d);
       continue;
     }
 
