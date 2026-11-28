@@ -5,7 +5,7 @@
 cd /app || exit 1
 nproc
 grep -m1 'model name' /proc/cpuinfo
-uptime
+cat /proc/loadavg
 EXTRA=""
 for dir in /maps/*/; do
   [ -f "${dir}map.json" ] && EXTRA="${EXTRA:+$EXTRA,}$(basename "$dir" | sed 's/-[0-9]*$//')=${dir%/}"
