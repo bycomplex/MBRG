@@ -69,3 +69,12 @@ pages count per process). Each pass uses its own match, so the two viewers never
 - `spain-municipios` capture failure explained: `checkCapabilities` needs `maxTextureSize >= territories + 1` (8779) and
   SwiftShader reports 8192 (real GPUs 16384). Checked with the real package: parse, `checkPackage`, `checkCounts` and colors pass.
 - Two follow-ups queued in `docs/board.md` (wide-frame capture; maps over 8192 territories). PR #110 stays as is, not merged.
+
+## Entry: merged origin/main (specs 041, 112, Coolify deploy) into the branch
+- Conflicts: `capture-main.ts` (`start` now sets both `layoutForCamera: true` and 041's `factionLabelsOnly: true`),
+  `map-view.ts` (both options kept), MEMORY.md, `docs/board.md` (kept the 040 row and the two follow-up rows, dropped the placeholder
+  row of the orchestrator), `docs/lessons/bot.md` (both lessons).
+- 041 filters labels at draw time (`applyLabelContext`), after the layout, so the camera-scoped layout and the faction-only capture
+  compose; not re-measured on pixels after 041 (scoped == whole layout is covered by `layout-scope.test.ts`).
+- `npm run typecheck` green; `npm test` 7037 passed, 8 skipped (490 files).
+- Branch `feat/040-capture-perf`, PR #110 open, not merged (merging deploys to production; only on the user's word).
