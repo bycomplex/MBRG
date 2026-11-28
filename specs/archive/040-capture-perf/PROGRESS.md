@@ -30,3 +30,11 @@
 - `origin/main` (039, #109) merged into the branch; conflicts only in `MEMORY.md`, `docs/board.md` and one line of `map-view.ts` (039 gave `cameraFor` a second argument `pieces`; `first` uses it). `npm run typecheck` green.
 - Pixel identity re-checked against a build of `origin/main` (same match, `cmp`): dev round 2 / full 3, world-countries round 1 and 3 / full 3, world-1815 round 3 / full 2: byte-identical (7 of 7). In page (lighter load), main -> this branch: world-countries round 5.6-6.1 s -> 1.9-2.5 s, world-1815 round 6.0 -> 2.0 s (039's main-piece framing makes the view smaller too), world-countries full 8.3 -> 5.4 s, world-1815 full 12.6 -> 9.8 s.
 - Branch `feat/040-capture-perf`. State: implemented, PR open. Next step: the user's word to merge.
+
+## Entry: capture-perf on the Coolify host (Linux)
+- `capture-perf.ts` now runs on Linux too (memory from `/proc/<pid>/statm`, process-group kill, `MBRG_CHROME_NO_SANDBOX`).
+- `deploy/capture-perf.Dockerfile` + `deploy/capture-perf.sh`: a throwaway image that builds the viewer twice (this branch;
+  and the same code with `layoutForCamera: false`, i.e. the whole-world layout as before spec 040) and times base, after,
+  after, base on the host. Deployed as a spare Coolify app on branch `feat/040-capture-perf`; results are read from its logs.
+- Cherry-picked `3b72ff1` (`MBRG_CHROME_NO_SANDBOX`, also in PR #111); the two are the same patch and merge cleanly.
+- Branch `feat/040-capture-perf`, PR #110 open, not merged. Next: read the host measurements, fold them into the table, delete the spare app.

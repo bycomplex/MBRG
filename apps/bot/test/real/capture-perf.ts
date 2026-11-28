@@ -8,10 +8,11 @@
 //   MBRG_PERF_RUNS  captures per map and frame (default 3)
 //   MBRG_PERF_FULL  `1` also times the full-map image
 //   MBRG_PERF_VIEWER_PORT  port of the viewer preview (default 5173; use another one when that port is taken)
-// It starts and stops its own server (port 8787) and viewer preview.
+//   MBRG_CHROME_NO_SANDBOX  `1` starts Chrome with --no-sandbox (a container on a host without user namespaces)
+// It starts and stops its own server (port 8787) and viewer preview. Runs on Windows and Linux.
 import { execFileSync, spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCaptureService, realAfter } from '../../src/io/capture';
@@ -30,6 +31,7 @@ const OPERATOR = 'operator-credential-for-the-capture-perf-run-0123456789';
 const SERVER = 'http://127.0.0.1:8787';
 const VIEWER_PORT = process.env.MBRG_PERF_VIEWER_PORT ?? '5173';
 const VIEWER = `http://localhost:${VIEWER_PORT}/`;
+const WINDOWS = process.platform === 'win32';
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 const maps: Record<string, string> = { dev: join(ROOT, 'maps', 'dev'), 'world-countries': join(ROOT, 'maps', 'world-countries') };
@@ -40,14 +42,16 @@ for (const item of (process.env.MBRG_PERF_MAPS ?? '').split(',')) {
 
 const children: ChildProcess[] = [];
 function start(args: string[], cwd: string, env: Record<string, string> = {}): void {
-  const child = spawn(process.execPath, args, { cwd, env: { ...process.env, ...env }, stdio: 'ignore' });
+  // On Linux each child leads its own process group, so stopAll can end its whole tree.
+  const child = spawn(process.execPath, args, { cwd, env: { ...process.env, ...env }, stdio: 'ignore', detached: !WINDOWS });
   children.push(child);
 }
 function stopAll(): void {
   for (const child of children) {
     if (child.pid === undefined) continue;
     try {
-      execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+      if (WINDOWS) execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+      else process.kill(-child.pid, 'SIGKILL');
     } catch {
       // already gone
     }
@@ -67,7 +71,23 @@ async function until(check: () => Promise<boolean>, ms: number, what: string): P
   throw new Error(`timed out waiting for ${what}`);
 }
 
+// Linux: resident set of every chrome-headless-shell process (statm pages of 4 KiB; the command name is cut to 15 characters).
+function browserMbLinux(): number {
+  let pages = 0;
+  for (const pid of readdirSync('/proc')) {
+    if (!/^\d+$/.test(pid)) continue;
+    try {
+      if (!readFileSync(`/proc/${pid}/comm`, 'utf8').startsWith('chrome-headless')) continue;
+      pages += Number(readFileSync(`/proc/${pid}/statm`, 'utf8').split(' ')[1]);
+    } catch {
+      // the process ended between the listing and the read
+    }
+  }
+  return (pages * 4) / 1024;
+}
+
 function browserMb(): number {
+  if (!WINDOWS) return browserMbLinux();
   try {
     const out = execFileSync('tasklist', ['/FI', 'IMAGENAME eq chrome-headless-shell.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' });
     let kb = 0;
@@ -119,7 +139,7 @@ async function main(): Promise<void> {
       for (let run = 1; run <= RUNS; run++) {
         const service = createCaptureService({
           viewerUrl: VIEWER,
-          driver: createChromeDriver(CHROME as string),
+          driver: createChromeDriver(CHROME as string, process.env.MBRG_CHROME_NO_SANDBOX === '1'),
           mapSize: async (id) => pngSize(new Uint8Array(await (await fetch(`${SERVER}/maps/${id}/ids.png`)).arrayBuffer())),
           after: realAfter,
           log: (code) => console.log('log', code),
