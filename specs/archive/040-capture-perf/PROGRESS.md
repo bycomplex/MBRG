@@ -63,3 +63,9 @@ pages count per process). Each pass uses its own match, so the two viewers never
   caused by this spec; the likely cause is `checkCapabilities` or another gate of `draw()` under SwiftShader. Not investigated.
 - Branch `feat/040-capture-perf`, PR #110 open, not merged. Next: decide the wide-framing worst case and the municipios failure;
   delete the throwaway Coolify app `gfji1mmh0nmklnfvmgtwa4uc` and its volume `gfji1mmh0nmklnfvmgtwa4uc-perf-maps` (needs the user's OK).
+
+## Entry: cleanup and follow-ups (user decisions)
+- The throwaway Coolify app, its volume, container and build images are deleted; production apps untouched.
+- `spain-municipios` capture failure explained: `checkCapabilities` needs `maxTextureSize >= territories + 1` (8779) and
+  SwiftShader reports 8192 (real GPUs 16384). Checked with the real package: parse, `checkPackage`, `checkCounts` and colors pass.
+- Two follow-ups queued in `docs/board.md` (wide-frame capture; maps over 8192 territories). PR #110 stays as is, not merged.
