@@ -1,5 +1,8 @@
 // Subordinate territory label opacity ramp and round-capture label focus (spec 039 FR-727, FR-728, NFR-192).
 // Pure, deterministic, no DOM or clock. Does not touch the label placement/layout algorithm.
+import { scaledFade } from './detail-scale';
+import { labelAlpha } from './label-frame';
+import type { AnyLabelDraw } from './label-frame';
 import type { LabelTexts } from './label-input';
 import { LABEL_PARAMS } from './label-params';
 import type { ReadableDraw } from './label-readable';
@@ -56,7 +59,11 @@ export interface LabelContextInput {
    * Present in capture mode only (spec 041 FR-758, FR-759): `lit` holds the absorber of the round (empty for round 0 or when the
    * round has none). The regular viewer never sets it.
    */
-  readonly capture?: { readonly lit: ReadonlySet<number> };
+  readonly capture?: {
+    readonly lit: ReadonlySet<number>;
+    /** Spec 042: pin the absorber's faction label at any zoom (a round capture always names who annexed). */
+    readonly pinAlways?: boolean;
+  };
   readonly fadeStart?: number;
 }
 
@@ -76,7 +83,7 @@ export function applyLabelContext(
   const subFactor = subordinateAlphaFactor(ctx.scale, detail, params);
   const lit = ctx.capture?.lit;
   const fadeStart = (ctx.fadeStart ?? LABEL_PARAMS.fadeStart) * detail;
-  const pinAbsorber = lit !== undefined && lit.size > 0 && ctx.scale >= fadeStart;
+  const pinAbsorber = lit !== undefined && lit.size > 0 && (ctx.scale >= fadeStart || ctx.capture?.pinAlways === true);
 
   const out: ReadableDraw[] = [];
   for (const d of draws) {
@@ -97,6 +104,33 @@ export function applyLabelContext(
     }
 
     out.push(subordinate ? { ...d, factor: d.factor * subFactor } : d);
+  }
+  return out;
+}
+
+/** Spec 042: the strength of every name that is not about the round in a capture, and the share of its normal opacity below which it is left out. */
+export const CAPTURE_QUIET_ALPHA = 0.4;
+export const CAPTURE_SHOWN_FROM = 0.5;
+
+/**
+ * Spec 042 FR (capture labels): a capture is one fixed picture, so a name is either there or not, never half-faded by the zoom. A name the
+ * viewer would draw at half its opacity or more is drawn at `quiet` strength; a name the viewer would draw fainter is left out; the names
+ * of the round (pinned: the absorber, the annexed land) are drawn at full strength.
+ */
+export function captureLabelStrength(
+  drawn: readonly AnyLabelDraw[],
+  scale: number,
+  detail = 1,
+  quiet: number = CAPTURE_QUIET_ALPHA,
+  params: { fadeStart: number; fadeFull: number } = LABEL_PARAMS,
+): ReadableDraw[] {
+  const fade = scaledFade(params, detail);
+  const out: ReadableDraw[] = [];
+  for (const d of drawn) {
+    const pinned = (d as { pinned?: true }).pinned === true;
+    const alpha = labelAlpha(d, scale, fade);
+    if (alpha < CAPTURE_SHOWN_FROM) continue;
+    out.push(pinned ? ({ ...d, factor: 1 } as ReadableDraw) : ({ ...d, pinned: true, factor: quiet } as ReadableDraw));
   }
   return out;
 }

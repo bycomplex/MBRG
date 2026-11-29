@@ -128,19 +128,54 @@ export function mainAnnexationBox(pieces: PieceIndex, wanted: ReadonlySet<number
   return { x0, y0, x1, y1 };
 }
 
+/** Spec 042: the least width of a round frame as a share of the map's, and how far around the annexed land the absorber's own land counts. */
+export const ANNEX_MIN_WIDTH = 0.03;
+export const ANNEX_REACH = 0.01;
+
+/**
+ * Spec 042: the box of a round capture. It always holds the main pieces of the annexed land (`transferred`, entry indices) and, around
+ * them, the part of the absorber's other land that lies within `reach` map units of that box, so the reader sees the conquest and the
+ * conqueror's land beside it, never the whole of a far-flung empire. Half-open; undefined when the annexed land has no pixel.
+ */
+export function annexationFrameBox(pieces: PieceIndex, transferred: ReadonlySet<number>, absorber: ReadonlySet<number>, reach: number): Box | undefined {
+  const core = mainAnnexationBox(pieces, transferred);
+  if (core === undefined) return undefined;
+  const r = Math.max(reach, 0.5 * Math.max(core.x1 - core.x0, core.y1 - core.y0));
+  const wx0 = core.x0 - r;
+  const wy0 = core.y0 - r;
+  const wx1 = core.x1 + r;
+  const wy1 = core.y1 + r;
+  let { x0, y0, x1, y1 } = core;
+  for (let p = 0; p < pieces.entryOf.length; p++) {
+    const entry = pieces.entryOf[p]!;
+    if (!absorber.has(entry) || transferred.has(entry)) continue;
+    const b = p * 4;
+    const px0 = Math.max(pieces.box[b]!, wx0);
+    const py0 = Math.max(pieces.box[b + 1]!, wy0);
+    const px1 = Math.min(pieces.box[b + 2]! + 1, wx1);
+    const py1 = Math.min(pieces.box[b + 3]! + 1, wy1);
+    if (px0 >= px1 || py0 >= py1) continue;
+    if (px0 < x0) x0 = px0;
+    if (py0 < y0) y0 = py0;
+    if (px1 > x1) x1 = px1;
+    if (py1 > y1) y1 = py1;
+  }
+  return { x0, y0, x1, y1 };
+}
+
 /**
  * The camera of a capture for a drawing area (CSS pixels, no inset). The full map is the viewer's default view. The round frame is the
- * annexation `box` widened by 15 % of its larger side on each side, at least 20 % of the map width wide, grown to the aspect of the
- * area and moved to stay inside the map; a frame the map cannot hold at that aspect is the full map.
+ * annexation `box` widened by 15 % of its larger side on each side, at least `minWidth` of the map width wide (20 % unless given),
+ * grown to the aspect of the area and moved to stay inside the map; a frame the map cannot hold at that aspect is the full map.
  */
-export function captureCamera(frame: CaptureFrame, box: Box | undefined, image: ImageSize, area: Viewport): Camera {
+export function captureCamera(frame: CaptureFrame, box: Box | undefined, image: ImageSize, area: Viewport, minWidth: number = CAPTURE_MIN_WIDTH): Camera {
   const full = initialCamera(image, area);
   if (frame === 'full' || box === undefined) return full;
   const w = box.x1 - box.x0;
   const h = box.y1 - box.y0;
   const margin = CAPTURE_MARGIN * Math.max(w, h);
   const aspect = area.width / area.height;
-  const wide = Math.max(w + 2 * margin, CAPTURE_MIN_WIDTH * image.w, (h + 2 * margin) * aspect);
+  const wide = Math.max(w + 2 * margin, minWidth * image.w, (h + 2 * margin) * aspect);
   const high = wide / aspect;
   if (wide >= image.w || high >= image.h) return full;
   const x = Math.min(Math.max((box.x0 + box.x1) / 2, wide / 2), image.w - wide / 2);

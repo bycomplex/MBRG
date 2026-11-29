@@ -15,7 +15,7 @@ import type { EntryIndex } from '../core/entries';
 import { frontField } from '../core/front';
 import type { FrontField } from '../core/front';
 import { buildIslandClusters, resolveIslandMarkers } from '../core/island-markers';
-import { applyLabelContext } from '../core/label-context';
+import { applyLabelContext, captureLabelStrength } from '../core/label-context';
 import type { AnyLabelDraw, RoundLabels, StepLabels } from '../core/label-frame';
 import { labelTexts } from '../core/label-input';
 import type { Counts } from '../core/label-counts';
@@ -126,6 +126,8 @@ export interface MapViewInput {
     layoutForCamera?: boolean;
     /** Spec 041: a capture draws faction names only (no conquered-territory label, no dimmed label); the regular viewer never sets it. */
     factionLabelsOnly?: boolean;
+    /** Spec 042: a round capture outlines these territories (the land annexed in the round), and quiets every name that is not the absorber's. */
+    annexedIds?: readonly TerritoryId[];
   };
   /** Called after every frame the loop draws (the debug scene measures frame times here). */
   onFrame?: (nowMs: number) => void;
@@ -189,6 +191,9 @@ export function createMapView(input: MapViewInput): MapView {
   const colorList = factionColorList(map, input.colors);
   const mapScene = createMapScene(index, colorList, toMapTheme(THEME));
   const owners = factionIndexOf(map);
+  const annexed: ReadonlySet<number> | undefined =
+    start.annexedIds === undefined ? undefined : new Set(start.annexedIds.flatMap((id) => index.indexOf.get(id) ?? []));
+  mapScene.setMarked(annexed);
   const renderer = attachRenderer(canvas, mapScene);
   const labelLayer = attachLabelLayer(labelCanvas);
 
@@ -423,9 +428,12 @@ export function createMapView(input: MapViewInput): MapView {
         texts,
         scale: camera.scale,
         detail,
-        ...(start.factionLabelsOnly === true ? { capture: { lit: new Set(start.marks?.lit ?? []) } } : {}),
+        ...(start.factionLabelsOnly === true
+          ? { capture: { lit: new Set(start.marks?.lit ?? []), ...(annexed === undefined ? {} : { pinAlways: true }) } }
+          : {}),
       });
       drawn = resolveFrameLabels(contextual, camera, viewport, READABLE_PARAMS, detail);
+      if (annexed !== undefined) drawn = captureLabelStrength(drawn, camera.scale, detail);
     }
     mapScene.setTour(undefined);
     lastFrame = undefined;
