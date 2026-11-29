@@ -3,16 +3,17 @@
 // draws the state after round k and then tells the page's state to the capturing browser: `data-capture` on the document element is
 // "ready" once the frame is complete (map, labels, marks) or "error" when the match or the round cannot be shown.
 import type { MapData, PresentationData } from '@mbrg/shared';
-import { ANNEX_MIN_WIDTH, ANNEX_REACH, annexationFrameBox, captureCamera, captureMarks, mainAnnexationBox } from '../core/capture';
+import { captionOf, captureCamera, captureMarks, roundFrame } from '../core/capture';
 import type { CaptureRequest } from '../core/capture';
 import { checkCapabilities, checkCounts } from '../core/capabilities';
 import type { Camera } from '../core/camera';
 import { assignFactionColors } from '../core/colors';
-import { factionColorList, factionIndexOf, ownerTable } from '../core/entries';
+import { factionIndexOf } from '../core/entries';
 import type { EntryIndex } from '../core/entries';
 import { ownersOf } from '../core/live-rounds';
 import { checkPackage, parsePackage } from '../core/package';
 import type { PieceIndex } from '../core/regions';
+import type { Box } from '../core/tour-camera';
 import { THEME } from '../core/theme';
 import { probeCapabilities } from '../render/renderer';
 import { loadCapture } from './capture-load';
@@ -63,34 +64,26 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   const absorber = data.record === undefined ? undefined : factionIndexOf(map).get(data.record.absorber);
   const marks = captureMarks(request.round, absorber);
   const area = { width: canvas.clientWidth, height: canvas.clientHeight };
-  // PROTOTYPE (spec 042): ?style=a|b|c picks the option shown; the final build keeps one.
-  const style = new URLSearchParams(location.search).get('style') ?? 'old';
-  const annexedIds = style === 'old' ? [] : (data.record?.transferred ?? []);
-  let annexed: ReadonlySet<number> | undefined;
-  // The annexation frame holds the main pieces of the absorber after round k, excluding tiny distant outlier islands (FR-716, FR-732).
+  // Spec 042: a round capture outlines the land annexed in the round (the record's `transferred`) and names who annexed whom.
+  const round = request.frame === 'round' && data.record !== undefined ? data.record : undefined;
+  const annexedIds = round?.transferred ?? [];
+  // The round frame holds the annexed land and the absorber's land around it (FR-761); without annexed land in the map, the frame of 039.
   const cameraFor = (index: EntryIndex, pieces: PieceIndex): Camera => {
-    let box;
-    let minWidth: number | undefined;
-    if (request.frame === 'round' && data.record !== undefined) {
+    let frame: { readonly box: Box | undefined; readonly minWidth: number } | undefined;
+    if (round !== undefined) {
       const wanted = new Set<number>();
       for (const [territory, faction] of owners) {
         const entry = index.indexOf.get(territory);
-        if (faction === data.record.absorber && entry !== undefined) wanted.add(entry);
+        if (faction === round.absorber && entry !== undefined) wanted.add(entry);
       }
-      if (style === 'old') {
-        box = mainAnnexationBox(pieces, wanted);
-      } else {
-        const moved = new Set<number>();
-        for (const id of annexedIds) {
-          const entry = index.indexOf.get(id);
-          if (entry !== undefined) moved.add(entry);
-        }
-        annexed = moved;
-        box = annexationFrameBox(pieces, moved, wanted, ANNEX_REACH * pkg.width);
-        minWidth = ANNEX_MIN_WIDTH;
+      const moved = new Set<number>();
+      for (const id of annexedIds) {
+        const entry = index.indexOf.get(id);
+        if (entry !== undefined) moved.add(entry);
       }
+      frame = roundFrame(pieces, moved, wanted, pkg.width);
     }
-    return captureCamera(request.frame, box, { w: pkg.width, h: pkg.height }, area, minWidth);
+    return captureCamera(request.frame, frame?.box, { w: pkg.width, h: pkg.height }, area, frame?.minWidth);
   };
   const view = createMapView({
     canvas,
@@ -102,23 +95,27 @@ async function draw(request: CaptureRequest): Promise<boolean> {
     values: pkg.values,
     colors: colors.value,
     viewport: area,
-    start: { round: request.round, owners, cameraFor, layoutForCamera: true, factionLabelsOnly: true, ...(marks === undefined ? {} : { marks }), ...(style === 'old' ? {} : { annexedIds }) },
+    start: {
+      round: request.round,
+      owners,
+      cameraFor,
+      layoutForCamera: true,
+      factionLabelsOnly: true,
+      ...(marks === undefined ? {} : { marks }),
+      ...(round === undefined ? {} : { annexedIds, quietNames: true }),
+    },
   });
   view.paint(0);
-  if ((style === 'b' || style === 'c') && data.record !== undefined && request.frame === 'round') {
+  if (round !== undefined) {
     const nameOf = (id: number): string => presentation.factions.find((f) => f.id === id)?.name ?? '';
-    const lit = colors.value.get(data.record.absorber) ?? [255, 255, 255];
-    addCaption(nameOf(data.record.absorber), nameOf(data.record.eliminated), lit);
-    if (style === 'c') {
-      const table = ownerTable(view.index, owners, factionIndexOf(map));
-      addLocator(view, table, factionColorList(map, colors.value), annexed ?? new Set(), absorber ?? 0, area, { w: pkg.width, h: pkg.height });
-    }
+    addCaption(captionOf(nameOf(round.absorber), nameOf(round.eliminated)), colors.value.get(round.absorber) ?? [255, 255, 255]);
   }
   await painted();
   return true;
 }
 
-function addCaption(absorber: string, victim: string, lit: readonly number[]): void {
+/** Spec 042 FR-765: the caption bar over the foot of the image: the absorber's colour, who annexed, the verb, who was annexed. */
+function addCaption(parts: ReturnType<typeof captionOf>, lit: readonly number[]): void {
   const bar = document.createElement('div');
   bar.style.cssText =
     'position:absolute;left:0;right:0;bottom:0;height:68px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 32px;background:rgba(12,9,6,0.86);color:#fff;font:600 30px "Noto Sans",sans-serif;white-space:nowrap;overflow:hidden;';
@@ -131,61 +128,10 @@ function addCaption(absorber: string, victim: string, lit: readonly number[]): v
     return el;
   };
   const verb = document.createElement('span');
-  verb.textContent = 'anexiona';
+  verb.textContent = parts.verb;
   verb.style.cssText = 'flex:none;font-weight:400;opacity:0.75;';
-  bar.append(swatch, name(absorber), verb, name(victim));
+  bar.append(swatch, name(parts.absorber), verb, name(parts.annexed));
   document.body.appendChild(bar);
-}
-
-function addLocator(
-  view: ReturnType<typeof createMapView>,
-  table: Uint16Array,
-  colorList: readonly (readonly number[])[],
-  annexed: ReadonlySet<number>,
-  absorber: number,
-  area: { width: number; height: number },
-  image: { w: number; h: number },
-): void {
-  const mw = 320;
-  const mh = Math.max(1, Math.round((mw * image.h) / image.w));
-  const canvas = document.createElement('canvas');
-  canvas.width = mw;
-  canvas.height = mh;
-  canvas.style.cssText = `position:absolute;right:20px;top:20px;width:${mw}px;height:${mh}px;border:2px solid rgba(255,255,255,0.7);background:#0c0906;`;
-  const ctx = canvas.getContext('2d')!;
-  const pixels = ctx.createImageData(mw, mh);
-  const index = view.index;
-  for (let y = 0; y < mh; y++) {
-    for (let x = 0; x < mw; x++) {
-      const cell = index.cells[Math.floor((y * image.h) / mh) * image.w + Math.floor((x * image.w) / mw)]!;
-      const kind = index.fills[cell];
-      let rgb: readonly number[] = [12, 9, 6];
-      if (kind === 'sea') rgb = [38, 52, 66];
-      else if (kind === 'land') {
-        const owner = table[cell] ?? 0;
-        const base = colorList[owner] ?? [90, 90, 90];
-        rgb = annexed.has(cell) ? [255, 255, 255] : owner === absorber ? base : base.map((c) => Math.round(c * 0.55));
-      }
-      const o = (y * mw + x) * 4;
-      pixels.data[o] = rgb[0]!;
-      pixels.data[o + 1] = rgb[1]!;
-      pixels.data[o + 2] = rgb[2]!;
-      pixels.data[o + 3] = 255;
-    }
-  }
-  ctx.putImageData(pixels, 0, 0);
-  const cam = view.camera();
-  const w = area.width / cam.scale;
-  const h = area.height / cam.scale;
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#000';
-  const rx = ((cam.x - w / 2) * mw) / image.w;
-  const ry = ((cam.y - h / 2) * mh) / image.h;
-  ctx.strokeRect(rx - 1, ry - 1, (w * mw) / image.w + 2, (h * mh) / image.h + 2);
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = '#fff';
-  ctx.strokeRect(rx, ry, (w * mw) / image.w, (h * mh) / image.h);
-  document.body.appendChild(canvas);
 }
 
 /** Starts capture mode; `request` is absent when the address was not a valid capture address. */

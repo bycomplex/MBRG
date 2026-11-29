@@ -1,6 +1,6 @@
 # Spec 042 — Clearer round captures
-Status: draft (waiting for the user's approval and pick of option 1, 2 or 3)
-Tier: Light SDD (the viewer's capture mode and, for the caption, nothing in the bot; no server, protocol, sim or shared change, no new request, no new dependency). Depends on 038 (map images), 039 (framing, label context), 040 (capture speed), 041 (faction-only captures). Ids: FR-761..FR-770, NFR-209..NFR-212 (highest in use: FR-760, NFR-208).
+Status: implemented (approved 2026-11-29, user: option 2, no locator map; verb "anexa")
+Tier: Light SDD (the viewer's capture mode and, for the caption, nothing in the bot; no server, protocol, sim or shared change, no new request, no new dependency). Depends on 038 (map images), 039 (framing, label context), 040 (capture speed), 041 (faction-only captures). Ids: FR-761..FR-769, NFR-209..NFR-212 (highest in use: FR-760, NFR-208).
 
 ## Context and goal
 The user looked at two production round images of `world-1815` (Australia, Papu, East Indies) and could not tell who had annexed whom:
@@ -19,11 +19,8 @@ Goal: a round image says at a glance who annexed (name + colour), what was annex
 - **Player / spectator in Discord**: reads the round from the image alone, also on a phone.
 - **Operator**: no slower capture, no way to see an unreceived round.
 
-## Options (pick one; screenshots in the thread, files in `.claude/review/042/opts/`)
-All three share FR-761..FR-764 and FR-768 (base). They differ in what the image adds:
-- **Option 1, focus**: base only.
-- **Option 2, focus + caption** (recommended): base + a bottom bar `■ Ngarla anexiona Thalanyji` (■ = the absorber's colour). It is the only way to name the annexed faction (its name is not drawn on the map), and the only text that survives when the absorber's own land is outside the frame (Spain / Dominica).
-- **Option 3, focus + caption + locator**: option 2 + a small whole-map thumbnail (top right, 320 px wide) with the frame marked, so a tiny territory is placed on the world.
+## Decision (user, 2026-11-29)
+Of the three options shown (1 focus; 2 focus + caption; 3 focus + caption + locator map) the user chose **option 2**: the locator map was too much and sometimes covered who annexed. The verb is "anexa" ("lo que sea más correcto"; "anexiona" was the draft).
 
 ## Functional requirements
 Base (all options), round captures of rounds >= 1 only
@@ -31,37 +28,33 @@ Base (all options), round captures of rounds >= 1 only
 - FR-762: THE annexed land SHALL be outlined in white, 3 screen pixels wide, inside its outer edge (the borders it shares with the absorber's own land are outlined too, so the reader sees what was added); the absorber stays lit and the rest of the map dimmed as in 038.
 - FR-763: THE absorber's faction name SHALL be drawn at full strength at any zoom (pinned), as 039 did above the fade zoom; the old name of the annexed land is not drawn on the map.
 - FR-764: A capture SHALL draw no half-faded name: every other name the viewer would draw at half its opacity or more is drawn at 40 %, every fainter one is left out.
-Option 2 and 3
-- FR-765: A caption bar (68 px, bottom of the image, dark) SHALL read `<absorber> anexiona <annexed>`: a colour swatch of the absorber, both names in full weight (long names cut with an ellipsis), the verb lighter. The text is one string in the viewer's strings module.
-Option 3
-- FR-766: A locator (whole map, flat faction colours, annexed land white, other land darkened, frame outlined) SHALL sit at the top right of the image, 320 px wide at the map's aspect.
+Caption
+- FR-765: A caption bar (68 px, bottom of the image, dark) SHALL read `<absorber> anexa <annexed>`: a colour swatch of the absorber, both names in full weight (long names cut with an ellipsis), the verb lighter. The text is one string in the viewer's strings module.
 All
-- FR-767: Full-map captures (`/ff mapa`), round 0 and the viewer outside capture mode SHALL be drawn exactly as today (no outline, no caption, no locator, no quieting).
+- FR-767: Full-map captures (`/ff mapa`), round 0 and the viewer outside capture mode SHALL be drawn exactly as today (no outline, no caption, no quieting).
 - FR-768: THE capture SHALL read nothing new: the record of the applied round (already read by 038) names the annexed territories; an unreceived round is still refused before any request (038 NFR-187).
 - FR-769: IF the record has no annexed territory in the map, THEN THE capture SHALL fall back to the frame of 039 (no outline).
-- FR-770: THE bot SHALL stay as it is (the image carries the caption); the embed and the 6 s wait of 041 are unchanged.
 
 ## Non-functional requirements
 - NFR-209: Framing, quieting and the caption text are pure, deterministic functions with unit tests (same match, round, frame: same image).
-- NFR-210: The shader change is gated (`uMarkOn`, like the pick outline): every other drawing is byte-identical (the pinned goldens of 004/009 pass unchanged).
-- NFR-211: Capture time does not grow: the prototype measured 1.5-3.0 s in page (the frame is smaller, so the camera-scoped layout of 040 has less to do), vs 2-6 s before; median re-measured with `capture-perf.ts` on `world-1815` and `world-countries`.
-- NFR-212: New text lives in the strings module (Spanish); `unslop-ui` pass on the caption and locator.
+- NFR-210: The shader change is gated (`uMarkOn`, like the pick outline): every other drawing is byte-identical (the pinned goldens of 004/009 pass unchanged); the bot, its embed and the 6 s wait of 041 are unchanged.
+- NFR-211: Capture time does not grow: measured with `capture-perf.ts` (cold browser, 3 runs, production build, this machine): median 2.7 s `dev`, 2.3 s `world-countries`, 2.6 s `world-1815` end to end (040 left `world-1815` at 4.0-5.5 s); the frame is smaller, so the camera-scoped layout of 040 has less to do.
+- NFR-212: New text lives in the strings module (Spanish); `unslop-ui` pass on the caption (verdict none).
 
 ## Edge cases
-- Annexed land is a few pixels (Malta, Dominica): the white outline fills it; the locator or caption carry the place and the names.
+- Annexed land is a few pixels (Malta, Dominica): the white outline fills it and the caption carries the names; the place is read from the neighbouring land (a locator map was tried and dropped).
 - Annexed territories far apart (colonial empire): the main pieces frame it (039's outlier rule), the others are outlined if they fall in the frame.
 - Absorber's own land outside the frame: its name is not drawn on the map; the caption names it; its colour fills the outlined land.
 - Absorber name overlaps nothing else that is pinned; quiet names keep the overlap rules of 032.
 - Maps whose 3 % frame is under the map's pixel size (small maps): the frame never exceeds the whole map (038 rule).
 
 ## Out of scope
-Viewer labels outside capture mode, the label layout, bot copy and menus, history/ranking images, a second image per round, the pixelated look of tiny territories (map resolution).
+Viewer labels outside capture mode, the label layout, bot copy and menus, history/ranking images, a locator map, a second image per round, the pixelated look of tiny territories (map resolution).
 
-## Done criteria
-- All FR/NFR traced to tests written first; `npm test` and `npm run typecheck` green.
-- Before/after captures under `.claude/review/042/` for `world-1815` (tribes, Papu, Maori, Dominica), `world-countries` (Malta), `spain-provinces` and `dev`, shown with the before/after slider widget; `unslop-ui` pass.
-- `Status: implemented`, spec archived to `specs/archive/042-clearer-round-captures/`; `MEMORY.md`, `docs/board.md` (also row 040 marked merged #110), `docs/lessons/web.md` and `docs/lessons/bot.md` updated; PR into `main`; merge only on the user's word (it deploys).
+## Done criteria (met)
+- FR/NFR traced to `apps/web/test/capture-annex.test.ts` (23 tests, four mutants checked); `npm run typecheck` and `npm test` green (7060 passed).
+- Before/after captures under `.claude/review/042/{before,after}/` for `world-1815` (tribes, Papu, Maori, Dominica), `world-countries` (Malta), `spain-provinces` and `dev`, shown with the slider widget; `unslop-ui` pass.
+- Spec archived to `specs/archive/042-clearer-round-captures/`; `MEMORY.md`, `docs/board.md` (row 040 marked merged #110), lessons updated; PR into `main`; merge only on the user's word (it deploys).
 
 ## Open questions
-- Which option: 1, 2 (recommended) or 3?
-- Locator corner and size (top right, 320 px) and caption wording `anexiona`: as the user wrote it; say if another verb ("anexa") is preferred.
+- None.

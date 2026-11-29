@@ -336,6 +336,8 @@ export const STRINGS = {
   hudJumpInput: 'Número de ronda (0 a {round})',
   hudJumpConfirm: 'Ir',
   hudJumpConfirmLabel: 'Confirmar salto de ronda',
+  // Round captures (spec 042): the caption bar reads `<absorber> anexa <annexed>`.
+  captureAnnexVerb: 'anexa',
 } as const;
 
 /** Fills {name} placeholders; a placeholder without a value is left as written. */

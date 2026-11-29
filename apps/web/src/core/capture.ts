@@ -4,6 +4,7 @@ import { initialCamera } from './camera';
 import type { Camera, ImageSize, Viewport } from './camera';
 import type { PieceIndex } from './regions';
 import type { Box } from './tour-camera';
+import { STRINGS } from './strings';
 import { TOUR_PARAMS } from './tour-params';
 
 /** What a capture shows: the whole map, or the annexation of the round (FR-716). */
@@ -148,7 +149,7 @@ export function annexationFrameBox(pieces: PieceIndex, transferred: ReadonlySet<
   let { x0, y0, x1, y1 } = core;
   for (let p = 0; p < pieces.entryOf.length; p++) {
     const entry = pieces.entryOf[p]!;
-    if (!absorber.has(entry) || transferred.has(entry)) continue;
+    if (!absorber.has(entry)) continue;
     const b = p * 4;
     const px0 = Math.max(pieces.box[b]!, wx0);
     const py0 = Math.max(pieces.box[b + 1]!, wy0);
@@ -161,6 +162,26 @@ export function annexationFrameBox(pieces: PieceIndex, transferred: ReadonlySet<
     if (py1 > y1) y1 = py1;
   }
   return { x0, y0, x1, y1 };
+}
+
+/**
+ * Spec 042 FR-761, FR-769: the box and least width of a round capture. The annexed land and its surroundings when the record names land in
+ * the map; otherwise the frame of spec 039 (the absorber's main pieces, at least 20 % of the map's width).
+ */
+export function roundFrame(
+  pieces: PieceIndex,
+  transferred: ReadonlySet<number>,
+  absorber: ReadonlySet<number>,
+  mapWidth: number,
+): { readonly box: Box | undefined; readonly minWidth: number } {
+  const annexed = annexationFrameBox(pieces, transferred, absorber, ANNEX_REACH * mapWidth);
+  if (annexed !== undefined) return { box: annexed, minWidth: ANNEX_MIN_WIDTH };
+  return { box: mainAnnexationBox(pieces, absorber), minWidth: CAPTURE_MIN_WIDTH };
+}
+
+/** Spec 042 FR-765: the three parts of the caption of a round capture (the verb lives in the strings module). */
+export function captionOf(absorber: string, annexed: string): { readonly absorber: string; readonly verb: string; readonly annexed: string } {
+  return { absorber, verb: STRINGS.captureAnnexVerb, annexed };
 }
 
 /**

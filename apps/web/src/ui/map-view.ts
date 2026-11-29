@@ -126,8 +126,10 @@ export interface MapViewInput {
     layoutForCamera?: boolean;
     /** Spec 041: a capture draws faction names only (no conquered-territory label, no dimmed label); the regular viewer never sets it. */
     factionLabelsOnly?: boolean;
-    /** Spec 042: a round capture outlines these territories (the land annexed in the round), and quiets every name that is not the absorber's. */
+    /** Spec 042: a round capture outlines these territories (the land annexed in the round). */
     annexedIds?: readonly TerritoryId[];
+    /** Spec 042: a round capture pins the absorber's name and draws every other name quiet (40 %) or not at all, never half-faded. */
+    quietNames?: boolean;
   };
   /** Called after every frame the loop draws (the debug scene measures frame times here). */
   onFrame?: (nowMs: number) => void;
@@ -429,11 +431,11 @@ export function createMapView(input: MapViewInput): MapView {
         scale: camera.scale,
         detail,
         ...(start.factionLabelsOnly === true
-          ? { capture: { lit: new Set(start.marks?.lit ?? []), ...(annexed === undefined ? {} : { pinAlways: true }) } }
+          ? { capture: { lit: new Set(start.marks?.lit ?? []), ...(start.quietNames === true ? { pinAlways: true } : {}) } }
           : {}),
       });
       drawn = resolveFrameLabels(contextual, camera, viewport, READABLE_PARAMS, detail);
-      if (annexed !== undefined) drawn = captureLabelStrength(drawn, camera.scale, detail);
+      if (start.quietNames === true) drawn = captureLabelStrength(drawn, camera.scale, detail);
     }
     mapScene.setTour(undefined);
     lastFrame = undefined;
