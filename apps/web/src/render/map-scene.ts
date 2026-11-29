@@ -57,6 +57,8 @@ export interface MapTextures {
   before: DataTexture;
   /** R32F normalised front distance over the front box. Replaced by `setFront` when the field changes. */
   front: DataTexture;
+  /** R8 per entry: 1 for the annexed land a round capture outlines (spec 042). Changed by `setMarked` only. */
+  marked: DataTexture;
 }
 
 /**
@@ -93,6 +95,8 @@ export interface MapScene {
   setTour(tour: MapTour | undefined): void;
   /** Outlines the faction with this index in gilt (spec 013); 0 or undefined for none. It changes one uniform. */
   setPick(faction: number | undefined): void;
+  /** Spec 042: outlines in white the units with these entry indices (the land a round capture shows annexed); none or empty: the plain drawing. */
+  setMarked(entries: ReadonlySet<number> | undefined): void;
 }
 
 /** What the drawing gets of a reveal tour frame: the lit faction indices and the dim in 0..1. */
@@ -150,6 +154,7 @@ export function createMapScene(index: EntryIndex, factionColors: readonly Rgb[],
     // Placeholders until the first `setFront`: every sampler needs a texture, none is read while the front is off.
     before: exactTexture(new Uint8Array(entries * 2), entries, 1, RGFormat),
     front: exactTexture(new Float32Array([-1]), 1, 1, RedFormat, FloatType),
+    marked: exactTexture(new Uint8Array(entries), entries, 1, RedFormat),
   };
 
   const material = new RawShaderMaterial({
@@ -165,6 +170,8 @@ export function createMapScene(index: EntryIndex, factionColors: readonly Rgb[],
       uColors: { value: textures.colors },
       uOwnersBefore: { value: textures.before },
       uFront: { value: textures.front },
+      uMarked: { value: textures.marked },
+      uMarkOn: { value: 0 },
       uFrontBox: { value: new Vector4() },
       uFrontOn: { value: 0 },
       uProgress: { value: 0 },
@@ -269,6 +276,18 @@ export function createMapScene(index: EntryIndex, factionColors: readonly Rgb[],
         throw new RangeError(`picked faction index ${index} is out of range`);
       }
       u.uPick!.value = index;
+    },
+    setMarked(marked: ReadonlySet<number> | undefined): void {
+      const bytes = textures.marked.image.data as Uint8Array;
+      bytes.fill(0);
+      let any = false;
+      for (const entry of marked ?? []) {
+        if (!Number.isInteger(entry) || entry < 1 || entry >= entries) throw new RangeError(`marked entry ${entry} is out of range`);
+        bytes[entry] = 1;
+        any = true;
+      }
+      textures.marked.needsUpdate = true;
+      u.uMarkOn!.value = any ? 1 : 0;
     },
     setTour(tour: MapTour | undefined): void {
       if (tour === undefined) {

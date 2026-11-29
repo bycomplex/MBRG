@@ -3,7 +3,7 @@
 // draws the state after round k and then tells the page's state to the capturing browser: `data-capture` on the document element is
 // "ready" once the frame is complete (map, labels, marks) or "error" when the match or the round cannot be shown.
 import type { MapData, PresentationData } from '@mbrg/shared';
-import { captureCamera, captureMarks, mainAnnexationBox } from '../core/capture';
+import { captionOf, captureCamera, captureMarks, roundFrame } from '../core/capture';
 import type { CaptureRequest } from '../core/capture';
 import { checkCapabilities, checkCounts } from '../core/capabilities';
 import type { Camera } from '../core/camera';
@@ -13,6 +13,7 @@ import type { EntryIndex } from '../core/entries';
 import { ownersOf } from '../core/live-rounds';
 import { checkPackage, parsePackage } from '../core/package';
 import type { PieceIndex } from '../core/regions';
+import type { Box } from '../core/tour-camera';
 import { THEME } from '../core/theme';
 import { probeCapabilities } from '../render/renderer';
 import { loadCapture } from './capture-load';
@@ -63,18 +64,26 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   const absorber = data.record === undefined ? undefined : factionIndexOf(map).get(data.record.absorber);
   const marks = captureMarks(request.round, absorber);
   const area = { width: canvas.clientWidth, height: canvas.clientHeight };
-  // The annexation frame holds the main pieces of the absorber after round k, excluding tiny distant outlier islands (FR-716, FR-732).
+  // Spec 042: a round capture outlines the land annexed in the round (the record's `transferred`) and names who annexed whom.
+  const round = request.frame === 'round' && data.record !== undefined ? data.record : undefined;
+  const annexedIds = round?.transferred ?? [];
+  // The round frame holds the annexed land and the absorber's land around it (FR-761); without annexed land in the map, the frame of 039.
   const cameraFor = (index: EntryIndex, pieces: PieceIndex): Camera => {
-    let box;
-    if (request.frame === 'round' && data.record !== undefined) {
+    let frame: { readonly box: Box | undefined; readonly minWidth: number } | undefined;
+    if (round !== undefined) {
       const wanted = new Set<number>();
       for (const [territory, faction] of owners) {
         const entry = index.indexOf.get(territory);
-        if (faction === data.record.absorber && entry !== undefined) wanted.add(entry);
+        if (faction === round.absorber && entry !== undefined) wanted.add(entry);
       }
-      box = mainAnnexationBox(pieces, wanted);
+      const moved = new Set<number>();
+      for (const id of annexedIds) {
+        const entry = index.indexOf.get(id);
+        if (entry !== undefined) moved.add(entry);
+      }
+      frame = roundFrame(pieces, moved, wanted, pkg.width);
     }
-    return captureCamera(request.frame, box, { w: pkg.width, h: pkg.height }, area);
+    return captureCamera(request.frame, frame?.box, { w: pkg.width, h: pkg.height }, area, frame?.minWidth);
   };
   const view = createMapView({
     canvas,
@@ -86,11 +95,43 @@ async function draw(request: CaptureRequest): Promise<boolean> {
     values: pkg.values,
     colors: colors.value,
     viewport: area,
-    start: { round: request.round, owners, cameraFor, layoutForCamera: true, factionLabelsOnly: true, ...(marks === undefined ? {} : { marks }) },
+    start: {
+      round: request.round,
+      owners,
+      cameraFor,
+      layoutForCamera: true,
+      factionLabelsOnly: true,
+      ...(marks === undefined ? {} : { marks }),
+      ...(round === undefined ? {} : { annexedIds, quietNames: true }),
+    },
   });
   view.paint(0);
+  if (round !== undefined) {
+    const nameOf = (id: number): string => presentation.factions.find((f) => f.id === id)?.name ?? '';
+    addCaption(captionOf(nameOf(round.absorber), nameOf(round.eliminated)), colors.value.get(round.absorber) ?? [255, 255, 255]);
+  }
   await painted();
   return true;
+}
+
+/** Spec 042 FR-765: the caption bar over the foot of the image: the absorber's colour, who annexed, the verb, who was annexed. */
+function addCaption(parts: ReturnType<typeof captionOf>, lit: readonly number[]): void {
+  const bar = document.createElement('div');
+  bar.style.cssText =
+    'position:absolute;left:0;right:0;bottom:0;height:68px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 32px;background:rgba(12,9,6,0.86);color:#fff;font:600 30px "Noto Sans",sans-serif;white-space:nowrap;overflow:hidden;';
+  const swatch = document.createElement('span');
+  swatch.style.cssText = `flex:none;width:26px;height:26px;border-radius:5px;border:3px solid #fff;background:rgb(${lit.join(',')});`;
+  const name = (text: string): HTMLSpanElement => {
+    const el = document.createElement('span');
+    el.textContent = text;
+    el.style.cssText = 'min-width:0;overflow:hidden;text-overflow:ellipsis;';
+    return el;
+  };
+  const verb = document.createElement('span');
+  verb.textContent = parts.verb;
+  verb.style.cssText = 'flex:none;font-weight:400;opacity:0.75;';
+  bar.append(swatch, name(parts.absorber), verb, name(parts.annexed));
+  document.body.appendChild(bar);
 }
 
 /** Starts capture mode; `request` is absent when the address was not a valid capture address. */

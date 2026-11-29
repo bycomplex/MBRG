@@ -34,6 +34,9 @@ const PICK_CONDITION = PICK_CLASSES.map((name) => `border == C_${classConstant(n
 /** The same classes tested on the class of a probe `PICK_REACH` pixels away (the wide band of the outline). */
 const PICK_REACH_CONDITION = PICK_CLASSES.map((name) => `pc == C_${classConstant(name)}`).join(' || ');
 
+/** Spec 042: how wide, in screen pixels, the white outline of the annexed land of a round capture is (drawn inside the land). */
+export const MARK_REACH = 3.0;
+
 /** The width levels of the reference, widest first, as GLSL float literals: `4.0, 2.0, 1.0`. */
 const WIDTH_LIST = WIDTH_LEVELS.map((w) => w.toFixed(1)).join(', ');
 
@@ -67,6 +70,8 @@ uniform float uDim;         // dim of a reveal tour, 0 for the plain drawing
 uniform ivec2 uLit;         // faction indices drawn as they are during a tour dim (a missing one is 0)
 uniform int uPick;          // faction index outlined in white (spec 013), 0 for none
 uniform vec3 uPickColor;    // the white
+uniform sampler2D uMarked;  // R8, per entry: 1 for annexed land outlined by a round capture (spec 042), else 0
+uniform int uMarkOn;        // 1 while a capture outlines annexed land, 0 for every other drawing
 
 layout(location = 0) out highp vec4 outColor;
 
@@ -228,6 +233,13 @@ void main() {
       int pb = cellAt(base + ivec2(floor(q + DIRS[pi] * ${PICK_REACH.toFixed(1)} / uScale)));
       int pc = borderClassOf(a, pb);
       if (pc >= 0 && (${PICK_REACH_CONDITION})) color = uPickColor;
+    }
+  }
+  // Annexed land of a round capture (spec 042): the pixels of a marked unit within ${MARK_REACH.toFixed(1)} screen pixels of its outer edge turn white.
+  if (uMarkOn != 0 && fillKind == 1 && byteAt(uMarked, a) != 0) {
+    for (int mi = 0; mi < 4; mi++) {
+      int mb = cellAt(base + ivec2(floor(q + DIRS[mi] * ${MARK_REACH.toFixed(1)} / uScale)));
+      if (byteAt(uMarked, mb) == 0) color = vec3(1.0);
     }
   }
   if (uDim > 0.0 && !(fillKind == 1 && (unitOwner == uLit.x || unitOwner == uLit.y) && unitOwner != 0)) color = floor(floor(color * 255.0 + 0.5) * (1.0 - uDim) + 0.5) / 255.0;
