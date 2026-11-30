@@ -109,38 +109,34 @@ describe('FR-135 capabilities', () => {
   const ok = { webgl2: true, maxTextureSize: 16384 };
 
   it('FR-135 a capable browser has no error', () => {
-    expect(checkCapabilities(ok, 2048, 2048, 88)).toStrictEqual([]);
+    expect(checkCapabilities(ok, 2048, 2048)).toStrictEqual([]);
   });
 
   it('FR-135 no WebGL2 context is no-webgl2 and the message names the missing capability', () => {
-    const errors = checkCapabilities({ webgl2: false, maxTextureSize: 16384 }, 2048, 2048, 88);
+    const errors = checkCapabilities({ webgl2: false, maxTextureSize: 16384 }, 2048, 2048);
     expect(errors).toStrictEqual([{ kind: 'no-webgl2' }]);
     expect(capabilityMessage(errors[0]!)).toBe(STRINGS.noWebgl2);
   });
 
   it('FR-135 a maximum texture size below W or H is texture-too-small, with the sizes in the message', () => {
-    const errors = checkCapabilities({ webgl2: true, maxTextureSize: 1024 }, 2048, 2048, 88);
+    const errors = checkCapabilities({ webgl2: true, maxTextureSize: 1024 }, 2048, 2048);
     expect(errors).toStrictEqual([{ kind: 'texture-too-small', maxTextureSize: 1024, required: 2048 }]);
     const text = capabilityMessage(errors[0]!);
     expect(text).toContain('1024');
     expect(text).toContain('2048');
   });
 
-  it('FR-135 the limit is met exactly at W, at H and at the entry table size, and missed one below', () => {
-    expect(checkCapabilities({ webgl2: true, maxTextureSize: 2048 }, 2048, 1024, 88)).toStrictEqual([]);
-    expect(checkCapabilities({ webgl2: true, maxTextureSize: 2048 }, 1024, 2048, 88)).toStrictEqual([]);
-    expect(checkCapabilities({ webgl2: true, maxTextureSize: 2047 }, 1024, 2048, 88)).toStrictEqual([
+  it('FR-135 the limit is met exactly at W and at H, and missed one below (the tables no longer count, spec 043)', () => {
+    expect(checkCapabilities({ webgl2: true, maxTextureSize: 2048 }, 2048, 1024)).toStrictEqual([]);
+    expect(checkCapabilities({ webgl2: true, maxTextureSize: 2048 }, 1024, 2048)).toStrictEqual([]);
+    expect(checkCapabilities({ webgl2: true, maxTextureSize: 2047 }, 1024, 2048)).toStrictEqual([
       { kind: 'texture-too-small', maxTextureSize: 2047, required: 2048 },
     ]);
-    expect(checkCapabilities({ webgl2: true, maxTextureSize: 2047 }, 2048, 1024, 88)).toHaveLength(1);
-    expect(checkCapabilities({ webgl2: true, maxTextureSize: 100 }, 64, 64, 100)).toStrictEqual([]);
-    expect(checkCapabilities({ webgl2: true, maxTextureSize: 100 }, 64, 64, 101)).toStrictEqual([
-      { kind: 'texture-too-small', maxTextureSize: 100, required: 101 },
-    ]);
+    expect(checkCapabilities({ webgl2: true, maxTextureSize: 2047 }, 2048, 1024)).toHaveLength(1);
   });
 
   it('FR-135 without WebGL2 the texture size is not reported on top', () => {
-    expect(checkCapabilities({ webgl2: false, maxTextureSize: 0 }, 2048, 2048, 88)).toStrictEqual([{ kind: 'no-webgl2' }]);
+    expect(checkCapabilities({ webgl2: false, maxTextureSize: 0 }, 2048, 2048)).toStrictEqual([{ kind: 'no-webgl2' }]);
   });
 });
 

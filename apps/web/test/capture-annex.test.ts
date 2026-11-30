@@ -176,7 +176,8 @@ describe('spec 042 outline of annexed land (FR-762, NFR-210)', () => {
   const ids = DEV_MAP.territories.slice(0, 3).map((e) => e.id);
   const index = buildEntryIndex(DEV_MAP, 3, 2, [0, ids[0]!, ids[1]!, ids[2]!, ids[0]!, 0]);
   const make = () => createMapScene(index, colorList, toMapTheme(THEME));
-  const marks = (s: ReturnType<typeof make>): number[] => [...(s.textures.marked.image.data as Uint8Array)];
+  // Spec 043: the table is padded to whole rows of 256; only the slots of the entries are compared.
+  const marks = (s: ReturnType<typeof make>): number[] => [...(s.textures.marked.image.data as Uint8Array)].slice(0, index.ids.length);
 
   it('FR-762 setMarked writes one byte per entry and turns the outline on; none or empty turns it off', () => {
     const scene = make();

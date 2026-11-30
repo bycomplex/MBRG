@@ -130,9 +130,9 @@ describe('FR-188 setFront hands the colour front to the rendering part as data',
 
     expect(versions(scene)).toStrictEqual(base);
     expect(scene.textures.before.version).toBe(beforeVersion + 1);
-    expect([...(scene.textures.before.image.data as Uint8Array)]).toStrictEqual([...table].flatMap((v) => [v & 255, v >> 8]));
+    expect([...(scene.textures.before.image.data as Uint8Array).slice(0, entries * 2)]).toStrictEqual([...table].flatMap((v) => [v & 255, v >> 8]));
     expect(scene.textures.before.format).toBe(RGFormat);
-    expect(scene.textures.before.image.width).toBe(entries);
+    expect(scene.textures.before.image.width).toBe(256);
 
     const t = scene.textures.front;
     expect(t.format).toBe(RedFormat);

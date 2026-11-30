@@ -1,0 +1,13 @@
+# Spec 043 — Progress
+
+## 2026-11-30 — Spec draft
+- Read MEMORY, AGENTS, lessons web/bot, specs 038/040/042. Cause confirmed in code: `checkCapabilities` (`apps/web/src/core/capabilities.ts`) takes `entries + 1` and `factions + 1` as table sizes; the tables are `N x 1` textures in `render/map-scene.ts` and read with `ivec2(i, 0)` in `render/shader.ts`. Callers: `ui/capture-main.ts:59`, `ui/main.ts:79`, `ui/live-main.ts:184`.
+- Spec written with A (2-D tables, recommended) vs B (capture-only path).
+- Branch `feat/043-large-map-capture` · State: spec draft, waiting for the user's approval typed in this thread · Next: on approval, tests first (cell math, packing, capability check 8192 / 8778), then shader + scene, real capture of `spain-municipios`, byte comparison of the other maps, PR.
+
+## 2026-11-30 — Approved (option A) and implemented
+- User: "Si apruebo". Code: `core/entries.ts` (`TABLE_WIDTH` 256, `TABLE_SHIFT`, `tableCell`, `tableRows`), `render/map-scene.ts` (`tableTexture`: kinds, owners, before, marked, colours are `256 x rows`, padded with zeros; `packOwnerTable` is unchanged because row-major texel offset = slot index), `render/shader.ts` (`tableCell(i)` helper behind `byteAt`/`u16At`/colour reads), `core/capabilities.ts` (`checkCapabilities(caps, width, height)`; callers in `capture-main.ts`, `main.ts`, `live-main.ts` updated).
+- Tests: new `apps/web/test/table-cells.test.ts` (12: cell math, rows, texture sizes, entry/colour/before/marks land at their texel for 8779 entries, shader scan, capability check at 8192/8778/2048, callers). Adapted `map-scene`, `labels-render`, `capture-annex`, `many-factions-tables`, `package` tests to padded tables / the two-argument check. Three mutants (ceil->floor, `>> 7`, `& 127`) each fail tests. `npm run typecheck` green; `npm test` 7072 passed, 8 skipped (full run, foreground).
+- Evidence (gitignored `.claude/review/043/`, scratch `before/` `after/` PNGs): byte comparison and timings in the spec's "Measured result". Rig: server with the five maps on :8787 (spain-municipios from `C:/Users/agarc/mbrg-import-data/out/spain-municipios-5`), viewer builds `before` (main) and `after` served by `vite preview`; scripts `.claude/review/043/shots.mts` (real capture service) and `profile.mts` (CPU profile of the page).
+- Not met: NFR-213 (wide frames 7-13 s, full map 36 s > 20 s limit) because of label layout over thousands of municipalities; recorded as a board follow-up, not fixed here (the spec put layout speed out of scope).
+- Branch `feat/043-large-map-capture` · State: PR open, waiting for the user's review and word to merge (merging deploys) · Next: user decides on the layout-speed follow-up; merge only on the user's word.

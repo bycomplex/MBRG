@@ -11,6 +11,24 @@ export const MAX_ENTRIES = 0xffff;
 export const MAX_FACTIONS = 0xffff;
 
 /**
+ * Spec 043: every per-entry table (fill class, owners, earlier owners, marks) and the faction colour table is a 2-D texture
+ * `TABLE_WIDTH` texels wide, row-major, so a table of up to 65,536 slots is at most 256 x 256 and no device's maximum texture
+ * size limits the entry or faction count (a 1-D table needed `maxTextureSize >= count`; SwiftShader reports 8192).
+ */
+export const TABLE_SHIFT = 8;
+export const TABLE_WIDTH = 1 << TABLE_SHIFT;
+
+/** The texel of slot `i` of a table: `(i mod TABLE_WIDTH, floor(i / TABLE_WIDTH))`. The texel offset is `i` itself. */
+export function tableCell(i: number): { x: number; y: number } {
+  return { x: i & (TABLE_WIDTH - 1), y: i >> TABLE_SHIFT };
+}
+
+/** Rows of a table of `count` slots (at least one, so an empty table is still a valid texture). */
+export function tableRows(count: number): number {
+  return Math.max(1, Math.ceil(count / TABLE_WIDTH));
+}
+
+/**
  * Views of the id image by dense entry index. It is also the `IndexGrid` that `renderReference` reads:
  * `cells` and `fills` have the meaning given in `borders.ts`.
  */

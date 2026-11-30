@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { MapData, Rgb } from '@mbrg/shared';
 import { borderClass, shade } from '../src/core/borders';
 import { checkCapabilities, checkCounts } from '../src/core/capabilities';
-import { buildEntryIndex, factionIndexOf, MAX_ENTRIES, MAX_FACTIONS, ownerTable } from '../src/core/entries';
+import { buildEntryIndex, factionIndexOf, MAX_ENTRIES, MAX_FACTIONS, ownerTable, TABLE_WIDTH, tableRows } from '../src/core/entries';
 import { pickedColor, PICK_WHITE } from '../src/core/pick-outline';
 import { THEME, toMapTheme } from '../src/core/theme';
 import { shadeTour } from '../src/core/tour-shade';
@@ -87,9 +87,9 @@ describe('FR-645 RG8 owner textures, shader decoding, pick/tour and CPU referenc
       expect(tex.minFilter).toBe(NearestFilter);
       expect(tex.magFilter).toBe(NearestFilter);
       expect(tex.colorSpace).toBe(NoColorSpace);
-      expect(tex.image.width).toBe(index.ids.length);
-      expect(tex.image.height).toBe(1);
-      expect((tex.image.data as Uint8Array).length).toBe(index.ids.length * 2);
+      expect(tex.image.width).toBe(TABLE_WIDTH);
+      expect(tex.image.height).toBe(tableRows(index.ids.length));
+      expect((tex.image.data as Uint8Array).length).toBe(TABLE_WIDTH * tableRows(index.ids.length) * 2);
     }
 
     const v0 = [scene.textures.index.version, scene.textures.kinds.version, scene.textures.owners.version, scene.textures.colors.version];
@@ -97,7 +97,7 @@ describe('FR-645 RG8 owner textures, shader decoding, pick/tour and CPU referenc
     scene.setOwners(table);
     const v1 = [scene.textures.index.version, scene.textures.kinds.version, scene.textures.owners.version, scene.textures.colors.version];
     expect(v1).toStrictEqual([v0[0], v0[1], v0[2]! + 1, v0[3]]);
-    expect(Array.from(scene.textures.owners.image.data as Uint8Array)).toStrictEqual([
+    expect(Array.from(scene.textures.owners.image.data as Uint8Array).slice(0, 10)).toStrictEqual([
       0, 0,
       255, 0,
       0, 1,
@@ -112,7 +112,7 @@ describe('FR-645 RG8 owner textures, shader decoding, pick/tour and CPU referenc
     const t1 = Uint16Array.from([0, 256, 256, 302, 302]);
     scene.setFront({ before: t1, field, forward: 0.25 });
     const v1 = scene.textures.before.version;
-    expect(Array.from(scene.textures.before.image.data as Uint8Array)).toStrictEqual([
+    expect(Array.from(scene.textures.before.image.data as Uint8Array).slice(0, 10)).toStrictEqual([
       0, 0,
       0, 1,
       0, 1,
@@ -184,10 +184,9 @@ describe('FR-644 refusal screen and capability checks with 65,535 faction ceilin
     ]);
   }, 20_000);
 
-  it('FR-644 checkCapabilities guards factionTableSize against maxTextureSize', () => {
-    expect(checkCapabilities({ webgl2: true, maxTextureSize: 512 }, 256, 256, 256, 512)).toStrictEqual([]);
-    expect(checkCapabilities({ webgl2: true, maxTextureSize: 512 }, 256, 256, 256, 513)).toStrictEqual([
-      { kind: 'texture-too-small', maxTextureSize: 512, required: 513 },
-    ]);
+  it('FR-644 (spec 043) the faction colour table is a 256-wide texture, so no faction count meets a texture limit', () => {
+    expect(checkCapabilities({ webgl2: true, maxTextureSize: 512 }, 256, 256)).toStrictEqual([]);
+    expect(tableRows(MAX_FACTIONS + 1)).toBe(256);
+    expect(TABLE_WIDTH).toBeLessThanOrEqual(2048);
   });
 });

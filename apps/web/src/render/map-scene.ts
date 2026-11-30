@@ -24,7 +24,7 @@ import {
 import type { Rgb } from '@mbrg/shared';
 import { BORDER_PRIORITY } from '../core/borders';
 import type { Camera, Viewport } from '../core/camera';
-import { MAX_FACTIONS, packOwnerTable } from '../core/entries';
+import { MAX_FACTIONS, TABLE_WIDTH, packOwnerTable, tableRows } from '../core/entries';
 import type { EntryIndex } from '../core/entries';
 import type { FrontField } from '../core/front';
 import { scaledFade } from '../core/detail-scale';
@@ -110,6 +110,21 @@ export function deviceSize(vp: Viewport, dpr: number): { width: number; height: 
   return { width: Math.round(vp.width * dpr), height: Math.round(vp.height * dpr) };
 }
 
+/**
+ * A per-entry or per-faction table (spec 043): `count` slots of `bytes` bytes, row-major in a texture TABLE_WIDTH wide and
+ * `tableRows(count)` tall, the slots past `count` zero. `data` holds the first slots (at most `count`); the rest is padding.
+ */
+function tableTexture(
+  data: Uint8Array,
+  count: number,
+  format: typeof RGFormat | typeof RedFormat | typeof RGBAFormat,
+  bytes: 1 | 2 | 4,
+): DataTexture {
+  const padded = new Uint8Array(TABLE_WIDTH * tableRows(count) * bytes);
+  padded.set(data);
+  return exactTexture(padded, TABLE_WIDTH, tableRows(count), format);
+}
+
 /** A texture whose bytes reach the shader exactly as stored (FR-134). */
 function exactTexture(
   data: Uint8Array | Float32Array,
@@ -148,13 +163,13 @@ export function createMapScene(index: EntryIndex, factionColors: readonly Rgb[],
 
   const textures: MapTextures = {
     index: exactTexture(index.indexPixels, index.width, index.height, RGFormat),
-    kinds: exactTexture(kindBytes, entries, 1, RedFormat),
-    owners: exactTexture(new Uint8Array(entries * 2), entries, 1, RGFormat),
-    colors: exactTexture(colorBytes, factionColors.length, 1, RGBAFormat),
+    kinds: tableTexture(kindBytes, entries, RedFormat, 1),
+    owners: tableTexture(new Uint8Array(0), entries, RGFormat, 2),
+    colors: tableTexture(colorBytes, factionColors.length, RGBAFormat, 4),
     // Placeholders until the first `setFront`: every sampler needs a texture, none is read while the front is off.
-    before: exactTexture(new Uint8Array(entries * 2), entries, 1, RGFormat),
+    before: tableTexture(new Uint8Array(0), entries, RGFormat, 2),
     front: exactTexture(new Float32Array([-1]), 1, 1, RedFormat, FloatType),
-    marked: exactTexture(new Uint8Array(entries), entries, 1, RedFormat),
+    marked: tableTexture(new Uint8Array(0), entries, RedFormat, 1),
   };
 
   const material = new RawShaderMaterial({
