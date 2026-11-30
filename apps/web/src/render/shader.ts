@@ -6,6 +6,7 @@
 // `core/transition-shade.ts` (FR-179, FR-180): same names, same order of tests, same comparison in float32.
 // While a reveal tour dims the map (`uDim` above 0), the last step is a port of `shadeTour` in `core/tour-shade.ts`.
 import { BORDER_PRIORITY, EDGE_BIAS, WIDTH_LEVELS } from '../core/borders';
+import { TABLE_SHIFT, TABLE_WIDTH } from '../core/entries';
 import { PICK_CLASSES, PICK_REACH } from '../core/pick-outline';
 import { TRANSITION_PRIORITY } from '../core/transition-shade';
 
@@ -82,12 +83,17 @@ const int STEP_OF_BASE[${STEP_OF_BASE.length}] = int[${STEP_OF_BASE.length}](${S
 const float EDGE_BIAS = ${EDGE_BIAS.toFixed(8)};
 const float WIDTH_LEVELS[${WIDTH_LEVELS.length}] = float[${WIDTH_LEVELS.length}](${WIDTH_LIST});
 
+// Spec 043: the per-entry and faction tables are ${TABLE_WIDTH} texels wide; slot i is at (i mod ${TABLE_WIDTH}, i / ${TABLE_WIDTH}).
+ivec2 tableCell(int i) {
+  return ivec2(i & ${TABLE_WIDTH - 1}, i >> ${TABLE_SHIFT});
+}
+
 int byteAt(sampler2D table, int i) {
-  return int(floor(texelFetch(table, ivec2(i, 0), 0).r * 255.0 + 0.5));
+  return int(floor(texelFetch(table, tableCell(i), 0).r * 255.0 + 0.5));
 }
 
 int u16At(sampler2D table, int i) {
-  vec2 t = texelFetch(table, ivec2(i, 0), 0).rg;
+  vec2 t = texelFetch(table, tableCell(i), 0).rg;
   return int(floor(t.r * 255.0 + 0.5)) + 256 * int(floor(t.g * 255.0 + 0.5));
 }
 
@@ -132,7 +138,7 @@ int stepClassOf(int a, int b) {
 
 // Fill colour of a faction on the 0..255 scale.
 vec3 factionRgb(int faction) {
-  return floor(texelFetch(uColors, ivec2(faction, 0), 0).rgb * 255.0 + 0.5);
+  return floor(texelFetch(uColors, tableCell(faction), 0).rgb * 255.0 + 0.5);
 }
 
 // Colour of a territory line over the owner colour (0..255 scale): floor(c x darken).
@@ -160,7 +166,7 @@ void main() {
         if (!(d < uProgress)) owner = ownerBefore;
       }
     }
-    fillColor = texelFetch(uColors, ivec2(owner, 0), 0).rgb;
+    fillColor = texelFetch(uColors, tableCell(owner), 0).rgb;
   } else if (fillKind == 2) {
     fillColor = uSea;
   }

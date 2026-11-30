@@ -18,19 +18,13 @@ export type CapabilityError =
   | { kind: 'too-many-factions'; count: number; limit: number };
 
 /**
- * No WebGL 2 context, or a maximum texture size below the id image width or height, below the
- * owner table size (entries + 1), or below the faction colour table size (factions + 1), means
- * the map cannot be drawn (FR-135, spec 033 FR-644).
+ * No WebGL 2 context, or a maximum texture size below the id image width or height, means the map
+ * cannot be drawn (FR-135). The per-entry and faction tables are 2-D textures 256 texels wide and at
+ * most 256 tall (spec 043 FR-772), so their size never needs a check of its own.
  */
-export function checkCapabilities(
-  caps: Capabilities,
-  width: number,
-  height: number,
-  tableSize: number,
-  factionTableSize = 0,
-): CapabilityError[] {
+export function checkCapabilities(caps: Capabilities, width: number, height: number): CapabilityError[] {
   if (!caps.webgl2) return [{ kind: 'no-webgl2' }];
-  const required = Math.max(width, height, tableSize, factionTableSize);
+  const required = Math.max(width, height);
   if (caps.maxTextureSize < required) return [{ kind: 'texture-too-small', maxTextureSize: caps.maxTextureSize, required }];
   return [];
 }

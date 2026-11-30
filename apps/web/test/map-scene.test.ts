@@ -4,7 +4,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { Rgb } from '@mbrg/shared';
 import { BORDER_PRIORITY, EDGE_BIAS, WIDTH_LEVELS } from '../src/core/borders';
 import type { Camera, Viewport } from '../src/core/camera';
-import { buildEntryIndex, factionColorList, factionIndexOf, ownerTable } from '../src/core/entries';
+import { buildEntryIndex, factionColorList, factionIndexOf, ownerTable, TABLE_WIDTH, tableRows } from '../src/core/entries';
 import type { EntryIndex } from '../src/core/entries';
 import { territoryOpacity } from '../src/core/lines';
 import { THEME, toMapTheme } from '../src/core/theme';
@@ -67,22 +67,26 @@ describe('FR-134 texture flags: values reach the shader exactly as stored', () =
     const { index, scene } = make();
     const kinds = scene.textures.kinds;
     expect(kinds.format).toBe(RedFormat);
-    expect(kinds.image.width).toBe(index.fills.length);
-    expect(kinds.image.height).toBe(1);
-    expect([...(kinds.image.data as Uint8Array)]).toStrictEqual(index.fills.map((f) => (f === 'outside' ? 0 : f === 'land' ? 1 : 2)));
+    expect(kinds.image.width).toBe(TABLE_WIDTH);
+    expect(kinds.image.height).toBe(tableRows(index.fills.length));
+    // Spec 043: the table is padded to whole rows of 256; the slots past the entries are zero.
+    const kindBytes = [...(kinds.image.data as Uint8Array)];
+    expect(kindBytes.slice(0, index.fills.length)).toStrictEqual(index.fills.map((f) => (f === 'outside' ? 0 : f === 'land' ? 1 : 2)));
+    expect(kindBytes.slice(index.fills.length).every((b) => b === 0)).toBe(true);
 
     const owners = scene.textures.owners;
     expect(owners.format).toBe(RGFormat);
-    expect(owners.image.width).toBe(index.ids.length);
-    expect(owners.image.height).toBe(1);
-    expect([...(owners.image.data as Uint8Array)]).toStrictEqual(new Array<number>(index.ids.length * 2).fill(0));
+    expect(owners.image.width).toBe(TABLE_WIDTH);
+    expect(owners.image.height).toBe(tableRows(index.ids.length));
+    expect([...(owners.image.data as Uint8Array)]).toStrictEqual(new Array<number>(TABLE_WIDTH * tableRows(index.ids.length) * 2).fill(0));
 
     const palette = scene.textures.colors;
     expect(palette.format).toBe(RGBAFormat);
-    expect(palette.image.width).toBe(colorList.length);
-    expect(palette.image.height).toBe(1);
+    expect(palette.image.width).toBe(TABLE_WIDTH);
+    expect(palette.image.height).toBe(tableRows(colorList.length));
     const bytes = [...(palette.image.data as Uint8Array)];
-    expect(bytes).toStrictEqual(colorList.flatMap((c) => [c[0], c[1], c[2], 255]));
+    expect(bytes.slice(0, colorList.length * 4)).toStrictEqual(colorList.flatMap((c) => [c[0], c[1], c[2], 255]));
+    expect(bytes.slice(colorList.length * 4).every((b) => b === 0)).toBe(true);
   });
 
   it('FR-134 the shader reads the id image with texelFetch only (no filtering, no interpolation)', () => {
@@ -105,7 +109,7 @@ describe('NFR-24 a round change updates only the owner texture', () => {
     const after = versions(scene);
     expect(after[2]).toBe(before[2]! + 1);
     expect([after[0], after[1], after[3]]).toStrictEqual([before[0], before[1], before[3]]);
-    expect([...(scene.textures.owners.image.data as Uint8Array)]).toStrictEqual([...table].flatMap((v) => [v & 255, v >> 8]));
+    expect([...(scene.textures.owners.image.data as Uint8Array).slice(0, table.length * 2)]).toStrictEqual([...table].flatMap((v) => [v & 255, v >> 8]));
     expect(scene.textures.index.image.data).toBe(pixels);
     expect(scene.textures.index.image.data).toBe(index.indexPixels);
   });
@@ -119,7 +123,7 @@ describe('NFR-24 a round change updates only the owner texture', () => {
     scene.setOwners(t2);
     const v2 = versions(scene);
     expect(v2.map((v, i) => v - v1[i]!)).toStrictEqual([0, 0, 1, 0]);
-    expect([...(scene.textures.owners.image.data as Uint8Array)]).toStrictEqual([...t2].flatMap((v) => [v & 255, v >> 8]));
+    expect([...(scene.textures.owners.image.data as Uint8Array).slice(0, t2.length * 2)]).toStrictEqual([...t2].flatMap((v) => [v & 255, v >> 8]));
   });
 
   it('NFR-24 the owner table of a real round has exactly one 16-bit slot per entry and is accepted as it is', () => {

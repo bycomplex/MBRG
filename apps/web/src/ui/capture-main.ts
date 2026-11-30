@@ -56,7 +56,7 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   const map = pkg.map as MapData;
   const presentation = pkg.presentation as PresentationData;
   if (checkCounts(map).length > 0) return false;
-  if (checkCapabilities(probeCapabilities(), pkg.width, pkg.height, map.territories.length + 1, presentation.factions.length + 1).length > 0) return false;
+  if (checkCapabilities(probeCapabilities(), pkg.width, pkg.height).length > 0) return false;
   await font;
   const colors = assignFactionColors(map, presentation, THEME);
   if (!colors.ok) return false;
