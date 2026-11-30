@@ -1,5 +1,5 @@
 # Spec 044 — Capture time on maps with thousands of territories
-Status: draft (waiting for the user's approval typed in this thread)
+Status: implemented (approved 2026-11-30, user: "ok", "okey", "si, dale" in the spec thread; decisions 1-3 as proposed). Result: FR-776..FR-785 met; NFR-216..NFR-219 met on the dev machine (see Measured result); production host not measured
 Tier: Light SDD (the viewer's capture mode in `apps/web`; the bot's pace choice in `apps/bot`; no server, protocol, sim or shared change, no map-format change, no new dependency). Depends on 038/040 (capture), 041 (6 s image wait), 042 (faction-only names), 043 (2-D tables; PR #116, this branch is stacked on it). Ids: FR-776..FR-785, NFR-216..NFR-219 (highest in use: FR-775, NFR-215).
 
 ## Context and goal
@@ -51,6 +51,13 @@ Bot
 - NFR-217: The capture time of `dev`, `spain-provinces`, `world-countries` and `world-1815` does not get slower beyond noise (median of 3 cold runs, round image and full map).
 - NFR-218: Anti-spoiler and determinism unchanged: no new input reaches the viewer (the capture's own owner table, already public); `core/` stays pure (the predicate is a pure function of the table and the texts).
 - NFR-219: The new sentence lives in the bot's single strings module (Spanish); no custom id, log line or cache key names a member, server or key; the map count is not secret.
+
+## Measured result (dev machine, SwiftShader, chrome-headless-shell, cold browser per capture, median of 3, order before/after per pass, same server and matches)
+- FR-780: 18 captures byte-identical before and after, checked on the final build (`dev` r1, r3, full; `spain-provinces` r2, r4, full; `world-countries` r1, r3, full; `world-1815` r2, r4, full; `spain-municipios` r1-r5 + full).
+- NFR-216, `spain-municipios` round image: r1 7.4 -> 3.7 s, r2 11.6 -> 3.6 s, r3 8.1 -> 4.8 s, r4 6.8 -> 4.1 s, r5 5.4 -> 2.8 s; full map 39.0 -> 11.7 s (limit 20 s).
+- NFR-217, other maps (before -> after, round / full): `dev` r1 2.3 -> 1.7 s, r3 2.1 -> 1.7 s, full 5.4 -> 5.3 s; `spain-provinces` 1.7 -> 1.8 s, 1.5 -> 1.5 s, full 2.2 -> 2.2 s; `world-countries` r1 2.8 -> 2.8 s, r3 2.2 -> 2.2 s, full 6.3 -> 5.8 s; `world-1815` r2 2.4 -> 2.5 s, r4 2.2 -> 2.3 s, full 9.2 -> 9.9 s (inside the spread of the runs, 8.8-10.0 s).
+- Tests: `capture-territory-scope.test.ts` (12: predicate, equivalence of the capture draws on `dev`, `spain-provinces` r20 and `world-countries` r100 for far, blend, close and wide cameras with the absorber pinned or not, only non-subordinate territories get tiers, scans); bot `core-large-map-pace.test.ts` and `bot-flow-large-map.test.ts` (14). Mutants killed: predicate always false / always true, threshold `>`, images-off check removed, lifting `normal` too, no count cache.
+- Not measured: the production host (about 1.4-2x slower than the dev machine in spec 040's table). If wide frames of `spain-municipios` exceed 6 s there, section 3 stays the next decision, starting with the faction half of the layout.
 
 ## Out of scope
 - Faster layout algorithms, the cache of section 3, a different capture size for the full map, the production host measurement (a follow-up if NFR-216 fails there).
