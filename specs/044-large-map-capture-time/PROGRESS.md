@@ -1,0 +1,7 @@
+# Spec 044 — Progress
+
+## 2026-11-30 — Spec draft with a measured prototype
+- Read MEMORY, AGENTS, lessons web/bot, specs 038/040/041/043. Capture reads of territory tiers traced in `map-view.ts` (`placeReadableTerritories`, `territoryReuse`) and `core/label-context.ts` (`applyLabelContext` with `capture`: subordinate territory draws dropped).
+- Rig (gitignored, `.claude/review/044/`): `rig.mjs` (server with the five maps on :8787, file database, one match per map; viewers by `vite preview`: `before` = this branch's HEAD on :5173, `after` = prototype on :5174), `shots.mts` (real capture service, cold browser per shot), `shots-list.mjs`. Prototype of step 1 kept as `.claude/review/044/prototype-step1.patch` (not in the tree: no code before the approval).
+- Measured: spain-municipios rounds 1-5 8.2/11.8/8.1/7.2/5.3 s -> 4.0/3.7/4.9/4.2/2.9 s, full map 37.4 -> 11.4 s; 18 captures (five maps) byte-identical. Map sizes: dev 87, spain-provinces 59, world-countries 201, world-1815 905, spain-municipios 8778 territories.
+- Branch `feat/044-large-map-capture-time` (stacked on `feat/043-large-map-capture`, PR #116) · State: spec draft, waiting for the user's approval typed in this thread · Next: on approval, tests first (predicate + equivalence tests, bot pace lift), apply the prototype patch properly, bot change, real captures (byte comparison + median-of-3 times), PR; after #116 squash-merges, merge `main` with `-X ours` and check the diff is only this work.
