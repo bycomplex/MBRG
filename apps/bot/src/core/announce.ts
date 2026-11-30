@@ -89,9 +89,10 @@ export function lobbyLink(base: string | undefined, matchId: string): string | u
   }
 }
 
-/** The lobby message of a created match: name (its id), map, the Start button (FR-451) and the viewer link (spec 021 FR-526). */
-export const lobbyMessage = (matchId: string, mapId: string, viewerUrl?: string): OutMessage => ({
-  text: fill(STRINGS.lobby, { match: matchId, map: mapId }),
+/** The lobby message of a created match: name (its id), map, the Start button (FR-451) and the viewer link (spec 021 FR-526); `note` is one more sentence (spec 044 FR-782). */
+export const lobbyMessage = (matchId: string, mapId: string, viewerUrl?: string, note?: string): OutMessage => ({
+  text: fill(STRINGS.lobby, { match: matchId, map: mapId }) + (note === undefined ? '' : `
+${note}`),
   buttons: withLink([{ type: 'custom', customId: START_ID, label: STRINGS.startButton, style: 'success' }], lobbyLink(viewerUrl, matchId)),
 });
 

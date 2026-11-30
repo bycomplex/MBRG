@@ -119,6 +119,7 @@ export const STRINGS = {
   createDisabled: 'La creación de partidas públicas no está activa.',
   unknownMap: 'Ese mapa no está disponible.',
   unknownPace: 'Ese ritmo no existe.',
+  paceLifted: 'Este mapa tiene miles de territorios y la imagen de cada ronda tarda en generarse: el ritmo r�pido se cambi� a normal.',
   noServer: 'Este comando solo funciona dentro de un servidor de Discord.',
   started: 'Partida iniciada.',
   stopped: 'Este canal deja de seguir la partida. La partida continúa en el servidor.',

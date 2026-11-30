@@ -17,6 +17,17 @@ const TARGETS: Readonly<Record<Exclude<Pace, 'fast'>, PaceTiming>> = {
   slow: { i: 300, l1: 150, l2: 5 },
 };
 
+/**
+ * Spec 044 FR-781: from this many territories a round image takes too long for a fast pace (the next prediction window opens right
+ * after `round-applied` and a capture of such a map needs up to ~5 s on the dev machine, more on the host). Maps today: 87, 59, 201,
+ * 905 and 8778 territories.
+ */
+export const LARGE_MAP_TERRITORIES = 2000;
+
+/** The pace a creation really gets: `fast` becomes `normal` on a map of `LARGE_MAP_TERRITORIES` or more; an unknown size changes nothing. */
+export const effectivePace = (pace: Pace, territories: number | undefined): Pace =>
+  pace === 'fast' && territories !== undefined && territories >= LARGE_MAP_TERRITORIES ? 'normal' : pace;
+
 export function paceTiming(pace: Pace, config: PublicConfig): PaceTiming {
   const shortest: PaceTiming = { i: config.minInterval, l1: config.minPhase1, l2: config.minPhase2 };
   if (pace === 'fast') return shortest;

@@ -451,6 +451,8 @@ export interface LayoutScope {
   readonly far: boolean;
   /** False when the close-zoom tiers of the factions are never read: the camera is below `closeStart`. */
   readonly close: boolean;
+  /** Spec 044: false for a territory entry whose label is never drawn (a capture draws faction names only); absent = every entry. */
+  readonly territory?: (entry: number) => boolean;
 }
 
 /** Screen pixels added around the view when deciding which regions a camera can draw (label padding is `minGapPx / 2`). */
@@ -500,7 +502,7 @@ export function placeReadableTerritories(
     const piece = main[entry]!;
     const name = names[entry];
     if (piece < 0 || name === undefined) continue;
-    if (scope !== undefined && !scope.region([piece])) continue;
+    if (scope !== undefined && (!scope.region([piece]) || scope.territory?.(entry) === false)) continue;
     tiers[entry] = computeRegionTiers(p, [piece], name, aspectOf, 'territory', params, sp, cp);
   }
   return { tiers };
