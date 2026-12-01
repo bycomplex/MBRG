@@ -11,6 +11,7 @@ import type { Created } from '../core/decode-results';
 import type { TimePeriod } from '../core/model';
 import { pngSize } from '../core/capture';
 import type { Size } from '../core/capture';
+import { readTerritoryCount } from '../core/map-count';
 import { readFactionNames } from '../core/names';
 import type { Named } from '../core/text';
 
@@ -44,6 +45,8 @@ export interface ServerClient {
   factions(mapId: string): Promise<Result<Named[]>>;
   /** The pixel size of a map, from the header of its public id image (spec 038 FR-723); none when it cannot be read. */
   mapSize(mapId: string): Promise<Size | undefined>;
+  /** The number of territories of a map, from its public `map.json` (spec 044 FR-783); none when it cannot be read. */
+  territories(mapId: string): Promise<number | undefined>;
   submit(matchId: string, submission: Submission): Promise<Result<PredictionReply>>;
   /** The ids of every player who guessed a scored phase right (all pages). */
   correctPlayers(matchId: string, round: number, phase: 1 | 2): Promise<Result<string[]>>;
@@ -114,6 +117,14 @@ export function createServerClient(options: ClientOptions): ServerClient {
       try {
         const response = await doFetch(`${options.baseUrl}/maps/${enc(mapId)}/ids.png`, { signal: AbortSignal.timeout(Math.max(timeoutMs, 10_000)) });
         return response.status === 200 ? pngSize(new Uint8Array(await response.arrayBuffer())) : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    async territories(mapId) {
+      try {
+        const response = await doFetch(`${options.baseUrl}/maps/${enc(mapId)}/map.json`, { signal: AbortSignal.timeout(Math.max(timeoutMs, 10_000)) });
+        return response.status === 200 ? readTerritoryCount(await response.json()) : undefined;
       } catch {
         return undefined;
       }

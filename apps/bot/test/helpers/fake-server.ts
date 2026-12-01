@@ -65,6 +65,8 @@ export interface Fake {
   rankingError: { status: number; body: unknown } | undefined;
   /** While true the ranking read refuses a `period` member as an older server does (`invalid-request` naming it). */
   refusePeriod: boolean;
+  /** The number of territories of the `map.json` every map serves (spec 044); none: the file is not served (404). */
+  mapTerritories: number | undefined;
   /** While true the server refuses every connection and request (a crash). */
   down: boolean;
   /** Page size of the phase results (to exercise paging). */
@@ -213,6 +215,7 @@ export async function startFake(options: FakeOptions = {}): Promise<Fake> {
         return json(res, 200, { items, ...(from + limit < state.leaderboard.length ? { next: String(from + limit) } : {}) });
       }
       if (/^\/maps\/[^/]+\/presentation\.json$/.test(path)) return json(res, 200, { factions, territories: [] });
+      if (/^\/maps\/[^/]+\/map\.json$/.test(path) && state.mapTerritories !== undefined) return json(res, 200, { territories: Array.from({ length: state.mapTerritories }, (_, i) => ({ id: i + 1 })) });
       return json(res, 404, { kind: 'unknown-path' });
     })().catch(() => {
       if (!res.headersSent) json(res, 500, { kind: 'unavailable' });
@@ -231,6 +234,7 @@ export async function startFake(options: FakeOptions = {}): Promise<Fake> {
     leaderboard: [],
     submitError: undefined,
     createError: undefined,
+    mapTerritories: undefined,
     history: new Map<string, HistoryEntry[]>(),
     historyError: undefined,
     ranking: new Map<string, FakeRanking>(),

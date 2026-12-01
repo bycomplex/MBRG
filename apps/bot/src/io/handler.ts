@@ -11,7 +11,7 @@ import type { HistoryPage, RankingOrder, RankingPage } from '@mbrg/protocol';
 import { cleanDisplayName } from '../core/display-name';
 import type { Reply, TimePeriod } from '../core/model';
 import { matchCandidates } from '../core/text';
-import { paceTiming } from '../core/paces';
+import { effectivePace, paceTiming } from '../core/paces';
 import { chosenText, closedSentence, errorSentence, offerFor, openPhaseOf, resolveText, suggestionsFor } from '../core/predict';
 import { STRINGS } from '../core/strings';
 import type { Followed } from '../core/state';
@@ -79,6 +79,16 @@ export function createHandler(options: HandlerOptions): (action: Action, who: Wh
     return { type: 'channel', messages: [message] };
   }
 
+  // Spec 044 FR-783: the territory count of each map, read once (a map that could not be read is asked again next time).
+  const territoryCounts = new Map<string, number>();
+  async function territoriesOf(mapId: string): Promise<number | undefined> {
+    const known = territoryCounts.get(mapId);
+    if (known !== undefined) return known;
+    const read = await client.territories(mapId);
+    if (read !== undefined) territoryCounts.set(mapId, read);
+    return read;
+  }
+
   return async (action, who) => {
     const entry = store.get(who.channelId);
     switch (action.do) {
@@ -89,14 +99,17 @@ export function createHandler(options: HandlerOptions): (action: Action, who: Wh
         if (!config.ok) return failed(config.failure);
         if (!config.value.enabled) return text(STRINGS.createDisabled);
         if (!config.value.maps.includes(action.mapId)) return text(STRINGS.unknownMap);
-        const made = await client.create({ mapId: action.mapId, timing: paceTiming(action.pace, config.value), requestId: options.newRequestId(), community: action.community });
+        // Spec 044: with images on, a fast match on a map with thousands of territories is made as normal (its round image would not be ready in time).
+        let pace = action.pace;
+        if (pace === 'fast' && options.capture !== undefined) pace = effectivePace(pace, await territoriesOf(action.mapId));
+        const made = await client.create({ mapId: action.mapId, timing: paceTiming(pace, config.value), requestId: options.newRequestId(), community: action.community });
         if (!made.ok) return failed(made.failure, true);
         // Two creations at once in one channel: the second finds the channel taken and creates nothing more.
         if (store.get(who.channelId) !== undefined) return text(STRINGS.alreadyFollowing);
         const { matchId, hostToken, match } = made.value;
         store.set(who.channelId, { matchId, mapId: match.mapId, hostToken, lastSeq: match.lastSeq, appliedRounds: 0, forcedRound: 0, creatorId: who.userId });
         follower.follow(who.channelId);
-        return { type: 'channel', messages: [lobbyMessage(matchId, match.mapId, options.viewerUrl)] };
+        return { type: 'channel', messages: [lobbyMessage(matchId, match.mapId, options.viewerUrl, pace === action.pace ? undefined : STRINGS.paceLifted)] };
       }
       case 'start': {
         if (entry === undefined) return text(STRINGS.notFollowing);

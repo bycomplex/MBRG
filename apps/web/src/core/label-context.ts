@@ -5,7 +5,7 @@ import { labelAlpha } from './label-frame';
 import type { AnyLabelDraw } from './label-frame';
 import type { LabelTexts } from './label-input';
 import { LABEL_PARAMS } from './label-params';
-import type { ReadableDraw } from './label-readable';
+import type { LayoutScope, ReadableDraw } from './label-readable';
 import { smoothstep } from './lines';
 
 export interface LabelContextParams {
@@ -35,6 +35,16 @@ export function isSubordinateTerritory(entry: number, table: ArrayLike<number>, 
   const factionName = texts.factions.get(owner);
   if (territoryName === undefined || factionName === undefined) return false;
   return territoryName !== factionName;
+}
+
+/**
+ * Spec 044 FR-776: a capture draws faction names only, so the territory tiers it ever reads are those of the land that is NOT
+ * subordinate in the captured round table (the same test `applyLabelContext` uses to drop a draw, and the only entries a single-piece
+ * faction can reuse for its close-zoom tiers: that reuse needs the territory name to equal the faction name). `scope` is the camera
+ * scope of spec 040; the result adds the predicate that leaves every other territory without tiers.
+ */
+export function captureTerritoryScope(scope: LayoutScope, table: ArrayLike<number>, texts: LabelTexts): LayoutScope {
+  return { ...scope, territory: (entry) => (table[entry] ?? 0) > 0 && !isSubordinateTerritory(entry, table, texts) };
 }
 
 /**
