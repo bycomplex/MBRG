@@ -30,7 +30,7 @@ export const PANEL_CSS = `${pageCss()}
 .hud-brand { display: inline-flex; align-items: center; gap: 8px; padding-right: 14px; border-right: 1px solid var(--hud-gilt-dim); font: 700 17px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.14em; color: var(--hud-gilt); flex: none; }
 .hud-brand-logo { width: 26px; height: 29px; flex: none; display: block; }
 .hud-top .hud-round { font: 600 22px var(--hud-display, 'Cormorant SC', Georgia, serif); }
-.hud-top .hud-phase { padding: 2px 10px; border-radius: 3px; background: var(--hud-umber); box-shadow: inset 0 0 0 1px var(--hud-gilt-dim); color: var(--hud-gilt); font-size: 12px; letter-spacing: 0.02em; white-space: nowrap; }
+.hud-top .hud-phase { padding: 2px 10px; border-radius: 0; background: var(--hud-umber); box-shadow: inset 0 0 0 1px var(--hud-gilt-dim); color: var(--hud-gilt); font-size: 12px; letter-spacing: 0.02em; white-space: nowrap; }
 .hud-top .hud-count { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 600 30px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); }
 .hud-top .hud-count { margin: 0; }
 .hud-top .hud-count:empty { display: none; }
@@ -38,14 +38,14 @@ export const PANEL_CSS = `${pageCss()}
 /* live mark, floating target pill (spec 031) and replay band */
 .hud-livemark { display: inline-flex; align-items: center; gap: 6px; color: var(--hud-verdigris); font-style: italic; font-size: 12.5px; white-space: nowrap; }
 .hud-livemark::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--hud-verdigris); flex: none; }
-.hud-pill { position: absolute; left: 50%; top: 62px; transform: translateX(-50%); z-index: 3; display: inline-flex; align-items: center; gap: 9px; padding: 6px 16px; border-radius: 4px; max-width: min(560px, calc(100vw - 560px)); box-shadow: inset 0 0 0 1px var(--hud-pill-edge), 0 8px 22px rgba(0, 0, 0, 0.5); outline: 1px solid var(--hud-pill-edge); outline-offset: -4px; }
+.hud-pill { position: absolute; left: 50%; top: 62px; transform: translateX(-50%); z-index: 3; display: inline-flex; align-items: center; gap: 9px; padding: 6px 16px; border-radius: 0; max-width: min(560px, calc(100vw - 560px)); box-shadow: inset 0 0 0 1px var(--hud-pill-edge), 0 8px 22px rgba(0, 0, 0, 0.5); outline: 1px solid var(--hud-pill-edge); outline-offset: -4px; }
 .hud[data-layout="desk"] .hud-pill { background: var(--hud-pill-bg); }
 .hud-pill .hud-victim { font-size: 13px; font-weight: 500; color: var(--hud-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hud-band { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 7px 14px; max-width: calc(100vw - 24px); border-radius: 4px; }
+.hud-band { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 7px 14px; max-width: calc(100vw - 24px); border-radius: 0; }
 .hud-band .hud-btn { min-height: 30px; }
 
 /* left column: chronicle and factions */
-.hud-left { position: absolute; left: 12px; top: 64px; width: 280px; box-sizing: border-box; max-height: calc(100vh - 76px); display: flex; flex-direction: column; overflow: hidden; padding: 12px 16px; border-radius: 4px; }
+.hud-left { position: absolute; left: 12px; top: 64px; width: 280px; box-sizing: border-box; max-height: calc(100vh - 76px); display: flex; flex-direction: column; overflow: hidden; padding: 12px 16px; border-radius: 0; }
 .hud-chron-section { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; }
 .hud-factions-section { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 
@@ -73,13 +73,13 @@ export const PANEL_CSS = `${pageCss()}
 .hud-more { flex: none; margin-top: 8px; align-self: flex-start; }
 .hud-swatch { width: 12px; height: 12px; border-radius: 2px; flex: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); }
 
-/* command panel / bottom hub (spec 031: Direction 2 centred broadcast scrubber hub) */
-.hud-command { position: absolute; left: 304px; right: 262px; bottom: 12px; box-sizing: border-box; max-width: 740px; margin: 0 auto; min-height: 0; padding: 12px 16px; border-radius: 8px; display: flex; flex-direction: column; gap: 10px; box-shadow: inset 0 0 0 1px var(--hud-gilt-dim), 0 10px 28px rgba(0, 0, 0, 0.5); }
+/* command panel / bottom hub (spec 031, spec 046 NFR-222 sharp 0px corners) */
+.hud-command { position: absolute; left: 304px; right: 262px; bottom: 12px; box-sizing: border-box; max-width: 740px; margin: 0 auto; min-height: 0; padding: 12px 16px; border-radius: 0; display: flex; flex-direction: column; gap: 10px; box-shadow: inset 0 0 0 1px var(--hud-gilt-dim), 0 10px 28px rgba(0, 0, 0, 0.5); }
 .hud-line { font-size: 14px; }
 .hud-line:empty { display: none; }
 .hud-alert { color: var(--hud-ember); }
 .hud-nav { display: flex; gap: 8px; flex-wrap: wrap; }
-.hud-btn { min-height: 36px; min-width: 36px; padding: 0 14px; border: 0; border-radius: 3px; cursor: pointer; background: var(--hud-wood2); color: var(--hud-text); font: 500 13px var(--hud-body, Spectral, Georgia, serif); box-shadow: inset 0 0 0 1px var(--hud-gilt-dim); }
+.hud-btn { min-height: 36px; min-width: 36px; padding: 0 14px; border: 0; border-radius: 0; cursor: pointer; background: var(--hud-wood2); color: var(--hud-text); font: 500 13px var(--hud-body, Spectral, Georgia, serif); box-shadow: inset 0 0 0 1px var(--hud-gilt-dim); }
 .hud-btn:disabled { opacity: 0.45; cursor: default; }
 .hud-btn.primary { background: var(--hud-gilt); color: var(--hud-on-gilt); box-shadow: none; font-weight: 600; }
 .hud :focus-visible { outline: 2px solid var(--hud-gilt); outline-offset: 2px; }
@@ -91,9 +91,10 @@ export const PANEL_CSS = `${pageCss()}
 .hud-tools a { display: inline-flex; align-items: center; min-height: 32px; color: var(--hud-muted); }
 .hud[data-layout="phone"] .hud-tools a { min-height: 44px; min-width: 44px; }
 
-/* minimap (spec 031: Direction 2 headerless bottom-corner dock; Carta general panel removed) */
-.hud-mini { position: absolute; right: 12px; bottom: 12px; width: 238px; box-sizing: border-box; padding: 6px; border-radius: 4px; }
-.hud-minibox { position: relative; overflow: hidden; touch-action: none; cursor: crosshair; line-height: 0; border-radius: 3px; }
+/* minimap (spec 031: Direction 2 headerless bottom-corner dock; spec 046 FR-804 on-demand toggle on phone) */
+.hud-mini-toggle { display: none; }
+.hud-mini { position: absolute; right: 12px; bottom: 12px; width: 238px; box-sizing: border-box; padding: 6px; border-radius: 0; }
+.hud-minibox { position: relative; overflow: hidden; touch-action: none; cursor: crosshair; line-height: 0; border-radius: 0; }
 .hud-minicanvas { width: 100%; height: auto; display: block; box-shadow: 0 0 0 1px var(--hud-gilt-dim); }
 .hud-minirect { position: absolute; border: 1.5px solid var(--hud-text); box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.28); pointer-events: none; }
 
@@ -111,7 +112,7 @@ export const PANEL_CSS = `${pageCss()}
 /* FR-660 FR-664: dynamic sliding window confined to available width, no horizontal overflow */
 .hud-track { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow: hidden; padding: 4px 2px; touch-action: pan-y; }
 .hud-track::before { content: ''; position: absolute; left: 10px; right: 10px; top: 50%; height: 2px; margin-top: -1px; background: var(--hud-gilt-dim); opacity: 0.45; pointer-events: none; z-index: 0; }
-.hud-dot { position: relative; z-index: 1; flex: none; min-width: 28px; min-height: 28px; padding: 0 4px; border-radius: 999px; border: 0; background: var(--hud-umber); color: var(--hud-muted); font: 600 12px var(--hud-display, 'Cormorant SC', Georgia, serif); cursor: pointer; box-shadow: inset 0 0 0 1px var(--hud-gilt-dim); }
+.hud-dot { position: relative; z-index: 1; flex: none; min-width: 28px; min-height: 28px; padding: 0 4px; border-radius: 0; border: 0; background: var(--hud-umber); color: var(--hud-muted); font: 600 12px var(--hud-display, 'Cormorant SC', Georgia, serif); cursor: pointer; box-shadow: inset 0 0 0 1px var(--hud-gilt-dim); }
 .hud-dot.current { background: var(--hud-gilt); color: var(--hud-on-gilt); box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.45); }
 .hud-dot.live:not(.current) { box-shadow: inset 0 0 0 2px var(--hud-verdigris); color: var(--hud-verdigris); }
 .hud-dot:disabled { opacity: 0.45; cursor: default; }
@@ -157,7 +158,10 @@ export const PANEL_CSS = `${pageCss()}
 .hud[data-layout="phone"] .hud-chip,
 .hud[data-layout="phone"] .hud-dot,
 .hud[data-layout="phone"] .hud-search { min-height: 44px; min-width: 44px; }
-.hud[data-layout="phone"] .hud-mini { top: 58px; right: 8px; bottom: auto; width: 104px; padding: 4px 6px 6px; }
+.hud[data-layout="phone"] .hud-mini-toggle { display: inline-flex; align-items: center; justify-content: center; position: absolute; top: 58px; right: 8px; z-index: 4; min-height: 44px; padding: 0 12px; background: var(--hud-dock); color: var(--hud-gilt); box-shadow: inset 0 0 0 1px var(--hud-gilt-dim); }
+.hud[data-layout="phone"] .hud-mini-toggle[aria-expanded="true"] { background: var(--hud-wood2); box-shadow: inset 0 0 0 1px var(--hud-gilt); }
+.hud[data-layout="phone"] .hud-mini { top: 108px; right: 8px; bottom: auto; width: 104px; padding: 4px 6px 6px; }
+.hud[data-layout="phone"]:not([data-minimap="open"]) .hud-mini { display: none; }
 /* a tall map never makes the minimap taller than the room the cards below it were placed for */
 .hud[data-layout="phone"] .hud-minicanvas { width: auto; height: auto; max-width: 100%; max-height: 92px; margin: 0 auto; }
 .hud[data-layout="phone"] .hud-band { top: 58px; }
@@ -279,23 +283,26 @@ a.hud-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .hud[data-layout="desk"] .hud-result > .hud-title,
 .hud[data-layout="desk"] .hud-result > p:nth-of-type(3) { display: none; }
 .hud[data-layout="desk"] .hud-command:has(.hud-predict:not([hidden])) > .hud-title { display: none; }
-.hud[data-layout="desk"] .hud-picks { max-height: 74px; }
-/* compact controls on the desk so the panel stays about 230 px tall even at 1024 px wide; the phase sentence is already in the top bar */
+.hud[data-layout="desk"] .hud-picks { max-height: 116px; padding: 4px 2px; }
+.hud[data-layout="desk"] .hud-predict-count { display: none; }
+.hud[data-layout="desk"] .hud-nav-ends { display: none; }
+.hud-pick-filter { margin: 2px 0 4px; }
+/* compact controls on the desk so the panel stays compact; the phase sentence is already in the top bar */
 .hud[data-layout="desk"] .hud-command .hud-btn { min-height: 30px; padding: 0 10px; }
 .hud[data-layout="desk"] .hud-command .hud-nav-btn { min-width: 32px; padding: 0 8px; }
 .hud[data-layout="desk"] .hud-command .hud-dot { min-width: 26px; min-height: 26px; }
 .hud[data-layout="desk"] .hud-command:has(.hud-predict:not([hidden])) > .hud-stage { display: none; }
 .hud-seal[data-empty="true"] { visibility: hidden; }
-.hud-right { position: absolute; right: 12px; top: 64px; width: 238px; box-sizing: border-box; max-height: calc(100vh - 316px); overflow: auto; padding: 12px 16px; border-radius: 4px; }
-/* the board (spec 019): a column with a fixed height, the list scrolls inside it and is drawn by window (rows are placed by transform) */
-.hud-right:has(.hud-boardscroll) { display: flex; flex-direction: column; height: calc(100vh - 316px); max-height: 640px; min-height: 260px; overflow: hidden; }
+.hud-right { position: absolute; right: 12px; top: 64px; width: 238px; box-sizing: border-box; max-height: calc(100vh - 316px); overflow: auto; padding: 12px 16px; border-radius: 0; }
+/* the board (spec 019, spec 046 FR-809): auto-sized to content up to max-height so short leaderboards leave no empty void */
+.hud-right:has(.hud-boardscroll) { display: flex; flex-direction: column; height: auto; max-height: calc(100vh - 316px); overflow: hidden; }
 .hud-boardtools { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .hud-boardtools .hud-boardsearch { flex: 1 1 auto; min-width: 0; margin: 0; }
 .hud-boardmine { flex: none; padding: 0 6px; min-height: 36px; font-size: 12px; }
 .hud-boardstatus { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
 .hud-boardstatus[hidden], .hud-boardtools [hidden], .hud-right [hidden] { display: none; }
 .hud-boardstatus .hud-note { flex: 1 1 auto; min-width: 0; }
-.hud-boardscroll { position: relative; flex: 1 1 auto; min-height: 132px; margin-top: 8px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.hud-boardscroll { position: relative; flex: 0 1 auto; min-height: 0; max-height: calc(100vh - 420px); margin-top: 8px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .hud-boardscroll:focus-visible { outline: 2px solid var(--hud-gilt); outline-offset: -2px; }
 .hud-boardspacer { position: relative; width: 100%; }
 .hud-boardlayer { position: absolute; inset: 0; }
@@ -316,13 +323,16 @@ a.hud-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .hud[data-layout="phone"][data-dock="open"] { --hud-dock-h: var(--hud-open-h); }
 .hud[data-layout="phone"] .hud-pane { box-sizing: border-box; height: var(--hud-pane-h); max-height: none; padding: 6px 12px; overflow: hidden auto; overscroll-behavior: contain; }
 .hud[data-layout="phone"] .hud-command { padding: 0; gap: 6px; min-height: 0; }
-/* the strip: the selector of rounds on one row and the buttons on another, on every tab, never in the scrolling pane */
+/* the strip: compact single-row navigation on phone (spec 046 FR-805), hidden on round 1 when no history exists */
 .hud-strip { display: none; }
-.hud[data-layout="phone"] .hud-strip { position: relative; display: block; flex: none; box-sizing: border-box; height: var(--hud-strip-h); padding: 4px 8px; border-top: 1px solid var(--hud-gilt-dim); }
-.hud[data-layout="phone"] .hud-controls { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 4px; margin: 0; }
+.hud[data-layout="phone"] .hud-strip { position: relative; display: block; flex: none; box-sizing: border-box; height: auto; min-height: 46px; padding: 4px 8px; border-top: 1px solid var(--hud-gilt-dim); }
+.hud[data-layout="phone"][data-history="none"] .hud-strip:not(:has(.hud-skip:not([hidden]))) { display: none; }
+.hud[data-layout="phone"] .hud-controls { flex-direction: row; align-items: center; flex-wrap: nowrap; gap: 4px; margin: 0; }
+.hud[data-layout="phone"] .hud-controls > .hud-nav > .hud-nav-btn:not(.hud-nav-reset) { display: none; }
+.hud[data-layout="phone"] .hud-victim { padding: 6px 10px; background: var(--hud-pill-bg); box-shadow: inset 0 0 0 1px var(--hud-pill-edge); color: var(--hud-text); font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
 .hud[data-layout="phone"] .hud-track { gap: 4px; }
 .hud[data-layout="phone"] .hud-track .hud-dot { min-width: ${PHONE.chip}px; min-height: ${PHONE.chip}px; height: ${PHONE.chip}px; padding: 0 3px; }
-.hud-dot.start { border-radius: 14px; padding: 0 10px; }
+.hud-dot.start { border-radius: 0; padding: 0 10px; }
 .hud[data-layout="phone"] .hud-dot.start { min-width: 44px; min-height: ${PHONE.chip}px; height: ${PHONE.chip}px; padding: 0 10px; }
 .hud[data-layout="phone"] .hud-track-pager { min-width: ${PHONE.chip}px; min-height: ${PHONE.chip}px; height: ${PHONE.chip}px; }
 .hud[data-layout="phone"] .hud-track-label { min-height: ${PHONE.chip}px; height: ${PHONE.chip}px; }
@@ -373,10 +383,14 @@ a.hud-btn { display: inline-flex; align-items: center; text-decoration: none; }
 /* phone: the banner centres in the map area, above the dock, so a short screen never hides it behind the dock */
 .hud[data-layout="phone"] .hud-banner { box-sizing: border-box; padding-bottom: calc(var(--hud-dock-h) + 8px); }
 .hud-banner[data-fade="on"] { animation: hud-fade-in 150ms ease-out; }
-.hud-banner-card { pointer-events: auto; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; min-width: 0; width: min(440px, calc(100vw - 24px)); max-width: min(460px, calc(100vw - 24px)); padding: 16px 20px; min-height: 44px; border-radius: 6px; font: inherit; color: var(--hud-text); cursor: pointer; box-shadow: inset 0 0 0 1px var(--hud-gilt-dim), 0 14px 36px rgba(0, 0, 0, 0.62); }
+.hud-banner-card { pointer-events: auto; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; min-width: 0; width: min(440px, calc(100vw - 24px)); max-width: min(460px, calc(100vw - 24px)); padding: 16px 20px; min-height: 44px; border-radius: 0; font: inherit; color: var(--hud-text); cursor: pointer; box-shadow: inset 0 0 0 1px var(--hud-gilt-dim), 0 14px 36px rgba(0, 0, 0, 0.62); }
 .hud-duel-eyebrow { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--hud-gilt); }
 .hud-duel-sides { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; flex-wrap: nowrap; }
-.hud-duel-side { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 3px; min-width: 0; font: 600 17px/1.15 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.04em; }
+.hud-duel-side { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 0; min-width: 0; font: 600 17px/1.15 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.04em; }
+.hud[data-layout="phone"] .hud-duel-sides { flex-direction: column; gap: 6px; }
+.hud[data-layout="phone"] .hud-duel-side { width: 100%; justify-content: center; box-sizing: border-box; font-size: 15px; }
+.hud[data-layout="phone"] .hud-duel-fallen .hud-duel-name,
+.hud[data-layout="phone"] .hud-duel-taker .hud-duel-name { white-space: normal; overflow: visible; text-overflow: clip; }
 .hud-duel-fallen { background: var(--hud-pill-bg); box-shadow: inset 0 0 0 1px var(--hud-pill-edge); color: var(--hud-ember); }
 .hud-duel-fallen .hud-duel-name { text-decoration: line-through; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-duel-taker { background: var(--hud-ally-bg); box-shadow: inset 0 0 0 1px var(--hud-ally-edge); color: var(--hud-text); }
@@ -387,7 +401,7 @@ a.hud-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .hud-overlay[hidden] { display: none; }
 .hud[data-layout="phone"] .hud-overlay { top: 100px; left: 8px; transform: none; box-sizing: border-box; max-width: calc(100vw - 130px); font-size: 16px; }
 /* spec 032 FR-625: hover/tap full-name readout */
-.hud-maptip { position: fixed; z-index: 6; pointer-events: none; padding: 5px 10px; border-radius: 4px; background: var(--hud-panel); color: var(--hud-text); font: 500 13px/1.3 var(--hud-body, Spectral, Georgia, serif); box-shadow: inset 0 0 0 1px var(--hud-gilt-dim), 0 6px 18px rgba(0, 0, 0, 0.55); max-width: min(320px, calc(100vw - 24px)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-maptip { position: fixed; z-index: 6; pointer-events: none; padding: 5px 10px; border-radius: 0; background: var(--hud-panel); color: var(--hud-text); font: 500 13px/1.3 var(--hud-body, Spectral, Georgia, serif); box-shadow: inset 0 0 0 1px var(--hud-gilt-dim), 0 6px 18px rgba(0, 0, 0, 0.55); max-width: min(320px, calc(100vw - 24px)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-maptip[hidden] { display: none; }
 @keyframes hud-fade-in { from { opacity: 0; } to { opacity: 1; } }
 

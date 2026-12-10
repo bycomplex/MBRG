@@ -13,6 +13,8 @@ import { enter, type EnterActions } from '../src/ui/enter';
 import playDomSource from '../src/ui/play-dom.ts?raw';
 import playJoinSource from '../src/ui/play-join.ts?raw';
 import playLobbySource from '../src/ui/play-lobby.ts?raw';
+import livePanelSource from '../src/ui/live-panel.ts?raw';
+import { PANEL_CSS } from '../src/ui/live-panel-style';
 
 function testActions(debug: boolean): EnterActions & { calls: string[] } {
   const calls: string[] = [];
@@ -123,5 +125,30 @@ describe('FR-799..FR-802 Join and Lobby hierarchy, private link safety, and meta
     expect(playLobbySource).toContain('mapDisplayName(read.value.mapId)');
     expect(playLobbySource).toContain('durationText(read.value.timing.i)');
     expect(playLobbySource).toContain('STRINGS.lobbyMeta');
+  });
+});
+
+describe('FR-803..FR-809 NFR-222 Live Match mobile and desktop fixes', () => {
+  it('FR-803 places mobile victim banner above predictBox and stacks duel sides on phone', () => {
+    expect(livePanelSource).toContain('command.insertBefore(victim, predictBox)');
+    expect(PANEL_CSS).toContain('.hud[data-layout="phone"] .hud-duel-sides { flex-direction: column;');
+  });
+
+  it('FR-804 hides mobile minimap by default behind an on-demand toggle button', () => {
+    expect(livePanelSource).toContain('STRINGS.hudMinimapToggle');
+    expect(PANEL_CSS).toContain('.hud[data-layout="phone"]:not([data-minimap="open"]) .hud-mini { display: none; }');
+  });
+
+  it('FR-805 compacts mobile round strip to a single row and hides when no history exists', () => {
+    expect(PANEL_CSS).toContain('.hud[data-layout="phone"] .hud-controls { flex-direction: row;');
+    expect(PANEL_CSS).toContain('.hud[data-layout="phone"][data-history="none"] .hud-strip');
+  });
+
+  it('FR-806..FR-809 deduplicates desktop countdown, adds >12 candidate filter, simplifies arrows, and auto-sizes leaderboard', () => {
+    expect(PANEL_CSS).toContain('.hud[data-layout="desk"] .hud-predict-count { display: none; }');
+    expect(PANEL_CSS).toContain('.hud[data-layout="desk"] .hud-nav-ends { display: none; }');
+    expect(livePanelSource).toContain('view.choices.length > 12');
+    expect(livePanelSource).toContain('filterChoices(view.choices');
+    expect(PANEL_CSS).toContain('.hud-right:has(.hud-boardscroll) { display: flex; flex-direction: column; height: auto;');
   });
 });

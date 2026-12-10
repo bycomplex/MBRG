@@ -166,6 +166,7 @@ export const STRINGS = {
   hudTrackStart: 'Inicio',
   hudDockHandle: 'Plegar o desplegar el panel',
   hudMinimapHint: 'Mapa en miniatura: toca o arrastra para mover la vista',
+  hudMinimapToggle: 'Vista',
   hudChronicleEmpty: 'Aún no ha caído ninguna facción.',
   hudChronicleLoading: 'Cargando la crónica…',
   hudTabOrder: 'Orden',
@@ -251,6 +252,7 @@ export const STRINGS = {
   lobbyStartFailed: 'No se ha podido empezar la partida. Vuelve a intentarlo.',
   // Prediction (spec 013 FR-401 to FR-405).
   predictTitle: 'Tu predicción',
+  predictFilter: 'Filtrar facción…',
   predictVictimPrompt: 'Ronda {round}: elige la facción que caerá.',
   predictAbsorberPrompt: 'Ronda {round}: elige quién absorberá a la facción caída.',
   predictForced: 'Absorbente forzado: {name}.',

@@ -25,3 +25,14 @@
 - Tests: `spec-046-ui.test.ts`, `play-shell.test.ts`, `live-scans.test.ts`, `strings-language.test.ts` — 4 files, 85 passed.
 - State: Chunk 2 committed and pushed.
 - Next step: Implement Chunk 3 — Live Match mobile & desktop fixes (FR-803..FR-809, NFR-222).
+
+## 2026-12-10 — Chunk 3: Live Match mobile & desktop fixes + 0px cartographic identity (FR-803..FR-809, NFR-222)
+- Branch: `feat/046-ui-polish-create-mobile`
+- Changed:
+  - `apps/web/src/ui/live-panel.ts`: placed mobile `victim` banner above `predictBox` (FR-803), added on-demand mobile minimap toggle button `Vista` (FR-804), added `data-history` state for round-1 strip hiding (FR-805), added inline quick filter for >12 candidate factions (FR-807), marked redundant `first`/`last` nav buttons with `.hud-nav-ends` (FR-808).
+  - `apps/web/src/ui/board-panel.ts`: fallback initial `viewHeight` in `paint()` so auto-sized `Clasificación` renders rows cleanly on first paint (FR-809).
+  - `apps/web/src/ui/live-panel-style.ts`: sharp `0px` corners across HUD frames/buttons/cards/pills/dots (NFR-222), mobile victim pill styling and stacked duel callout for long names (FR-803), mobile minimap hidden behind toggle by default (FR-804), single-row mobile round strip (FR-805), deduplicated desktop countdown (FR-806), 116px desktop `.hud-picks` (FR-807), hidden desktop `.hud-nav-ends` (FR-808), auto-sized `.hud-right` leaderboard (FR-809).
+  - Updated `apps/web/test/spec-046-ui.test.ts` and `apps/web/test/play-shell.test.ts`.
+- Tests: 8 files, 169 passed.
+- State: Chunk 3 committed and pushed.
+- Next step: Run `unslop-ui` pass, capture after screenshots (desktop 1440x900 + mobile 390x844), build before/after slider widget, run full `npm run typecheck` and `npm test`.
