@@ -1,5 +1,5 @@
 # Spec 046 — Web UI Polish, Dedicated Create Screen & Mobile Fixes
-Status: approved (2026-12-10, user: "apruebo, pero renómbrala a 046 y trabaja en la rama feat/046-ui-polish-create-mobile en un worktree propio")
+Status: implemented (approved 2026-12-10, user: "apruebo, pero renómbrala a 046 y trabaja en la rama feat/046-ui-polish-create-mobile en un worktree propio"). Result: FR-793..FR-809 and NFR-222..NFR-226 met; zero horizontal overflow at 1440x900 and 390x844 across Landing, Create Match, Join, Lobby, and Live Match.
 Tier: Light SDD (`apps/web` only; no server, protocol, sim, shared, or map-format changes; no new dependencies).
 Ids: FR-793..FR-809, NFR-222..NFR-226 (highest in use on origin/main: FR-792, NFR-221).
 

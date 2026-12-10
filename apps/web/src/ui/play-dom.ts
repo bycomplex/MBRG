@@ -33,7 +33,11 @@ export function openCard(title: string, text: string): HTMLElement {
   showCard(panel, { title, text }, false);
   const root = panel.firstElementChild as HTMLElement;
   root.dataset.state = 'start';
-  root.dataset.layout = layoutFor(window.innerWidth);
+  const syncLayout = (): void => {
+    root.dataset.layout = layoutFor(window.innerWidth);
+  };
+  syncLayout();
+  window.addEventListener('resize', syncLayout);
   const card = root.firstElementChild as HTMLElement;
   card.removeAttribute('role');
   return card;

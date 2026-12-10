@@ -10,7 +10,6 @@ export interface MapCounts {
 export interface MapCardView {
   readonly id: string;
   readonly name: string;
-  readonly tag: string | undefined;
   readonly thumbnailUrl: string | undefined;
   readonly factions: number | undefined;
   readonly territories: number | undefined;
@@ -20,34 +19,28 @@ export interface MapCardView {
 
 interface OfficialMeta {
   readonly name: string;
-  readonly tag: string;
   readonly thumbnailUrl: string;
 }
 
 const OFFICIAL_MAPS: Readonly<Record<string, OfficialMeta>> = {
   'spain-provinces': {
     name: STRINGS.createMapSpainProvinces,
-    tag: STRINGS.createMapTagClassic,
     thumbnailUrl: '/atlas/dev-s7-r2.webp',
   },
   'world-countries': {
     name: STRINGS.createMapWorldCountries,
-    tag: STRINGS.createMapTagRobinson,
     thumbnailUrl: '/atlas/dev-s101-r1.webp',
   },
   'world-1815': {
     name: STRINGS.createMapWorld1815,
-    tag: STRINGS.createMapTagHistoric,
     thumbnailUrl: '/atlas/dev-s42-r2.webp',
   },
   'spain-municipios': {
     name: STRINGS.createMapSpainMunicipios,
-    tag: STRINGS.createMapTagEpic,
     thumbnailUrl: '/atlas/dev-s19-r3.webp',
   },
   dev: {
     name: STRINGS.landingMapDev,
-    tag: STRINGS.createMapTagClassic,
     thumbnailUrl: '/atlas/dev-s101-r1.webp',
   },
 };
@@ -90,7 +83,6 @@ export function mapCatalogCard(id: string, counts?: MapCounts, intervalSec?: num
   return {
     id,
     name: meta?.name ?? id,
-    tag: meta?.tag,
     thumbnailUrl: meta?.thumbnailUrl,
     factions,
     territories,

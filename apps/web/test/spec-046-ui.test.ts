@@ -123,7 +123,7 @@ describe('FR-799..FR-802 Join and Lobby hierarchy, private link safety, and meta
 
   it('FR-801 Lobby displays map name and pace context from the public match read', () => {
     expect(playLobbySource).toContain('mapDisplayName(read.value.mapId)');
-    expect(playLobbySource).toContain('durationText(read.value.timing.i)');
+    expect(playLobbySource).toContain('durationText(timing.i)');
     expect(playLobbySource).toContain('STRINGS.lobbyMeta');
   });
 });

@@ -36,3 +36,14 @@
 - Tests: 8 files, 169 passed.
 - State: Chunk 3 committed and pushed.
 - Next step: Run `unslop-ui` pass, capture after screenshots (desktop 1440x900 + mobile 390x844), build before/after slider widget, run full `npm run typecheck` and `npm test`.
+
+## 2026-12-10 — Final pass: unslop-ui, visual verification, typecheck, full tests, archive & PR
+- Branch: `feat/046-ui-polish-create-mobile`
+- Changed:
+  - `unslop-ui` pass: removed U24 edge accent stripes on `.create-selected` and `.hud-lobby-meta`, removed U9 decorative flavor badges on map thumbnails, removed U21 arrow on `createBack`.
+  - Visual polish after reviewing screenshots: added `resize` listener in `openCard()` (`apps/web/src/ui/play-dom.ts`) so Join/Lobby switch layout dynamically on viewport resize; tuned desktop `.hud-picks` `max-height: 108px`; deduplicated `.hud-predict-count` on phone too; added `box-sizing: border-box` on `.hud-input`.
+  - Verified 10/10 captures at `1440x900` and `390x844` under `.claude/review/046/` with zero horizontal overflow (`scrollWidth <= clientWidth`).
+  - Rendered interactive before/after slider widget in thread.
+  - Set `Status: implemented`, archived spec to `specs/archive/046-ui-polish-create-mobile/`, updated `MEMORY.md` and `docs/board.md`.
+- State: Ready for PR review (do not merge without explicit user word).
+- Next step: User reviews PR and approves merge.

@@ -86,7 +86,7 @@ export const PANEL_CSS = `${pageCss()}
 
 /* start screen */
 .hud-form { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-.hud-input { flex: 1; min-width: 200px; min-height: 40px; padding: 0 10px; background: var(--hud-umber); color: var(--hud-text); border: 0; box-shadow: inset 0 0 0 1px var(--hud-gilt-dim); font: 14px var(--hud-body, Spectral, Georgia, serif); }
+.hud-input { flex: 1; box-sizing: border-box; min-width: 200px; min-height: 40px; padding: 0 10px; background: var(--hud-umber); color: var(--hud-text); border: 0; box-shadow: inset 0 0 0 1px var(--hud-gilt-dim); font: 14px var(--hud-body, Spectral, Georgia, serif); }
 .hud-tools { margin-top: 14px; display: flex; gap: 14px; font-size: 12px; }
 .hud-tools a { display: inline-flex; align-items: center; min-height: 32px; color: var(--hud-muted); }
 .hud[data-layout="phone"] .hud-tools a { min-height: 44px; min-width: 44px; }
@@ -199,7 +199,7 @@ export const PANEL_CSS = `${pageCss()}
 .hud-personal-summary .hud-title { font-size: 14px; }
 .hud-personal-cue { font-size: 12px; color: var(--hud-muted); text-decoration: underline dotted var(--hud-gilt-dim); text-underline-offset: 3px; }
 .hud-personal-body { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hud-wood2); }
-.hud-lobby-meta { grid-column: 1 / -1; margin: 2px 0 8px; padding: 6px 10px; background: var(--hud-umber); border-left: 2px solid var(--hud-gilt); color: var(--hud-muted); font-size: 13px; }
+.hud-lobby-meta { grid-column: 1 / -1; margin: 2px 0 8px; padding: 6px 10px; background: var(--hud-umber); border: 1px solid var(--hud-wood2); color: var(--hud-muted); font-size: 13px; }
 .hud-count { font-size: 15px; margin-top: 8px; }
 .hud-players { list-style: none; margin: 8px 0 0; padding: 0; max-height: 30vh; overflow: auto; }
 .hud-players li { padding: 4px 0; border-bottom: 1px solid var(--hud-wood2); }
@@ -283,8 +283,9 @@ a.hud-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .hud[data-layout="desk"] .hud-result > .hud-title,
 .hud[data-layout="desk"] .hud-result > p:nth-of-type(3) { display: none; }
 .hud[data-layout="desk"] .hud-command:has(.hud-predict:not([hidden])) > .hud-title { display: none; }
-.hud[data-layout="desk"] .hud-picks { max-height: 116px; padding: 4px 2px; }
+.hud[data-layout="desk"] .hud-picks { max-height: 108px; padding: 2px 1px; }
 .hud[data-layout="desk"] .hud-predict-count { display: none; }
+.hud[data-layout="phone"] .hud-predict-count { display: none; }
 .hud[data-layout="desk"] .hud-nav-ends { display: none; }
 .hud-pick-filter { margin: 2px 0 4px; }
 /* compact controls on the desk so the panel stays compact; the phase sentence is already in the top bar */

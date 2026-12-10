@@ -100,7 +100,6 @@ function form(body: HTMLElement, problem: HTMLElement, config: PublicConfig, dep
         img.alt = card.name;
         thumb.append(img);
       }
-      if (card.tag !== undefined) h('span', 'create-thumb-tag', thumb).textContent = card.tag;
       const info = h('div', 'create-card-info', node);
       h('span', 'create-card-name', info).textContent = card.name;
       const meta = h('div', 'create-card-meta hud-num', info);

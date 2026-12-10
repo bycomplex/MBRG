@@ -43,6 +43,7 @@ describe('spec 038 capture address (FR-713, FR-716)', () => {
       debug: undefined,
       live: () => calls.push('live'),
       start: () => calls.push('start'),
+      create: () => calls.push('create'),
       message: () => calls.push('message'),
       capture: (request: unknown) => calls.push(`capture:${request === undefined ? 'none' : 'request'}`),
     };

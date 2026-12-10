@@ -104,10 +104,14 @@ export function showLobby(deps: LobbyDeps): void {
     const read = await deps.live.readPublic(deps.matchId);
     if (finished || !read.ok) return;
     publicCount = read.value.playerCount;
-    meta.textContent = fillTemplate(STRINGS.lobbyMeta, {
-      name: mapDisplayName(read.value.mapId),
-      time: durationText(read.value.timing.i),
-    });
+    const timing = read.value.timing;
+    meta.textContent =
+      timing === 'manual'
+        ? mapDisplayName(read.value.mapId)
+        : fillTemplate(STRINGS.lobbyMeta, {
+            name: mapDisplayName(read.value.mapId),
+            time: durationText(timing.i),
+          });
     meta.hidden = false;
     const stage = lobbyStageOf(read.value);
     if (stage === 'expired') return leave(deps.onExpired);

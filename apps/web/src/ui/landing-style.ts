@@ -311,17 +311,6 @@ export const LANDING_CSS = `
   object-fit: cover;
   display: block;
 }
-.create-thumb-tag {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  padding: 2px 6px;
-  background: rgba(0, 0, 0, 0.82);
-  border: 1px solid var(--hud-gilt-dim);
-  color: var(--hud-gilt);
-  font: 600 10px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
-  letter-spacing: 0.1em;
-}
 .create-card-info {
   padding: 10px 12px;
   display: flex;
@@ -361,7 +350,6 @@ export const LANDING_CSS = `
   padding: 10px 12px;
   background: var(--hud-wood);
   border: 1px solid var(--hud-gilt-dim);
-  border-left: 3px solid var(--hud-gilt);
 }
 .create-selected-name {
   font: 600 16px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
