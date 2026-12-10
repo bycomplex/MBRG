@@ -94,11 +94,9 @@ function form(body: HTMLElement, problem: HTMLElement, config: PublicConfig, dep
       node.type = 'button';
       node.setAttribute('aria-pressed', String(id === selectedMap));
       const thumb = h('div', 'create-thumb', node);
+      thumb.setAttribute('aria-hidden', 'true');
       if (card.thumbnailUrl !== undefined) {
-        const img = document.createElement('img');
-        img.src = card.thumbnailUrl;
-        img.alt = card.name;
-        thumb.append(img);
+        thumb.style.backgroundImage = `url("${card.thumbnailUrl}")`;
       }
       const info = h('div', 'create-card-info', node);
       h('span', 'create-card-name', info).textContent = card.name;

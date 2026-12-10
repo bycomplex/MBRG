@@ -301,15 +301,12 @@ export const LANDING_CSS = `
 .create-thumb {
   position: relative;
   height: 92px;
-  background: var(--hud-umber);
+  background-color: var(--hud-umber);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
   border-bottom: 1px solid var(--hud-wood2);
   overflow: hidden;
-}
-.create-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
 }
 .create-card-info {
   padding: 10px 12px;
