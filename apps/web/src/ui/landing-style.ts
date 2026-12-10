@@ -84,9 +84,6 @@ export const LANDING_CSS = `
 .landing-subtitle {
   display: inline-block;
   align-self: flex-start;
-  padding: 3px 12px 3px 10px;
-  border-left: 2px solid var(--hud-gilt);
-  background: var(--hud-wood);
   font: 600 11px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.24em;
   color: var(--hud-gilt);
@@ -96,31 +93,53 @@ export const LANDING_CSS = `
   margin: 0;
   font: 400 17px/1.45 var(--hud-body, Spectral, Georgia, serif);
   color: var(--hud-text);
+  max-width: 520px;
 }
 
-/* Primary entry box: match link, spectator link or 16-char code. */
+/* Unified entry console card (impeccable direction, sharp 0px corners). */
 .landing-entry {
   position: relative;
-  padding: 16px 20px;
+  padding: 0;
   background: var(--hud-panel);
   border: 1px solid var(--hud-gilt-dim);
   backdrop-filter: blur(6px);
 }
-.landing-entry-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
+.landing-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--hud-gilt-dim);
+  background: var(--hud-dock);
 }
-.landing-entry-title {
-  font: 600 14px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
+.landing-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font: 600 12px/1 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.14em;
+  color: var(--hud-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.landing-tab:hover {
+  color: var(--hud-text);
+  background: var(--hud-wood);
+}
+.landing-tab.active {
   color: var(--hud-gilt);
+  background: var(--hud-wood);
+  border-bottom-color: var(--hud-gilt);
+}
+.landing-entry-body {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .landing-entry-hint {
-  font: italic 12px/1.2 var(--hud-body, Spectral, Georgia, serif);
+  display: block;
+  font: 500 13px/1.25 var(--hud-body, Spectral, Georgia, serif);
   color: var(--hud-muted);
   cursor: pointer;
 }
@@ -134,6 +153,10 @@ export const LANDING_CSS = `
   padding: 0 14px;
   font-size: 14px;
 }
+.landing-entry .hud-input::placeholder {
+  color: var(--hud-muted);
+  opacity: 0.82;
+}
 .landing-entry .hud-btn.primary {
   min-height: 44px;
   padding: 0 20px;
@@ -141,23 +164,56 @@ export const LANDING_CSS = `
   letter-spacing: 0.14em;
 }
 .landing-entry .hud-messages:not(:empty) {
-  margin-top: 10px;
+  margin-top: 2px;
 }
 
-/* Secondary action row: dedicated create match link (spec 046 FR-794). */
-.landing-actions {
+.landing-divider {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex-wrap: wrap;
+  margin: 6px 0 2px;
+  color: var(--hud-muted);
+  font: italic 12px/1.2 var(--hud-body, Spectral, Georgia, serif);
+}
+.landing-divider::before,
+.landing-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--hud-wood2);
+}
+
+.landing-create-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  background: var(--hud-umber);
+  border: 1px solid var(--hud-wood2);
+}
+.landing-create-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.landing-create-title {
+  font: 600 14px/1.25 var(--hud-body, Spectral, Georgia, serif);
+  color: var(--hud-text);
+}
+.landing-create-sub {
+  font-size: 12px;
+  color: var(--hud-muted);
 }
 .landing-toggle {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0 18px;
-  font: 600 13px/1 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  min-height: 40px;
+  padding: 0 16px;
+  font: 600 12px/1 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.14em;
   text-decoration: none;
   background: var(--hud-wood);
@@ -165,24 +221,45 @@ export const LANDING_CSS = `
   border: 0;
   box-shadow: inset 0 0 0 1px var(--hud-gilt-dim);
   cursor: pointer;
+  white-space: nowrap;
 }
 .landing-toggle:hover {
   background: var(--hud-wood2);
   box-shadow: inset 0 0 0 1px var(--hud-gilt);
 }
 
-/* Dedicated Create Match screen (spec 046 FR-795..FR-798): sharp 0px cartographic atlas catalog + config rail. */
+/* 3 concise rule columns below the console card. */
+.landing-rules {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding-top: 4px;
+}
+.landing-rule-title {
+  font: 600 11px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  letter-spacing: 0.12em;
+  color: var(--hud-gilt);
+  margin-bottom: 4px;
+}
+.landing-rule-text {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--hud-muted);
+}
+
+/* Dedicated Create Match screen (spec 046 FR-795..FR-798): vertically centered on desktop, sharp 0px cartographic atlas catalog + config rail. */
 .create-page {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 1120px;
+  max-width: 1080px;
   margin: 0 auto;
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 20px 32px 32px;
-  gap: 16px;
+  justify-content: center;
+  padding: 28px 32px 36px;
+  gap: 14px;
 }
 .create-topbar {
   display: flex;
@@ -429,6 +506,7 @@ export const LANDING_CSS = `
   max-width: none;
 }
 .hud[data-layout="phone"] .create-page {
+  justify-content: flex-start;
   padding: 12px 12px 24px;
   gap: 12px;
 }
@@ -491,7 +569,19 @@ export const LANDING_CSS = `
   font-size: 16px;
 }
 .hud[data-layout="phone"] .landing-entry {
-  padding: 16px;
+  padding: 0;
+}
+.hud[data-layout="phone"] .landing-entry-body {
+  padding: 14px;
+}
+.hud[data-layout="phone"] .landing-create-box {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.hud[data-layout="phone"] .landing-rules {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 .hud[data-layout="phone"] .landing-entry .hud-form {
   flex-direction: column;

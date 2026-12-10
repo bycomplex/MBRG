@@ -87,11 +87,21 @@ export function showStart(): void {
 
   el('p', 'landing-pitch', consoleBox).textContent = STRINGS.landingPitch;
 
-  // Entry box: accepts a bare match code, a match URL, or a spectator URL (spectate=1).
+  // Unified console card (impeccable direction, spec 046): Join/Create tab bar, example placeholder, nested create room proposal.
   const entry = el('div', 'landing-entry', consoleBox);
-  const entryHead = el('div', 'landing-entry-head', entry);
-  el('div', 'landing-entry-title', entryHead).textContent = STRINGS.startTitle;
-  const entryLabel = el('label', 'landing-entry-hint', entryHead) as HTMLLabelElement;
+  entry.setAttribute('aria-label', STRINGS.startTitle);
+
+  const tabBar = el('div', 'landing-tabs', entry);
+  const joinTab = el('span', 'landing-tab active', tabBar);
+  joinTab.textContent = STRINGS.landingTabJoin;
+  const createTab = document.createElement('a');
+  createTab.className = 'landing-tab';
+  createTab.setAttribute('href', '?create=1');
+  createTab.textContent = STRINGS.landingTabCreate;
+  tabBar.append(createTab);
+
+  const entryBody = el('div', 'landing-entry-body', entry);
+  const entryLabel = el('label', 'landing-entry-hint', entryBody) as HTMLLabelElement;
   entryLabel.htmlFor = 'landing-match';
   entryLabel.textContent = STRINGS.landingInputHint;
 
@@ -107,6 +117,7 @@ export function showStart(): void {
   input.name = 'match';
   input.className = 'hud-input';
   input.autocomplete = 'off';
+  input.placeholder = STRINGS.landingInputPlaceholder;
 
   const spectateInput = document.createElement('input');
   spectateInput.type = 'hidden';
@@ -124,7 +135,7 @@ export function showStart(): void {
   problem.setAttribute('role', 'alert');
 
   form.append(input, spectateInput, enter);
-  entry.append(form, problem);
+  entryBody.append(form, problem);
 
   form.addEventListener('submit', (event) => {
     const address = matchAddress(input.value);
@@ -139,13 +150,31 @@ export function showStart(): void {
     spectateInput.disabled = address.spectate !== true;
   });
 
-  // Spec 046 FR-794: navigate cleanly to the dedicated Create Match screen (`?create=1`).
-  const actions = el('div', 'landing-actions', consoleBox);
+  // Divider + Create Match proposal inside the console card (FR-794).
+  const divider = el('div', 'landing-divider', entryBody);
+  el('span', '', divider).textContent = STRINGS.landingNoLink;
+
+  const createBox = el('div', 'landing-create-box', entryBody);
+  const createCopy = el('div', 'landing-create-copy', createBox);
+  el('div', 'landing-create-title', createCopy).textContent = STRINGS.landingCreatePromptTitle;
+  el('div', 'landing-create-sub', createCopy).textContent = STRINGS.landingCreatePromptSub;
   const createLink = document.createElement('a');
   createLink.className = 'landing-toggle';
   createLink.setAttribute('href', '?create=1');
   createLink.textContent = STRINGS.landingCreateToggle;
-  actions.append(createLink);
+  createBox.append(createLink);
+
+  // 3 concise rule columns below the console card.
+  const rules = el('div', 'landing-rules', consoleBox);
+  for (const [title, text] of [
+    [STRINGS.landingRule1Title, STRINGS.landingRule1Text],
+    [STRINGS.landingRule2Title, STRINGS.landingRule2Text],
+    [STRINGS.landingRule3Title, STRINGS.landingRule3Text],
+  ] as const) {
+    const col = el('div', 'landing-rule', rules);
+    el('div', 'landing-rule-title', col).textContent = title;
+    el('div', 'landing-rule-text', col).textContent = text;
+  }
 
   // Footer: development tools (dev builds only) and the static atlas caption badge.
   const footer = el('footer', 'landing-footer', shell);

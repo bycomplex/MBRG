@@ -3,7 +3,7 @@
 // no reload. No round data is read or shown: a lobby has none. The event stream is reopened after a drop with the usual headers.
 import { lobbyAfterFrame, lobbyAfterPlayers, lobbyStageOf, lobbyView, emptyLobby } from '../core/lobby-model';
 import type { LobbyModel } from '../core/lobby-model';
-import { mapDisplayName } from '../core/map-catalog';
+import { mapCatalogCard, mapDisplayName } from '../core/map-catalog';
 import { durationText, startFailure } from '../core/play-forms';
 import { matchLink } from '../core/play-token';
 import type { PlayerCredentials } from '../core/play-token';
@@ -35,20 +35,55 @@ export function showLobby(deps: LobbyDeps): void {
   const card = openCard(STRINGS.lobbyTitle, '');
   card.querySelector('p')?.remove();
   card.classList.add('hud-lobby');
-  // Map and pace context in the lobby header (spec 046 FR-801).
+  const root = card.parentElement as HTMLElement;
+
+  // Full-bleed darkened map backdrop + slim topbar (juliobsz/skills direction, sharp 0px cartographic frames).
+  const bg = h('div', 'hud-lobby-bg');
+  bg.setAttribute('aria-hidden', 'true');
+  const veil = h('div', 'hud-lobby-veil');
+  veil.setAttribute('aria-hidden', 'true');
+  const topbar = h('header', 'hud-lobby-topbar');
+  h('span', 'hud-lobby-brand', topbar).textContent = STRINGS.hudBrand;
+  const chips = h('div', 'hud-lobby-chips', topbar);
+  const openChip = h('span', 'hud-lobby-chip live', chips);
+  openChip.textContent = STRINGS.lobbyOpen;
+  const mapChip = h('span', 'hud-lobby-chip', chips);
+  mapChip.hidden = true;
+  const paceChip = h('span', 'hud-lobby-chip', chips);
+  paceChip.hidden = true;
+  root.prepend(bg, veil, topbar);
+
+  // Header inside the lobby card: title + subtitle on left, match code badge on right.
+  const head = h('div', 'hud-lobby-head');
+  const headLeft = h('div', 'hud-lobby-head-left', head);
+  const titleNode = card.querySelector('.hud-title');
+  if (titleNode !== null) headLeft.append(titleNode);
+  h('p', 'hud-lobby-sub', headLeft).textContent = STRINGS.lobbySubtitle;
+  const codeBadge = h('span', 'hud-lobby-code hud-num', head);
+  codeBadge.textContent = deps.matchId;
+  card.prepend(head);
+
   const meta = h('div', 'hud-lobby-meta', card);
   meta.hidden = true;
-  // Two columns on the desk (players left, share and start right), one on the phone.
+
+  // Two columns on the desk (players left, invite and start right), one on the phone.
   const side = h('div', 'hud-lobby-players', card);
   const main = h('div', 'hud-lobby-share', card);
-  const count = h('div', 'hud-count', side);
+  const sideHead = h('div', 'hud-lobby-colhead', side);
+  h('span', 'hud-lobby-coltitle', sideHead).textContent = STRINGS.lobbyPlayersHeading;
+  const count = h('span', 'hud-count hud-num', sideHead);
   const list = h('ul', 'hud-players', side);
   list.setAttribute('aria-label', STRINGS.lobbyTitle);
+
   const link = h('div', 'hud-share', main);
-  h('div', 'hud-title', link).textContent = STRINGS.shareTitle;
+  const inviteHead = h('div', 'hud-lobby-colhead', link);
+  h('span', 'hud-lobby-coltitle', inviteHead).textContent = STRINGS.lobbyInviteHeading;
+  h('span', 'hud-lobby-colhint', inviteHead).textContent = STRINGS.lobbyInvitePublic;
   linkRow(link, STRINGS.shareLabel, matchLink(deps.pageUrl, deps.matchId), STRINGS.shareCopy);
+  h('p', 'hud-note', link).textContent = STRINGS.lobbyInviteHelp;
+
   personalBlock(main, deps.pageUrl, deps.matchId, deps.player);
-  const action = h('div', 'hud-form', main);
+  const action = h('div', 'hud-form hud-lobby-action', main);
   const problem = h('div', 'hud-messages', main);
   problem.setAttribute('role', 'alert');
   const notice = h('div', 'hud-note', main);
@@ -75,7 +110,15 @@ export function showLobby(deps: LobbyDeps): void {
     list.replaceChildren();
     if (view.names.length === 0) h('li', 'hud-note', list).textContent = STRINGS.lobbyNobody;
     for (const player of model.players) {
-      h('li', '', list).textContent = player.playerId === deps.player.playerId ? fillTemplate(STRINGS.lobbyYou, { name: player.name }) : player.name;
+      const isMe = player.playerId === deps.player.playerId;
+      const item = h('li', isMe ? 'hud-player-card me' : 'hud-player-card', list);
+      const initial = h('span', 'hud-player-initial', item);
+      initial.textContent = (player.name.trim()[0] ?? '?').toUpperCase();
+      initial.setAttribute('aria-hidden', 'true');
+      const info = h('div', 'hud-player-info', item);
+      h('span', 'hud-player-name', info).textContent = isMe ? fillTemplate(STRINGS.lobbyYou, { name: player.name }) : player.name;
+      const badge = h('span', isMe && host ? 'hud-player-badge host' : 'hud-player-badge ready', item);
+      badge.textContent = isMe && host ? STRINGS.lobbyHostBadge : STRINGS.lobbyReadyBadge;
     }
     action.replaceChildren();
     if (view.start === 'waiting') {
@@ -99,19 +142,27 @@ export function showLobby(deps: LobbyDeps): void {
     if (view.start === 'disabled') h('span', 'hud-note', action).textContent = STRINGS.lobbyNeedsOne;
   };
 
-  /** One public read: the count, map/pace metadata, and whether the match is still waiting. */
+  /** One public read: the count, map/pace metadata, map backdrop, and whether the match is still waiting. */
   const check = async (): Promise<void> => {
     const read = await deps.live.readPublic(deps.matchId);
     if (finished || !read.ok) return;
     publicCount = read.value.playerCount;
+    const mapInfo = mapCatalogCard(read.value.mapId);
+    if (mapInfo.thumbnailUrl !== undefined) {
+      bg.style.backgroundImage = `url("${mapInfo.thumbnailUrl}")`;
+    }
+    const mapLabel = mapDisplayName(read.value.mapId);
+    mapChip.textContent = mapLabel;
+    mapChip.hidden = false;
     const timing = read.value.timing;
-    meta.textContent =
-      timing === 'manual'
-        ? mapDisplayName(read.value.mapId)
-        : fillTemplate(STRINGS.lobbyMeta, {
-            name: mapDisplayName(read.value.mapId),
-            time: durationText(timing.i),
-          });
+    if (timing !== 'manual') {
+      const paceText = durationText(timing.i);
+      paceChip.textContent = fillTemplate(STRINGS.createPaceLine, { time: paceText });
+      paceChip.hidden = false;
+      meta.textContent = fillTemplate(STRINGS.lobbyMeta, { name: mapLabel, time: paceText });
+    } else {
+      meta.textContent = mapLabel;
+    }
     meta.hidden = false;
     const stage = lobbyStageOf(read.value);
     if (stage === 'expired') return leave(deps.onExpired);

@@ -196,28 +196,62 @@ export const PANEL_CSS = `${pageCss()}
 .hud-personal-disclosure { border: 1px solid var(--hud-gilt-dim); background: var(--hud-umber); padding: 8px 10px; }
 .hud-personal-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; }
 .hud-personal-summary::-webkit-details-marker { display: none; }
-.hud-personal-summary .hud-title { font-size: 14px; }
-.hud-personal-cue { font-size: 12px; color: var(--hud-muted); text-decoration: underline dotted var(--hud-gilt-dim); text-underline-offset: 3px; }
+.hud-personal-summary .hud-title { font: 500 12.5px/1.3 var(--hud-body, Spectral, Georgia, serif); color: var(--hud-muted); letter-spacing: 0; }
+.hud-personal-cue { font: 600 11px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.1em; color: var(--hud-gilt); text-decoration: underline dotted var(--hud-gilt-dim); text-underline-offset: 3px; flex: none; }
 .hud-personal-body { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hud-wood2); }
-.hud-lobby-meta { grid-column: 1 / -1; margin: 2px 0 8px; padding: 6px 10px; background: var(--hud-umber); border: 1px solid var(--hud-wood2); color: var(--hud-muted); font-size: 13px; }
-.hud-count { font-size: 15px; margin-top: 8px; }
-.hud-players { list-style: none; margin: 8px 0 0; padding: 0; max-height: 30vh; overflow: auto; }
-.hud-players li { padding: 4px 0; border-bottom: 1px solid var(--hud-wood2); }
+.hud-lobby-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; background-size: cover; background-position: center; background-repeat: no-repeat; opacity: 0.36; }
+.hud-lobby-veil { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(circle at 60% 45%, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0.82) 72%, var(--hud-umber) 100%); }
+.hud-lobby-topbar { position: fixed; left: 0; right: 0; top: 0; z-index: 2; height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; background: var(--hud-dock); border-bottom: 1px solid var(--hud-gilt-dim); }
+.hud-lobby-brand { font: 700 16px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.16em; color: var(--hud-gilt); }
+.hud-lobby-chips { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hud-lobby-chip { padding: 4px 10px; background: var(--hud-wood); border: 1px solid var(--hud-gilt-dim); color: var(--hud-text); font-size: 12px; white-space: nowrap; }
+.hud-lobby-chip.live { color: var(--hud-verdigris); border-color: var(--hud-ally-edge); background: var(--hud-ally-bg); }
+.hud-lobby { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 28px; padding: 22px 26px; }
+.hud-lobby > * { min-width: 0; }
+.hud-lobby-head { grid-column: 1 / -1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--hud-wood2); }
+.hud-lobby-head-left { min-width: 0; }
+.hud-lobby-head .hud-title { font-size: 24px; letter-spacing: 0.08em; }
+.hud-lobby-sub { margin: 4px 0 0; color: var(--hud-muted); font-size: 13px; }
+.hud-lobby-code { flex: none; padding: 5px 10px; background: var(--hud-umber); border: 1px solid var(--hud-gilt-dim); color: var(--hud-text); font: 600 12px/1 monospace; letter-spacing: 0.06em; }
+.hud-lobby-meta { display: none; grid-column: 1 / -1; margin: 0; padding: 6px 10px; background: var(--hud-umber); border: 1px solid var(--hud-wood2); color: var(--hud-muted); font-size: 12.5px; }
+.hud-lobby-colhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.hud-lobby-coltitle { font: 600 12px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.14em; color: var(--hud-gilt); }
+.hud-lobby-colhint { font: italic 12px/1.2 var(--hud-body, Spectral, Georgia, serif); color: var(--hud-muted); }
+.hud-lobby-players { padding-right: 16px; border-right: 1px solid var(--hud-wood2); }
+.hud-lobby-share { display: flex; flex-direction: column; gap: 10px; }
+.hud-lobby-share .hud-share,
+.hud-lobby-share .hud-personal { margin-top: 0; }
+.hud-lobby-action { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--hud-wood2); justify-content: flex-end; align-items: center; }
+.hud-lobby-action .hud-btn.primary { min-height: 42px; padding: 0 22px; font: 700 13px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.12em; }
+.hud-count { font: italic 12.5px/1.2 var(--hud-body, Spectral, Georgia, serif); color: var(--hud-muted); margin: 0; }
+.hud-players { list-style: none; margin: 0; padding: 0; max-height: 30vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.hud-player-card { display: flex; align-items: center; gap: 10px; padding: 9px 10px; background: var(--hud-umber); border: 1px solid var(--hud-wood2); }
+.hud-player-card.me { border-color: var(--hud-gilt-dim); background: var(--hud-wood2); }
+.hud-player-initial { width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--hud-wood); border: 1px solid var(--hud-gilt-dim); color: var(--hud-gilt); font: 700 13px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); }
+.hud-player-info { flex: 1 1 auto; min-width: 0; }
+.hud-player-name { display: block; font-size: 13.5px; font-weight: 600; color: var(--hud-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-player-badge { flex: none; padding: 2px 7px; font: 600 10px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.1em; }
+.hud-player-badge.host { background: var(--hud-wood); border: 1px solid var(--hud-gilt-dim); color: var(--hud-gilt); }
+.hud-player-badge.ready { color: var(--hud-verdigris); }
 .hud-btn { white-space: nowrap; }
-.hud-link .hud-input { min-width: 0; flex: 1 1 160px; }
+.hud-link .hud-input { min-width: 0; flex: 1 1 160px; font-family: monospace; font-size: 12.5px; }
 .hud-link .hud-btn { flex: none; }
 .hud[data-layout="desk"] .hud-link { flex-wrap: nowrap; }
+.hud[data-layout="phone"] .hud-lobby-topbar { padding: 0 12px; }
+.hud[data-layout="phone"] .hud-lobby-chips .hud-lobby-chip:not(.live) { display: none; }
+.hud[data-layout="phone"] .hud-lobby-meta { display: block; }
+.hud[data-layout="phone"] .hud-lobby-head { flex-direction: column; gap: 8px; }
+.hud[data-layout="phone"] .hud-lobby-players { padding-right: 0; border-right: 0; padding-bottom: 12px; border-bottom: 1px solid var(--hud-wood2); }
+.hud[data-layout="phone"] .hud-lobby-action { justify-content: stretch; }
+.hud[data-layout="phone"] .hud-lobby-action .hud-btn.primary { width: 100%; min-height: 44px; }
 .hud[data-layout="phone"] .hud-link { flex-direction: column; }
 .hud[data-layout="phone"] .hud-link .hud-input { width: 100%; flex: none; }
 .hud[data-layout="phone"] .hud-link-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); width: 100%; gap: 8px; }
 .hud[data-layout="phone"] .hud-link-actions .hud-btn { width: 100%; min-width: 0; min-height: 44px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; }
 .hud-card .hud-messages:not(:empty) { margin-top: 8px; }
 .hud-watch { margin-top: 12px; }
-.hud-lobby { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 24px; }
-.hud-lobby > * { min-width: 0; }
-.hud-lobby > .hud-title { grid-column: 1 / -1; }
-.hud[data-layout="desk"] .hud-card.hud-lobby { width: min(760px, calc(100vw - 24px)); grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
-.hud[data-layout="phone"] .hud-card.hud-lobby { width: min(460px, calc(100vw - 24px)); grid-template-columns: minmax(0, 1fr); }
+.hud[data-layout="desk"] .hud-card.hud-lobby { width: min(840px, calc(100vw - 24px)); grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+.hud[data-layout="phone"] .hud-card.hud-lobby { width: min(460px, calc(100vw - 24px)); grid-template-columns: minmax(0, 1fr); padding: 16px; top: 62px; transform: translateX(-50%); max-height: calc(100vh - 74px); }
 .hud[data-layout="phone"] .hud-input { min-height: 44px; }
 a.hud-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .hud-card select.hud-input { min-width: 0; }
