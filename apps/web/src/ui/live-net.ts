@@ -42,6 +42,7 @@ import {
   type StateReply,
   type SubmissionBody,
 } from '@mbrg/protocol';
+import { parseMapCounts, type MapCounts } from '../core/map-catalog';
 import { readCreation } from '../core/play-forms';
 import { classifyReply, retryAfterMs } from '../core/live-retry';
 import { createSseParser } from '../core/live-sse';
@@ -310,6 +311,8 @@ export interface PlayNet {
   playersPage(matchId: string, cursor: string | undefined): Promise<PlayRead<Page<PlayerListItem>>>;
   /** FR-407: the names of the players who guessed a scored phase right (all pages, credential-free). */
   winners(matchId: string, round: number, phase: 1 | 2): Promise<PlayRead<PhaseWinner[]>>;
+  /** Spec 046 FR-796: optional public map.json counts for the create screen (undefined on any error). */
+  mapCounts?(mapId: string): Promise<MapCounts | undefined>;
 }
 
 const MATCH_ID_TEXT = /^[A-Za-z0-9_-]{16}$/;
@@ -418,6 +421,15 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
       if (!Number.isInteger(round) || round < 1) return failed('bad-round');
       const all = await allPages<PhaseWinnersPage, PhaseWinner>(`/matches/${matchId}/results/${round}/${phase}/winners`, '', {}, readPhaseWinnersPage);
       return all.ok ? { ok: true, value: all.value.items } : all;
+    },
+    async mapCounts(mapId) {
+      try {
+        const response = await deps.fetch(`${base}/maps/${encodeURIComponent(mapId)}/map.json`, { credentials: 'omit' });
+        if (!response.ok) return undefined;
+        return parseMapCounts(JSON.parse(await response.text()));
+      } catch {
+        return undefined;
+      }
     },
   };
 }

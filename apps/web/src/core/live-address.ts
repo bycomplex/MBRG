@@ -15,6 +15,8 @@ export type SceneChoice =
   | { kind: 'live'; matchId: string; spectate?: true }
   /** The start screen (spec 010 FR-366): no match and no seed in a production build, or the start parameter. */
   | { kind: 'start' }
+  /** Dedicated match creation screen (spec 046 FR-795): `?create=1` or `?create`. */
+  | { kind: 'create' }
   /** Spec 038: the screenshot mode of the bot; `request` is absent when the address is not a valid capture address. */
   | { kind: 'capture'; request: CaptureRequest | undefined }
   | { kind: 'message'; error: SceneMessage };
@@ -42,6 +44,7 @@ export function chooseScene(search: string, dev: boolean): SceneChoice {
     const spectate = params.getAll('spectate');
     return spectate.length === 1 && spectate[0] === '1' ? { kind: 'live', matchId: id, spectate: true } : { kind: 'live', matchId: id };
   }
+  if (params.has('create') && !params.has('seed')) return { kind: 'create' };
   if (params.has('start') && !params.has('seed')) return { kind: 'start' };
   if (params.has('seed')) return dev ? { kind: 'debug' } : { kind: 'message', error: 'need-match' };
   return { kind: 'start' };

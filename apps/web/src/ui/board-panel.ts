@@ -138,7 +138,8 @@ export function createBoardPanel(parent: HTMLElement, handlers: BoardHandlers): 
     if (view === undefined) return;
     const extra = view.loading || view.failed;
     const total = view.count + (extra ? 1 : 0);
-    const w = windowOf(total, scroller.scrollTop, scroller.clientHeight);
+    const viewHeight = scroller.clientHeight > 0 ? scroller.clientHeight : Math.min(total * ROW_HEIGHT, 440);
+    const w = windowOf(total, scroller.scrollTop, viewHeight);
     const height = `${w.height}px`;
     if (spacer.style.height !== height) spacer.style.height = height;
     const keep = new Set<string>();

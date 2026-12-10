@@ -22,12 +22,16 @@ export interface JoinDeps {
   readonly onMatch: (player: PlayerCredentials | undefined) => void;
 }
 
-/** The personal link block: the warning and a copy control (FR-397). */
+/** The personal link block: collapsed behind a discreet disclosure with no Share button (FR-397, spec 046 FR-800). */
 export function personalBlock(parent: HTMLElement, pageUrl: string, matchId: string, player: PlayerCredentials): void {
   const box = h('div', 'hud-personal', parent);
-  h('div', 'hud-title', box).textContent = STRINGS.personalTitle;
-  h('p', 'hud-note', box).textContent = STRINGS.personalWarn;
-  linkRow(box, STRINGS.personalTitle, personalLink(pageUrl, matchId, player), STRINGS.personalCopy);
+  const details = h('details', 'hud-personal-disclosure', box);
+  const summary = h('summary', 'hud-personal-summary', details);
+  h('span', 'hud-title', summary).textContent = STRINGS.personalTitle;
+  h('span', 'hud-personal-cue', summary).textContent = STRINGS.personalShow;
+  const body = h('div', 'hud-personal-body', details);
+  h('p', 'hud-note', body).textContent = STRINGS.personalWarn;
+  linkRow(body, STRINGS.personalTitle, personalLink(pageUrl, matchId, player), STRINGS.personalCopy, { shareable: false });
 }
 
 /** The join screen of a lobby or a running match. */
@@ -96,6 +100,6 @@ export function showClosed(sentence: string, watch: (() => void) | undefined): v
   const row = h('div', 'hud-form', card);
   if (watch !== undefined) button(row, STRINGS.joinWatch, watch, 'hud-btn primary');
   const create = h('a', 'hud-btn', row);
-  create.setAttribute('href', '?start');
+  create.setAttribute('href', '?create=1');
   create.textContent = STRINGS.closedCreate;
 }

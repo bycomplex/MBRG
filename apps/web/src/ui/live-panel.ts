@@ -27,6 +27,7 @@ import {
   type RoundTrack,
 } from '../core/live-track';
 import { liveTitle, skipLabel } from '../core/live-text';
+import { filterChoices } from '../core/map-catalog';
 import type { LivePanelView } from '../core/live-view';
 import type { UnitRect } from '../core/minimap';
 import type { NavAction } from '../core/navigation';
@@ -285,7 +286,20 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   let personalFilled = false;
   let hasBoard = false;
 
-  // Minimap: compact headerless thumbnail docked in the bottom-right corner (spec 031: "Carta general" header removed).
+  // Minimap: compact headerless thumbnail docked in the bottom-right corner on desk; on-demand toggle on phone (spec 046 FR-804).
+  const miniToggle = button(
+    root,
+    STRINGS.hudMinimapToggle,
+    () => {
+      const open = root.dataset.minimap !== 'open';
+      root.dataset.minimap = open ? 'open' : 'closed';
+      miniToggle.setAttribute('aria-expanded', String(open));
+    },
+    'hud-btn hud-mini-toggle',
+  );
+  miniToggle.hidden = true;
+  miniToggle.setAttribute('aria-expanded', 'false');
+  root.dataset.minimap = 'closed';
   const minimap = zone('minimap', 'hud-mini hud-frame', root);
   minimap.hidden = true;
   const miniBox = el('div', 'hud-minibox', minimap);
@@ -383,11 +397,11 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   const trackBox = el('div', 'hud-track', roundSel);
   const pagerNext = navButton(roundSel, STRINGS.hudTrackWindowNext, STRINGS.hudTrackWindowNextShort, () => shiftBy(windowPageStep(lastCapacity)), 'hud-track-pager');
   const nav = el('div', 'hud-nav', controls);
-  const first = navButton(nav, STRINGS.controlFirst, STRINGS.controlFirstShort, () => handlers.onNavigate('first'), 'hud-btn hud-secondary hud-nav-btn');
+  const first = navButton(nav, STRINGS.controlFirst, STRINGS.controlFirstShort, () => handlers.onNavigate('first'), 'hud-btn hud-secondary hud-nav-btn hud-nav-ends');
   const previous = navButton(nav, STRINGS.controlPrevious, STRINGS.controlPreviousShort, () => handlers.onNavigate('previous'), 'hud-btn hud-nav-btn');
   const next = navButton(nav, STRINGS.controlNext, STRINGS.controlNextShort, () => handlers.onNavigate('next'), 'hud-btn primary hud-nav-btn');
-  const lastButton = navButton(nav, STRINGS.controlLast, STRINGS.controlLastShort, () => handlers.onNavigate('last'), 'hud-btn hud-secondary hud-nav-btn');
-  navButton(nav, STRINGS.controlReset, STRINGS.controlResetShort, handlers.onReset, 'hud-btn hud-secondary hud-nav-btn');
+  const lastButton = navButton(nav, STRINGS.controlLast, STRINGS.controlLastShort, () => handlers.onNavigate('last'), 'hud-btn hud-secondary hud-nav-btn hud-nav-ends');
+  navButton(nav, STRINGS.controlReset, STRINGS.controlResetShort, handlers.onReset, 'hud-btn hud-secondary hud-nav-btn hud-nav-reset');
   const skip = button(nav, skipLabel(), handlers.onSkip, 'hud-btn primary hud-skip');
   skip.hidden = true;
 
@@ -598,7 +612,8 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   const place = (): void => {
     if (layout === 'phone') {
       (panes.get('order') ?? panes.get('chronicle'))?.append(command);
-      command.insertBefore(victim, winner);
+      // Spec 046 FR-803: place round victim banner above candidate buttons on phone so it is never pushed down or clipped.
+      command.insertBefore(victim, predictBox);
       pillBox.hidden = true;
       strip.append(controls);
       panes.get('chronicle')?.append(chronSection);
@@ -751,15 +766,27 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
         const picks = el('div', 'hud-picks', predictBox);
         picks.setAttribute('role', 'group');
         picks.setAttribute('aria-label', STRINGS.predictTitle);
-        for (const choice of view.choices) {
-          const pick = button(picks, choice.name, () => handlers.play?.onPick(choice.faction), 'hud-btn hud-pick');
-          pick.setAttribute('aria-pressed', String(choice.selected));
-          const swatch = document.createElement('span');
-          swatch.className = 'hud-swatch';
-          const rgb = colors.get(choice.faction);
-          if (rgb !== undefined) swatch.style.background = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-          pick.prepend(swatch);
+        const renderPickButtons = (queryText: string): void => {
+          picks.replaceChildren();
+          for (const choice of filterChoices(view.choices, queryText)) {
+            const pick = button(picks, choice.name, () => handlers.play?.onPick(choice.faction), 'hud-btn hud-pick');
+            pick.setAttribute('aria-pressed', String(choice.selected));
+            const swatch = document.createElement('span');
+            swatch.className = 'hud-swatch';
+            const rgb = colors.get(choice.faction);
+            if (rgb !== undefined) swatch.style.background = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+            pick.prepend(swatch);
+          }
+        };
+        if (view.choices.length > 12) {
+          const filter = el('input', 'hud-search hud-pick-filter', predictBox) as HTMLInputElement;
+          filter.type = 'search';
+          filter.placeholder = STRINGS.predictFilter;
+          filter.setAttribute('aria-label', STRINGS.predictFilter);
+          filter.addEventListener('input', () => renderPickButtons(filter.value));
+          predictBox.insertBefore(filter, picks);
         }
+        renderPickButtons('');
       }
       if (view.notice !== undefined) {
         const notice = el('div', 'hud-messages', predictBox);
@@ -826,6 +853,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
     lastCapacity = capacity;
     lastWindowCount = win.count;
     lastMaxJump = win.maxJump;
+    root.dataset.history = applied < 1 ? 'none' : 'some';
 
     const sig = JSON.stringify([win.start, win.items, win.canShiftLeft, win.canShiftRight, win.label, win.canJump, win.maxJump]);
     if (sig === trackSig) return;
@@ -939,6 +967,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
     },
     setMinimap(picture: MinimapPicture | undefined, rect: UnitRect): void {
       minimap.hidden = false;
+      miniToggle.hidden = false;
       if (picture !== undefined) {
         miniCanvas.width = picture.width;
         miniCanvas.height = picture.height;

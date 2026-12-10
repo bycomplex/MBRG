@@ -84,9 +84,6 @@ export const LANDING_CSS = `
 .landing-subtitle {
   display: inline-block;
   align-self: flex-start;
-  padding: 3px 12px 3px 10px;
-  border-left: 2px solid var(--hud-gilt);
-  background: var(--hud-wood);
   font: 600 11px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.24em;
   color: var(--hud-gilt);
@@ -96,31 +93,53 @@ export const LANDING_CSS = `
   margin: 0;
   font: 400 17px/1.45 var(--hud-body, Spectral, Georgia, serif);
   color: var(--hud-text);
+  max-width: 520px;
 }
 
-/* Primary entry box: match link, spectator link or 16-char code. */
+/* Unified entry console card (impeccable direction, sharp 0px corners). */
 .landing-entry {
   position: relative;
-  padding: 16px 20px;
+  padding: 0;
   background: var(--hud-panel);
   border: 1px solid var(--hud-gilt-dim);
   backdrop-filter: blur(6px);
 }
-.landing-entry-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
+.landing-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--hud-gilt-dim);
+  background: var(--hud-dock);
 }
-.landing-entry-title {
-  font: 600 14px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
+.landing-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font: 600 12px/1 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.14em;
+  color: var(--hud-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.landing-tab:hover {
+  color: var(--hud-text);
+  background: var(--hud-wood);
+}
+.landing-tab.active {
   color: var(--hud-gilt);
+  background: var(--hud-wood);
+  border-bottom-color: var(--hud-gilt);
+}
+.landing-entry-body {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .landing-entry-hint {
-  font: italic 12px/1.2 var(--hud-body, Spectral, Georgia, serif);
+  display: block;
+  font: 500 13px/1.25 var(--hud-body, Spectral, Georgia, serif);
   color: var(--hud-muted);
   cursor: pointer;
 }
@@ -134,6 +153,10 @@ export const LANDING_CSS = `
   padding: 0 14px;
   font-size: 14px;
 }
+.landing-entry .hud-input::placeholder {
+  color: var(--hud-muted);
+  opacity: 0.82;
+}
 .landing-entry .hud-btn.primary {
   min-height: 44px;
   padding: 0 20px;
@@ -141,42 +164,290 @@ export const LANDING_CSS = `
   letter-spacing: 0.14em;
 }
 .landing-entry .hud-messages:not(:empty) {
-  margin-top: 10px;
+  margin-top: 2px;
 }
 
-/* Secondary action row: create match disclosure + drawer. */
-.landing-actions {
+.landing-divider {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex-wrap: wrap;
+  margin: 6px 0 2px;
+  color: var(--hud-muted);
+  font: italic 12px/1.2 var(--hud-body, Spectral, Georgia, serif);
+}
+.landing-divider::before,
+.landing-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--hud-wood2);
+}
+
+.landing-create-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  background: var(--hud-umber);
+  border: 1px solid var(--hud-wood2);
+}
+.landing-create-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.landing-create-title {
+  font: 600 14px/1.25 var(--hud-body, Spectral, Georgia, serif);
+  color: var(--hud-text);
+}
+.landing-create-sub {
+  font-size: 12px;
+  color: var(--hud-muted);
 }
 .landing-toggle {
-  min-height: 42px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
   padding: 0 16px;
-  font: 600 13px/1 var(--hud-display, 'Cormorant SC', Georgia, serif);
-  letter-spacing: 0.12em;
+  font: 600 12px/1 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  letter-spacing: 0.14em;
+  text-decoration: none;
   background: var(--hud-wood);
-  color: var(--hud-text);
+  color: var(--hud-gilt);
   border: 0;
   box-shadow: inset 0 0 0 1px var(--hud-gilt-dim);
   cursor: pointer;
+  white-space: nowrap;
 }
-.landing-toggle[aria-expanded="true"] {
+.landing-toggle:hover {
   background: var(--hud-wood2);
-  color: var(--hud-gilt);
   box-shadow: inset 0 0 0 1px var(--hud-gilt);
 }
-.landing-drawer {
-  padding: 16px 20px;
-  background: var(--hud-panel);
-  border: 1px solid var(--hud-gilt-dim);
-  backdrop-filter: blur(6px);
+
+/* 3 concise rule columns below the console card. */
+.landing-rules {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding-top: 4px;
 }
-.landing-drawer .hud-create {
+.landing-rule-title {
+  font: 600 11px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  letter-spacing: 0.12em;
+  color: var(--hud-gilt);
+  margin-bottom: 4px;
+}
+.landing-rule-text {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--hud-muted);
+}
+
+/* Dedicated Create Match screen (spec 046 FR-795..FR-798): vertically centered on desktop, sharp 0px cartographic atlas catalog + config rail. */
+.create-page {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 28px 32px 36px;
+  gap: 14px;
+}
+.create-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  background: var(--hud-dock);
+  border: 1px solid var(--hud-gilt-dim);
+}
+.create-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.create-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  background: var(--hud-wood);
+  color: var(--hud-muted);
+  text-decoration: none;
+  box-shadow: inset 0 0 0 1px var(--hud-gilt-dim);
+  font: 600 12px/1 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+.create-back:hover {
+  color: var(--hud-text);
+  box-shadow: inset 0 0 0 1px var(--hud-gilt);
+}
+.create-heading {
+  margin: 0;
+  font: 700 24px/1.1 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  letter-spacing: 0.1em;
+  color: var(--hud-gilt);
+}
+.create-page .hud-create {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
+}
+.create-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 0;
+  border: 1px solid var(--hud-gilt-dim);
+  background: var(--hud-panel);
+  backdrop-filter: blur(6px);
+}
+.create-catalog {
+  padding: 18px 20px 20px;
+  border-right: 1px solid var(--hud-gilt-dim);
+  min-width: 0;
+}
+.create-catalog-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.create-catalog-label {
+  font: 600 12px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  letter-spacing: 0.14em;
+  color: var(--hud-muted);
+}
+.create-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.create-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  text-align: left;
+  background: var(--hud-wood);
+  color: var(--hud-text);
+  border: 1px solid var(--hud-gilt-dim);
+  cursor: pointer;
+  font: inherit;
+}
+.create-card:hover {
+  background: var(--hud-wood2);
+}
+.create-card[aria-pressed="true"] {
+  background: var(--hud-wood2);
+  border-color: var(--hud-gilt);
+  box-shadow: inset 0 0 0 1px var(--hud-gilt);
+}
+.create-card[aria-pressed="true"]::before,
+.create-card[aria-pressed="true"]::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  z-index: 2;
+}
+.create-card[aria-pressed="true"]::before {
+  top: 4px;
+  left: 4px;
+  border-top: 2px solid var(--hud-gilt);
+  border-left: 2px solid var(--hud-gilt);
+}
+.create-card[aria-pressed="true"]::after {
+  bottom: 4px;
+  right: 4px;
+  border-bottom: 2px solid var(--hud-gilt);
+  border-right: 2px solid var(--hud-gilt);
+}
+.create-thumb {
+  position: relative;
+  height: 92px;
+  background-color: var(--hud-umber);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  border-bottom: 1px solid var(--hud-wood2);
+  overflow: hidden;
+}
+.create-card-info {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.create-card-name {
+  font: 600 15px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  letter-spacing: 0.04em;
+  color: var(--hud-text);
+}
+.create-card[aria-pressed="true"] .create-card-name {
+  color: var(--hud-gilt);
+}
+.create-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--hud-muted);
+}
+.create-rail {
+  padding: 18px 20px 20px;
+  background: var(--hud-dock);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+.create-rail-top {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.create-selected {
+  padding: 10px 12px;
+  background: var(--hud-wood);
+  border: 1px solid var(--hud-gilt-dim);
+}
+.create-selected-name {
+  font: 600 16px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  color: var(--hud-gilt);
+}
+.create-selected-stats {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--hud-muted);
+}
+.create-rail .hud-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.create-rail .hud-choice {
+  padding: 0 6px;
+  min-height: 38px;
+}
+.create-submit {
+  width: 100%;
+  min-height: 44px;
+  font: 700 14px/1 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  letter-spacing: 0.14em;
 }
 
 /* Footer row: dev-only links on left, static atlas plate caption on right. */
@@ -209,28 +480,75 @@ export const LANDING_CSS = `
   min-width: 0;
 }
 
-/* Phone layout (< 1024px): visible map crest on top, crisp vertical console below, 44px+ targets. */
+/* Phone layout (< 1024px): visible map crest on top, stronger dark veil over copy, tight vertical rhythm, 44px+ targets (spec 046 FR-793). */
 .hud[data-layout="phone"] .landing-atlas {
   position: absolute;
   inset: 0 0 auto 0;
-  height: 290px;
+  height: 240px;
   background-position: 62% 44%;
 }
 .hud[data-layout="phone"] .landing-veil {
   position: absolute;
   inset: 0 0 auto 0;
-  height: 290px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.14) 38%, var(--hud-umber) 100%);
+  height: 240px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0.55) 45%, var(--hud-umber) 84%, var(--hud-umber) 100%);
 }
 .hud[data-layout="phone"] .landing-shell {
-  padding: 16px 16px 24px;
-  gap: 16px;
+  padding: 16px 16px 20px;
+  gap: 18px;
+  justify-content: flex-start;
+  min-height: auto;
 }
 .hud[data-layout="phone"] .landing-console {
-  margin: 118px 0 0;
+  margin: 96px 0 0;
   padding: 0;
   gap: 16px;
   max-width: none;
+}
+.hud[data-layout="phone"] .create-page {
+  justify-content: flex-start;
+  padding: 12px 12px 24px;
+  gap: 12px;
+}
+.hud[data-layout="phone"] .create-topbar {
+  padding: 10px 12px;
+}
+.hud[data-layout="phone"] .create-back {
+  min-height: 44px;
+}
+.hud[data-layout="phone"] .create-heading {
+  font-size: 20px;
+}
+.hud[data-layout="phone"] .create-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.hud[data-layout="phone"] .create-catalog {
+  border-right: 0;
+  border-bottom: 1px solid var(--hud-gilt-dim);
+  padding: 12px;
+}
+.hud[data-layout="phone"] .create-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.hud[data-layout="phone"] .create-card {
+  flex-direction: row;
+  align-items: stretch;
+}
+.hud[data-layout="phone"] .create-thumb {
+  width: 108px;
+  height: auto;
+  min-height: 76px;
+  flex: none;
+  border-bottom: 0;
+  border-right: 1px solid var(--hud-wood2);
+}
+.hud[data-layout="phone"] .create-rail {
+  padding: 12px;
+  gap: 12px;
+}
+.hud[data-layout="phone"] .create-rail .hud-choice {
+  min-height: 44px;
 }
 .hud[data-layout="phone"] .landing-brand {
   gap: 14px;
@@ -251,7 +569,19 @@ export const LANDING_CSS = `
   font-size: 16px;
 }
 .hud[data-layout="phone"] .landing-entry {
-  padding: 16px;
+  padding: 0;
+}
+.hud[data-layout="phone"] .landing-entry-body {
+  padding: 14px;
+}
+.hud[data-layout="phone"] .landing-create-box {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.hud[data-layout="phone"] .landing-rules {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 .hud[data-layout="phone"] .landing-entry .hud-form {
   flex-direction: column;

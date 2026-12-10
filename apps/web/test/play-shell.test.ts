@@ -343,7 +343,7 @@ describe('third screenshot pass: one control row, one-line result, stable panels
     expect(css).toContain('.hud-controls { display: flex; align-items: center; flex-wrap: nowrap;');
     expect(css).toContain('.hud-controls > .hud-nav { flex: none; justify-content: flex-end; flex-wrap: nowrap;');
     expect(css).toContain('.hud-controls > .hud-roundsel { flex: 1 1 0; }');
-    expect(css).toContain('.hud[data-layout="phone"] .hud-controls { flex-direction: column;');
+    expect(css).toContain('.hud[data-layout="phone"] .hud-controls { flex-direction: row;');
     expect(css).toContain('.hud[data-layout="phone"] .hud-nav .hud-btn { flex: 1 1 0; min-width: 44px;');
   });
 

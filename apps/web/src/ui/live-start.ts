@@ -87,11 +87,21 @@ export function showStart(): void {
 
   el('p', 'landing-pitch', consoleBox).textContent = STRINGS.landingPitch;
 
-  // Entry box: accepts a bare match code, a match URL, or a spectator URL (spectate=1).
+  // Unified console card (impeccable direction, spec 046): Join/Create tab bar, example placeholder, nested create room proposal.
   const entry = el('div', 'landing-entry', consoleBox);
-  const entryHead = el('div', 'landing-entry-head', entry);
-  el('div', 'landing-entry-title', entryHead).textContent = STRINGS.startTitle;
-  const entryLabel = el('label', 'landing-entry-hint', entryHead) as HTMLLabelElement;
+  entry.setAttribute('aria-label', STRINGS.startTitle);
+
+  const tabBar = el('div', 'landing-tabs', entry);
+  const joinTab = el('span', 'landing-tab active', tabBar);
+  joinTab.textContent = STRINGS.landingTabJoin;
+  const createTab = document.createElement('a');
+  createTab.className = 'landing-tab';
+  createTab.setAttribute('href', '?create=1');
+  createTab.textContent = STRINGS.landingTabCreate;
+  tabBar.append(createTab);
+
+  const entryBody = el('div', 'landing-entry-body', entry);
+  const entryLabel = el('label', 'landing-entry-hint', entryBody) as HTMLLabelElement;
   entryLabel.htmlFor = 'landing-match';
   entryLabel.textContent = STRINGS.landingInputHint;
 
@@ -107,6 +117,7 @@ export function showStart(): void {
   input.name = 'match';
   input.className = 'hud-input';
   input.autocomplete = 'off';
+  input.placeholder = STRINGS.landingInputPlaceholder;
 
   const spectateInput = document.createElement('input');
   spectateInput.type = 'hidden';
@@ -124,7 +135,7 @@ export function showStart(): void {
   problem.setAttribute('role', 'alert');
 
   form.append(input, spectateInput, enter);
-  entry.append(form, problem);
+  entryBody.append(form, problem);
 
   form.addEventListener('submit', (event) => {
     const address = matchAddress(input.value);
@@ -139,28 +150,31 @@ export function showStart(): void {
     spectateInput.disabled = address.spectate !== true;
   });
 
-  // Spec 013 FR-393: create a match from the public config inside an expandable drawer; host token stays in this browser.
-  const actions = el('div', 'landing-actions', consoleBox);
-  const createToggle = document.createElement('button');
-  createToggle.type = 'button';
-  createToggle.className = 'landing-toggle';
-  createToggle.textContent = STRINGS.landingCreateToggle;
-  createToggle.setAttribute('aria-expanded', 'false');
-  actions.append(createToggle);
+  // Divider + Create Match proposal inside the console card (FR-794).
+  const divider = el('div', 'landing-divider', entryBody);
+  el('span', '', divider).textContent = STRINGS.landingNoLink;
 
-  const drawer = el('div', 'landing-drawer', consoleBox);
-  drawer.hidden = true;
-  let createMounted = false;
-  createToggle.addEventListener('click', () => {
-    const open = drawer.hidden;
-    drawer.hidden = !open;
-    createToggle.setAttribute('aria-expanded', String(open));
-    createToggle.textContent = open ? STRINGS.landingCreateClose : STRINGS.landingCreateToggle;
-    if (open && !createMounted) {
-      createMounted = true;
-      mountCreate(drawer, { net: playNets().net, storage: window.localStorage, makeId: requestId, onCreated: enterCreated });
-    }
-  });
+  const createBox = el('div', 'landing-create-box', entryBody);
+  const createCopy = el('div', 'landing-create-copy', createBox);
+  el('div', 'landing-create-title', createCopy).textContent = STRINGS.landingCreatePromptTitle;
+  el('div', 'landing-create-sub', createCopy).textContent = STRINGS.landingCreatePromptSub;
+  const createLink = document.createElement('a');
+  createLink.className = 'landing-toggle';
+  createLink.setAttribute('href', '?create=1');
+  createLink.textContent = STRINGS.landingCreateToggle;
+  createBox.append(createLink);
+
+  // 3 concise rule columns below the console card.
+  const rules = el('div', 'landing-rules', consoleBox);
+  for (const [title, text] of [
+    [STRINGS.landingRule1Title, STRINGS.landingRule1Text],
+    [STRINGS.landingRule2Title, STRINGS.landingRule2Text],
+    [STRINGS.landingRule3Title, STRINGS.landingRule3Text],
+  ] as const) {
+    const col = el('div', 'landing-rule', rules);
+    el('div', 'landing-rule-title', col).textContent = title;
+    el('div', 'landing-rule-text', col).textContent = text;
+  }
 
   // Footer: development tools (dev builds only) and the static atlas caption badge.
   const footer = el('footer', 'landing-footer', shell);
@@ -179,4 +193,53 @@ export function showStart(): void {
 
   const badge = el('div', 'landing-badge', footer);
   el('span', 'landing-badge-caption', badge).textContent = atlasCaption(plate);
+}
+
+/** Dedicated Create Match screen (`/?create=1`, spec 046 FR-795..FR-798). */
+export function showCreate(): void {
+  const canvas = document.getElementById('map');
+  const labels = document.getElementById('labels');
+  if (canvas !== null) canvas.style.display = 'none';
+  if (labels !== null) labels.style.display = 'none';
+  const panel = document.getElementById('panel');
+  if (panel === null) return;
+
+  installLandingStyles();
+  document.title = `${STRINGS.createTitle} - ${STRINGS.landingBrand}`;
+
+  const storage = safeLocalStorage();
+  const visit = nextVisitIndex(storage);
+  const plate = selectAtlasPlate(visit);
+
+  panel.replaceChildren();
+  const root = el('div', 'hud', panel);
+  root.dataset.state = 'start';
+  root.dataset.layout = layoutFor(window.innerWidth);
+  window.addEventListener('resize', () => {
+    root.dataset.layout = layoutFor(window.innerWidth);
+  });
+
+  const stage = el('main', 'landing', root);
+  const atlas = el('div', 'landing-atlas', stage);
+  atlas.setAttribute('aria-hidden', 'true');
+  atlas.dataset.plate = plate.id;
+  atlas.style.backgroundImage = `url("${plate.assetUrl}")`;
+  el('div', 'landing-veil', stage).setAttribute('aria-hidden', 'true');
+
+  const page = el('div', 'create-page', stage);
+  const topbar = el('header', 'create-topbar', page);
+  const topLeft = el('div', 'create-topbar-left', topbar);
+  const back = document.createElement('a');
+  back.className = 'create-back';
+  back.setAttribute('href', '?start=1');
+  back.textContent = STRINGS.createBack;
+  topLeft.append(back);
+  el('h1', 'create-heading', topLeft).textContent = STRINGS.createTitle;
+
+  mountCreate(page, {
+    net: playNets().net,
+    storage: window.localStorage,
+    makeId: requestId,
+    onCreated: enterCreated,
+  });
 }

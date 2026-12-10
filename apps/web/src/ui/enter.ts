@@ -11,6 +11,8 @@ export interface EnterActions {
   live(matchId: string, spectate?: boolean): void;
   /** The start screen of the single entry page. */
   start(): void;
+  /** The dedicated match creation screen (spec 046 FR-795). */
+  create(): void;
   message(text: string): void;
   /** Spec 038: the bot's screenshot mode; no request: the address is not a valid capture address. */
   capture(request: CaptureRequest | undefined): void;
@@ -20,6 +22,7 @@ export async function enter(search: string, dev: boolean, actions: EnterActions)
   const choice = chooseScene(search, dev);
   if (choice.kind === 'capture') return actions.capture(choice.request);
   if (choice.kind === 'live') return actions.live(choice.matchId, choice.spectate === true);
+  if (choice.kind === 'create') return actions.create();
   if (choice.kind === 'start') return actions.start();
   if (choice.kind === 'debug') {
     if (actions.debug !== undefined) await actions.debug();
