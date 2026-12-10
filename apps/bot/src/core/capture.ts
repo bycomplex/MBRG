@@ -22,6 +22,16 @@ export const CAPTURE_TIMEOUT_MS = 20_000;
 /** Spec 041 FR-754: the most a round announcement waits for its image, counted from the receipt of the event. */
 export const IMAGE_WAIT_MS = 6_000;
 
+/** Why a capture request gave no image (spec 045 FR-791). */
+export type Missed = 'timeout' | 'failed' | 'refused' | 'oversize' | 'closed';
+
+/** Why a round announcement ends without its image: the capture's reason, or Discord's refusal of the post or of the late edit. */
+export type ImageMissReason = Missed | 'post-refused' | 'edit-failed';
+
+/** The log lines of a round image (spec 045 FR-791, NFR-221): a round, the public map id, a closed reason and the time since the event. */
+export const imageLateLine = (round: number, mapId: string, ms: number): string => `image-late round=${round} map=${mapId} ms=${ms}`;
+export const imageMissingLine = (round: number, mapId: string, reason: ImageMissReason, ms: number): string => `image-missing round=${round} map=${mapId} reason=${reason} ms=${ms}`;
+
 export interface Size {
   readonly width: number;
   readonly height: number;

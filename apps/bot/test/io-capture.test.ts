@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createCaptureService } from '../src/io/capture';
-import type { CaptureService } from '../src/io/capture';
+import type { BrowserDriver, CaptureService } from '../src/io/capture';
 import type { CaptureJob } from '../src/core/capture';
 import { fakeDriver, fakeTimers } from './helpers/fake-capture';
 import type { FakeDriver, FakeTimers } from './helpers/fake-capture';
@@ -198,5 +198,77 @@ describe('spec 038 capture service (FR-717 to FR-726)', () => {
     expect(driver.closes).toBe(1);
     expect(await service.request(job(2))).toBeUndefined();
     expect(driver.launches).toBe(1);
+  });
+});
+
+describe('spec 045 FR-791 a request that gives nothing says why', () => {
+  const ask = async (service: CaptureService, j: CaptureJob): Promise<string[]> => {
+    const reasons: string[] = [];
+    expect(await service.request(j, (reason) => reasons.push(reason))).toBeUndefined();
+    return reasons;
+  };
+
+  it('FR-791 refused: a round above the revealed one', async () => {
+    const { service } = setup();
+    expect(await ask(service, job(41))).toStrictEqual(['refused']);
+  });
+
+  it('FR-791 failed: the page fails, or the size of a full map cannot be read', async () => {
+    const { service, driver } = setup();
+    driver.behave = () => 'fail';
+    expect(await ask(service, job(1))).toStrictEqual(['failed']);
+    const blind = createCaptureService({ viewerUrl: 'https://v.example/', driver: fakeDriver(), mapSize: async () => undefined, after: fakeTimers().after, log: () => undefined });
+    expect(await ask(blind, job(0, 'full'))).toStrictEqual(['failed']);
+  });
+
+  it('FR-791 timeout: the 20 s limit of a capture', async () => {
+    const { service, driver, timers } = setup();
+    driver.behave = () => 'hang';
+    const asked = ask(service, job(1));
+    await vi.waitFor(() => expect(driver.shots).toHaveLength(1));
+    timers.fireUpTo(20_000);
+    expect(await asked).toStrictEqual(['timeout']);
+  });
+
+  it('FR-791 oversize: over the limit at full size and at half', async () => {
+    const { service, driver } = setup();
+    driver.behave = () => ({ bytes: 11 * 1024 * 1024 });
+    expect(await ask(service, job(1))).toStrictEqual(['oversize']);
+  });
+
+  it('FR-791 closed: asked of, or cut by, a service that is shutting down', async () => {
+    const { service, driver, timers } = setup();
+    driver.behave = () => 'hang';
+    const cut = ask(service, job(1));
+    const queued = ask(service, job(2));
+    await vi.waitFor(() => expect(driver.shots).toHaveLength(1));
+    await service.close();
+    // the real browser throws as it closes; the fake one hangs until the limit, which answers the same
+    timers.fireUpTo(20_000);
+    expect(await cut).toStrictEqual(['closed']);
+    expect(await queued).toStrictEqual(['closed']);
+  });
+
+  it('FR-791 closed: a shot the closing browser cuts short, as the real one does', async () => {
+    let cut: ((error: Error) => void) | undefined;
+    const driver: BrowserDriver = {
+      launch: async () => ({
+        shoot: () => new Promise<Uint8Array>((_resolve, reject) => (cut = reject)),
+        close: async () => cut?.(new Error('browser closed')),
+      }),
+    };
+    const service = createCaptureService({ viewerUrl: 'https://v.example/', driver, mapSize: async () => undefined, after: fakeTimers().after, log: () => undefined });
+    service.reveal(MATCH, 1);
+    const asked = ask(service, job(1));
+    await vi.waitFor(() => expect(cut).toBeDefined());
+    await service.close();
+    expect(await asked).toStrictEqual(['closed']);
+  });
+
+  it('FR-791 an image that is had reports nothing', async () => {
+    const { service } = setup();
+    const reasons: string[] = [];
+    expect(await service.request(job(1), (reason) => reasons.push(reason))).toBeDefined();
+    expect(reasons).toEqual([]);
   });
 });
