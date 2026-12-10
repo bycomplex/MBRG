@@ -186,8 +186,16 @@ export const PANEL_CSS = `${pageCss()}
 .hud-choices { display: flex; gap: 8px; flex-wrap: wrap; }
 .hud-choice[aria-pressed="true"] { background: var(--hud-gilt); color: var(--hud-on-gilt); box-shadow: none; font-weight: 600; }
 .hud-note { color: var(--hud-muted); font-size: 12px; margin-top: 4px; }
-.hud-link { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.hud-link { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; max-width: 100%; }
+.hud-link-actions { display: flex; gap: 8px; flex: none; }
 .hud-personal, .hud-share { margin-top: 12px; }
+.hud-personal-disclosure { border: 1px solid var(--hud-gilt-dim); background: var(--hud-umber); padding: 8px 10px; }
+.hud-personal-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; }
+.hud-personal-summary::-webkit-details-marker { display: none; }
+.hud-personal-summary .hud-title { font-size: 14px; }
+.hud-personal-cue { font-size: 12px; color: var(--hud-muted); text-decoration: underline dotted var(--hud-gilt-dim); text-underline-offset: 3px; }
+.hud-personal-body { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hud-wood2); }
+.hud-lobby-meta { grid-column: 1 / -1; margin: 2px 0 8px; padding: 6px 10px; background: var(--hud-umber); border-left: 2px solid var(--hud-gilt); color: var(--hud-muted); font-size: 13px; }
 .hud-count { font-size: 15px; margin-top: 8px; }
 .hud-players { list-style: none; margin: 8px 0 0; padding: 0; max-height: 30vh; overflow: auto; }
 .hud-players li { padding: 4px 0; border-bottom: 1px solid var(--hud-wood2); }
@@ -195,11 +203,17 @@ export const PANEL_CSS = `${pageCss()}
 .hud-link .hud-input { min-width: 0; flex: 1 1 160px; }
 .hud-link .hud-btn { flex: none; }
 .hud[data-layout="desk"] .hud-link { flex-wrap: nowrap; }
+.hud[data-layout="phone"] .hud-link { flex-direction: column; }
+.hud[data-layout="phone"] .hud-link .hud-input { width: 100%; flex: none; }
+.hud[data-layout="phone"] .hud-link-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); width: 100%; gap: 8px; }
+.hud[data-layout="phone"] .hud-link-actions .hud-btn { width: 100%; min-width: 0; min-height: 44px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; }
 .hud-card .hud-messages:not(:empty) { margin-top: 8px; }
 .hud-watch { margin-top: 12px; }
-.hud-lobby { display: grid; gap: 4px 24px; }
+.hud-lobby { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 24px; }
+.hud-lobby > * { min-width: 0; }
 .hud-lobby > .hud-title { grid-column: 1 / -1; }
 .hud[data-layout="desk"] .hud-card.hud-lobby { width: min(760px, calc(100vw - 24px)); grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+.hud[data-layout="phone"] .hud-card.hud-lobby { width: min(460px, calc(100vw - 24px)); grid-template-columns: minmax(0, 1fr); }
 .hud[data-layout="phone"] .hud-input { min-height: 44px; }
 a.hud-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .hud-card select.hud-input { min-width: 0; }

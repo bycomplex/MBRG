@@ -39,8 +39,14 @@ export function openCard(title: string, text: string): HTMLElement {
   return card;
 }
 
-/** A read-only link field with a copy button (and the phone share sheet where it exists); `status` receives the result line. */
-export function linkRow(parent: HTMLElement, label: string, link: string, copyLabel: string): HTMLElement {
+/** A read-only link field with a secondary copy button (and optional phone share sheet); `status` receives the result line. */
+export function linkRow(
+  parent: HTMLElement,
+  label: string,
+  link: string,
+  copyLabel: string,
+  options?: { readonly shareable?: boolean },
+): HTMLElement {
   const row = h('div', 'hud-link', parent);
   const input = h('input', 'hud-input', row) as HTMLInputElement;
   input.type = 'text';
@@ -48,20 +54,21 @@ export function linkRow(parent: HTMLElement, label: string, link: string, copyLa
   input.value = link;
   input.setAttribute('aria-label', label);
   input.addEventListener('focus', () => input.select());
+  const actions = h('div', 'hud-link-actions', row);
   const status = h('div', 'hud-note', parent);
   status.setAttribute('role', 'status');
-  button(row, copyLabel, () => {
+  button(actions, copyLabel, () => {
     const done = (text: string): void => void (status.textContent = text);
     if (navigator.clipboard === undefined) return done(STRINGS.shareCopyFailed);
     navigator.clipboard.writeText(link).then(
       () => done(STRINGS.shareCopied),
       () => done(STRINGS.shareCopyFailed),
     );
-  }, 'hud-btn primary');
-  if (typeof navigator.share === 'function') {
-    button(row, STRINGS.shareSend, () => {
+  }, 'hud-btn hud-secondary');
+  if (options?.shareable !== false && typeof navigator.share === 'function') {
+    button(actions, STRINGS.shareSend, () => {
       void navigator.share({ url: link }).catch(() => undefined);
-    });
+    }, 'hud-btn hud-secondary');
   }
   return row;
 }

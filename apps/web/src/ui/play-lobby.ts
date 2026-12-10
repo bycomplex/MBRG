@@ -3,7 +3,8 @@
 // no reload. No round data is read or shown: a lobby has none. The event stream is reopened after a drop with the usual headers.
 import { lobbyAfterFrame, lobbyAfterPlayers, lobbyStageOf, lobbyView, emptyLobby } from '../core/lobby-model';
 import type { LobbyModel } from '../core/lobby-model';
-import { startFailure } from '../core/play-forms';
+import { mapDisplayName } from '../core/map-catalog';
+import { durationText, startFailure } from '../core/play-forms';
 import { matchLink } from '../core/play-token';
 import type { PlayerCredentials } from '../core/play-token';
 import { STRINGS, fillTemplate } from '../core/strings';
@@ -34,6 +35,9 @@ export function showLobby(deps: LobbyDeps): void {
   const card = openCard(STRINGS.lobbyTitle, '');
   card.querySelector('p')?.remove();
   card.classList.add('hud-lobby');
+  // Map and pace context in the lobby header (spec 046 FR-801).
+  const meta = h('div', 'hud-lobby-meta', card);
+  meta.hidden = true;
   // Two columns on the desk (players left, share and start right), one on the phone.
   const side = h('div', 'hud-lobby-players', card);
   const main = h('div', 'hud-lobby-share', card);
@@ -95,11 +99,16 @@ export function showLobby(deps: LobbyDeps): void {
     if (view.start === 'disabled') h('span', 'hud-note', action).textContent = STRINGS.lobbyNeedsOne;
   };
 
-  /** One public read: the count, and whether the match is still waiting. */
+  /** One public read: the count, map/pace metadata, and whether the match is still waiting. */
   const check = async (): Promise<void> => {
     const read = await deps.live.readPublic(deps.matchId);
     if (finished || !read.ok) return;
     publicCount = read.value.playerCount;
+    meta.textContent = fillTemplate(STRINGS.lobbyMeta, {
+      name: mapDisplayName(read.value.mapId),
+      time: durationText(read.value.timing.i),
+    });
+    meta.hidden = false;
     const stage = lobbyStageOf(read.value);
     if (stage === 'expired') return leave(deps.onExpired);
     if (stage !== 'lobby') return leave(deps.onStarted);

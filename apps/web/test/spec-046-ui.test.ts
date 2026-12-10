@@ -10,6 +10,9 @@ import {
   parseMapCounts,
 } from '../src/core/map-catalog';
 import { enter, type EnterActions } from '../src/ui/enter';
+import playDomSource from '../src/ui/play-dom.ts?raw';
+import playJoinSource from '../src/ui/play-join.ts?raw';
+import playLobbySource from '../src/ui/play-lobby.ts?raw';
 
 function testActions(debug: boolean): EnterActions & { calls: string[] } {
   const calls: string[] = [];
@@ -102,5 +105,23 @@ describe('FR-807 desktop prediction candidate quick filter', () => {
     expect(filterChoices(sample, 'CADIZ').map((c) => c.faction)).toStrictEqual([3]);
     expect(filterChoices(sample, 'tenerife').map((c) => c.faction)).toStrictEqual([4]);
     expect(filterChoices(sample, 'zzzz')).toStrictEqual([]);
+  });
+});
+
+describe('FR-799..FR-802 Join and Lobby hierarchy, private link safety, and metadata', () => {
+  it('FR-799 linkRow uses secondary button styling instead of competing primary gold', () => {
+    expect(playDomSource).toContain("'hud-btn hud-secondary'");
+    expect(playDomSource).not.toContain("'hud-btn primary'");
+  });
+
+  it('FR-800 personalBlock collapses behind a disclosure and disables Share', () => {
+    expect(playJoinSource).toContain("h('details', 'hud-personal-disclosure'");
+    expect(playJoinSource).toContain('{ shareable: false }');
+  });
+
+  it('FR-801 Lobby displays map name and pace context from the public match read', () => {
+    expect(playLobbySource).toContain('mapDisplayName(read.value.mapId)');
+    expect(playLobbySource).toContain('durationText(read.value.timing.i)');
+    expect(playLobbySource).toContain('STRINGS.lobbyMeta');
   });
 });
