@@ -1,0 +1,106 @@
+// Tests for Spec 046 (FR-793..FR-809, NFR-222..NFR-225): dedicated create screen routing,
+// map catalog metadata and duration formatting, candidate filter, sharp-corner cartographic invariants.
+import { describe, expect, it } from 'vitest';
+import { chooseScene } from '../src/core/live-address';
+import {
+  filterChoices,
+  formatEstimatedDuration,
+  mapCatalogCard,
+  mapDisplayName,
+  parseMapCounts,
+} from '../src/core/map-catalog';
+import { enter, type EnterActions } from '../src/ui/enter';
+
+function testActions(debug: boolean): EnterActions & { calls: string[] } {
+  const calls: string[] = [];
+  return {
+    calls,
+    debug: debug ? async () => void calls.push('debug') : undefined,
+    live: (id, spectate) => void calls.push(spectate === true ? `live:${id}:spectate` : `live:${id}`),
+    message: (text) => void calls.push(`message:${text}`),
+    start: () => void calls.push('start'),
+    create: () => void calls.push('create'),
+    capture: () => void calls.push('capture'),
+  };
+}
+
+describe('FR-795 dedicated create screen routing', () => {
+  it('FR-795 chooseScene routes ?create=1 and ?create to the create scene in both builds', async () => {
+    for (const dev of [true, false]) {
+      for (const search of ['?create=1', '?create']) {
+        expect(chooseScene(search, dev), `${dev}:${search}`).toStrictEqual({ kind: 'create' });
+        const a = testActions(dev);
+        await enter(search, dev, a);
+        expect(a.calls).toStrictEqual(['create']);
+      }
+    }
+  });
+
+  it('FR-795 match and seed precedence stays intact when create is also present', () => {
+    const id = 'AbCdEfGh01234567';
+    expect(chooseScene(`?match=${id}&create=1`, false)).toStrictEqual({ kind: 'live', matchId: id });
+    expect(chooseScene('?seed=1&create=1', true)).toStrictEqual({ kind: 'debug' });
+    expect(chooseScene('?seed=1&create=1', false)).toStrictEqual({ kind: 'message', error: 'need-match' });
+  });
+});
+
+describe('FR-796 map catalog presentation, counts and duration', () => {
+  it('FR-796 known official maps get Spanish display names and unknown ids fall back to the raw id', () => {
+    expect(mapDisplayName('spain-provinces')).toContain('España');
+    expect(mapDisplayName('world-countries')).toContain('Mundo');
+    expect(mapDisplayName('world-1815')).toContain('1815');
+    expect(mapDisplayName('spain-municipios')).toContain('Municipios');
+    expect(mapDisplayName('custom-iberia-1250')).toBe('custom-iberia-1250');
+  });
+
+  it('FR-796 formatEstimatedDuration formats minutes and hours cleanly', () => {
+    expect(formatEstimatedDuration(51, 45)).toBe('38 min');
+    expect(formatEstimatedDuration(192, 45)).toBe('2 h 24 min');
+    expect(formatEstimatedDuration(80, 45)).toBe('1 h');
+    expect(formatEstimatedDuration(1, 15)).toBe('1 min');
+  });
+
+  it('FR-796 parseMapCounts extracts faction and territory counts and returns undefined on invalid input', () => {
+    expect(parseMapCounts({ factions: [{}, {}, {}], territories: [{}, {}, {}, {}] })).toStrictEqual({
+      factions: 3,
+      territories: 4,
+    });
+    expect(parseMapCounts(null)).toBeUndefined();
+    expect(parseMapCounts({})).toBeUndefined();
+    expect(parseMapCounts({ factions: [], territories: [{}] })).toBeUndefined();
+  });
+
+  it('FR-796 mapCatalogCard computes rounds and duration when counts and interval are given, and omits them cleanly when missing', () => {
+    const full = mapCatalogCard('spain-provinces', { factions: 52, territories: 52 }, 45);
+    expect(full.name).toContain('España');
+    expect(full.factions).toBe(52);
+    expect(full.rounds).toBe(51);
+    expect(full.estimatedDuration).toBe('38 min');
+    expect(full.thumbnailUrl).toBeDefined();
+
+    const fallback = mapCatalogCard('unknown-community-map', undefined, 45);
+    expect(fallback.name).toBe('unknown-community-map');
+    expect(fallback.factions).toBeUndefined();
+    expect(fallback.rounds).toBeUndefined();
+    expect(fallback.estimatedDuration).toBeUndefined();
+    expect(fallback.thumbnailUrl).toBeUndefined();
+  });
+});
+
+describe('FR-807 desktop prediction candidate quick filter', () => {
+  const sample = [
+    { faction: 1, name: 'Álava' },
+    { faction: 2, name: 'Albacete' },
+    { faction: 3, name: 'Cádiz' },
+    { faction: 4, name: 'Santa Cruz de Tenerife' },
+  ];
+
+  it('FR-807 filters case-insensitively and accent-insensitively, returning all when query is blank', () => {
+    expect(filterChoices(sample, '')).toHaveLength(4);
+    expect(filterChoices(sample, '   ')).toHaveLength(4);
+    expect(filterChoices(sample, 'alava').map((c) => c.faction)).toStrictEqual([1]);
+    expect(filterChoices(sample, 'CADIZ').map((c) => c.faction)).toStrictEqual([3]);
+    expect(filterChoices(sample, 'tenerife').map((c) => c.faction)).toStrictEqual([4]);
+    expect(filterChoices(sample, 'zzzz')).toStrictEqual([]);
+  });
+});

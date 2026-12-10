@@ -157,7 +157,6 @@ describe('FR-611 FR-613 FR-616 NFR-140 NFR-141 landing strings, stylesheet and s
       'landingPitch',
       'landingInputHint',
       'landingCreateToggle',
-      'landingCreateClose',
       'landingAtlasCaption',
       'landingMapDev',
     ] as const;

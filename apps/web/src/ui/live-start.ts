@@ -139,28 +139,13 @@ export function showStart(): void {
     spectateInput.disabled = address.spectate !== true;
   });
 
-  // Spec 013 FR-393: create a match from the public config inside an expandable drawer; host token stays in this browser.
+  // Spec 046 FR-794: navigate cleanly to the dedicated Create Match screen (`?create=1`).
   const actions = el('div', 'landing-actions', consoleBox);
-  const createToggle = document.createElement('button');
-  createToggle.type = 'button';
-  createToggle.className = 'landing-toggle';
-  createToggle.textContent = STRINGS.landingCreateToggle;
-  createToggle.setAttribute('aria-expanded', 'false');
-  actions.append(createToggle);
-
-  const drawer = el('div', 'landing-drawer', consoleBox);
-  drawer.hidden = true;
-  let createMounted = false;
-  createToggle.addEventListener('click', () => {
-    const open = drawer.hidden;
-    drawer.hidden = !open;
-    createToggle.setAttribute('aria-expanded', String(open));
-    createToggle.textContent = open ? STRINGS.landingCreateClose : STRINGS.landingCreateToggle;
-    if (open && !createMounted) {
-      createMounted = true;
-      mountCreate(drawer, { net: playNets().net, storage: window.localStorage, makeId: requestId, onCreated: enterCreated });
-    }
-  });
+  const createLink = document.createElement('a');
+  createLink.className = 'landing-toggle';
+  createLink.setAttribute('href', '?create=1');
+  createLink.textContent = STRINGS.landingCreateToggle;
+  actions.append(createLink);
 
   // Footer: development tools (dev builds only) and the static atlas caption badge.
   const footer = el('footer', 'landing-footer', shell);
@@ -179,4 +164,53 @@ export function showStart(): void {
 
   const badge = el('div', 'landing-badge', footer);
   el('span', 'landing-badge-caption', badge).textContent = atlasCaption(plate);
+}
+
+/** Dedicated Create Match screen (`/?create=1`, spec 046 FR-795..FR-798). */
+export function showCreate(): void {
+  const canvas = document.getElementById('map');
+  const labels = document.getElementById('labels');
+  if (canvas !== null) canvas.style.display = 'none';
+  if (labels !== null) labels.style.display = 'none';
+  const panel = document.getElementById('panel');
+  if (panel === null) return;
+
+  installLandingStyles();
+  document.title = `${STRINGS.createTitle} - ${STRINGS.landingBrand}`;
+
+  const storage = safeLocalStorage();
+  const visit = nextVisitIndex(storage);
+  const plate = selectAtlasPlate(visit);
+
+  panel.replaceChildren();
+  const root = el('div', 'hud', panel);
+  root.dataset.state = 'start';
+  root.dataset.layout = layoutFor(window.innerWidth);
+  window.addEventListener('resize', () => {
+    root.dataset.layout = layoutFor(window.innerWidth);
+  });
+
+  const stage = el('main', 'landing', root);
+  const atlas = el('div', 'landing-atlas', stage);
+  atlas.setAttribute('aria-hidden', 'true');
+  atlas.dataset.plate = plate.id;
+  atlas.style.backgroundImage = `url("${plate.assetUrl}")`;
+  el('div', 'landing-veil', stage).setAttribute('aria-hidden', 'true');
+
+  const page = el('div', 'create-page', stage);
+  const topbar = el('header', 'create-topbar', page);
+  const topLeft = el('div', 'create-topbar-left', topbar);
+  const back = document.createElement('a');
+  back.className = 'create-back';
+  back.setAttribute('href', '?start=1');
+  back.textContent = STRINGS.createBack;
+  topLeft.append(back);
+  el('h1', 'create-heading', topLeft).textContent = STRINGS.createTitle;
+
+  mountCreate(page, {
+    net: playNets().net,
+    storage: window.localStorage,
+    makeId: requestId,
+    onCreated: enterCreated,
+  });
 }
