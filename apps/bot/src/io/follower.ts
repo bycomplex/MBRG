@@ -5,7 +5,8 @@
 import { readEvent } from '@mbrg/protocol';
 import { COUNTDOWN_STEP, advanceFollow, buildAnnouncement, closedMessage, closesPhase, countdownMessage, endsFollowing, lateByMs, needOf, openPhaseSeconds, serverTimeOf } from '../core/announce';
 import type { Extras, TimeAnchor } from '../core/announce';
-import { IMAGE_WAIT_MS } from '../core/capture';
+import { IMAGE_WAIT_MS, imageLateLine, imageMissingLine } from '../core/capture';
+import type { ImageMissReason, Missed } from '../core/capture';
 import type { ImageFile, OutMessage } from '../core/model';
 import { nameBook } from '../core/names';
 import type { NameBook } from '../core/names';
@@ -31,6 +32,8 @@ export interface Poster {
 
 /** Runs `tick` every `ms` until the returned function is called. */
 export type Every = (ms: number, tick: () => void) => () => void;
+
+const roundImage = (round: number, data: Uint8Array): ImageFile => ({ name: `round-${round}.png`, data });
 
 const everyMs: Every = (ms, tick) => {
   const timer = setInterval(tick, ms);
@@ -157,6 +160,31 @@ export function createFollower(options: FollowerOptions): Follower {
     countdowns.set(channelId, c);
   }
 
+  /**
+   * Spec 045 FR-788, FR-789: an image that missed the wait joins the announcement it belongs to by one edit, whatever the channel follows
+   * by then; without one, or when Discord refuses the edit, the announcement stays as text. One line says how it ended (FR-791).
+   */
+  async function addLateImage(
+    late: { readonly shot: Promise<Uint8Array | undefined>; readonly round: number; readonly mapId: string; readonly elapsed: () => number; readonly missed: () => Missed },
+    channelId: string,
+    messageId: string | undefined,
+    message: OutMessage,
+  ): Promise<void> {
+    const png = await late.shot;
+    let reason: ImageMissReason | undefined;
+    if (png === undefined) reason = late.missed();
+    else if (messageId === undefined) reason = 'edit-failed';
+    else {
+      try {
+        await poster.edit(channelId, messageId, { ...message, image: roundImage(late.round, png) });
+      } catch {
+        reason = 'edit-failed';
+      }
+    }
+    if (reason === undefined) log(imageLateLine(late.round, late.mapId, late.elapsed()));
+    else log(imageMissingLine(late.round, late.mapId, reason, late.elapsed()));
+  }
+
   async function extrasFor(channelId: string, matchId: string, need: ReturnType<typeof needOf>): Promise<Extras> {
     if (need.type === 'left') {
       const left = await client.livingAt(matchId, need.round);
@@ -207,14 +235,19 @@ export function createFollower(options: FollowerOptions): Follower {
     if (serverTime !== undefined) anchors.set(channelId, { server: serverTime, bot: handledAt });
     // Spec 038 FR-717, FR-719: a received round is revealed, and its image is asked for at once (it runs while the announcement is read).
     // Spec 041 FR-753, FR-754: the announcement waits for it at most IMAGE_WAIT_MS from now, then goes out as it is.
+    // Spec 045 FR-787, FR-788: an image that is later than that is added to the posted announcement when it comes.
     let shot: Promise<Uint8Array | undefined> | undefined;
-    let limit: Promise<undefined> | undefined;
+    let limit: Promise<'late'> | undefined;
     let cancelLimit: (() => void) | undefined;
+    let missed: Missed = 'failed';
+    const elapsed = (): number => Math.max(0, Math.round(now() - handledAt));
     if (event.type === 'round-applied' && options.capture !== undefined) {
       options.capture.reveal(entry.matchId, event.round);
-      shot = options.capture.request({ matchId: entry.matchId, mapId: entry.mapId, round: event.round, frame: 'round' });
-      limit = new Promise<undefined>((resolve) => {
-        cancelLimit = after(IMAGE_WAIT_MS, () => resolve(undefined));
+      shot = options.capture.request({ matchId: entry.matchId, mapId: entry.mapId, round: event.round, frame: 'round' }, (reason) => {
+        missed = reason;
+      });
+      limit = new Promise<'late'>((resolve) => {
+        cancelLimit = after(IMAGE_WAIT_MS, () => resolve('late'));
       });
     }
     let messages: OutMessage[];
@@ -227,12 +260,16 @@ export function createFollower(options: FollowerOptions): Follower {
       throw error;
     }
     const seconds = openPhaseSeconds(event, lateMs);
+    const round = event.type === 'round-applied' ? event.round : 0;
     let image: ImageFile | undefined;
-    if (shot !== undefined && limit !== undefined && event.type === 'round-applied') {
-      const png = await Promise.race([shot, limit]);
+    let late: Promise<Uint8Array | undefined> | undefined;
+    let without: ImageMissReason | undefined;
+    if (shot !== undefined && limit !== undefined) {
+      const first = await Promise.race([shot, limit]);
       cancelLimit?.();
-      if (png === undefined) log('image-missing');
-      else image = { name: `round-${event.round}.png`, data: png };
+      if (first === 'late') late = shot;
+      else if (first === undefined) without = missed;
+      else image = roundImage(round, first);
     }
     let firstId: string | undefined;
     for (const [i, message] of messages.entries()) {
@@ -246,11 +283,17 @@ export function createFollower(options: FollowerOptions): Follower {
         } catch {
           log('image-post-failed');
           id = await poster.post(channelId, base);
+          without = 'post-refused';
         }
       } else {
         id = await poster.post(channelId, base);
       }
-      if (i === 0) firstId = id;
+      if (i === 0) {
+        firstId = id;
+        // Only now is the announcement out: a post that threw makes the event come again, and nothing is edited for it (FR-790).
+        if (without !== undefined) log(imageMissingLine(round, entry.mapId, without, elapsed()));
+        if (late !== undefined) void addLateImage({ shot: late, round, mapId: entry.mapId, elapsed, missed: () => missed }, channelId, id, base);
+      }
       registerSent(boards, channelId, id, message);
     }
     // The channel may have been stopped or replaced while this event was being read and posted: then nothing is saved.

@@ -1,6 +1,6 @@
 // A browser, a clock and a service of captures without Chrome (spec 038 tests). Nothing runs by itself: timers fire when the test says.
 import type { CaptureJob } from '../../src/core/capture';
-import type { BrowserDriver, BrowserSession, CaptureService, Shot } from '../../src/io/capture';
+import type { BrowserDriver, BrowserSession, CaptureService, Missed, Shot } from '../../src/io/capture';
 
 export interface FakeTimers {
   readonly after: (ms: number, fn: () => void) => () => void;
@@ -97,23 +97,36 @@ export interface FakeService extends CaptureService {
   readonly revealed: { matchId: string; round: number }[];
   /** What the next requests give: an image of this size, or nothing; `hold` keeps every request waiting until `release`. */
   mode: 'image' | 'none';
+  /** Spec 045: the reason a request that gives nothing reports. */
+  reason: Missed;
   hold: boolean;
   release(): void;
+  /** Releases only the held requests of one round (two late images finishing out of order). */
+  releaseRound(round: number): void;
 }
 
 export function fakeService(): FakeService {
-  const waiting: (() => void)[] = [];
+  const waiting: { round: number; go: () => void }[] = [];
   const service: FakeService = {
     requests: [],
     revealed: [],
     mode: 'image',
+    reason: 'failed',
     hold: false,
-    release: () => waiting.splice(0).forEach((go) => go()),
+    release: () => waiting.splice(0).forEach((held) => held.go()),
+    releaseRound(round) {
+      for (const held of waiting.filter((w) => w.round === round)) {
+        waiting.splice(waiting.indexOf(held), 1);
+        held.go();
+      }
+    },
     reveal: (matchId, round) => void service.revealed.push({ matchId, round }),
-    async request(job) {
+    async request(job, missed) {
       service.requests.push(job);
-      if (service.hold) await new Promise<void>((resolve) => waiting.push(resolve));
-      return service.mode === 'image' ? new Uint8Array([137, 80, 78, 71, job.round]) : undefined;
+      if (service.hold) await new Promise<void>((resolve) => waiting.push({ round: job.round, go: resolve }));
+      if (service.mode === 'image') return new Uint8Array([137, 80, 78, 71, job.round]);
+      missed?.(service.reason);
+      return undefined;
     },
     async close() {},
   };

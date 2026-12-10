@@ -67,8 +67,9 @@ describe('FR-573 NFR-118 the bot logs closed codes and never a body', () => {
   it('FR-573 NFR-118 every log call of the bot is a closed code written as a literal, and the server client logs nothing', () => {
     for (const file of all) {
       for (const line of logCalls(file.text)) {
-        // Either a call with a quoted code, the definition of the logger, or one of the fixed start-up messages of the operator console.
-        expect(line, `${file.path}: ${line}`).toMatch(/log\('[a-z-]+'\)|const log = |console\.(error|log)\((fill\(STRINGS\.\w+|STRINGS\.\w+)/);
+        // Either a call with a quoted code, one of the two image lines of spec 045 (a round, a map id, a closed reason and a time), the
+        // definition of the logger, or one of the fixed start-up messages of the operator console.
+        expect(line, `${file.path}: ${line}`).toMatch(/log\('[a-z-]+'\)|log\(image(Late|Missing)Line\(|const log = |console\.(error|log)\((fill\(STRINGS\.\w+|STRINGS\.\w+)/);
       }
     }
     expect(logCalls(all.find((f) => f.path === 'io/server-client.ts')!.text)).toEqual([]);

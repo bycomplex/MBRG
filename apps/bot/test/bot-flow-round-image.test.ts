@@ -39,6 +39,23 @@ const imagePosts = (bot: Bot) => bot.posts.filter((p) => p.message.image !== und
 const imageEdits = (bot: Bot) => bot.edits.filter((e) => e.message.image !== undefined);
 const texts = (bot: Bot): string[] => bot.posts.map((p) => p.message.text);
 const pause = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms));
+const imageLines = (bot: Bot): string[] => bot.logs.filter((line) => line.startsWith('image-late') || line.startsWith('image-missing'));
+/** The id the harness gave the (single) post with this text. */
+const idOf = (bot: Bot, text: string): string => `message-${bot.posts.findIndex((p) => p.message.text === text) + 1}`;
+
+/** Round 1 is applied, its capture is held and the 6 s wait runs out: the announcement is out as text. */
+async function lateRound1(over: { mode?: 'image' | 'none' } = {}) {
+  const w = await world();
+  w.capture.hold = true;
+  if (over.mode !== undefined) w.capture.mode = over.mode;
+  revealRound1(w.fake);
+  applyRound1(w.fake);
+  await waitFor(() => w.capture.requests.length === 1 && w.timers.pending().includes(6000));
+  w.bot.wall = 6_000;
+  w.timers.fireUpTo(6000);
+  await waitFor(() => texts(w.bot).includes(TEXTS.opened2));
+  return w;
+}
 
 describe('FR-753 the announcement carries its image', () => {
   it('FR-753 the announcement of round k waits for its image and is posted once with it, never edited afterwards', async () => {
@@ -119,7 +136,7 @@ describe('FR-756 the wait holds back what follows, no longer than the limit', ()
     expect(opened.message.buttons[0]).toMatchObject({ label: 'Predecir · 25 s' });
   });
 
-  it('FR-754 an image that is not ready 6 s after the event: the announcement goes out as text and the late image is never added', async () => {
+  it('FR-754 an image that is not ready 6 s after the event: the announcement goes out as text', async () => {
     const { fake, bot, capture, timers } = await world();
     capture.hold = true;
     revealRound1(fake);
@@ -131,10 +148,6 @@ describe('FR-756 the wait holds back what follows, no longer than the limit', ()
     timers.fireUpTo(6000);
     await waitFor(() => texts(bot).includes(TEXTS.applied1));
     expect(imagePosts(bot)).toHaveLength(0);
-    expect(bot.logs).toContain('image-missing');
-    capture.release();
-    await pause();
-    expect(imageEdits(bot)).toHaveLength(0);
     expect(bot.posts.filter((p) => p.message.text === TEXTS.applied1)).toHaveLength(1);
   });
 
@@ -158,7 +171,7 @@ describe('FR-754 FR-755 FR-757 failures never lose the announcement', () => {
     expect(imageEdits(bot)).toHaveLength(0);
     expect(texts(bot).join('\n')).not.toContain(STRINGS.mapUnavailable);
     expect(texts(bot)).toContain(TEXTS.applied1);
-    expect(bot.logs).toContain('image-missing');
+    expect(imageLines(bot)).toStrictEqual(['image-missing round=1 map=europe reason=failed ms=0']);
   });
 
   it('FR-755 a post Discord refuses with the image is made once more without it: the announcement is never lost', async () => {
@@ -170,6 +183,9 @@ describe('FR-754 FR-755 FR-757 failures never lose the announcement', () => {
     expect(bot.posts.filter((p) => p.message.text === TEXTS.applied1)).toHaveLength(1);
     expect(imagePosts(bot)).toHaveLength(0);
     expect(bot.logs).toContain('image-post-failed');
+    expect(imageLines(bot)).toStrictEqual(['image-missing round=1 map=europe reason=post-refused ms=0']);
+    await pause();
+    expect(imageEdits(bot)).toHaveLength(0);
   });
 
   it('FR-757 with no capture service the announcement is posted at once, as before: nothing requested, no timer, no image', async () => {
@@ -179,6 +195,99 @@ describe('FR-754 FR-755 FR-757 failures never lose the announcement', () => {
     await waitFor(() => texts(bot).includes(TEXTS.winners1b));
     expect(imagePosts(bot)).toHaveLength(0);
     expect(timers.pending()).toEqual([]);
-    expect(bot.logs).not.toContain('image-missing');
+    expect(imageLines(bot)).toEqual([]);
+  });
+});
+
+// Spec 045: a capture that is ready after the 6 s wait is added to that same announcement by one edit.
+describe('spec 045 a late round image is added to its announcement', () => {
+  it('FR-787 FR-788 the following events are not held; the late image is added by one edit of that message, never a second post', async () => {
+    const { bot, capture } = await lateRound1();
+    expect(texts(bot)).toStrictEqual([TEXTS.opened1, TEXTS.reveal1, TEXTS.winners1, TEXTS.applied1, TEXTS.winners1b, TEXTS.opened2]);
+    expect(imageEdits(bot)).toHaveLength(0);
+    expect(imageLines(bot)).toEqual([]);
+    const posts = bot.posts.length;
+    const announced = bot.posts.find((p) => p.message.text === TEXTS.applied1)!.message;
+    bot.wall = 8_400;
+    capture.release();
+    await waitFor(() => imageEdits(bot).length === 1);
+    await pause();
+    const [edit] = imageEdits(bot);
+    expect(imageEdits(bot)).toHaveLength(1);
+    expect(edit!.channelId).toBe(CHANNEL);
+    expect(edit!.messageId).toBe(idOf(bot, TEXTS.applied1));
+    expect(edit!.message).toStrictEqual({ ...announced, image: { name: 'round-1.png', data: new Uint8Array([137, 80, 78, 71, 1]) } });
+    expect(bot.posts).toHaveLength(posts);
+    expect(imageLines(bot)).toStrictEqual(['image-late round=1 map=europe ms=8400']);
+  });
+
+  it('FR-789 FR-791 a late capture that gives nothing leaves the text and logs its reason and the time', async () => {
+    const { bot, capture } = await lateRound1({ mode: 'none' });
+    capture.reason = 'timeout';
+    bot.wall = 20_000;
+    capture.release();
+    await waitFor(() => imageLines(bot).length === 1);
+    await pause();
+    expect(imageLines(bot)).toStrictEqual(['image-missing round=1 map=europe reason=timeout ms=20000']);
+    expect(imageEdits(bot)).toHaveLength(0);
+    expect(texts(bot).join('\n')).not.toContain(STRINGS.mapUnavailable);
+  });
+
+  it('FR-789 an edit Discord refuses: the announcement stays as text, no retry, logged', async () => {
+    const { bot, capture } = await lateRound1();
+    const posts = bot.posts.length;
+    bot.failEdits = true;
+    bot.wall = 7_000;
+    capture.release();
+    await waitFor(() => imageLines(bot).length === 1);
+    await pause();
+    expect(imageLines(bot)).toStrictEqual(['image-missing round=1 map=europe reason=edit-failed ms=7000']);
+    expect(bot.posts).toHaveLength(posts);
+  });
+
+  it('FR-788 the image is still added when the match finished before it was ready; two late rounds each get their own, in any order', async () => {
+    const { fake, bot, capture, timers } = await lateRound1();
+    revealRound2Forced(fake);
+    finishRound2(fake);
+    await waitFor(() => timers.pending().includes(6000));
+    timers.fireUpTo(6000);
+    await waitFor(() => texts(bot).includes(TEXTS.finished) && bot.store.get(CHANNEL) === undefined);
+    capture.releaseRound(2);
+    await waitFor(() => imageEdits(bot).length === 1);
+    capture.releaseRound(1);
+    await waitFor(() => imageEdits(bot).length === 2);
+    expect(imageEdits(bot).map((e) => [e.messageId, e.message.image?.name])).toStrictEqual([
+      [idOf(bot, TEXTS.applied2), 'round-2.png'],
+      [idOf(bot, TEXTS.applied1), 'round-1.png'],
+    ]);
+    expect(imagePosts(bot)).toHaveLength(0);
+  });
+
+  it('FR-788 the image is still added when the channel stopped following meanwhile', async () => {
+    const { bot, capture } = await lateRound1();
+    bot.follower.unfollow(CHANNEL);
+    capture.release();
+    await waitFor(() => imageEdits(bot).length === 1);
+    expect(imageEdits(bot)[0]!.messageId).toBe(idOf(bot, TEXTS.applied1));
+  });
+
+  it('FR-790 a late announcement whose post failed is made again and only the message that was posted gets the image', async () => {
+    const { fake, bot, capture, timers } = await world();
+    capture.hold = true;
+    revealRound1(fake);
+    await waitFor(() => texts(bot).includes(TEXTS.winners1));
+    applyRound1(fake);
+    await waitFor(() => capture.requests.length === 1 && timers.pending().includes(6000));
+    bot.failPosts = 1;
+    timers.fireUpTo(6000);
+    await waitFor(() => capture.requests.length === 2 && timers.pending().includes(6000));
+    timers.fireUpTo(6000);
+    await waitFor(() => texts(bot).includes(TEXTS.opened2));
+    capture.release();
+    await waitFor(() => imageEdits(bot).length === 1);
+    await pause();
+    expect(imageEdits(bot)).toHaveLength(1);
+    expect(imageEdits(bot)[0]!.messageId).toBe(idOf(bot, TEXTS.applied1));
+    expect(imageLines(bot)).toHaveLength(1);
   });
 });
