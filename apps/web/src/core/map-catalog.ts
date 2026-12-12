@@ -19,25 +19,22 @@ export interface MapCardView {
 
 interface OfficialMeta {
   readonly name: string;
-  readonly thumbnailUrl: string;
+  /** Only set when a dedicated pre-rendered asset of this exact map exists in /public/atlas. */
+  readonly thumbnailUrl?: string;
 }
 
 const OFFICIAL_MAPS: Readonly<Record<string, OfficialMeta>> = {
   'spain-provinces': {
     name: STRINGS.createMapSpainProvinces,
-    thumbnailUrl: '/atlas/dev-s7-r2.webp',
   },
   'world-countries': {
     name: STRINGS.createMapWorldCountries,
-    thumbnailUrl: '/atlas/dev-s101-r1.webp',
   },
   'world-1815': {
     name: STRINGS.createMapWorld1815,
-    thumbnailUrl: '/atlas/dev-s42-r2.webp',
   },
   'spain-municipios': {
     name: STRINGS.createMapSpainMunicipios,
-    thumbnailUrl: '/atlas/dev-s19-r3.webp',
   },
   dev: {
     name: STRINGS.landingMapDev,
@@ -63,11 +60,26 @@ export function formatEstimatedDuration(rounds: number, intervalSec: number): st
 export function parseMapCounts(raw: unknown): MapCounts | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const record = raw as Record<string, unknown>;
-  if (!Array.isArray(record.factions) || !Array.isArray(record.territories)) return undefined;
-  const factions = record.factions.length;
-  const territories = record.territories.length;
-  if (factions < 1 || territories < 1) return undefined;
-  return { factions, territories };
+  if (!Array.isArray(record.territories) || record.territories.length < 1) return undefined;
+  if (Array.isArray(record.factions)) {
+    const factions = record.factions.length;
+    const territories = record.territories.length;
+    if (factions < 1 || territories < 1) return undefined;
+    return { factions, territories };
+  }
+  const owners = new Set<number>();
+  let landCount = 0;
+  for (const item of record.territories) {
+    if (typeof item !== 'object' || item === null) continue;
+    const entry = item as Record<string, unknown>;
+    if (entry.kind === 'sea') continue;
+    if (typeof entry.owner === 'number' && Number.isInteger(entry.owner)) {
+      owners.add(entry.owner);
+      landCount++;
+    }
+  }
+  if (owners.size < 1) return undefined;
+  return { factions: owners.size, territories: landCount > 0 ? landCount : record.territories.length };
 }
 
 /** Builds the card presentation for one public map id with optional live counts and round interval. */

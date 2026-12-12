@@ -207,10 +207,6 @@ export function showCreate(): void {
   installLandingStyles();
   document.title = `${STRINGS.createTitle} - ${STRINGS.landingBrand}`;
 
-  const storage = safeLocalStorage();
-  const visit = nextVisitIndex(storage);
-  const plate = selectAtlasPlate(visit);
-
   panel.replaceChildren();
   const root = el('div', 'hud', panel);
   root.dataset.state = 'start';
@@ -220,10 +216,34 @@ export function showCreate(): void {
   });
 
   const stage = el('main', 'landing', root);
-  const atlas = el('div', 'landing-atlas', stage);
-  atlas.setAttribute('aria-hidden', 'true');
-  atlas.dataset.plate = plate.id;
-  atlas.style.backgroundImage = `url("${plate.assetUrl}")`;
+  // Two stacked backdrop layers allow a short, subtle crossfade whenever the selected map changes.
+  const bgLayers = [
+    el('div', 'landing-atlas create-bg-layer is-active', stage),
+    el('div', 'landing-atlas create-bg-layer', stage),
+  ] as const;
+  for (const layer of bgLayers) layer.setAttribute('aria-hidden', 'true');
+  let activeLayer: 0 | 1 = 0;
+  let currentBgUrl: string | undefined;
+  let currentMapId: string | undefined;
+
+  const updateBackground = (mapId: string, url: string | undefined): void => {
+    if (mapId === currentMapId && url === currentBgUrl) return;
+    currentMapId = mapId;
+    if (url === currentBgUrl) {
+      bgLayers[activeLayer].dataset.plate = mapId;
+      return;
+    }
+    currentBgUrl = url;
+    const nextLayer: 0 | 1 = activeLayer === 0 ? 1 : 0;
+    const incoming = bgLayers[nextLayer];
+    const outgoing = bgLayers[activeLayer];
+    incoming.dataset.plate = mapId;
+    incoming.style.backgroundImage = url !== undefined ? `url("${url}")` : 'none';
+    incoming.classList.add('is-active');
+    outgoing.classList.remove('is-active');
+    activeLayer = nextLayer;
+  };
+
   el('div', 'landing-veil', stage).setAttribute('aria-hidden', 'true');
 
   const page = el('div', 'create-page', stage);
@@ -241,5 +261,6 @@ export function showCreate(): void {
     storage: window.localStorage,
     makeId: requestId,
     onCreated: enterCreated,
+    onSelectMap: updateBackground,
   });
 }

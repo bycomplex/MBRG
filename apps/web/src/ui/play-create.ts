@@ -3,10 +3,12 @@
 // The host token goes to the browser storage and nowhere else; the operator credential is never read here.
 import type { PublicConfig } from '@mbrg/protocol';
 import { mapCatalogCard, type MapCounts } from '../core/map-catalog';
+import { selectBackgroundSource, selectThumbnailSource } from '../core/map-thumbnail';
 import { PACES, createBody, createFailure, createOptions, durationText, paceTiming, type Pace } from '../core/play-forms';
 import { saveHost, type StorageLike } from '../core/play-token';
 import { STRINGS, fillTemplate } from '../core/strings';
 import type { PlayNet } from './live-net';
+import { loadMapPreview } from './map-thumbnails';
 import { button, h } from './play-dom';
 
 export interface CreateDeps {
@@ -15,6 +17,14 @@ export interface CreateDeps {
   /** A new request id for a creation attempt (reused while the choice does not change, so a retry is the same request). */
   readonly makeId: () => string;
   readonly onCreated: (matchId: string) => void;
+  /** Called when the selected map or its resolved background image changes. */
+  readonly onSelectMap?: (mapId: string, backgroundUrl: string | undefined) => void;
+}
+
+interface CardHandles {
+  readonly node: HTMLButtonElement;
+  readonly thumb: HTMLElement;
+  readonly meta: HTMLElement;
 }
 
 export function mountCreate(parent: HTMLElement, deps: CreateDeps): void {
@@ -50,6 +60,8 @@ function form(body: HTMLElement, problem: HTMLElement, config: PublicConfig, dep
   let selectedMap = options.maps[0]!;
   let pace: Pace = 'normal';
   const countsByMap = new Map<string, MapCounts>();
+  const previewUrlByMap = new Map<string, string>();
+  const startedLoad = new Set<string>();
 
   const layout = h('div', 'create-layout', body);
   const catalog = h('section', 'create-catalog', layout);
@@ -82,43 +94,65 @@ function form(body: HTMLElement, problem: HTMLElement, config: PublicConfig, dep
   const durationLine = h('div', 'hud-note', paceBox);
 
   const marks = new Map<Pace, HTMLButtonElement>();
-  const cardNodes = new Map<string, HTMLButtonElement>();
+  const cards = new Map<string, CardHandles>();
 
-  const paintCards = (): void => {
-    const interval = paceTiming(pace, config).i;
-    grid.replaceChildren();
-    cardNodes.clear();
-    for (const id of options.maps) {
-      const card = mapCatalogCard(id, countsByMap.get(id), interval);
-      const node = h('button', 'create-card', grid) as HTMLButtonElement;
-      node.type = 'button';
-      node.setAttribute('aria-pressed', String(id === selectedMap));
-      const thumb = h('div', 'create-thumb', node);
-      thumb.setAttribute('aria-hidden', 'true');
-      if (card.thumbnailUrl !== undefined) {
-        thumb.style.backgroundImage = `url("${card.thumbnailUrl}")`;
-      }
-      const info = h('div', 'create-card-info', node);
-      h('span', 'create-card-name', info).textContent = card.name;
-      const meta = h('div', 'create-card-meta hud-num', info);
-      if (card.factions !== undefined) {
-        h('span', '', meta).textContent = fillTemplate(STRINGS.createFactionsCount, { count: card.factions });
-      }
-      if (card.estimatedDuration !== undefined) {
-        h('span', '', meta).textContent = card.estimatedDuration;
-      }
-      node.addEventListener('click', () => {
-        selectedMap = id;
-        refresh();
-      });
-      cardNodes.set(id, node);
+  const applyThumb = (id: string, settled: boolean): void => {
+    const handle = cards.get(id);
+    if (handle === undefined) return;
+    const source = selectThumbnailSource(id, previewUrlByMap.get(id));
+    if (source.url !== undefined) {
+      handle.thumb.style.backgroundImage = `url("${source.url}")`;
+      handle.thumb.dataset.thumbState = 'ready';
+    } else {
+      handle.thumb.style.backgroundImage = '';
+      handle.thumb.dataset.thumbState = settled ? 'fallback' : 'loading';
     }
+  };
+
+  const updateCardMeta = (id: string): void => {
+    const handle = cards.get(id);
+    if (handle === undefined) return;
+    const interval = paceTiming(pace, config).i;
+    const card = mapCatalogCard(id, countsByMap.get(id), interval);
+    handle.meta.replaceChildren();
+    if (card.factions !== undefined) {
+      h('span', '', handle.meta).textContent = fillTemplate(STRINGS.createFactionsCount, { count: card.factions });
+    }
+    if (card.estimatedDuration !== undefined) {
+      h('span', '', handle.meta).textContent = card.estimatedDuration;
+    }
+  };
+
+  const notifyBackground = (): void => {
+    const bg = selectBackgroundSource(selectedMap, previewUrlByMap.get(selectedMap));
+    deps.onSelectMap?.(selectedMap, bg.url);
+  };
+
+  const triggerLoad = (id: string, priority: boolean): void => {
+    if (startedLoad.has(id)) {
+      if (priority && !previewUrlByMap.has(id)) {
+        void loadMapPreview(id, deps.net, true);
+      }
+      return;
+    }
+    startedLoad.add(id);
+    applyThumb(id, false);
+    void loadMapPreview(id, deps.net, priority).then((result) => {
+      if (result.url !== undefined) previewUrlByMap.set(id, result.url);
+      if (result.counts !== undefined) countsByMap.set(id, result.counts);
+      applyThumb(id, true);
+      updateCardMeta(id);
+      if (id === selectedMap) {
+        refresh();
+        notifyBackground();
+      }
+    });
   };
 
   const refresh = (): void => {
     const interval = paceTiming(pace, config).i;
     for (const [id, node] of marks) node.setAttribute('aria-pressed', String(id === pace));
-    for (const [id, node] of cardNodes) node.setAttribute('aria-pressed', String(id === selectedMap));
+    for (const [id, handle] of cards) handle.node.setAttribute('aria-pressed', String(id === selectedMap));
     const active = mapCatalogCard(selectedMap, countsByMap.get(selectedMap), interval);
     selectedName.textContent = active.name;
     selectedStats.textContent =
@@ -132,6 +166,29 @@ function form(body: HTMLElement, problem: HTMLElement, config: PublicConfig, dep
         : '';
   };
 
+  // Build map cards once so thumbnail loading and pace toggles never destroy DOM nodes or focus.
+  for (const id of options.maps) {
+    const card = mapCatalogCard(id);
+    const node = h('button', 'create-card', grid) as HTMLButtonElement;
+    node.type = 'button';
+    node.dataset.mapId = id;
+    node.setAttribute('aria-pressed', String(id === selectedMap));
+    const thumb = h('div', 'create-thumb', node);
+    thumb.setAttribute('aria-hidden', 'true');
+    const info = h('div', 'create-card-info', node);
+    h('span', 'create-card-name', info).textContent = card.name;
+    const meta = h('div', 'create-card-meta hud-num', info);
+    node.addEventListener('click', () => {
+      selectedMap = id;
+      refresh();
+      notifyBackground();
+      triggerLoad(id, true);
+    });
+    cards.set(id, { node, thumb, meta });
+    applyThumb(id, false);
+    updateCardMeta(id);
+  }
+
   for (const entry of PACES) {
     marks.set(
       entry.id,
@@ -140,7 +197,7 @@ function form(body: HTMLElement, problem: HTMLElement, config: PublicConfig, dep
         entry.label,
         () => {
           pace = entry.id;
-          paintCards();
+          for (const id of options.maps) updateCardMeta(id);
           refresh();
         },
         'hud-btn hud-choice',
@@ -148,18 +205,29 @@ function form(body: HTMLElement, problem: HTMLElement, config: PublicConfig, dep
     );
   }
 
-  paintCards();
   refresh();
+  notifyBackground();
 
-  // Optional enrichment: fetch public map.json counts in the background; graceful fallback if unavailable (FR-796).
-  if (deps.net.mapCounts !== undefined) {
+  // Eagerly load the selected map first; lazy-load remaining cards as they approach the viewport.
+  triggerLoad(selectedMap, true);
+  if (typeof IntersectionObserver === 'function') {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const id = (entry.target as HTMLElement).dataset.mapId;
+          observer.unobserve(entry.target);
+          if (id !== undefined) triggerLoad(id, false);
+        }
+      },
+      { rootMargin: '120px' },
+    );
+    for (const [id, handle] of cards) {
+      if (id !== selectedMap) observer.observe(handle.node);
+    }
+  } else {
     for (const id of options.maps) {
-      void deps.net.mapCounts(id).then((counts) => {
-        if (counts === undefined) return;
-        countsByMap.set(id, counts);
-        paintCards();
-        refresh();
-      });
+      if (id !== selectedMap) triggerLoad(id, false);
     }
   }
 

@@ -313,6 +313,8 @@ export interface PlayNet {
   winners(matchId: string, round: number, phase: 1 | 2): Promise<PlayRead<PhaseWinner[]>>;
   /** Spec 046 FR-796: optional public map.json counts for the create screen (undefined on any error). */
   mapCounts?(mapId: string): Promise<MapCounts | undefined>;
+  /** Optional public map package files (map.json + ids.png) for rendering a map preview on the create screen. */
+  mapPreviewData?(mapId: string): Promise<{ readonly mapJson: unknown; readonly idsBlob: Blob } | undefined>;
 }
 
 const MATCH_ID_TEXT = /^[A-Za-z0-9_-]{16}$/;
@@ -427,6 +429,20 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
         const response = await deps.fetch(`${base}/maps/${encodeURIComponent(mapId)}/map.json`, { credentials: 'omit' });
         if (!response.ok) return undefined;
         return parseMapCounts(JSON.parse(await response.text()));
+      } catch {
+        return undefined;
+      }
+    },
+    async mapPreviewData(mapId) {
+      try {
+        const encoded = encodeURIComponent(mapId);
+        const [mapRes, idsRes] = await Promise.all([
+          deps.fetch(`${base}/maps/${encoded}/map.json`, { credentials: 'omit' }),
+          deps.fetch(`${base}/maps/${encoded}/ids.png`, { credentials: 'omit' }),
+        ]);
+        if (!mapRes.ok || !idsRes.ok) return undefined;
+        const [mapText, idsBlob] = await Promise.all([mapRes.text(), idsRes.blob()]);
+        return { mapJson: JSON.parse(mapText) as unknown, idsBlob };
       } catch {
         return undefined;
       }
