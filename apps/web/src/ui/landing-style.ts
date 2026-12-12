@@ -25,6 +25,15 @@ export const LANDING_CSS = `
   background-position: 54% 48%;
   z-index: 0;
 }
+/* Create-screen stacked backdrop layers: subtle crossfade when switching selected map (disabled by reduced-motion). */
+.create-bg-layer {
+  background-position: center center;
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+.create-bg-layer.is-active {
+  opacity: 0.72;
+}
 .landing-veil {
   position: fixed;
   inset: 0;
@@ -377,13 +386,24 @@ export const LANDING_CSS = `
 }
 .create-thumb {
   position: relative;
-  height: 92px;
+  height: 108px;
   background-color: var(--hud-umber);
-  background-size: cover;
+  background-size: contain;
   background-position: center;
   background-repeat: no-repeat;
   border-bottom: 1px solid var(--hud-wood2);
   overflow: hidden;
+  transition: opacity 200ms ease;
+}
+.create-thumb[data-thumb-state="loading"] {
+  background-color: var(--hud-umber);
+}
+.create-thumb[data-thumb-state="fallback"]::after {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border: 1px solid var(--hud-wood2);
+  pointer-events: none;
 }
 .create-card-info {
   padding: 10px 12px;

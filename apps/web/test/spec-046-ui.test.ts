@@ -65,23 +65,38 @@ describe('FR-796 map catalog presentation, counts and duration', () => {
     expect(formatEstimatedDuration(1, 15)).toBe('1 min');
   });
 
-  it('FR-796 parseMapCounts extracts faction and territory counts and returns undefined on invalid input', () => {
+  it('FR-796 parseMapCounts extracts faction and territory counts from both real map.json and legacy shapes, returning undefined on invalid input', () => {
     expect(parseMapCounts({ factions: [{}, {}, {}], territories: [{}, {}, {}, {}] })).toStrictEqual({
       factions: 3,
       territories: 4,
+    });
+    expect(
+      parseMapCounts({
+        territories: [
+          { id: 1, owner: 1, neighbors: [2] },
+          { id: 2, owner: 2, neighbors: [1, 3] },
+          { id: 3, kind: 'sea', neighbors: [2] },
+        ],
+      }),
+    ).toStrictEqual({
+      factions: 2,
+      territories: 2,
     });
     expect(parseMapCounts(null)).toBeUndefined();
     expect(parseMapCounts({})).toBeUndefined();
     expect(parseMapCounts({ factions: [], territories: [{}] })).toBeUndefined();
   });
 
-  it('FR-796 mapCatalogCard computes rounds and duration when counts and interval are given, and omits them cleanly when missing', () => {
-    const full = mapCatalogCard('spain-provinces', { factions: 52, territories: 52 }, 45);
-    expect(full.name).toContain('España');
-    expect(full.factions).toBe(52);
-    expect(full.rounds).toBe(51);
-    expect(full.estimatedDuration).toBe('38 min');
-    expect(full.thumbnailUrl).toBeDefined();
+  it('FR-796 mapCatalogCard computes rounds and duration when counts and interval are given, and never assigns another map static plate', () => {
+    const spain = mapCatalogCard('spain-provinces', { factions: 52, territories: 52 }, 45);
+    expect(spain.name).toContain('España');
+    expect(spain.factions).toBe(52);
+    expect(spain.rounds).toBe(51);
+    expect(spain.estimatedDuration).toBe('38 min');
+    expect(spain.thumbnailUrl).toBeUndefined();
+
+    const dev = mapCatalogCard('dev', { factions: 5, territories: 82 }, 45);
+    expect(dev.thumbnailUrl).toBe('/atlas/dev-s101-r1.webp');
 
     const fallback = mapCatalogCard('unknown-community-map', undefined, 45);
     expect(fallback.name).toBe('unknown-community-map');
