@@ -15,7 +15,7 @@ import type { EntryIndex } from '../core/entries';
 import { frontField } from '../core/front';
 import type { FrontField } from '../core/front';
 import { buildIslandClusters, resolveIslandMarkers } from '../core/island-markers';
-import { applyLabelContext, captureLabelStrength, captureTerritoryScope } from '../core/label-context';
+import { applyLabelContext, captureLabelStrength, captureTerritoryScope, captureVisibilityScope } from '../core/label-context';
 import type { AnyLabelDraw, RoundLabels, StepLabels } from '../core/label-frame';
 import { labelTexts } from '../core/label-input';
 import type { Counts } from '../core/label-counts';
@@ -207,9 +207,12 @@ export function createMapView(input: MapViewInput): MapView {
   const first: Camera = start.camera ?? start.cameraFor?.(index, pieces) ?? initialCamera(image, viewport);
   const texts = labelTexts(map, presentation, owners);
   const factionsOnly = start.layoutForCamera === true && start.factionLabelsOnly === true && start.frozen === undefined;
-  const baseScope = start.layoutForCamera === true ? layoutScopeOf(pieces, first, viewport, detailFactor(image, viewport)) : undefined;
+  const firstDetail = detailFactor(image, viewport);
+  const baseScope = start.layoutForCamera === true ? layoutScopeOf(pieces, first, viewport, firstDetail) : undefined;
   // Spec 044: a capture of faction names reads territory tiers only of land that keeps its faction's name (and needs no other aspects).
-  const scope = baseScope !== undefined && factionsOnly ? captureTerritoryScope(baseScope, ownerTable(index, start.owners, owners), texts) : baseScope;
+  const territoryScope = baseScope !== undefined && factionsOnly ? captureTerritoryScope(baseScope, ownerTable(index, start.owners, owners), texts) : baseScope;
+  // Spec 047: skip territory layout below territory fade-in and skip factions/tiers whose area cap is below minPx / scale.
+  const scope = territoryScope !== undefined && factionsOnly ? captureVisibilityScope(territoryScope, first.scale, firstDetail) : territoryScope;
   const aspectNames = factionsOnly ? [] : texts.territories.filter((t): t is string => t !== undefined);
   const aspectOf = measureAspects(allCandidateTexts([...texts.factions.values(), ...aspectNames]));
   const territoryTiers = placeReadableTerritories(pieces, texts.territories, aspectOf, LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS, scope);

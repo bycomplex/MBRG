@@ -5,7 +5,9 @@ import { labelAlpha } from './label-frame';
 import type { AnyLabelDraw } from './label-frame';
 import type { LabelTexts } from './label-input';
 import { LABEL_PARAMS } from './label-params';
-import type { LayoutScope, ReadableDraw } from './label-readable';
+import type { LabelParams } from './label-params';
+import { READABLE_PARAMS, minVisibleHeight } from './label-readable';
+import type { LayoutScope, ReadableDraw, ReadableParams } from './label-readable';
 import { smoothstep } from './lines';
 
 export interface LabelContextParams {
@@ -45,6 +47,27 @@ export function isSubordinateTerritory(entry: number, table: ArrayLike<number>, 
  */
 export function captureTerritoryScope(scope: LayoutScope, table: ArrayLike<number>, texts: LabelTexts): LayoutScope {
   return { ...scope, territory: (entry) => (table[entry] ?? 0) > 0 && !isSubordinateTerritory(entry, table, texts) };
+}
+
+/**
+ * Spec 047 FR-810..FR-812: narrows a capture `LayoutScope` by what is drawable at `scale`:
+ * - When `scale <= fadeStart * detail`, territory labels have opacity 0, so territory layout is skipped completely.
+ * - Sets `minHeight = minVisibleHeight(scale, minPx)` so far-zoom faction layout skips invisible factions and tiers.
+ */
+export function captureVisibilityScope(
+  scope: LayoutScope,
+  scale: number,
+  detail = 1,
+  labelParams: Pick<LabelParams, 'fadeStart'> = LABEL_PARAMS,
+  readableParams: Pick<ReadableParams, 'minPx'> = READABLE_PARAMS,
+): LayoutScope {
+  const skipTerritories = scale <= labelParams.fadeStart * detail;
+  const minHeight = minVisibleHeight(scale, readableParams.minPx);
+  return {
+    ...scope,
+    ...(skipTerritories ? { territory: () => false } : {}),
+    minHeight,
+  };
 }
 
 /**

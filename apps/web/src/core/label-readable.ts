@@ -3,6 +3,7 @@
 import type { Camera, Viewport } from './camera';
 import type { CentreParams } from './centre-params';
 import { centredInLand } from './label-centred';
+import { factionHeightCap } from './label-centre';
 import type { Counts } from './label-counts';
 import { LABEL_HALO, LABEL_INK, frameOf, labelsAt } from './label-frame';
 import type { AnyLabelDraw, FactionLabelInput, LabelRole, RoundLabels, TerritoryLabelInput } from './label-frame';
@@ -372,9 +373,20 @@ const toTier = (text: string, frame: InLandFrame): LabelTier =>
 /** Map-unit height threshold below which shorter abbreviation tiers are also computed. */
 const TIER_THRESHOLD = { faction: 36, territory: 12 } as const;
 
+/** Smallest whole label height `h >= 1` whose drawn size reaches `minPx` at `scale` (spec 047 FR-811). */
+export function minVisibleHeight(scale: number, minPx: number = READABLE_PARAMS.minPx): number {
+  if (!(scale > 0) || !Number.isFinite(scale) || !(minPx > 0)) return 1;
+  let h = Math.max(1, Math.ceil(minPx / scale));
+  while (h > 1 && (h - 1) * scale >= minPx) h--;
+  while (h * scale < minPx) h++;
+  return h;
+}
+
 /**
  * Computes strictly-growing in-land tiers (fullest -> shortest) for one region. Never places off-land boxes
- * or leader lines (FR-624).
+ * or leader lines (FR-624). When `minHeight > 1` on a faction label (spec 047 FR-812), candidates whose
+ * area-share cap falls below `min(minHeight, threshold)` are skipped unless a later candidate could be affected
+ * by the 0.92 aspect step rule.
  */
 export function computeRegionTiers(
   p: PieceIndex,
@@ -385,18 +397,42 @@ export function computeRegionTiers(
   params: LayoutParams,
   sp: ShapeParams,
   cp: CentreParams,
+  minHeight = 0,
 ): readonly LabelTier[] {
   const names = abbreviateName(fullName);
   const tiers: LabelTier[] = [];
   let bestHeight = 0;
   let lastAspect = Infinity;
   const threshold = TIER_THRESHOLD[role];
+  const pruneFaction = role === 'faction' && minHeight > 1;
+  let area = 0n;
+  if (pruneFaction) {
+    let total = 0;
+    for (const piece of pieces) total += p.size[piece]!;
+    area = BigInt(total);
+  }
+  const pruneCap = Math.min(minHeight, threshold);
 
   for (let i = 0; i < names.length; i++) {
     const cand = names[i]!;
     const aspect = aspectOf.get(cand);
     if (!isAspect(aspect)) continue;
     if (i > 0 && aspect >= lastAspect * 0.92) continue;
+    if (pruneFaction) {
+      const cap = factionHeightCap(area, aspect, cp.factionAreaShare);
+      if (cap < pruneCap) {
+        let blocksLater = false;
+        const band = aspect * 0.92;
+        for (let j = i + 1; j < names.length; j++) {
+          const nextAspect = aspectOf.get(names[j]!);
+          if (isAspect(nextAspect) && nextAspect >= band && factionHeightCap(area, nextAspect, cp.factionAreaShare) >= minHeight) {
+            blocksLater = true;
+            break;
+          }
+        }
+        if (!blocksLater) continue;
+      }
+    }
     const found = centredInLand(p, pieces, aspect, role, params, sp, cp);
     const h = frameHeight(found.frame);
     if (found.frame !== undefined && h > bestHeight) {
@@ -453,6 +489,8 @@ export interface LayoutScope {
   readonly close: boolean;
   /** Spec 044: false for a territory entry whose label is never drawn (a capture draws faction names only); absent = every entry. */
   readonly territory?: (entry: number) => boolean;
+  /** Spec 047: smallest whole label height `h >= 1` with `h * camera.scale >= minPx`; absent = no height pruning. */
+  readonly minHeight?: number;
 }
 
 /** Screen pixels added around the view when deciding which regions a camera can draw (label padding is `minGapPx / 2`). */
@@ -531,6 +569,18 @@ export function placeReadableFactions(
     const region = main.get(faction)!;
     piecesByFaction.set(faction, region.pieces);
     if (scope !== undefined && !scope.region(region.pieces)) continue;
+    // Spec 047 FR-811: when only far tiers are read and a minimum visible height is known, skip factions whose
+    // largest possible far-zoom height (shortest candidate aspect) falls below it.
+    if (scope !== undefined && scope.far && !scope.close && scope.minHeight !== undefined && scope.minHeight > 1) {
+      let minAspect = Infinity;
+      for (const cand of abbreviateName(name)) {
+        const a = aspectOf.get(cand);
+        if (isAspect(a) && a < minAspect) minAspect = a;
+      }
+      if (!Number.isFinite(minAspect) || factionHeightCap(BigInt(region.size), minAspect, cp.factionAreaShare) < scope.minHeight) {
+        continue;
+      }
+    }
     const prevPieces = previous?.piecesByFaction.get(faction);
     const prevTiers = previous?.tiers.get(faction);
     const prevClose = previous?.closeTiers?.get(faction);
@@ -538,7 +588,9 @@ export function placeReadableFactions(
       tiers.set(faction, prevTiers);
       closeTiers.set(faction, prevClose);
     } else {
-      const farOf = (): readonly LabelTier[] => computeRegionTiers(p, region.pieces, name, aspectOf, 'faction', params, sp, cp);
+      const farMinHeight = scope !== undefined && !scope.close ? (scope.minHeight ?? 0) : 0;
+      const farOf = (): readonly LabelTier[] =>
+        computeRegionTiers(p, region.pieces, name, aspectOf, 'faction', params, sp, cp, farMinHeight);
       let reusedClose: readonly LabelTier[] | undefined;
       if (territoryReuse !== undefined && region.pieces.length === 1) {
         const piece = region.pieces[0]!;
