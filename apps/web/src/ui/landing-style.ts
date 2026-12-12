@@ -388,7 +388,7 @@ export const LANDING_CSS = `
   position: relative;
   height: 108px;
   background-color: var(--hud-umber);
-  background-size: contain;
+  background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
   border-bottom: 1px solid var(--hud-wood2);

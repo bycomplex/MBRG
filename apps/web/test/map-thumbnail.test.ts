@@ -135,11 +135,9 @@ describe('buildThumbnailColors and rasterizeThumbnail', () => {
 
     const out = rasterizeThumbnail(rgba, w, h, lookup);
     expect(out).toBeDefined();
-    // Bounding box is 4x2 + 2px padding on each side => 8x6.
-    expect(out!.width).toBe(8);
-    expect(out!.height).toBe(6);
-    // Top-left padding pixel is --hud-umber (#120e0b => 18, 14, 11).
-    expect([out!.rgba[0], out!.rgba[1], out!.rgba[2], out!.rgba[3]]).toStrictEqual([18, 14, 11, 255]);
+    // Bounding box of the 4x2 non-outside territories.
+    expect(out!.width).toBe(4);
+    expect(out!.height).toBe(2);
     // Completely empty image returns undefined.
     expect(rasterizeThumbnail(new Uint8ClampedArray(16), 2, 2, lookup)).toBeUndefined();
   });
@@ -149,7 +147,7 @@ describe('create screen dynamic background crossfade and lazy thumbnail wiring',
   it('uses two stacked backdrop layers with CSS opacity transition disabled under prefers-reduced-motion', () => {
     expect(LANDING_CSS).toContain('.create-bg-layer');
     expect(LANDING_CSS).toContain('transition: opacity 280ms ease');
-    expect(LANDING_CSS).toContain('background-size: contain');
+    expect(LANDING_CSS).toContain('background-size: cover');
     expect(liveStartSource).toContain('create-bg-layer');
     expect(liveStartSource).toContain('onSelectMap: updateBackground');
     expect(playCreateSource).toContain('IntersectionObserver');

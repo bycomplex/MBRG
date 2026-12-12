@@ -219,9 +219,32 @@ export function buildThumbnailColors(
   return { landColors, seaIds, ownerByTerritory };
 }
 
+function quantileBounds(counts: Uint32Array, total: number, lowFrac: number, highFrac: number): [number, number] {
+  const lowTarget = Math.max(1, Math.floor(total * lowFrac));
+  const highTarget = Math.max(lowTarget, Math.ceil(total * highFrac));
+  let acc = 0;
+  let minIdx = 0;
+  let maxIdx = counts.length - 1;
+  let foundMin = false;
+  for (let i = 0; i < counts.length; i++) {
+    acc += counts[i]!;
+    if (!foundMin && acc >= lowTarget) {
+      minIdx = i;
+      foundMin = true;
+    }
+    if (acc >= highTarget) {
+      maxIdx = i;
+      break;
+    }
+  }
+  return [minIdx, maxIdx];
+}
+
 /**
- * Rasterizes nearest-neighbor sampled `ids.png` RGBA pixels into a whole-map framed preview
+ * Rasterizes nearest-neighbor sampled `ids.png` RGBA pixels into a land-focused framed preview
  * with real faction colors, muted cartographic sea and crisp 1px borders.
+ * Framing follows the core land mass (2%..98% quantiles + margin) so distant tiny islands or
+ * wide ocean margins do not shrink the map inside card thumbnails.
  */
 export function rasterizeThumbnail(
   srcRgba: Uint8ClampedArray,
@@ -233,10 +256,13 @@ export function rasterizeThumbnail(
 
   const total = srcWidth * srcHeight;
   const ids = new Uint32Array(total);
-  let minX = srcWidth;
-  let minY = srcHeight;
-  let maxX = -1;
-  let maxY = -1;
+  const landCol = new Uint32Array(srcWidth);
+  const landRow = new Uint32Array(srcHeight);
+  let landPixels = 0;
+  let anyMinX = srcWidth;
+  let anyMinY = srcHeight;
+  let anyMaxX = -1;
+  let anyMaxY = -1;
 
   for (let y = 0; y < srcHeight; y++) {
     const row = y * srcWidth;
@@ -244,24 +270,45 @@ export function rasterizeThumbnail(
       const idx = row + x;
       const p = idx * 4;
       const id = (srcRgba[p]! << 16) | (srcRgba[p + 1]! << 8) | srcRgba[p + 2]!;
-      if (id !== 0 && (lookup.landColors.has(id) || lookup.seaIds.has(id))) {
+      const isLand = id !== 0 && lookup.landColors.has(id);
+      const isSea = !isLand && id !== 0 && lookup.seaIds.has(id);
+      if (isLand || isSea) {
         ids[idx] = id;
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
+        if (x < anyMinX) anyMinX = x;
+        if (x > anyMaxX) anyMaxX = x;
+        if (y < anyMinY) anyMinY = y;
+        if (y > anyMaxY) anyMaxY = y;
+        if (isLand) {
+          landCol[x] = landCol[x]! + 1;
+          landRow[y] = landRow[y]! + 1;
+          landPixels++;
+        }
       }
     }
   }
 
-  if (maxX < minX || maxY < minY) return undefined;
+  if (anyMaxX < anyMinX || anyMaxY < anyMinY) return undefined;
 
-  const boxW = maxX - minX + 1;
-  const boxH = maxY - minY + 1;
-  const padX = Math.max(2, Math.round(boxW * 0.03));
-  const padY = Math.max(2, Math.round(boxH * 0.03));
-  const outW = boxW + padX * 2;
-  const outH = boxH + padY * 2;
+  let minX = anyMinX;
+  let maxX = anyMaxX;
+  let minY = anyMinY;
+  let maxY = anyMaxY;
+
+  if (landPixels >= 64) {
+    const [qMinX, qMaxX] = quantileBounds(landCol, landPixels, 0.02, 0.98);
+    const [qMinY, qMaxY] = quantileBounds(landRow, landPixels, 0.02, 0.98);
+    const spanX = Math.max(1, qMaxX - qMinX + 1);
+    const spanY = Math.max(1, qMaxY - qMinY + 1);
+    const marginX = Math.round(spanX * 0.08);
+    const marginY = Math.round(spanY * 0.08);
+    minX = Math.max(0, qMinX - marginX);
+    maxX = Math.min(srcWidth - 1, qMaxX + marginX);
+    minY = Math.max(0, qMinY - marginY);
+    maxY = Math.min(srcHeight - 1, qMaxY + marginY);
+  }
+
+  const outW = maxX - minX + 1;
+  const outH = maxY - minY + 1;
   const rgba = new Uint8ClampedArray(outW * outH * 4);
 
   // Fill backdrop with --hud-umber (#120e0b).
@@ -275,7 +322,7 @@ export function rasterizeThumbnail(
 
   for (let y = minY; y <= maxY; y++) {
     const srcRow = y * srcWidth;
-    const dstRow = (y - minY + padY) * outW + padX;
+    const dstRow = (y - minY) * outW;
     for (let x = minX; x <= maxX; x++) {
       const id = ids[srcRow + x]!;
       if (id === 0) continue;
