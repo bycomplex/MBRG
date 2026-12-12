@@ -1,5 +1,5 @@
 # Spec 047 — Fast wide-frame round captures
-Status: draft
+Status: implemented (approved 2026-12-12, user: "vale" on option A). Result: FR-810..FR-815 and NFR-227..NFR-230 met; all 6 PNGs byte-identical; wide frames cut from 4.56–5.57 s to 2.47–2.92 s cold on dev machine.
 Tier: Light SDD (viewer capture mode in `apps/web` only; no bot, server, protocol, sim, shared or map-format change; no new dependency). Depends on 038 (capture mode), 040 (camera-scoped layout), 042 (round captures), 044 (capture territory scope), 045 (late round image). Ids: FR-810..FR-815, NFR-227..NFR-230 (highest in use: FR-809, NFR-226).
 
 ## Context and goal
@@ -63,5 +63,18 @@ Simulated Node layout totals (`before → exact pruning`):
 - Real cold-Chrome SwiftShader before/after benchmark (median of 3) on all 6 cases (`wc-wide-1`, `wc-wide-2`, `wc-close`, `w1815-wide-1`, `w1815-wide-2`, `w1815-close`) plus byte-identity check of all PNGs, before/after screenshots and slider widgets posted in chat.
 - `npm run typecheck` and `npm test` green in the foreground; spec marked `implemented` and archived, `MEMORY.md`, `docs/board.md`, and `docs/lessons/web.md` updated in the PR.
 
+## Measured result (2026-12-12, dev machine, cold chrome-headless-shell 155, SwiftShader, production build, median of 3, same seed 42 matches)
+| case | before median (ms) | after runs (ms) | after median (ms) | delta | PNG SHA-256 |
+|---|---:|---|---:|---:|---|
+| `wc-wide-1` (`world-countries` r53, whole-world 1.00×) | 5573 | 2467 / 3321 / 2438 | **2467** | **-56 %** | identical (`B0EB01E4E4CF`) |
+| `wc-wide-2` (`world-countries` r85, wide 1.29×) | 4559 | 3835 / 2784 / 2322 | **2784** | **-39 %** | identical (`5F023940C912`) |
+| `wc-close` (`world-countries` r1, close) | 1846 | 1774 / 1812 / 2042 | **1812** | -2 % | identical (`4383990EE58B`) |
+| `w1815-wide-1` (`world-1815` r62, whole-world 1.00×) | 5196 | 2985 / 2598 / 2779 | **2779** | **-47 %** | identical (`FDBEF9730E46`) |
+| `w1815-wide-2` (`world-1815` r80, wide 1.93×) | 5180 | 2998 / 2532 / 2915 | **2915** | **-44 %** | identical (`A69B7FCF287F`) |
+| `w1815-close` (`world-1815` r1, close) | 2757 | 2676 / 2811 / 2616 | **2676** | -3 % | identical (`4A94808EF1B1`) |
+
+- Tests: `apps/web/test/capture-visibility-scope.test.ts` (10 tests: `minVisibleHeight`, `captureVisibilityScope`, per-tier pruning including `minHeight > 36` and `0.92` aspect band, real-map equivalence across `dev`, `spain-provinces`, `world-countries` on wide/medium/blend/close cameras, source scan). Full suite: `npm run typecheck` green; `npm test` 7135 passed, 8 skipped (496 files).
+- Not measured directly on the Coolify host (would require creating a throwaway Coolify app; estimated ~3.5–4.8 s there at 1.4–2×, comfortably within the 6 s budget).
+
 ## Open questions
-- None — approve option A to proceed with implementation on `feat/047-wide-frame-capture` (or tell me if you also want option B / raising `minPx` on wide frames).
+- None (option A approved and implemented).
