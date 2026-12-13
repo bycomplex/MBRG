@@ -63,6 +63,30 @@ export interface ListenFailedEvent {
   readonly code?: string;
 }
 
+/** Spec 048 FR-840: sign-in events carry no id, token, code, name or secret: only what happened, as a closed code. */
+export const SIGN_IN_FAILURES = ['state', 'denied', 'discord', 'unavailable'] as const;
+export const DISCORD_KINDS = ['refused', 'timeout', 'unreachable', 'malformed'] as const;
+
+/** Sign-in is off (no OAuth settings): logged once at the start. */
+export interface SignInOffEvent {
+  readonly event: 'sign-in-off';
+}
+
+export interface SignInOkEvent {
+  readonly event: 'sign-in-ok';
+}
+
+/** A sign-in that ended without a session: the code the viewer was sent back with, and for `discord` how Discord's side failed. */
+export interface SignInFailedEvent {
+  readonly event: 'sign-in-failed';
+  readonly code: (typeof SIGN_IN_FAILURES)[number];
+  readonly discord?: (typeof DISCORD_KINDS)[number];
+}
+
+export interface AccountDeletedEvent {
+  readonly event: 'account-deleted';
+}
+
 export type FatalSource = 'uncaughtException' | 'unhandledRejection' | 'server-error' | 'open-store' | 'start' | 'shutdown';
 
 export interface FatalEvent {
@@ -99,7 +123,11 @@ export type LogEvent =
   | FatalEvent
   | ShutdownStartEvent
   | ShutdownDoneEvent
-  | ShutdownForcedEvent;
+  | ShutdownForcedEvent
+  | SignInOffEvent
+  | SignInOkEvent
+  | SignInFailedEvent
+  | AccountDeletedEvent;
 
 /** Where events go: injected, never a global. */
 export type LogSink = (event: LogEvent) => void;
@@ -181,6 +209,9 @@ export function streamOf(event: LogEvent): LogStream {
     case 'start-report':
     case 'shutdown-start':
     case 'shutdown-done':
+    case 'sign-in-off':
+    case 'sign-in-ok':
+    case 'account-deleted':
       return 'stdout';
     default:
       return 'stderr';

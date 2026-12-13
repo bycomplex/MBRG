@@ -7,7 +7,7 @@
   - Done when: a v5 file upgrades with every row intact; account delete cascades to its sessions in one transaction; pending take is single-use; purge removes expired sessions and pendings.
 - [x] **T4. Discord port and fake.** FR-820, FR-821, FR-841, NFR-234, NFR-236
   - Done when: the real port uses the platform `fetch` with a 5 s timeout and closed failure kinds; a fake covers success, refusal, timeout; no token is kept after `user()`.
-- [ ] **T5. Cookies, redirects and the session stage.** FR-823, FR-833, NFR-232
+- [x] **T5. Cookies, redirects and the session stage.** FR-823, FR-833, NFR-232
   - Done when: stage 1 resolves a live session in one indexed read; expired, revoked or unknown sessions read as signed out; a cookie-carrying write with a foreign Origin gets 403 `forbidden-origin` and changes nothing.
 - [ ] **T6. Routes: start, callback, me, signout, delete.** FR-816, FR-818 (server), FR-819..FR-822, FR-825..FR-828, FR-834
   - Done when: pipeline tests with the fake port pass for every path in the plan, including state reuse, expiry, other browser, fixation, disabled mode and rate limits; `/config` carries `signIn`.

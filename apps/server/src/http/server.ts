@@ -52,12 +52,16 @@ import {
 } from '@mbrg/protocol';
 import type { ErrorReply } from '@mbrg/protocol';
 import type { Clock } from '../clock';
+import { SESSION_COOKIE } from '../core/auth';
+import { DISABLED_ACCOUNTS } from '../service/accounts';
+import type { AccountService } from '../service/accounts';
 import { CREATION_PATH } from '../service/matches';
 import type { MatchService } from '../service/matches';
 import type { MapFile } from '../service/maps';
 import { CONNECTION_OPTIONS } from '../service/settings';
 import type { ServerSettings } from '../service/settings';
 import { answerClientError } from './client-error';
+import { carriesSession, isWrite, originAllowed, singleOrigin } from './cookies';
 import { discardBody, readBody, tooLargeByLength, unreadLargeBody } from './body';
 import { credentialTable, hostIdentity, identify, playerIdentity, readBearer, requireClient, submitterOf } from './identity';
 import type { Identity } from './identity';
@@ -65,7 +69,7 @@ import { createGauge, createKeys, createLimiter, joinKeys, limitKeys, playerKey,
 import type { RequestClass, StreamLease } from './limits';
 import { requestFailed } from './log';
 import type { FailureStage, LogSink } from './log';
-import { corsRequestOf, sendError, sendFile, sendPreflight, sendSuccess, sendUnexpected, streamHeaders } from './respond';
+import { corsRequestOf, sendError, sendFile, sendPreflight, sendRedirect, sendSuccess, sendUnexpected, streamHeaders } from './respond';
 import type { ReplyTarget } from './respond';
 import { createRouter, holdersOf, parseRoundSegment } from './router';
 import type { Reply, Route, RouteContext } from './router';
@@ -83,10 +87,12 @@ export interface ServerOptions {
   readonly streams: StreamHub;
   /** The route table; omitted: the production table. The pipeline tests inject their own. */
   readonly routes?: readonly Route[];
+  /** Spec 048: the account service (sessions, sign-in flow). Omitted: sign-in is off and no cookie is read. */
+  readonly accounts?: AccountService;
 }
 
 /** The option keys of `createServer`, pinned by a test: nothing here can name a seed or a seed source (FR-260). */
-export const SERVER_OPTION_KEYS = ['clock', 'log', 'routes', 'service', 'settings', 'streams'] as const satisfies readonly (keyof ServerOptions)[];
+export const SERVER_OPTION_KEYS = ['accounts', 'clock', 'log', 'routes', 'service', 'settings', 'streams'] as const satisfies readonly (keyof ServerOptions)[];
 type UnlistedOptionKey = Exclude<keyof ServerOptions, (typeof SERVER_OPTION_KEYS)[number]>;
 const ALL_OPTION_KEYS_LISTED: [UnlistedOptionKey] extends [never] ? true : false = true;
 void ALL_OPTION_KEYS_LISTED;
@@ -549,6 +555,8 @@ const classOf = (method: string): RequestClass => (method === 'POST' ? 'command'
 
 export function createServer(options: ServerOptions): Server {
   const { service, settings, clock, log, streams } = options;
+  const accounts = options.accounts ?? DISABLED_ACCOUNTS;
+  const viewerOrigin = settings.accounts.signIn?.viewerOrigin;
   const router = createRouter(options.routes ?? productionRoutes(service, settings));
   const table = credentialTable(settings);
   const limiter = createLimiter();
@@ -616,6 +624,11 @@ export function createServer(options: ServerOptions): Server {
     if (resolution.kind === 'method-not-allowed') return sendError(target, errorReply('method-not-allowed'), resolution.allow);
     if (resolution.kind === 'preflight') return sendPreflight(target);
     const { route, params, query } = resolution;
+    // Spec 048: an account route answers `sign-in-disabled` while sign-in is off (FR-816), whatever else the request holds.
+    if (route.signIn === true && !accounts.enabled) return sendError(target, errorReply('sign-in-disabled'));
+    // Stage 1 (session), only for a route that declares it: one indexed read of the cookie's digest; no cookie, no read.
+    const cookies = req.headers.cookie;
+    const read = route.session === true ? accounts.sessionOf(cookies) : ({ ok: true, session: undefined } as const);
 
     // 3. Body (a declared length over the limit is answered before anything is read), then the query.
     at.stage = 'body';
@@ -633,7 +646,7 @@ export function createServer(options: ServerOptions): Server {
       if (read.kind === 'aborted') return;
       if (read.kind === 'error') return sendError(target, read.error);
     }
-    const ctx: RouteContext = { params, query, body, token, lastEventId: req.headersDistinct['last-event-id'], identity, now, source: address };
+    const ctx: RouteContext = { params, query, body, token, lastEventId: req.headersDistinct['last-event-id'], identity, now, source: address, session: read.ok ? read.session : undefined, sessionFailed: !read.ok, cookies };
     const queryError = route.checkQuery?.(ctx);
     if (queryError !== undefined) return sendError(target, queryError);
 
@@ -641,6 +654,10 @@ export function createServer(options: ServerOptions): Server {
     at.stage = 'shape';
     const shapeError = route.shape?.(ctx);
     if (shapeError !== undefined) return sendError(target, shapeError);
+    // Spec 048 FR-833: a write that carries the session cookie must come from the viewer's origin; checked before authorization.
+    if (viewerOrigin !== undefined && isWrite(method) && carriesSession(cookies, SESSION_COOKIE) && !originAllowed(singleOrigin(req.headersDistinct.origin), viewerOrigin)) {
+      return sendError(target, errorReply('forbidden-origin'));
+    }
     at.stage = 'authorize';
     const authError = route.authorize?.(ctx);
     if (authError !== undefined) return sendError(target, authError);
@@ -665,7 +682,8 @@ export function createServer(options: ServerOptions): Server {
       at.lease = undefined; // the hub owns the response and the place now
       return;
     }
-    if (reply.kind === 'success') return sendSuccess(target, reply.status, reply.body);
+    if (reply.kind === 'success') return sendSuccess(target, reply.status, reply.body, reply.cookies);
+    if (reply.kind === 'redirect') return sendRedirect(target, reply.location, reply.cookies);
     if (reply.kind === 'file') return sendFile(target, reply.contentType, reply.body);
     return sendError(target, reply.error);
   };

@@ -44,21 +44,30 @@ const BASE_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   'x-content-type-options': 'nosniff',
 });
 
-function write(target: ReplyTarget, status: number, body: string | undefined, extra: Readonly<Record<string, string>>): void {
+function write(target: ReplyTarget, status: number, body: string | undefined, extra: Readonly<Record<string, string>>, cookies: readonly string[] = []): void {
   const { res } = target;
-  const headers: Record<string, string | number> = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+  const headers: Record<string, string | number | string[]> = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
   if (body !== undefined) {
     Object.assign(headers, BASE_HEADERS);
     headers['content-length'] = Buffer.byteLength(body, 'utf8');
   }
   Object.assign(headers, closeHeader(target), extra, corsHeaders(target.cors, target.allowedOrigins));
+  if (cookies.length > 0) headers['set-cookie'] = [...cookies];
   res.writeHead(status, headers);
   res.end(body);
 }
 
-/** A success: 200 or 201 with the encoded body. */
-export function sendSuccess(target: ReplyTarget, status: 200 | 201, body: string): void {
-  write(target, status, body, {});
+/** A success: 200 or 201 with the encoded body, and the `Set-Cookie` values of the reply (spec 048). */
+export function sendSuccess(target: ReplyTarget, status: 200 | 201, body: string, cookies: readonly string[] = []): void {
+  write(target, status, body, {}, cookies);
+}
+
+/**
+ * A redirect (spec 048): 302 to `location`, no body, never cached, no referrer (the address may carry a one-use code), with the
+ * cookies to write. The location is built by the service from the viewer origin and a validated path, never from a request value.
+ */
+export function sendRedirect(target: ReplyTarget, location: string, cookies: readonly string[]): void {
+  write(target, 302, undefined, { location, 'referrer-policy': 'no-referrer', 'content-length': '0' }, cookies);
 }
 
 /** The 200 headers of an event stream (FR-286, plan 19.2): the stream type, no caching, no sniffing, the CORS headers of a read; no length. */

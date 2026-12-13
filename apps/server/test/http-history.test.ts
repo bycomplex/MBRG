@@ -350,7 +350,7 @@ describe('the history read over HTTP', () => {
   it('FR-552 (HTTP) each layer of the route refuses on its own: the authorization hook and the decision both answer forbidden to a caller that is not a client, and the shape hook refuses a bad body', async () => {
     const h = await startHistory();
     const route = productionRoutes(h.service, h.settings).find((r) => r.method === 'POST' && r.path === '/history')!;
-    const ctx = (identity: Identity, body: unknown, query = ''): RouteContext => ({ params: {}, query, body, token: 't', lastEventId: undefined, identity, now: 0, source: 'src' });
+    const ctx = (identity: Identity, body: unknown, query = ''): RouteContext => ({ params: {}, query, body, token: 't', lastEventId: undefined, identity, now: 0, source: 'src', session: undefined, sessionFailed: false, cookies: undefined });
     const forbidden = { kind: 'forbidden' };
     for (const identity of [{ role: 'operator', digest: 'd' }, { role: 'anonymous' }, { role: 'candidate' }, { role: 'host', digest: 'd' }, { role: 'player', digest: 'd', playerId: 'p' }] as unknown as Identity[]) {
       expect(route.authorize!(ctx(identity, { community: KEY_A }))).toStrictEqual(forbidden);

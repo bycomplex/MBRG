@@ -10,10 +10,12 @@ const PINNED: Readonly<Record<ErrorKind, number>> = {
   'rate-limited': 429,
   'unknown-path': 404,
   'method-not-allowed': 405,
+  'sign-in-disabled': 404,
   'too-large': 413,
   'invalid-request': 400,
   'invalid-player-id': 400,
   forbidden: 403,
+  'forbidden-origin': 403,
   'request-id-reused': 409,
   'unknown-match': 404,
   'unknown-map': 404,
@@ -39,7 +41,7 @@ const PINNED: Readonly<Record<ErrorKind, number>> = {
 
 describe('http status table', () => {
   it('FR-301 (status table) every kind of ERROR_ORDER has exactly the status of plan 18.4', () => {
-    expect(ERROR_ORDER).toHaveLength(28);
+    expect(ERROR_ORDER).toHaveLength(30);
     expect(Object.keys(PINNED).sort()).toStrictEqual([...ERROR_ORDER].sort());
     for (const kind of ERROR_ORDER) expect(statusOf(kind), kind).toBe(PINNED[kind]);
     expect(Object.keys(STATUS_OF_KIND).sort()).toStrictEqual([...ERROR_ORDER].sort());

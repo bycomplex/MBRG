@@ -15,6 +15,7 @@
 
 import { MAP_FILE_NAMES } from '@mbrg/protocol';
 import type { ErrorReply } from '@mbrg/protocol';
+import type { Session } from '../service/accounts';
 import type { Identity } from './identity';
 import type { LimitKey } from './limits';
 
@@ -38,11 +39,23 @@ export interface RouteContext {
    * name (`sourceOf`). Used only as a limiter key and, hashed, as a memo scope; never stored or logged as given.
    */
   readonly source: string;
+  /**
+   * Spec 048: the signed-in account of the request, only for a route that declares `session: true` (stage 1 reads the session
+   * cookie then). Undefined: no cookie, or one that is malformed, unknown, revoked or expired, or sign-in is off.
+   */
+  readonly session: Session | undefined;
+  /** True when the session read failed in storage (the request reads as signed out; a route that needs the session answers `unavailable`). */
+  readonly sessionFailed: boolean;
+  /** The raw `Cookie` header (the account routes read the pending and session cookies from it). */
+  readonly cookies: string | undefined;
 }
 
 /** What a route decides: an encoded success, or an error reply (status by `status.ts`, body by the protocol encoder). */
 export type Reply =
-  | { readonly kind: 'success'; readonly status: 200 | 201; readonly body: string }
+  // `cookies` are the `Set-Cookie` values written with the reply (spec 048 FR-823).
+  | { readonly kind: 'success'; readonly status: 200 | 201; readonly body: string; readonly cookies?: readonly string[] }
+  // A 302 to `location` (spec 048: to Discord, or back to the viewer), with the cookies to write.
+  | { readonly kind: 'redirect'; readonly location: string; readonly cookies: readonly string[] }
   // The bytes of a map file, read once for this request: the length sent is the length of these bytes (never a size read earlier).
   | { readonly kind: 'file'; readonly contentType: string; readonly body: Uint8Array }
   // An event stream (FR-289): the pipeline opens it on the hub with the response; `after` is the last number the client has
@@ -73,6 +86,10 @@ export interface Route {
    */
   readonly matchParam?: string;
   readonly holders?: readonly ('host' | 'player')[];
+  /** Spec 048: stage 1 reads the session cookie for this route (one indexed read) and hands the account to `ctx.session`. */
+  readonly session?: true;
+  /** Spec 048: an account route: while sign-in is off the pipeline answers `sign-in-disabled` right after routing (FR-816). */
+  readonly signIn?: true;
   checkQuery?(ctx: RouteContext): ErrorReply | undefined;
   shape?(ctx: RouteContext): ErrorReply | undefined;
   authorize?(ctx: RouteContext): ErrorReply | undefined;

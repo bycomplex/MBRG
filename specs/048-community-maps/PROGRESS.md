@@ -41,3 +41,12 @@
 - `test/helpers/fake-discord.ts`: scripted port (`give(code, outcome)`, `calls`) and a scripted `fetch` for the adapter tests.
 - Tests: `service-discord.test.ts` (request shape, PKCE verifier sent, each failure kind, size cap, timeout, validation); purity/scan tests still green.
 - Untested: the real Discord (no network in tests; first real run is the user's manual step with their app credentials in Coolify). Next: T5 session stage, cookies and Origin check.
+
+## 2026-12-13 - M1 T5 cookies, redirects and the session stage (implementer, `medium-core`)
+- Protocol/status: error kinds `sign-in-disabled` (404) and `forbidden-origin` (403), 30 kinds now (tests pinned in protocol and server).
+- `service/accounts.ts` (new; not in the plan's file list): `createAccountService` owns the session read (`sessionOf`, constant-time re-compare of the digest), the sign-in flow (`start`, `callback`), `signOut`, `deleteAccount` and the hourly purge; `DISABLED_ACCOUNTS` stub when sign-in is off. The flows are wired to routes in T6.
+- `http/cookies.ts` (pure): `carriesSession`, `singleOrigin`, `originAllowed`, `isWrite`. `http/router.ts`: `RouteContext.session/sessionFailed/cookies`, `Route.session/signIn`, reply kinds `redirect` and cookies on success. `http/respond.ts`: `Set-Cookie` per cookie, `sendRedirect` (302, no body, no-store, no-referrer). `http/server.ts`: `ServerOptions.accounts`; right after routing an account route is `sign-in-disabled` while off; the session is read only for `session: true` routes (one indexed read, none when off); FR-833 check between shape and authorization (cookie-carrying non-GET with a missing/foreign/`null`/repeated Origin = 403 `forbidden-origin`; off = skipped). A storage failure on the session read is "signed out" with `sessionFailed`.
+- `http/log.ts`: closed events `sign-in-off`, `sign-in-ok`, `sign-in-failed{code, discord?}`, `account-deleted` (tests in T7).
+- Tests: new `http-session.test.ts` (14); updated pins (`http-pipeline` option keys, `http-purity` list, route contexts in history/ranking tests). Full suite: only load flakes (http-history, label-readable pass alone).
+- Decisions: a missing `Origin` on a cookie-carrying write is refused (fail closed); only the viewer origin is accepted, so a dev viewer on another origin with credentialed CORS is not supported in M1 (note for M3).
+- Untested: routes (T6) and the full sign-in flow. Next: T6 routes and protocol (`PublicConfig.signIn`, `Me`).
