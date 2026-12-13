@@ -12,3 +12,8 @@
 - `plan.md` (3 milestones) and `tasks.md` + `tasks-M1..M3.md` (T1–T14).
 - No code, no tests run.
 - Branch `feat/048-community-maps`; state: plan and tasks waiting for approval; next step: on approval, implement M1 (`medium-core`), stop for review.
+
+## 2026-12-13 — plan approved
+- User approved the plan: "apruebo plan 048"; FR-843 confirmed ("vale tio"), PD3 confirmed ("ok"). FR-816 reworded to the PD3 rule (partial OAuth settings stop the start; all absent = off).
+- No code, no tests run.
+- Branch `feat/048-community-maps`; state: plan approved, M1 not started; next step: implement M1 (T1–T7 in `tasks-M1.md`) at tier `medium-core` in its own session on this branch (own `npm install`), tests first, stop at the end of M1 for a `strong` review.

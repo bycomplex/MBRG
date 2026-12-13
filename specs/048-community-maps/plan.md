@@ -1,5 +1,5 @@
 # Plan 048 — Accounts (Discord sign-in)
-Status: draft. Covers FR-816..FR-843, NFR-231..NFR-237. Three milestones: M1 server accounts, M2 playing as `discord:<id>`, M3 web + docs.
+Status: approved 2026-12-13 (user: "apruebo plan 048", FR-843 and PD3 confirmed). Covers FR-816..FR-843, NFR-231..NFR-237. Three milestones: M1 server accounts, M2 playing as `discord:<id>`, M3 web + docs.
 
 ## Files and responsibilities
 - `apps/server/src/service/settings.ts` — new settings (FR-816, FR-817, FR-824, FR-834): `MBRG_DISCORD_CLIENT_ID`, `MBRG_DISCORD_CLIENT_SECRET`, `MBRG_DISCORD_REDIRECT_URI` (absolute https, or http on localhost; its path prefix gives the cookie path, e.g. `/api`), `MBRG_VIEWER_ORIGIN` (exact origin; return-to and FR-833 check), `MBRG_SESSION_DAYS` (1–90, default 30), `MBRG_ADMIN_IDS` (comma list of Discord snowflakes `[0-9]{17,20}`), `MBRG_LIMIT_SIGNIN` / `MBRG_LIMIT_ACCOUNT` (per minute). On/off rule: PD3.
@@ -38,7 +38,7 @@ join(matchId, body, session?):
 ## Decisions (with discarded alternative)
 - PD1 Server-side sessions with digests, not signed JWT cookies: revocation and deletion are immediate (FR-826, FR-827); no signing key to manage. Discarded: stateless signed cookie.
 - PD2 PKCE verifier stored server-side keyed by `state`, bound to the browser by the `mbrg_pending` cookie digest: a stolen callback URL cannot be replayed in another browser (FR-821). Discarded: verifier in a cookie.
-- PD3 Partial OAuth settings stop the start (only "all absent" means off): a typo must not look like "off" in production. Refines FR-816 wording "WHILE any is missing" to "WHILE all are missing"; the reviewer checks this reading.
+- PD3 Partial OAuth settings stop the start (only "all absent" means off): a typo must not look like "off" in production. FR-816 amended to match.
 - PD4 The Discord port is injected; no HTTP mocking library (constitution 4).
 - PD5 Session `SameSite=Lax` + the Origin check, no CSRF token: same-origin deployment, and the only cross-site navigation that carries the cookie is the top-level GET callback.
 

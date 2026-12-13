@@ -1,5 +1,5 @@
 # Spec 048 — Accounts (Discord sign-in)
-Status: approved 2026-12-13 (user: "apruebo 048", OQ1 and OQ2 answered "ok" = the recommendations); amended the same day with FR-843 (clarification needed by FR-830 and the done criteria; pending the user's confirmation with the plan)
+Status: approved 2026-12-13 (user: "apruebo 048", OQ1 and OQ2 answered "ok" = the recommendations); amended the same day with FR-843 (clarification needed by FR-830 and the done criteria) and the FR-816 on/off rule of plan PD3, both confirmed by the user with the plan ("apruebo plan 048"; FR-843: "vale tio"; PD3: "ok")
 Tier: Full SDD (touches `apps/server` identity, persistence and secrets; `packages/protocol` wire types; `apps/web`). First spec of the community-maps scope (`scope.md`); 049 (uploaded maps), 050 (in-browser importer) and 051 (community catalog) build on it.
 Ids: FR-816..FR-843, NFR-231..NFR-237 (highest in use on main: FR-815, NFR-230).
 
@@ -31,7 +31,7 @@ Goal: a visitor can sign in with Discord from the web, stay signed in across vis
 
 ## Functional requirements
 ### Configuration
-- FR-816: THE SYSTEM SHALL turn sign-in on only when the operator sets the Discord application id, its secret, the public redirect address and a session setting set; WHILE any is missing, sign-in SHALL be off, every account route SHALL answer a closed `sign-in-disabled` error, the server SHALL log once that it is off (variable names only), and every other behaviour SHALL stay as today.
+- FR-816: THE SYSTEM SHALL turn sign-in on only when the operator sets the Discord application id, its secret, the public redirect address and the viewer origin; IF only some of the four are set, THEN the server SHALL refuse to start, naming the missing variables; WHILE all four are absent, sign-in SHALL be off, every account route SHALL answer a closed `sign-in-disabled` error, the server SHALL log once that it is off (variable names only), and every other behaviour SHALL stay as today.
 - FR-817: THE SYSTEM SHALL read the admin list as Discord user ids from the environment; an invalid entry SHALL stop the start with the variable's name, as other invalid settings do.
 - FR-818: THE public configuration read SHALL say whether sign-in is on, so that the web can hide the sign-in control when it is off.
 
