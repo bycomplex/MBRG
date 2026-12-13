@@ -58,3 +58,13 @@
 - Tests: new `http-accounts.test.ts` (30: off mode, start, state reuse/expiry/other browser, error/denied, Discord failures, storage failure, fixation, per-browser sessions, sign out, delete, FR-828, expiry, limits, purge), `me.test.ts`; updated pins: route table (26 routes), `/config` bytes, log event lists (`sign-in-off`), `lobby-secrecy` hash of `server-log-scan.test.ts` (only edit: the expected event list gained `sign-in-off`).
 - Untested: the real Discord adapter against Discord; CORS for a viewer on another origin (deliberate, M3).
 - Next: T7 closed logs and secrecy scan.
+
+## 2026-12-13 - M1 T7 logs and secrecy (implementer, `medium-core`)
+- `http/log.ts`: closed events `sign-in-off`, `sign-in-ok`, `sign-in-failed{code, discord?}`, `account-deleted` (stdout); no id, name, token, code or secret field exists. They were added in T5 with the flows; T7 adds the proof.
+- Test `http-account-secrecy.test.ts`: a full sign-in, a Discord-refused one and a deletion over a file database; planted client secret, code, access token, state, verifier, cookies, Discord id and names: none in the line log, any reply, or (scanned between two runs of the server) the database; after the sign-in the only places holding the Discord id are `accounts` and `sessions`, after the deletion none; the log is exactly `sign-in-ok`, `sign-in-failed{discord, refused}`, `account-deleted`.
+- Full suite: only load flakes (label-readable, tour-shade, load-smoke, http-history), each green alone.
+- Untested: nothing of M1 beyond the real Discord HTTP calls (no network in tests).
+
+## 2026-12-13 - M1 handover
+- Branch `feat/048-community-maps-m1` (pushed). State: T1-T7 done and ticked; no PR opened; M2 not started. Next step: `strong` review of M1, then M2 (join as `discord:<id>`, FR-829..FR-832, FR-843).
+- Deviations from the plan, for the reviewer: (1) no `sign-in-failed` error kind: a failed sign-in is a 302 to the viewer with `?signin=state|denied|discord|unavailable` (codes in protocol `SIGN_IN_CODES`); (2) added `service/accounts.ts` and `http/cookies.ts`, and `ServerOptions.accounts`; (3) `PublicConfig.signIn` is an exact-key wire change: deploy server before web/bot readers are updated, or the old readers refuse `/config`; (4) a missing `Origin` on a cookie-carrying write is refused (fail closed) and only the viewer origin is accepted (a dev viewer on another origin with credentialed CORS is not supported yet: M3); (5) the Discord port returns `{id, displayName, username, avatar}`; (6) `accounts` moved to base `Settings`; (7) `lobby-secrecy.test.ts` pin of `server-log-scan.test.ts` updated: the only change is `sign-in-off` in the expected event list; (8) a repeated `Cookie` name reads as no cookie.
