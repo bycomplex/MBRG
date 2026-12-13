@@ -17,3 +17,15 @@
 - User approved the plan: "apruebo plan 048"; FR-843 confirmed ("vale tio"), PD3 confirmed ("ok"). FR-816 reworded to the PD3 rule (partial OAuth settings stop the start; all absent = off).
 - No code, no tests run.
 - Branch `feat/048-community-maps`; state: plan approved, M1 not started; next step: implement M1 (T1â€“T7 in `tasks-M1.md`) at tier `medium-core` in its own session on this branch (own `npm install`), tests first, stop at the end of M1 for a `strong` review.
+
+## 2026-12-13 — M1 T1 settings (implementer, `medium-core`)
+- `service/settings.ts`: `accounts` (`signIn` | undefined, `sessionDays`, `adminIds`) and `limits.signIn` / `limits.account`; 8 new variables (`MBRG_DISCORD_CLIENT_ID/SECRET/REDIRECT_URI`, `MBRG_VIEWER_ORIGIN`, `MBRG_SESSION_DAYS`, `MBRG_ADMIN_IDS`, `MBRG_LIMIT_SIGNIN`, `MBRG_LIMIT_ACCOUNT`; 38 in total). PD3: all four OAuth variables absent (or empty) = off; a partial set is refused naming the missing/invalid ones; values are never echoed.
+- Decisions (inside the spec): the redirect address must end with `/auth/callback` (its prefix is the cookie path, `/` when none); HTTPS, or HTTP only on localhost/127.0.0.1/[::1]; the viewer origin follows the same scheme rule; defaults: 20 sign-in starts or returns and 5 deletions per source per minute (separate counts for start and return); an empty value of a spec-048 variable counts as absent.
+- Tests: new `server-settings-accounts.test.ts`; updated the pins of the old variable list (`server-settings`, `service-settings`, `config-unchanged`, `http-lobby-flow`, `service-seam`) and the `Limits`/`ServerSettings` literals (harness, `http-limits`, `http-identity`).
+- Untested: nothing for this task. Next: T2 pure auth core.
+
+## 2026-12-13 — M1 T2 pure auth core (implementer, `medium-core`)
+- `core/auth.ts` (pure; hash and bytes injected): token texts (32 bytes -> 43 base64url), PKCE S256 (RFC 7636 appendix B vector passes), authorisation address (`identify` only), return-to (printable-ASCII path, no `//`, no backslash, <= 512, else `/`), viewer redirect target with `signin=<code>`, cookie text (HttpOnly, SameSite=Lax, Secure unless a plain-HTTP origin, `Path`, `Max-Age`) and clearing, strict cookie read (a repeated or malformed cookie reads as none), session expiry arithmetic (live strictly before expiry; no extension), admin check, display-name cleanup (display name, else username, else `Jugador`; always a valid join name) and avatar reference.
+- Tests: `core-auth.test.ts`; `core-purity.test.ts` still green (no clock/random/crypto in the core).
+- Untested: nothing for this task. Next: T3 store schema v6.
+
