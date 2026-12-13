@@ -25,7 +25,7 @@ visible value sooner but delivers nothing "community" and its output has nowhere
 - D1 Auth: **Discord OAuth2, scope `identify` only** (users are already on Discord; no passwords or e-mail stored) vs e-mail magic link / Google / passkeys.
 - D2 Identity link: **a signed-in web player plays as `discord:<id>`** so web and bot history merge, vs separate web identities.
 - D3 Who uploads / publishes: **any signed-in user uploads private maps; publishing needs admin approval** vs open publishing vs an allowlist of creators.
-- D4 Storage and limits: **server volume + SQLite, immutable versions; package <= 16 MiB, side <= 4096 px, <= 10,000 territories, 10 maps / 100 MiB per user, 5 uploads per day** (all env-tunable).
+- D4 Storage and limits: **server volume + SQLite, immutable versions; package <= 16 MiB, side <= 4096 px, <= 10,000 territories, 10 maps / 100 MiB per user, 5 uploads per day** (all env-tunable). Accepted, plus a global storage cap (e.g. 5 GiB, env-tunable) set in 049 after measuring the host's free disk.
 - D5 Moderation: **pre-moderation while small** (admins = Discord ids in `MBRG_ADMIN_IDS`), plus report + hide later; licence/attribution field required on publish.
 - D6 Importer location: **in the browser** (server only validates finished packages, never runs geometry) vs a server worker.
 - D7 Access: **keep the IP allowlist until 051 ships**; opening to the public is a separate ops step with a privacy note and content policy.

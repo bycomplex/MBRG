@@ -1,7 +1,7 @@
 # Spec 048 — Accounts (Discord sign-in)
-Status: draft
+Status: approved 2026-12-13 (user: "apruebo 048", OQ1 and OQ2 answered "ok" = the recommendations); amended the same day with FR-843 (clarification needed by FR-830 and the done criteria; pending the user's confirmation with the plan)
 Tier: Full SDD (touches `apps/server` identity, persistence and secrets; `packages/protocol` wire types; `apps/web`). First spec of the community-maps scope (`scope.md`); 049 (uploaded maps), 050 (in-browser importer) and 051 (community catalog) build on it.
-Ids: FR-816..FR-842, NFR-231..NFR-237 (highest in use on main: FR-815, NFR-230).
+Ids: FR-816..FR-843, NFR-231..NFR-237 (highest in use on main: FR-815, NFR-230).
 
 User decisions (2026-12-13, answering `scope.md`): D1 Discord OAuth2 with the `identify` scope only; D2 a signed-in web player plays as `discord:<id>`; D3 any signed-in user may upload private maps, publishing needs an admin (049/051); D4 volume + SQLite storage and the proposed limits (049); D5 pre-moderation, admins listed by Discord id in the environment; D6 the importer runs in the browser (050); D7 the IP allowlist stays until 051 ships; D8 approved community maps are usable by anyone (051).
 
@@ -53,6 +53,7 @@ Goal: a visitor can sign in with Discord from the web, stay signed in across vis
 - FR-829: WHEN a signed-in user joins a match from the web, THE SYSTEM SHALL make the player id `discord:<id>` of that account, with the account's display name as the default name, and issue a player token as a join does today.
 - FR-830: IF `discord:<id>` is already a player of that match (joined from the web or playing through the bot), THEN THE SYSTEM SHALL NOT create a second player: it SHALL return the existing player with a new player token for this browser, and the previous web token of that player (if any) SHALL stop working.
 - FR-831: WHEN a signed-out visitor joins, THE SYSTEM SHALL behave exactly as today (anonymous `player:` id).
+- FR-843: WHEN a signed-in user joins from the web a match owned by the `discord` client namespace (a bot match, closed to joins by spec 018 FR-496), THE SYSTEM SHALL admit them as `discord:<id>` under FR-829 and FR-830; matches owned by any other namespace stay closed, and signed-out joins to any owned match stay refused with `joins-closed`.
 - FR-832: A prediction sent with a player token SHALL count for that player whichever way it joined; the bot's predictions for `discord:<id>` SHALL keep working unchanged.
 
 ### Writes carried by the cookie
@@ -100,5 +101,5 @@ Goal: a visitor can sign in with Discord from the web, stay signed in across vis
 - Hand run on production: sign in, who-am-I, join a match as `discord:<id>` and predict, the same user predicts through the bot in that match without a second player, sign out, delete the account.
 
 ## Open questions
-- [NEEDS CLARIFICATION] OQ1: Deletion (FR-827) keeps played matches under `discord:<id>`, as the bot does. Recommendation: keep (match records are shared game history and already exist for bot players). Alternative: rewrite them to an anonymous id.
-- [NEEDS CLARIFICATION] OQ2: Session length 30 days fixed (FR-824). Recommendation: 30 days, no sliding renewal.
+- OQ1 ANSWERED (2026-12-13): deletion keeps played matches under `discord:<id>` (FR-827 as written).
+- OQ2 ANSWERED (2026-12-13): sessions last 30 days, no sliding renewal (FR-824 as written).
