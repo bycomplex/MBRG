@@ -5,7 +5,7 @@
   - Done when: PKCE matches RFC 7636 appendix B; return-to accepts only same-origin paths; cookie format/parse and expiry boundaries are tested; no clock or random source is read inside.
 - [x] **T3. Store schema v6.** FR-827, NFR-232, NFR-233
   - Done when: a v5 file upgrades with every row intact; account delete cascades to its sessions in one transaction; pending take is single-use; purge removes expired sessions and pendings.
-- [ ] **T4. Discord port and fake.** FR-820, FR-821, FR-841, NFR-234, NFR-236
+- [x] **T4. Discord port and fake.** FR-820, FR-821, FR-841, NFR-234, NFR-236
   - Done when: the real port uses the platform `fetch` with a 5 s timeout and closed failure kinds; a fake covers success, refusal, timeout; no token is kept after `user()`.
 - [ ] **T5. Cookies, redirects and the session stage.** FR-823, FR-833, NFR-232
   - Done when: stage 1 resolves a live session in one indexed read; expired, revoked or unknown sessions read as signed out; a cookie-carrying write with a foreign Origin gets 403 `forbidden-origin` and changes nothing.

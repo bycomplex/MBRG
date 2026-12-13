@@ -35,3 +35,9 @@
 - `store/sqlite.ts` + `store.ts` + `faults.ts`: `putAccount`, `getAccount`, `deleteAccount`, `insertSession`, `sessionByDigest` (one indexed read, expired = none, returns the digest it matched), `revokeSession`, `insertPending`, `takePending` (`DELETE ... RETURNING`: single use, expired = none), `purgeAuth`, `authOldestExpiryMs`. Writes need a transaction (`invalid-write`). `main.ts --check` expects version 6.
 - Tests: new `store-accounts.test.ts`, `store-upgrade-v6.test.ts`; version pins updated in `store-open`, `store-upgrade-v3/v4/v5`, `service-v1-database`. Full suite: only unrelated load flakes (history/label timeouts) plus the T5 pins that were mid-edit.
 - Untested: nothing for this task. Next: T4 Discord port and fake.
+
+## 2026-12-13 - M1 T4 Discord port and fake (implementer, `medium-core`)
+- `service/discord.ts`: port `DiscordOAuth {exchange(code, verifier), user(token)}`; real adapter over an injected `fetch` (default global), 5 s timeout (`AbortSignal.timeout`), no redirects followed, body capped at 64 KiB, HTTP 4xx = `refused`, 5xx or network = `unreachable`, timeout = `timeout`, bad JSON or fields = `malformed`. The result is `{ok, value}` or `{ok:false, kind}` with a closed kind; nothing of Discord's text is kept or returned. Only `identify` data is read (id, display name, username, avatar hash, validated); no refresh token is read.
+- `test/helpers/fake-discord.ts`: scripted port (`give(code, outcome)`, `calls`) and a scripted `fetch` for the adapter tests.
+- Tests: `service-discord.test.ts` (request shape, PKCE verifier sent, each failure kind, size cap, timeout, validation); purity/scan tests still green.
+- Untested: the real Discord (no network in tests; first real run is the user's manual step with their app credentials in Coolify). Next: T5 session stage, cookies and Origin check.
