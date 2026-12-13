@@ -9,26 +9,31 @@ import type { PlayerTotals, ResultRow, ScorablePrediction } from '../core/scorin
 import type { HistoryKey, HistoryMatch } from '../core/history';
 import type { Anchors } from '../core/time';
 import type { CoreMatch } from '../core/view';
-import { SCHEMA_V1, SCHEMA_V2_ADDITIONS, SCHEMA_V3_ADDITIONS, SCHEMA_V4_ADDITIONS, SCHEMA_V5_ADDITIONS, SCHEMA_VERSION, TABLES } from './schema';
+import { SCHEMA_V1, SCHEMA_V2_ADDITIONS, SCHEMA_V3_ADDITIONS, SCHEMA_V4_ADDITIONS, SCHEMA_V5_ADDITIONS, SCHEMA_V6_ADDITIONS, SCHEMA_VERSION, TABLES } from './schema';
 import {
   LOBBY_RETENTION_MS,
   NameTakenError,
   StoreError,
+  type AccountProfile,
   type MatchListKey,
   type NamespacePrediction,
+  type NewPending,
   type NewPlayer,
   type PlayerResultKey,
   type PredictionKey,
   type RankingNameRow,
   type RankingSourceRow,
   type Store,
+  type StoredAccount,
   type StoredLobby,
   type StoredMatch,
   type StoredMemo,
+  type StoredPending,
   type StoredPhaseResult,
   type StoredPlayer,
   type StoredPlayerResult,
   type StoredRecord,
+  type StoredSession,
   type StoredState,
   type StoredStep,
   type StoredWinner,
@@ -137,6 +142,12 @@ type Param = string | number | null | Uint8Array;
 
 const DIGEST = /^[0-9a-f]{64}$/;
 const SECRET_BYTES = 32;
+const SNOWFLAKE = /^[0-9]{17,20}$/;
+const AVATAR_REF = /^(?:a_)?[0-9a-f]{32}$/;
+const isWholeMs = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+/** A pending sign-in keeps a PKCE verifier (RFC 7636: 43 to 128 characters) and the path it returns to (at most 512). */
+const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
+const RETURN_TO = /^\/[\x21-\x7e]{0,511}$/;
 
 const invalid = (message: string): StoreError => new StoreError('invalid-write', message);
 const corrupt = (message: string): StoreError => new StoreError('store-failure', `the stored data is inconsistent: ${message}`);
@@ -177,6 +188,9 @@ export const READ_SQL = {
     WHERE match_id = ? AND player_id >= ? AND player_id < ? AND (? IS NULL OR player_id = ?) AND (player_id, round, kind) > (?, ?, ?)
     ORDER BY player_id, round, kind LIMIT ?`,
   hostTokenDigest: 'SELECT host_token_digest FROM matches WHERE id = ?',
+  // A live session by the digest of its token (spec 048 NFR-232): the primary key of `sessions`, then the account by its primary key.
+  sessionByDigest:
+    'SELECT s.token_digest AS token_digest, s.discord_id AS discord_id, a.name AS name, a.avatar AS avatar, s.expires_ms AS expires_ms FROM sessions s JOIN accounts a ON a.discord_id = s.discord_id WHERE s.token_digest = ? AND s.expires_ms > ?',
   // A player by the digest of its token: always inside one match, through the index on the digest.
   playerByTokenDigest: 'SELECT player_id, name, joined_seq, joined_ms FROM players INDEXED BY players_by_token WHERE match_id = ? AND token_digest = ?',
   // The players list: a keyset on the join order (unique in a match). No digest and no name key is selected.
@@ -335,14 +349,16 @@ export const openStore = (path: string): Store => {
         for (const statement of SCHEMA_V3_ADDITIONS) db.exec(statement);
         for (const statement of SCHEMA_V4_ADDITIONS) db.exec(statement);
         for (const statement of SCHEMA_V5_ADDITIONS) db.exec(statement);
+        for (const statement of SCHEMA_V6_ADDITIONS) db.exec(statement);
         db.prepare('INSERT INTO meta (schema_version) VALUES (?)').run(SCHEMA_VERSION);
         db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-      } else if (version >= 1 && version <= 4) {
-        // Storage is only added (FR-506, FR-560): no row of an existing table is written, `meta` included (nothing reads it).
+      } else if (version >= 1 && version <= 5) {
+        // Storage is only added (FR-506, FR-560, spec 048): no row of an existing table is written, `meta` included (nothing reads it).
         if (version === 1) for (const statement of SCHEMA_V2_ADDITIONS) db.exec(statement);
         if (version <= 2) for (const statement of SCHEMA_V3_ADDITIONS) db.exec(statement);
         if (version <= 3) for (const statement of SCHEMA_V4_ADDITIONS) db.exec(statement);
-        for (const statement of SCHEMA_V5_ADDITIONS) db.exec(statement);
+        if (version <= 4) for (const statement of SCHEMA_V5_ADDITIONS) db.exec(statement);
+        for (const statement of SCHEMA_V6_ADDITIONS) db.exec(statement);
         db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       } else if (version !== SCHEMA_VERSION) {
         throw new StoreError('unknown-schema-version', `the database has schema version ${version}; this server supports version ${SCHEMA_VERSION}`);
@@ -566,6 +582,84 @@ export const openStore = (path: string): Store => {
       if (one('SELECT 1 AS found FROM matches WHERE id = ?', matchId) === undefined) throw invalid(`the match ${matchId} does not exist`);
       if (one('SELECT 1 AS found FROM communities WHERE match_id = ?', matchId) !== undefined) throw invalid(`the match ${matchId} already has a community row`);
       run('INSERT INTO communities (match_id, community) VALUES (?, ?)', matchId, community);
+    },
+    putAccount(profile: AccountProfile, nowMs: number): void {
+      requireTransaction();
+      if (typeof profile.discordId !== 'string' || !SNOWFLAKE.test(profile.discordId)) throw invalid('a Discord id is 17 to 20 digits');
+      if (typeof profile.name !== 'string' || profile.name.length === 0 || [...profile.name].length > 24) throw invalid('an account name is 1 to 24 code points');
+      if (profile.avatar !== null && (typeof profile.avatar !== 'string' || !AVATAR_REF.test(profile.avatar))) throw invalid('an avatar reference is a Discord hash or none');
+      if (!isWholeMs(nowMs)) throw invalid('an instant is a non-negative whole number of milliseconds');
+      run(
+        `INSERT INTO accounts (discord_id, name, avatar, created_ms, last_ms) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (discord_id) DO UPDATE SET name = excluded.name, avatar = excluded.avatar, last_ms = excluded.last_ms`,
+        profile.discordId, profile.name, profile.avatar, nowMs, nowMs,
+      );
+    },
+    getAccount(discordId: string): StoredAccount | undefined {
+      if (typeof discordId !== 'string' || !SNOWFLAKE.test(discordId)) throw new RangeError('a Discord id is 17 to 20 digits');
+      const row = one('SELECT discord_id, name, avatar, created_ms, last_ms FROM accounts WHERE discord_id = ?', discordId);
+      if (row === undefined) return undefined;
+      return { discordId: str(row, 'discord_id'), name: str(row, 'name'), avatar: row.avatar === null ? null : str(row, 'avatar'), createdMs: num(row, 'created_ms'), lastMs: num(row, 'last_ms') };
+    },
+    deleteAccount(discordId: string): boolean {
+      requireTransaction();
+      if (typeof discordId !== 'string' || !SNOWFLAKE.test(discordId)) throw invalid('a Discord id is 17 to 20 digits');
+      // The sessions go with the account in this same statement (ON DELETE CASCADE, FR-827); no match table refers to an account.
+      const result = guard(() => db.prepare('DELETE FROM accounts WHERE discord_id = ?').run(discordId));
+      return Number(result.changes) > 0;
+    },
+    insertSession(tokenDigest: string, discordId: string, expiresMs: number): void {
+      requireTransaction();
+      if (typeof tokenDigest !== 'string' || !DIGEST.test(tokenDigest)) throw invalid('a session is stored as a digest (64 lowercase hexadecimal characters)');
+      if (typeof discordId !== 'string' || !SNOWFLAKE.test(discordId)) throw invalid('a Discord id is 17 to 20 digits');
+      if (!isWholeMs(expiresMs)) throw invalid('an expiry is a non-negative whole number of milliseconds');
+      if (one('SELECT 1 AS found FROM accounts WHERE discord_id = ?', discordId) === undefined) throw invalid('a session belongs to an existing account');
+      if (one('SELECT 1 AS found FROM sessions WHERE token_digest = ?', tokenDigest) !== undefined) throw invalid('the session digest is already stored');
+      run('INSERT INTO sessions (token_digest, discord_id, expires_ms) VALUES (?, ?, ?)', tokenDigest, discordId, expiresMs);
+    },
+    sessionByDigest(tokenDigest: string, nowMs: number): StoredSession | undefined {
+      if (typeof tokenDigest !== 'string' || !DIGEST.test(tokenDigest)) throw new RangeError('a session digest is 64 lowercase hexadecimal characters');
+      const row = one(READ_SQL.sessionByDigest, tokenDigest, nowMs);
+      if (row === undefined) return undefined;
+      return { tokenDigest: str(row, 'token_digest'), discordId: str(row, 'discord_id'), name: str(row, 'name'), avatar: row.avatar === null ? null : str(row, 'avatar'), expiresMs: num(row, 'expires_ms') };
+    },
+    revokeSession(tokenDigest: string): boolean {
+      requireTransaction();
+      if (typeof tokenDigest !== 'string' || !DIGEST.test(tokenDigest)) throw new RangeError('a session digest is 64 lowercase hexadecimal characters');
+      const result = guard(() => db.prepare('DELETE FROM sessions WHERE token_digest = ?').run(tokenDigest));
+      return Number(result.changes) > 0;
+    },
+    insertPending(pending: NewPending): void {
+      requireTransaction();
+      if (typeof pending.stateDigest !== 'string' || !DIGEST.test(pending.stateDigest) || typeof pending.browserDigest !== 'string' || !DIGEST.test(pending.browserDigest)) {
+        throw invalid('a pending sign-in is stored with digests (64 lowercase hexadecimal characters)');
+      }
+      if (typeof pending.verifier !== 'string' || !VERIFIER.test(pending.verifier)) throw invalid('a verifier is 43 to 128 URL-safe characters');
+      if (typeof pending.returnTo !== 'string' || !RETURN_TO.test(pending.returnTo)) throw invalid('a return path starts with / and is at most 512 printable characters');
+      if (!isWholeMs(pending.expiresMs)) throw invalid('an expiry is a non-negative whole number of milliseconds');
+      if (one('SELECT 1 AS found FROM pending_signins WHERE state_digest = ?', pending.stateDigest) !== undefined) throw invalid('the state is already pending');
+      run('INSERT INTO pending_signins (state_digest, browser_digest, verifier, return_to, expires_ms) VALUES (?, ?, ?, ?, ?)', pending.stateDigest, pending.browserDigest, pending.verifier, pending.returnTo, pending.expiresMs);
+    },
+    takePending(stateDigest: string, nowMs: number): StoredPending | undefined {
+      requireTransaction();
+      if (typeof stateDigest !== 'string' || !DIGEST.test(stateDigest)) throw new RangeError('a state digest is 64 lowercase hexadecimal characters');
+      // One statement removes the row and returns it: a state is used once, whatever follows (and an expired one is gone too).
+      const row = guard(() => db.prepare('DELETE FROM pending_signins WHERE state_digest = ? RETURNING browser_digest, verifier, return_to, expires_ms').get(stateDigest));
+      if (row === undefined) return undefined;
+      const expiresMs = num(row, 'expires_ms');
+      if (!(nowMs < expiresMs)) return undefined;
+      return { browserDigest: str(row, 'browser_digest'), verifier: str(row, 'verifier'), returnTo: str(row, 'return_to'), expiresMs };
+    },
+    purgeAuth(nowMs: number): { readonly sessions: number; readonly pendings: number } {
+      requireTransaction();
+      if (!isWholeMs(nowMs)) throw invalid('an instant is a non-negative whole number of milliseconds');
+      const sessions = guard(() => db.prepare('DELETE FROM sessions WHERE expires_ms <= ?').run(nowMs));
+      const pendings = guard(() => db.prepare('DELETE FROM pending_signins WHERE expires_ms <= ?').run(nowMs));
+      return { sessions: Number(sessions.changes), pendings: Number(pendings.changes) };
+    },
+    authOldestExpiryMs(): number | undefined {
+      const row = one('SELECT MIN(e) AS oldest FROM (SELECT MIN(expires_ms) AS e FROM sessions UNION ALL SELECT MIN(expires_ms) AS e FROM pending_signins)');
+      return row === undefined || row.oldest === null ? undefined : num(row, 'oldest');
     },
     getClientNamespace(matchId: string): string | undefined {
       const row = one('SELECT namespace FROM client_matches WHERE match_id = ?', matchId);

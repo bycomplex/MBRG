@@ -173,6 +173,43 @@ export interface NewPlayer {
   readonly joinedMs: number;
 }
 
+/** What a Discord sign-in tells the server about a user, and nothing more (spec 048 definitions: Account). */
+export interface AccountProfile {
+  /** The Discord user id: 17 to 20 digits. */
+  readonly discordId: string;
+  /** The display name as shown (cleaned like a join name, 1 to 24 code points). */
+  readonly name: string;
+  /** The Discord avatar hash, or null. */
+  readonly avatar: string | null;
+}
+
+export interface StoredAccount extends AccountProfile {
+  readonly createdMs: number;
+  /** The instant of the latest sign-in. */
+  readonly lastMs: number;
+}
+
+/** A live session with the account it belongs to, as the session stage reads it. */
+export interface StoredSession {
+  /** The digest the row was found by (the service compares it again in constant time). */
+  readonly tokenDigest: string;
+  readonly discordId: string;
+  readonly name: string;
+  readonly avatar: string | null;
+  readonly expiresMs: number;
+}
+
+/** A pending sign-in to store: the state and the browser are digests, the verifier is the PKCE secret of these 10 minutes. */
+export interface NewPending {
+  readonly stateDigest: string;
+  readonly browserDigest: string;
+  readonly verifier: string;
+  readonly returnTo: string;
+  readonly expiresMs: number;
+}
+
+export type StoredPending = Omit<NewPending, 'stateDigest'>;
+
 /** An expired lobby is kept this long after its expiry, then purged with its match (FR-282 retention, 24 h). */
 export const LOBBY_RETENTION_MS = 24 * 60 * 60 * 1000;
 
@@ -221,6 +258,41 @@ export interface Store {
    * match (`purgeExpired`).
    */
   insertCommunity(matchId: string, community: string): void;
+  /**
+   * Creates the account of a Discord user at `nowMs`, or updates its name, avatar and last-sign-in instant (the creation instant
+   * stays), inside a transaction (spec 048 FR-820). A malformed profile or instant, or a call outside a transaction, is `invalid-write`.
+   */
+  putAccount(profile: AccountProfile, nowMs: number): void;
+  /** The account of a Discord id, or undefined; an id that is not 17 to 20 digits is a RangeError. */
+  getAccount(discordId: string): StoredAccount | undefined;
+  /**
+   * Deletes an account and, in the same statement, every one of its sessions (FR-827); says whether the account existed. No match
+   * table refers to an account: the matches played as `discord:<id>` stay. A write: inside a transaction.
+   */
+  deleteAccount(discordId: string): boolean;
+  /**
+   * Stores a session as the digest of its token (NFR-231) for an account that exists. A malformed digest, id or expiry, a missing
+   * account, a digest already stored or a call outside a transaction is `invalid-write`.
+   */
+  insertSession(tokenDigest: string, discordId: string, expiresMs: number): void;
+  /**
+   * The session with this token digest and its account, only while it is live (`expiresMs > nowMs`): one read through the primary
+   * key (NFR-232). A value that is not a digest is a RangeError. An expired, revoked or unknown session is undefined.
+   */
+  sessionByDigest(tokenDigest: string, nowMs: number): StoredSession | undefined;
+  /** Removes one session (sign-out, FR-826, or the old session of FR-822) and says whether it existed. A write. */
+  revokeSession(tokenDigest: string): boolean;
+  /** Stores a pending sign-in (FR-819); a malformed field, a state already pending or a call outside a transaction is `invalid-write`. */
+  insertPending(pending: NewPending): void;
+  /**
+   * Takes a pending sign-in: one statement removes the row and returns it, so a state is used once (FR-821); an expired one
+   * (`expiresMs <= nowMs`) is removed and read as nothing. A value that is not a digest is a RangeError. A write.
+   */
+  takePending(stateDigest: string, nowMs: number): StoredPending | undefined;
+  /** Deletes the sessions and pending sign-ins with `expiresMs <= nowMs` (NFR-233) and counts them; accounts are never purged by time. A write. */
+  purgeAuth(nowMs: number): { readonly sessions: number; readonly pendings: number };
+  /** The earliest expiry of a stored session or pending sign-in, or undefined with none: where the purge is armed. */
+  authOldestExpiryMs(): number | undefined;
   /** The owning namespace of a client-only match, or undefined for an open match (also every match of a file written before version 3). */
   getClientNamespace(matchId: string): string | undefined;
   /**

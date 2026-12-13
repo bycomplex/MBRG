@@ -29,3 +29,9 @@
 - Tests: `core-auth.test.ts`; `core-purity.test.ts` still green (no clock/random/crypto in the core).
 - Untested: nothing for this task. Next: T3 store schema v6.
 
+
+## 2026-12-13 - M1 T3 store schema v6 (implementer, `medium-core`)
+- `store/schema.ts`: `SCHEMA_VERSION` 6; tables `accounts`, `sessions` (digest key, FK to accounts with ON DELETE CASCADE, expiry), `pending_signins` (state digest key, browser digest, PKCE verifier, return path, expiry) and three expiry/account indexes. New files get v6 directly; v1-v5 files upgrade in one transaction; a file of a newer version is still refused.
+- `store/sqlite.ts` + `store.ts` + `faults.ts`: `putAccount`, `getAccount`, `deleteAccount`, `insertSession`, `sessionByDigest` (one indexed read, expired = none, returns the digest it matched), `revokeSession`, `insertPending`, `takePending` (`DELETE ... RETURNING`: single use, expired = none), `purgeAuth`, `authOldestExpiryMs`. Writes need a transaction (`invalid-write`). `main.ts --check` expects version 6.
+- Tests: new `store-accounts.test.ts`, `store-upgrade-v6.test.ts`; version pins updated in `store-open`, `store-upgrade-v3/v4/v5`, `service-v1-database`. Full suite: only unrelated load flakes (history/label timeouts) plus the T5 pins that were mid-edit.
+- Untested: nothing for this task. Next: T4 Discord port and fake.

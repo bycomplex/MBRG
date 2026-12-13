@@ -74,17 +74,17 @@ const metaOf = (file: string): number[] => withRawDb(file, (db) => db.prepare('S
 
 describe('FR-560 schema version 5 (spec 024)', () => {
   it('FR-560 the version is 5 and the new storage is the table communities with its index on (community, match)', () => {
-    expect(SCHEMA_VERSION).toBe(5);
+    expect(SCHEMA_VERSION).toBe(6);
     expect(SCHEMA_V5_ADDITIONS).toHaveLength(2);
     expect(TABLES).toContain('communities');
     withTempDir((dir) => {
       const file = join(dir, 'new.sqlite');
       const store = openStore(file);
-      expect(store.settings().userVersion).toBe(5);
+      expect(store.settings().userVersion).toBe(6);
       expect(store.tables()).toContain('communities');
       store.close();
-      expect(version(file)).toBe(5);
-      expect(metaOf(file)).toStrictEqual([5]);
+      expect(version(file)).toBe(6);
+      expect(metaOf(file)).toStrictEqual([6]);
       expect(withRawDb(file, (db) => listColumns(db).communities)).toStrictEqual(['match_id', 'community']);
       const keys = withRawDb(file, (db) => db.prepare('PRAGMA table_info(communities)').all().map((c) => [String(c.name), Number(c.pk), Number(c.notnull)]));
       expect(keys).toStrictEqual([['match_id', 1, 1], ['community', 0, 1]]);
@@ -112,12 +112,12 @@ describe('FR-560 schema version 5 (spec 024)', () => {
         const metaBefore = metaOf(file);
         const store = openStore(file);
         try {
-          expect(store.settings().userVersion).toBe(5);
+          expect(store.settings().userVersion).toBe(6);
           expect(store.tables()).toContain('communities');
         } finally {
           store.close();
         }
-        expect(version(file)).toBe(5);
+        expect(version(file)).toBe(6);
         expect(metaOf(file)).toStrictEqual(metaBefore);
         const rowsAfter = JSON.parse(withRawDb(file, dumpRows)) as [string, unknown[]][];
         const old = JSON.parse(rowsBefore) as [string, unknown[]][];
@@ -149,19 +149,19 @@ describe('FR-560 schema version 5 (spec 024)', () => {
       openStore(file).close();
       const kept = withRawDb(file, dumpRows);
       openStore(file).close();
-      expect(version(file)).toBe(5);
+      expect(version(file)).toBe(6);
       expect(withRawDb(file, dumpRows)).toBe(kept);
     });
   });
 
-  it('FR-560 a file of version 6 is refused by the unknown-version rule and left untouched', () => {
+  it('FR-560 a file of version 7 is refused by the unknown-version rule and left untouched', () => {
     withTempDir((dir) => {
       const file = join(dir, 'six.sqlite');
       const raw = new DatabaseSync(file);
-      raw.exec('CREATE TABLE foreign_data (k INTEGER); PRAGMA user_version = 6');
+      raw.exec('CREATE TABLE foreign_data (k INTEGER); PRAGMA user_version = 7');
       raw.close();
-      expect(() => openStore(file)).toThrow(/schema version 6/);
-      expect(version(file)).toBe(6);
+      expect(() => openStore(file)).toThrow(/schema version 7/);
+      expect(version(file)).toBe(7);
     });
   });
 });
