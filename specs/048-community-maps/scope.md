@@ -1,5 +1,5 @@
 # 048 — Community maps: scope
-Status: draft scope (not a spec). Tier: Full SDD for every server/shared part. Date: 2026-12-13.
+Status: decisions answered 2026-12-13 (user accepted every recommendation D1–D8). Tier: Full SDD for every server/shared part.
 
 ## Goal
 Players sign in, build or upload a map from the web, keep it private ("Mis mapas"), publish it to a moderated
