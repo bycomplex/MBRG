@@ -9,7 +9,7 @@
 
 import { createHash } from 'node:crypto';
 import { errorReply } from '@mbrg/protocol';
-import type { ErrorReply } from '@mbrg/protocol';
+import type { ErrorReply, SignInCode } from '@mbrg/protocol';
 import {
   PENDING_COOKIE,
   PENDING_MS,
@@ -54,10 +54,6 @@ export interface Session {
 
 /** A session read: storage failing is not "signed out" (a route that needs the account answers `unavailable`). */
 export type SessionRead = { readonly ok: true; readonly session: Session | undefined } | { readonly ok: false };
-
-/** Why a sign-in ended without a session: the closed code the viewer is sent back with (FR-821). */
-export const SIGN_IN_CODES = ['state', 'denied', 'discord', 'unavailable'] as const;
-export type SignInCode = (typeof SIGN_IN_CODES)[number];
 
 /** What a flow gives the pipeline: a redirect or a body, with the cookies to write; or an error reply. */
 export type FlowOutcome<T> = { readonly ok: true; readonly reply: T } | { readonly ok: false; readonly error: ErrorReply };

@@ -31,6 +31,7 @@ export const settingsFor = (file: string): Settings => ({
   forcedPhaseSeconds: 5,
   maxPlayers: 200,
   publicCreation: OFF_PUBLIC,
+  accounts: { signIn: undefined, sessionDays: 30, adminIds: [] },
 });
 
 /** Settings with public creation on for the dev map and a 1 h lobby expiry (spec 011 M2 T9; additions only). */

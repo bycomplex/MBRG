@@ -38,7 +38,7 @@ describe('spec 018 leaves the existing wire and the simulation as they were', ()
         return table;
       },
     });
-    expect(table).toHaveLength(21);
+    expect(table).toHaveLength(26);
     expect(table.map((r) => `${r.method} ${r.path}`)).toContain('GET /config');
   });
 });

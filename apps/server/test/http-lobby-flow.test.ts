@@ -101,7 +101,7 @@ describe('the lobby flow against the production entry point', () => {
         // No token, host token or name reached the process output.
         const out = child.stdout() + child.stderr();
         for (const secret of [ana.token, bea.token, hostToken, 'Ana', 'Bea']) expect(out).not.toContain(secret);
-        expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'listening']);
+        expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'sign-in-off', 'listening']);
         expect(child.stderr()).toBe('');
       } finally {
         stream.close();

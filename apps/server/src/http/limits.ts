@@ -91,6 +91,10 @@ export function joinKeys(source: string, matchId: string, limits: Limits): Limit
   ];
 }
 
+/** Spec 048 FR-834: the keys of the account routes, per source: a sign-in start and a sign-in return count apart, and so do deletions. */
+export const signInKeys = (kind: 'start' | 'return', source: string, limits: Limits): LimitKey[] => [{ key: `signin-${kind}:${source}`, limit: limits.signIn }];
+export const accountDeleteKeys = (source: string, limits: Limits): LimitKey[] => [{ key: `account-delete:${source}`, limit: limits.account }];
+
 /** The key of the per-player limit of a match (a NUL separates the two parts: neither can hold one). */
 export const playerKey = (matchId: string, playerId: string): string => `player:${matchId}\u0000${playerId}`;
 

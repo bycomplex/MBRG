@@ -76,7 +76,7 @@ describe('the public config keeps every other setting out', () => {
   it('FR-415 the body of the real listener holds no planted value in decimal, hex, base64, base64url or raw', async () => {
     const h = await begin();
     const body = await getConfig(h);
-    expect(body).toBe('{"maps":["dev"],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":77,"enabled":true}');
+    expect(body).toBe('{"maps":["dev"],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":77,"enabled":true,"signIn":false}');
     for (const form of plantedForms(h.port)) expect(body, form).not.toContain(form);
     // A credentialed read of the same server leaks nothing either.
     const withClient = await getConfig(h, { authorization: `Bearer ${CLIENT_PLANTED}`, origin: ORIGIN_PLANTED });
@@ -128,7 +128,7 @@ describe('the public config keeps every other setting out', () => {
     for (const key of PUBLIC_CONFIG_KEYS) expect(key, key).not.toMatch(/token|digest|namespace|origin|host|port|path|folder|count|limit|expiry/i);
     // The nested values are only the map ids, whole numbers and one boolean.
     const flat = JSON.stringify(body);
-    expect(flat).toBe('{"maps":["dev"],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":77,"enabled":true}');
+    expect(flat).toBe('{"maps":["dev"],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":77,"enabled":true,"signIn":false}');
   });
 });
 

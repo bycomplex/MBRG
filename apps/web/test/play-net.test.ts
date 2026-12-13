@@ -11,7 +11,7 @@ import { MATCH_ID, publicAt, scripted } from './helpers/scripted-match';
 import { codeOnly } from './helpers/scan';
 
 const BASE = 'https://mbrg.test';
-const CONFIG: PublicConfig = { maps: ['europe'], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 20, enabled: true };
+const CONFIG: PublicConfig = { maps: ['europe'], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 20, enabled: true, signIn: false };
 const HOST = 'H0stH0stH0stH0stH0stH0stH0st_-ab';
 const TOKEN = 'T0kenT0kenT0kenT0kenT0kenT0ken_-';
 const PLAYER = 'player:Ab3_x-9.Qz1k';

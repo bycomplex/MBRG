@@ -123,7 +123,7 @@ export async function startFake(options: FakeOptions = {}): Promise<Fake> {
       state.requests.push({ method: req.method ?? 'GET', path: path + url.search, bearer, lastEventId, body });
       if (state.down) return req.socket.destroy();
 
-      if (path === '/config') return json(res, 200, { maps: ['europe', 'asia'], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 50, enabled: true });
+      if (path === '/config') return json(res, 200, { maps: ['europe', 'asia'], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 50, enabled: true, signIn: false });
       if (path === '/matches' && req.method === 'POST') {
         if (state.createError !== undefined) return json(res, state.createError.status, state.createError.body);
         events.length = 0;

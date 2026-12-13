@@ -36,7 +36,7 @@ describe('NFR-118 (logs) the log scan of the history', () => {
       const out = `${child.stdout()}\n${child.stderr()}`;
       for (const needle of [KEY, ASKER, CLIENT, CHILD_OPERATOR]) expect(out.includes(needle), `process output holds ${needle.slice(0, 12)}`).toBe(false);
       for (const needle of [KEY, ASKER]) expect(wire.includes(needle), `a reply holds ${needle.slice(0, 12)}`).toBe(false);
-      expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'listening']);
+      expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'sign-in-off', 'listening']);
       expect(child.stderr()).toBe('');
     });
   }, 120_000);

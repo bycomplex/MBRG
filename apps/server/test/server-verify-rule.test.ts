@@ -111,7 +111,7 @@ describe('a production process plays a match', () => {
       expect(finished.stateDigest).toBe(stateDigest(state));
       expect(new Set(state.owners.map(([, f]) => f))).toStrictEqual(new Set([finished.winner]));
       expect(child.stderr()).toBe('');
-      expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'listening']);
+      expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'sign-in-off', 'listening']);
     });
   }, 120_000);
 });

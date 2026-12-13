@@ -10,6 +10,8 @@ import { createFailureReporter, createLineLog, describeError, listenFailed, star
 import { createShutdown, wireProcess } from './http/shutdown';
 import { createStreamHub } from './http/streams';
 import { createMapCatalog } from './service/maps';
+import { createAccountService } from './service/accounts';
+import { createDiscordOAuth } from './service/discord';
 import { createMatchService } from './service/matches';
 import { createScheduler } from './service/scheduler';
 import { SHUTDOWN_GRACE_MS, readSettings } from './service/settings';
@@ -67,7 +69,16 @@ const start = async (): Promise<void> => {
   const onFailure = createFailureReporter(log, clock);
   const service = createMatchService({ store, clock, maps: createMapCatalog(settings.maps), settings, scheduler, onFailure });
   const streams = createStreamHub({ service, scheduler, clock });
-  const server = createServer({ service, settings, clock, log, streams });
+  const { signIn } = settings.accounts;
+  const accounts = createAccountService({
+    store,
+    clock,
+    settings: settings.accounts,
+    scheduler,
+    log,
+    ...(signIn === undefined ? {} : { discord: createDiscordOAuth({ clientId: signIn.clientId, clientSecret: signIn.clientSecret, redirectUri: signIn.redirectUri }) }),
+  });
+  const server = createServer({ service, settings, clock, log, streams, accounts });
   const shutdown = createShutdown({ server, service, scheduler, clock, log, exit: exitFlushed, graceMs: SHUTDOWN_GRACE_MS, streams });
   wireProcess(process, shutdown, log);
   server.on('error', (error) => {
@@ -81,6 +92,8 @@ const start = async (): Promise<void> => {
   });
   try {
     log(startReportEvent(service.start()));
+    if (signIn === undefined) log({ event: 'sign-in-off' });
+    accounts.startPurge();
   } catch (error) {
     log({ event: 'fatal', source: 'start', error: describeError(error) });
     shutdown.begin('fatal', 1);

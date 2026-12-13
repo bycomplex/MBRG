@@ -542,7 +542,29 @@ export interface PublicConfig {
   readonly minPhase2: number;
   readonly maxPlayers: number;
   readonly enabled: boolean;
+  /** Spec 048 FR-818: whether sign-in with Discord is on (the web hides the sign-in control when it is not). */
+  readonly signIn: boolean;
 }
 
 /** Wire key order of the public config (FR-416): flat, fixed. */
-export const PUBLIC_CONFIG_KEYS = ['maps', 'minInterval', 'maxInterval', 'minPhase1', 'minPhase2', 'maxPlayers', 'enabled'] as const;
+export const PUBLIC_CONFIG_KEYS = ['maps', 'minInterval', 'maxInterval', 'minPhase1', 'minPhase2', 'maxPlayers', 'enabled', 'signIn'] as const;
+
+/**
+ * Who a request is (spec 048 FR-825): `signedIn: false` alone, or the account of the session cookie. `discordId` is the
+ * Discord user id (17 to 20 digits), `avatar` the avatar hash or null.
+ */
+export type Me =
+  | { readonly signedIn: false }
+  | { readonly signedIn: true; readonly discordId: string; readonly name: string; readonly avatar: string | null; readonly admin: boolean };
+
+export const ME_KEYS = ['signedIn', 'discordId', 'name', 'avatar', 'admin'] as const;
+export const ME_SIGNED_OUT_KEYS = ['signedIn'] as const;
+
+/** The closed codes of a failed sign-in, as the viewer receives them in `?signin=<code>` (spec 048 FR-821, FR-838). */
+export const SIGN_IN_CODES = ['state', 'denied', 'discord', 'unavailable'] as const;
+export type SignInCode = (typeof SIGN_IN_CODES)[number];
+
+/** A Discord user id: 17 to 20 digits. */
+export const isDiscordId = (value: unknown): value is string => typeof value === 'string' && /^[0-9]{17,20}$/.test(value);
+/** A Discord avatar hash as the server stores it. */
+export const isAvatarRef = (value: unknown): value is string => typeof value === 'string' && /^(?:a_)?[0-9a-f]{32}$/.test(value);

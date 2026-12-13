@@ -180,7 +180,7 @@ export function testRoutes(service: MatchService, settings: ServerSettings): rea
 export async function startServer(options: ServerHarnessOptions = {}): Promise<ServerHarness> {
   const inner = options.faults === undefined ? openStore(':memory:') : withFaults(openStore(':memory:'), options.faults);
   const store = options.wrapStore === undefined ? inner : options.wrapStore(inner);
-  const base = serviceHarness({ ...(options.service ?? {}), store });
+  const base = serviceHarness({ ...(options.service ?? {}), ...(options.accounts === undefined ? {} : { accounts: options.accounts }), store });
   const service: MatchService = options.stub === undefined ? base.service : { ...base.service, ...options.stub };
   const settings: ServerSettings = {
     ...base.settings,

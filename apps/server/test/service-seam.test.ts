@@ -76,7 +76,7 @@ describe('the test-only round-seed source', () => {
   it('FR-260 a source that is not a function is refused at construction, never ignored', () => {
     const store = openStore(':memory:');
     try {
-      const options = { store, clock: fakeClock(0), maps: createMapCatalog({}), settings: { operatorCredential: OPERATOR, maps: {}, runningMatchLimit: 20, databasePath: ':memory:', forcedPhaseSeconds: 5, maxPlayers: 200, publicCreation: OFF_PUBLIC } };
+      const options = { store, clock: fakeClock(0), maps: createMapCatalog({}), settings: { operatorCredential: OPERATOR, maps: {}, runningMatchLimit: 20, databasePath: ':memory:', forcedPhaseSeconds: 5, maxPlayers: 200, publicCreation: OFF_PUBLIC, accounts: { signIn: undefined, sessionDays: 30, adminIds: [] } } };
       expect(() => createMatchService({ ...options, testSeedSource: 'fixed' as unknown as TestSeedSource })).toThrow(TypeError);
       expect(() => createMatchService({ ...options, testSeedSource: (() => (k: number) => k) as TestSeedSource })).not.toThrow();
     } finally {
@@ -148,7 +148,7 @@ describe('the production entry point', () => {
       withMain(baseEnv(extra), async (child) => eventsOf(child.stdout()).map((e) => JSON.stringify({ ...e, port: e.event === 'listening' ? 0 : undefined })));
     const plain = await run({});
     const noisy = await run({ MBRG_TEST_SEED_SOURCE: '1', MBRG_SEED_SOURCE: 'fixed', MBRG_ROUND_SEED: '5', TEST_SEED_SOURCE: '1' });
-    expect(plain.map((l) => (JSON.parse(l) as { event: string }).event)).toStrictEqual(['start-report', 'listening']);
+    expect(plain.map((l) => (JSON.parse(l) as { event: string }).event)).toStrictEqual(['start-report', 'sign-in-off', 'listening']);
     expect(noisy).toStrictEqual(plain);
   }, 60_000);
 

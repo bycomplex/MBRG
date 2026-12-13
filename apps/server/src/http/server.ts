@@ -25,6 +25,7 @@ import {
   encodeCreation,
   encodeHistoryPage,
   encodeJoinReply,
+  encodeMe,
   encodeLeaderboardRow,
   encodeMatchSummary,
   encodeOwnPrediction,
@@ -65,7 +66,7 @@ import { carriesSession, isWrite, originAllowed, singleOrigin } from './cookies'
 import { discardBody, readBody, tooLargeByLength, unreadLargeBody } from './body';
 import { credentialTable, hostIdentity, identify, playerIdentity, readBearer, requireClient, submitterOf } from './identity';
 import type { Identity } from './identity';
-import { createGauge, createKeys, createLimiter, joinKeys, limitKeys, playerKey, streamKeys } from './limits';
+import { accountDeleteKeys, createGauge, createKeys, createLimiter, joinKeys, limitKeys, playerKey, signInKeys, streamKeys } from './limits';
 import type { RequestClass, StreamLease } from './limits';
 import { requestFailed } from './log';
 import type { FailureStage, LogSink } from './log';
@@ -178,7 +179,97 @@ async function fileReply(file: MapFile): Promise<Reply> {
  * list, a match, its states and records, the caller's own predictions (client credential) and the three map files; all
  * credential-free except the own predictions; and `GET /config` (spec 014), the public config. A list read takes `limit` and `cursor` (and `playerId` for the own predictions).
  */
-export const productionRoutes = (service: MatchService, settings: ServerSettings): readonly Route[] => [
+/** The members of a query as read by an account route: a name given once, or none (a repeated one reads as absent). */
+const onlyOne = (query: string, name: string): string | undefined => {
+  const all = new URLSearchParams(query).getAll(name);
+  return all.length === 1 ? all[0] : undefined;
+};
+
+/** Spec 048 FR-827: the body of an account deletion is exactly `{"confirm":true}`; the first member that is not (sorted) is named. */
+const readConfirm = (body: unknown): ErrorReply | undefined => {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return errorReply('invalid-request', ['body']);
+  const record = body as Record<string, unknown>;
+  const extra = Object.keys(record)
+    .filter((key) => key !== 'confirm')
+    .sort()[0];
+  if (extra !== undefined) return errorReply('invalid-request', [extra]);
+  return record.confirm === true ? undefined : errorReply('invalid-request', ['confirm']);
+};
+
+/** An account flow outcome as a route reply: a redirect with its cookies, or the error. */
+const redirectOf = (outcome: { readonly ok: true; readonly reply: { readonly location: string; readonly cookies: readonly string[] } } | { readonly ok: false; readonly error: ErrorReply }): Reply =>
+  outcome.ok ? { kind: 'redirect', location: outcome.reply.location, cookies: outcome.reply.cookies } : { kind: 'error', error: outcome.error };
+
+export const productionRoutes = (service: MatchService, settings: ServerSettings, accounts: AccountService = DISABLED_ACCOUNTS): readonly Route[] => [
+  {
+    // Spec 048 FR-819: start a Discord sign-in. A GET (a link), so the browser is redirected; `return` is a path of the viewer.
+    method: 'GET',
+    path: '/auth/start',
+    body: 'none',
+    signIn: true,
+    checkQuery: (ctx) => {
+      const first = pairsOf(ctx.query)
+        .map(([name]) => name)
+        .filter((name) => name !== 'return')
+        .sort()[0];
+      return first === undefined ? undefined : errorReply('invalid-request', [first]);
+    },
+    playerLimit: (ctx) => signInKeys('start', ctx.source, settings.limits),
+    decide: (ctx) => redirectOf(accounts.start(onlyOne(ctx.query, 'return'))),
+  },
+  {
+    // Spec 048 FR-820, FR-821: Discord sends the browser back here. Every outcome is a redirect to the viewer; no query
+    // parameter is refused (Discord may add its own).
+    method: 'GET',
+    path: '/auth/callback',
+    body: 'none',
+    signIn: true,
+    playerLimit: (ctx) => signInKeys('return', ctx.source, settings.limits),
+    decide: async (ctx) => redirectOf(await accounts.callback({ code: onlyOne(ctx.query, 'code'), state: onlyOne(ctx.query, 'state'), error: onlyOne(ctx.query, 'error'), cookies: ctx.cookies })),
+  },
+  {
+    // Spec 048 FR-825: who am I. Signed out is an answer, not an error; a failing store is `unavailable`.
+    method: 'GET',
+    path: '/me',
+    body: 'none',
+    signIn: true,
+    session: true,
+    checkQuery: noQuery,
+    decide: (ctx) => {
+      if (ctx.sessionFailed) return { kind: 'error', error: errorReply('unavailable') };
+      const session = ctx.session;
+      const me = session === undefined ? { signedIn: false as const } : { signedIn: true as const, discordId: session.discordId, name: session.name, avatar: session.avatar, admin: session.admin };
+      return { kind: 'success', status: 200, body: encodeMe(me) };
+    },
+  },
+  {
+    // Spec 048 FR-826: sign out; idempotent, and the cookie is always cleared.
+    method: 'POST',
+    path: '/auth/signout',
+    body: 'none',
+    signIn: true,
+    decide: (ctx) => {
+      const out = accounts.signOut(ctx.cookies);
+      return out.ok ? { kind: 'success', status: 200, body: '{"signedIn":false}', cookies: out.reply } : { kind: 'error', error: out.error };
+    },
+  },
+  {
+    // Spec 048 FR-827: delete the account of the session; the body must confirm. The shape comes before the Origin check and
+    // the account check (`forbidden`) after it.
+    method: 'POST',
+    path: '/account/delete',
+    body: 'object',
+    signIn: true,
+    session: true,
+    shape: (ctx) => readConfirm(ctx.body),
+    authorize: (ctx) => (ctx.sessionFailed ? errorReply('unavailable') : ctx.session === undefined ? errorReply('forbidden') : undefined),
+    playerLimit: (ctx) => accountDeleteKeys(ctx.source, settings.limits),
+    decide: (ctx) => {
+      if (ctx.session === undefined) return { kind: 'error', error: errorReply('forbidden') };
+      const out = accounts.deleteAccount(ctx.session);
+      return out.ok ? { kind: 'success', status: 200, body: '{"deleted":true}', cookies: out.reply } : { kind: 'error', error: out.error };
+    },
+  },
   {
     // The public match config (spec 014 FR-413): credential-free, no query, no body; the service holds the rule (FR-421).
     method: 'GET',
@@ -557,7 +648,7 @@ export function createServer(options: ServerOptions): Server {
   const { service, settings, clock, log, streams } = options;
   const accounts = options.accounts ?? DISABLED_ACCOUNTS;
   const viewerOrigin = settings.accounts.signIn?.viewerOrigin;
-  const router = createRouter(options.routes ?? productionRoutes(service, settings));
+  const router = createRouter(options.routes ?? productionRoutes(service, settings, accounts));
   const table = credentialTable(settings);
   const limiter = createLimiter();
   const gauge = createGauge();

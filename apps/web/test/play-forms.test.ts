@@ -15,7 +15,7 @@ import {
 } from '../src/core/play-forms';
 import { MATCH_ID, publicAt, scripted } from './helpers/scripted-match';
 
-const CONFIG: PublicConfig = { maps: ['europe', 'asia'], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 20, enabled: true };
+const CONFIG: PublicConfig = { maps: ['europe', 'asia'], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 20, enabled: true, signIn: false };
 const HOST = 'H0stH0stH0stH0stH0stH0stH0st_-ab';
 const REQUEST = '0123456789abcdef0123456789abcdef';
 

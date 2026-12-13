@@ -39,8 +39,8 @@ describe('NFR-114 spec 022 leaves the existing wire and the simulation as they w
         return table;
       },
     });
-    // 19 routes of spec 014, `POST /history` (spec 024) and `POST /ranking` (spec 025).
-    expect(table).toHaveLength(21);
+    // 19 routes of spec 014, `POST /history` (spec 024), `POST /ranking` (spec 025) and the five account routes (spec 048).
+    expect(table).toHaveLength(26);
     const config = await request(h.port, { path: '/config' });
     expect(config.status).toBe(200);
     expect(Object.keys(config.json() as object)).toStrictEqual([...PUBLIC_CONFIG_KEYS]);

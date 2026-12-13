@@ -24,6 +24,8 @@ export interface PublicCreation {
 
 /** The values the lifecycle service needs. */
 export interface Settings {
+  /** Discord sign-in, sessions and admins (spec 048); the public config says whether sign-in is on (FR-818). */
+  readonly accounts: AccountSettings;
   /** The operator credential in plain text, as the operator set it; the service keeps only its digest. */
   readonly operatorCredential: string;
   /** Map ids and their package folders (a folder holds map.json, ids.png and presentation.json). */
@@ -111,8 +113,6 @@ export interface ServerSettings extends Settings {
   readonly limits: Limits;
   /** How many trusted reverse proxies sit in front of the listener, whole number 0 to 8 (spec 011 plan P12); 0 trusts no header. */
   readonly trustedProxyHops: number;
-  /** Discord sign-in, sessions and admins (spec 048). */
-  readonly accounts: AccountSettings;
 }
 
 export const DEFAULT_RUNNING_MATCH_LIMIT = 20;
