@@ -71,6 +71,33 @@ export interface Limits {
   readonly joinSource: number;
   /** Joins per match per minute across all sources (spec 011 FR-381). */
   readonly joinMatch: number;
+  /** Sign-in starts, and sign-in returns, per source per minute (spec 048 FR-834); each has its own count. */
+  readonly signIn: number;
+  /** Account deletions per source per minute (spec 048 FR-834). */
+  readonly account: number;
+}
+
+/** The Discord sign-in settings, present only while sign-in is on (spec 048 FR-816, plan PD3). The secret is never logged or sent. */
+export interface SignInSettings {
+  /** The Discord application id (a snowflake). */
+  readonly clientId: string;
+  /** The Discord application secret, as the operator set it (NFR-231): the one value here that is a credential. */
+  readonly clientSecret: string;
+  /** The public address Discord returns the browser to, exactly as set; it ends with `/auth/callback`. */
+  readonly redirectUri: string;
+  /** The viewer's origin: where the browser goes back to and the only `Origin` a cookie-carrying write may have (FR-833). */
+  readonly viewerOrigin: string;
+  /** The path of the cookies: the redirect address's path before `/auth/callback`, or `/` (FR-823). */
+  readonly cookiePath: string;
+}
+
+/** Spec 048: accounts. `signIn` is undefined while sign-in is off; the session length and the admin list are read either way. */
+export interface AccountSettings {
+  readonly signIn: SignInSettings | undefined;
+  /** Days a session lasts from issue, whole number 1 to 90 (FR-824). */
+  readonly sessionDays: number;
+  /** Discord user ids of the admins (FR-817), without repeats, in the order given. */
+  readonly adminIds: readonly string[];
 }
 
 /** The settings of the HTTP server: the service settings plus clients, origins, listener and limits. */
@@ -84,6 +111,8 @@ export interface ServerSettings extends Settings {
   readonly limits: Limits;
   /** How many trusted reverse proxies sit in front of the listener, whole number 0 to 8 (spec 011 plan P12); 0 trusts no header. */
   readonly trustedProxyHops: number;
+  /** Discord sign-in, sessions and admins (spec 048). */
+  readonly accounts: AccountSettings;
 }
 
 export const DEFAULT_RUNNING_MATCH_LIMIT = 20;
@@ -111,7 +140,9 @@ export const DEFAULT_PUBLIC_CREATION: PublicCreation = Object.freeze({
 });
 const MAX_PUBLIC_SECONDS = 86_400;
 const MAX_LOBBY_EXPIRY_HOURS = 720;
-export const DEFAULT_LIMITS: Limits = Object.freeze({ commands: 600, reads: 1200, submissions: 30, advances: 30, anonymous: 120, streams: 50, anonymousStreams: 5, createSource: 5, createAll: 30, joinSource: 20, joinMatch: 120 });
+export const DEFAULT_LIMITS: Limits = Object.freeze({ commands: 600, reads: 1200, submissions: 30, advances: 30, anonymous: 120, streams: 50, anonymousStreams: 5, createSource: 5, createAll: 30, joinSource: 20, joinMatch: 120, signIn: 20, account: 5 });
+export const DEFAULT_SESSION_DAYS = 30;
+const MAX_SESSION_DAYS = 90;
 export const DEFAULT_TRUSTED_PROXY_HOPS = 0;
 const MAX_TRUSTED_PROXY_HOPS = 8;
 
@@ -152,7 +183,18 @@ export const SETTING_VARIABLES = [
   'MBRG_LIMIT_JOIN_SOURCE',
   'MBRG_LIMIT_JOIN_MATCH',
   'MBRG_TRUSTED_PROXY_HOPS',
+  'MBRG_DISCORD_CLIENT_ID',
+  'MBRG_DISCORD_CLIENT_SECRET',
+  'MBRG_DISCORD_REDIRECT_URI',
+  'MBRG_VIEWER_ORIGIN',
+  'MBRG_SESSION_DAYS',
+  'MBRG_ADMIN_IDS',
+  'MBRG_LIMIT_SIGNIN',
+  'MBRG_LIMIT_ACCOUNT',
 ] as const;
+
+/** The four variables that together turn sign-in on (spec 048 FR-816, plan PD3): all present, or all absent. */
+export const SIGN_IN_VARIABLES = ['MBRG_DISCORD_CLIENT_ID', 'MBRG_DISCORD_CLIENT_SECRET', 'MBRG_DISCORD_REDIRECT_URI', 'MBRG_VIEWER_ORIGIN'] as const;
 
 export type SettingsResult = { readonly ok: true; readonly settings: ServerSettings } | { readonly ok: false; readonly problems: readonly string[] };
 
@@ -281,6 +323,73 @@ const publicMapsOf = (text: string | undefined, maps: Readonly<Record<string, st
   return out;
 };
 
+/** A variable of spec 048: an empty value (a blank field of a deployment panel) counts as absent. */
+const given = (text: string | undefined): string | undefined => (text === undefined || text.length === 0 ? undefined : text);
+
+/** A Discord snowflake: 17 to 20 decimal digits, no sign, no space. */
+const SNOWFLAKE = /^[0-9]{17,20}$/;
+/** The application secret: printable ASCII without a space, 16 to 256 characters (the text is never echoed). */
+const SECRET = /^[\x21-\x7e]{16,256}$/;
+/** Hosts where plain HTTP is allowed (local development). */
+const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])$/;
+const HTTPS_HOST = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])$/;
+/** `scheme://host[:port]` and the rest of an address. */
+const ADDRESS = /^(https?):\/\/([^/:?#@]+|\[[^\]]*\])(?::([0-9]+))?(\/.*)?$/;
+/** The server route a redirect address ends with; what comes before it is the path prefix. */
+const CALLBACK_SUFFIX = '/auth/callback';
+const PREFIX_SEGMENT = /^[A-Za-z0-9_~-][A-Za-z0-9._~-]*$/;
+
+/** Whether scheme, host and port form an allowed public address: HTTPS, or HTTP on a local host; lower-case host, port 1..65535. */
+const allowedHost = (scheme: string, host: string, port: string | undefined): boolean => {
+  if (port !== undefined && (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > MAX_PORT)) return false;
+  return scheme === 'https' ? HTTPS_HOST.test(host) : LOCAL_HOST.test(host);
+};
+
+/** The viewer origin: an exact origin over HTTPS, or HTTP on a local host. */
+const viewerOriginOf = (text: string): string | undefined => {
+  const match = ADDRESS.exec(text);
+  if (match === null || match[4] !== undefined) return undefined;
+  return allowedHost(match[1] as string, match[2] as string, match[3]) ? text : undefined;
+};
+
+/** The cookie path of a redirect address (its path before `/auth/callback`, or `/`), or undefined when the address is refused. */
+const cookiePathOf = (text: string): string | undefined => {
+  const match = ADDRESS.exec(text);
+  if (match === null || !allowedHost(match[1] as string, match[2] as string, match[3])) return undefined;
+  const path = match[4];
+  if (path === undefined || !path.endsWith(CALLBACK_SUFFIX)) return undefined;
+  const prefix = path.slice(0, path.length - CALLBACK_SUFFIX.length);
+  if (prefix === '') return '/';
+  const segments = prefix.slice(1).split('/');
+  return segments.every((segment) => PREFIX_SEGMENT.test(segment) && segment !== '.' && segment !== '..') && prefix.startsWith('/') ? prefix : undefined;
+};
+
+/** The admin list: Discord ids separated by commas, none blank; a repeat is kept once. Undefined when an entry is refused. */
+const adminIdsOf = (text: string | undefined): string[] | undefined => {
+  const list = given(text);
+  if (list === undefined) return [];
+  const out: string[] = [];
+  for (const id of list.split(',')) {
+    if (!SNOWFLAKE.test(id)) return undefined;
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+};
+
+/** The sign-in settings, or undefined while all four variables are absent; problems are pushed in variable order (PD3). */
+const signInOf = (values: readonly (string | undefined)[], problems: string[]): { readonly on: SignInSettings | undefined; readonly ok: boolean } => {
+  const [id, secret, redirect, origin] = values.map(given);
+  if (id === undefined && secret === undefined && redirect === undefined && origin === undefined) return { on: undefined, ok: true };
+  const cookiePath = redirect === undefined ? undefined : cookiePathOf(redirect);
+  const viewerOrigin = origin === undefined ? undefined : viewerOriginOf(origin);
+  const valid = [id !== undefined && SNOWFLAKE.test(id), secret !== undefined && SECRET.test(secret), cookiePath !== undefined, viewerOrigin !== undefined];
+  SIGN_IN_VARIABLES.forEach((name, i) => {
+    if (!valid[i]) problems.push(name);
+  });
+  if (id === undefined || secret === undefined || redirect === undefined || viewerOrigin === undefined || cookiePath === undefined || !valid.every(Boolean)) return { on: undefined, ok: false };
+  return { on: { clientId: id, clientSecret: secret, redirectUri: redirect, viewerOrigin, cookiePath }, ok: true };
+};
+
 /** Reads the settings from an environment object. Variables that are not in `SETTING_VARIABLES` are ignored. */
 export function readSettings(env: Readonly<Record<string, string | undefined>>): SettingsResult {
   const problems: string[] = [];
@@ -350,8 +459,22 @@ export function readSettings(env: Readonly<Record<string, string | undefined>>):
   if (joinMatch === undefined) problems.push('MBRG_LIMIT_JOIN_MATCH');
   const trustedProxyHops = hopsOf(env.MBRG_TRUSTED_PROXY_HOPS);
   if (trustedProxyHops === undefined) problems.push('MBRG_TRUSTED_PROXY_HOPS');
+  const signIn = signInOf([env.MBRG_DISCORD_CLIENT_ID, env.MBRG_DISCORD_CLIENT_SECRET, env.MBRG_DISCORD_REDIRECT_URI, env.MBRG_VIEWER_ORIGIN], problems);
+  const sessionDays = boundedOf(given(env.MBRG_SESSION_DAYS), DEFAULT_SESSION_DAYS, MAX_SESSION_DAYS);
+  if (sessionDays === undefined) problems.push('MBRG_SESSION_DAYS');
+  const adminIds = adminIdsOf(env.MBRG_ADMIN_IDS);
+  if (adminIds === undefined) problems.push('MBRG_ADMIN_IDS');
+  const signInLimit = limitOf(given(env.MBRG_LIMIT_SIGNIN), DEFAULT_LIMITS.signIn);
+  if (signInLimit === undefined) problems.push('MBRG_LIMIT_SIGNIN');
+  const accountLimit = limitOf(given(env.MBRG_LIMIT_ACCOUNT), DEFAULT_LIMITS.account);
+  if (accountLimit === undefined) problems.push('MBRG_LIMIT_ACCOUNT');
   if (
     problems.length > 0 ||
+    !signIn.ok ||
+    sessionDays === undefined ||
+    adminIds === undefined ||
+    signInLimit === undefined ||
+    accountLimit === undefined ||
     !isCredential(credential) ||
     maps === undefined ||
     clients === undefined ||
@@ -397,8 +520,9 @@ export function readSettings(env: Readonly<Record<string, string | undefined>>):
       allowedOrigins,
       host,
       port,
-      limits: { commands, reads, submissions, advances, anonymous, streams, anonymousStreams, createSource, createAll, joinSource, joinMatch },
+      limits: { commands, reads, submissions, advances, anonymous, streams, anonymousStreams, createSource, createAll, joinSource, joinMatch, signIn: signInLimit, account: accountLimit },
       trustedProxyHops,
+      accounts: { signIn: signIn.on, sessionDays, adminIds },
     },
   };
 }

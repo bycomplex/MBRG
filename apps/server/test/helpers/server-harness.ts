@@ -180,6 +180,7 @@ export async function startServer(options: ServerHarnessOptions = {}): Promise<S
     port: options.port ?? 0,
     limits: { ...DEFAULT_LIMITS, ...(options.limits ?? {}) },
     trustedProxyHops: options.trustedProxyHops ?? 0,
+    accounts: { signIn: undefined, sessionDays: 30, adminIds: [] },
   };
   const logs: LogEvent[] = [];
   const routes = (options.routes ?? testRoutes)(service, settings);

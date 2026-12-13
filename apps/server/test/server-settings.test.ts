@@ -46,7 +46,7 @@ const settingsOf = (patch: Record<string, string>): ServerSettings => {
 
 describe('server settings: variables and defaults', () => {
   it('FR-299 (stream limits) FR-260 the 30 variables read are exactly the plan list, in order, and none can set a round-seed source', () => {
-    expect(SETTING_VARIABLES).toStrictEqual([
+    expect(SETTING_VARIABLES.slice(0, 30)).toStrictEqual([
       'MBRG_OPERATOR_CREDENTIAL', 'MBRG_MAPS', 'MBRG_MAX_RUNNING_MATCHES', 'MBRG_DATABASE', 'MBRG_CLIENTS',
       'MBRG_ALLOWED_ORIGINS', 'MBRG_HOST', 'MBRG_PORT', 'MBRG_LIMIT_COMMANDS', 'MBRG_LIMIT_READS',
       'MBRG_LIMIT_SUBMISSIONS', 'MBRG_LIMIT_ADVANCES', 'MBRG_LIMIT_ANONYMOUS', 'MBRG_LIMIT_STREAMS', 'MBRG_LIMIT_ANONYMOUS_STREAMS',
@@ -56,7 +56,7 @@ describe('server settings: variables and defaults', () => {
       'MBRG_MAX_PLAYERS',
       'MBRG_LIMIT_CREATE_SOURCE', 'MBRG_LIMIT_CREATE_ALL', 'MBRG_LIMIT_JOIN_SOURCE', 'MBRG_LIMIT_JOIN_MATCH', 'MBRG_TRUSTED_PROXY_HOPS',
     ]);
-    expect(SETTING_VARIABLES).toHaveLength(30);
+    expect(SETTING_VARIABLES).toHaveLength(38);
     // "source" in the two per-source rate limits means the requesting address, not a seed source: named exactly.
     expect(SETTING_VARIABLES.filter((name) => /seed|random|source/i.test(name))).toStrictEqual(['MBRG_LIMIT_CREATE_SOURCE', 'MBRG_LIMIT_JOIN_SOURCE']);
   });
@@ -75,11 +75,12 @@ describe('server settings: variables and defaults', () => {
       host: '127.0.0.1',
       port: 8787,
       trustedProxyHops: 0,
-      limits: { commands: 600, reads: 1200, submissions: 30, advances: 30, anonymous: 120, streams: 50, anonymousStreams: 5, createSource: 5, createAll: 30, joinSource: 20, joinMatch: 120 },
+      accounts: { signIn: undefined, sessionDays: 30, adminIds: [] },
+      limits: { commands: 600, reads: 1200, submissions: 30, advances: 30, anonymous: 120, streams: 50, anonymousStreams: 5, createSource: 5, createAll: 30, joinSource: 20, joinMatch: 120, signIn: 20, account: 5 },
     });
     expect(DEFAULT_HOST).toBe('127.0.0.1');
     expect(DEFAULT_PORT).toBe(8787);
-    expect(DEFAULT_LIMITS).toStrictEqual({ commands: 600, reads: 1200, submissions: 30, advances: 30, anonymous: 120, streams: 50, anonymousStreams: 5, createSource: 5, createAll: 30, joinSource: 20, joinMatch: 120 });
+    expect(DEFAULT_LIMITS).toStrictEqual({ commands: 600, reads: 1200, submissions: 30, advances: 30, anonymous: 120, streams: 50, anonymousStreams: 5, createSource: 5, createAll: 30, joinSource: 20, joinMatch: 120, signIn: 20, account: 5 });
   });
 
   it('FR-299 (b) every limit is an operator setting, so a test or the performance run can raise each one', () => {
@@ -92,7 +93,7 @@ describe('server settings: variables and defaults', () => {
       MBRG_LIMIT_STREAMS: '1000000',
       MBRG_LIMIT_ANONYMOUS_STREAMS: '1',
     });
-    expect(raised.limits).toStrictEqual({ commands: 1000000, reads: 999999, submissions: 1, advances: 77, anonymous: 4321, streams: 1000000, anonymousStreams: 1, createSource: 5, createAll: 30, joinSource: 20, joinMatch: 120 });
+    expect(raised.limits).toStrictEqual({ commands: 1000000, reads: 999999, submissions: 1, advances: 77, anonymous: 4321, streams: 1000000, anonymousStreams: 1, createSource: 5, createAll: 30, joinSource: 20, joinMatch: 120, signIn: 20, account: 5 });
   });
 
   it('FR-299 (stream limits) a limit that is not a whole number 1 to 1,000,000 is refused naming its variable', () => {

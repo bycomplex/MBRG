@@ -198,7 +198,7 @@ describe('http limiter', () => {
   });
 
   it('FR-299 (a) the keys of a request follow its credential and class, and anonymous requests the address', () => {
-    const limits: Limits = { commands: 11, reads: 13, submissions: 17, advances: 19, anonymous: 23, streams: 29, anonymousStreams: 31, createSource: 37, createAll: 41, joinSource: 43, joinMatch: 47 };
+    const limits: Limits = { commands: 11, reads: 13, submissions: 17, advances: 19, anonymous: 23, streams: 29, anonymousStreams: 31, createSource: 37, createAll: 41, joinSource: 43, joinMatch: 47, signIn: 53, account: 59 };
     const digest = 'ab'.repeat(32);
     expect(limitKeys({ role: 'operator', digest }, 'command', '192.0.2.7', limits)).toStrictEqual([{ key: `command:${digest}`, limit: 11 }]);
     expect(limitKeys({ role: 'client', digest, namespace: 'web' }, 'read', '192.0.2.7', limits)).toStrictEqual([{ key: `read:${digest}`, limit: 13 }]);
@@ -212,7 +212,7 @@ describe('http limiter', () => {
   });
 
   it('FR-378 (limits) a player has its own read and command bucket by digest with the client limits; players behind one address do not share one', () => {
-    const limits: Limits = { commands: 11, reads: 13, submissions: 17, advances: 19, anonymous: 23, streams: 29, anonymousStreams: 31, createSource: 37, createAll: 41, joinSource: 43, joinMatch: 47 };
+    const limits: Limits = { commands: 11, reads: 13, submissions: 17, advances: 19, anonymous: 23, streams: 29, anonymousStreams: 31, createSource: 37, createAll: 41, joinSource: 43, joinMatch: 47, signIn: 53, account: 59 };
     const mine = { role: 'player', digest: 'ab'.repeat(32), playerId: 'player:aaaaaaaaaaaa', matchId: 'm1' } as const;
     const yours = { role: 'player', digest: 'cd'.repeat(32), playerId: 'player:bbbbbbbbbbbb', matchId: 'm1' } as const;
     expect(limitKeys(mine, 'command', '192.0.2.7', limits)).toStrictEqual([{ key: `command:${mine.digest}`, limit: 11 }]);
@@ -309,7 +309,7 @@ describe('http open-stream gauge', () => {
   });
 
   it('FR-299 (stream limits) the keys of a stream: operator and client by credential digest, every other role by address', () => {
-    const limits: Limits = { commands: 11, reads: 13, submissions: 17, advances: 19, anonymous: 23, streams: 29, anonymousStreams: 31, createSource: 37, createAll: 41, joinSource: 43, joinMatch: 47 };
+    const limits: Limits = { commands: 11, reads: 13, submissions: 17, advances: 19, anonymous: 23, streams: 29, anonymousStreams: 31, createSource: 37, createAll: 41, joinSource: 43, joinMatch: 47, signIn: 53, account: 59 };
     const digest = 'cd'.repeat(32);
     expect(streamKeys({ role: 'operator', digest }, '192.0.2.7', limits)).toStrictEqual([{ key: `streams:${digest}`, limit: 29 }]);
     expect(streamKeys({ role: 'client', digest, namespace: 'web' }, '192.0.2.7', limits)).toStrictEqual([{ key: `streams:${digest}`, limit: 29 }]);
@@ -325,7 +325,7 @@ describe('http open-stream gauge', () => {
 });
 
 describe('http limiter: public creation and join keys', () => {
-  const limits: Limits = { commands: 11, reads: 13, submissions: 17, advances: 19, anonymous: 23, streams: 29, anonymousStreams: 31, createSource: 3, createAll: 5, joinSource: 7, joinMatch: 9 };
+  const limits: Limits = { commands: 11, reads: 13, submissions: 17, advances: 19, anonymous: 23, streams: 29, anonymousStreams: 31, createSource: 3, createAll: 5, joinSource: 7, joinMatch: 9, signIn: 61, account: 67 };
 
   it('creation is limited per source and overall: two keys, the overall one the same for every source', () => {
     const mine = createKeys('192.0.2.7', limits);

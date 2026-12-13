@@ -84,8 +84,9 @@ describe('spec 014 leaves the existing wire as it was', () => {
   it('FR-420 the error kinds and the 30 settings variables are the ones of spec 011', () => {
     expect([...ERROR_ORDER].filter((kind) => kind !== 'joins-closed')).toStrictEqual(ERROR_KINDS_BEFORE);
     expect(ERROR_ORDER.indexOf('joins-closed')).toBe(ERROR_ORDER.indexOf('too-many-matches') + 1);
-    expect([...SETTING_VARIABLES]).toStrictEqual(SETTING_VARIABLES_BEFORE);
-    expect(SETTING_VARIABLES).toHaveLength(30);
+    // Spec 048 appended eight variables (accounts): the first 30 are still the ones of spec 011, in order.
+    expect([...SETTING_VARIABLES].slice(0, 30)).toStrictEqual(SETTING_VARIABLES_BEFORE);
+    expect(SETTING_VARIABLES).toHaveLength(38);
   });
 
   it('FR-420 wire-008, the 008 and 011 goldens and protected-files.json hash to the bytes of the end of spec 011', () => {
