@@ -149,7 +149,7 @@ describe('the entry point with an open stream', () => {
       expect(exit).toStrictEqual({ code: 0, signal: null });
       expect(Date.now() - started).toBeLessThan(4000);
       await reader.ended;
-      expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'listening', 'shutdown-start', 'shutdown-done']);
+      expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'sign-in-off', 'listening', 'shutdown-start', 'shutdown-done']);
       expect(eventsOf(child.stdout()).at(-1)).toStrictEqual({ event: 'shutdown-done', forced: false });
     });
   }, 60_000);
