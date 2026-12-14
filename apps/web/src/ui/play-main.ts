@@ -7,6 +7,8 @@ import { adoptFragment, loadHost, loadPlayer } from '../core/play-token';
 import type { PlayerCredentials } from '../core/play-token';
 import { errorText } from '../core/live-text';
 import { STRINGS } from '../core/strings';
+import { joinAccountOf } from '../core/account';
+import { readAccount } from './account-control';
 import { pageServerOrigin } from './live-config';
 import { startLiveScene } from './live-main';
 import { createLiveNet, createPlayNet } from './live-net';
@@ -76,7 +78,7 @@ export function startMatchEntry(matchId: string, spectate = false): void {
       case 'closed-expired':
         return showClosed(STRINGS.joinExpired, undefined);
       case 'join':
-        return showJoin({ matchId, net, storage, pageUrl: pageUrl(), makeId: requestId, host: host !== undefined, onLobby: toLobby, onMatch: (who) => watch(who) });
+        return showJoin({ matchId, net, storage, pageUrl: pageUrl(), makeId: requestId, host: host !== undefined, account: joinAccountOf(await readAccount(net)), onLobby: toLobby, onMatch: (who) => watch(who) });
     }
   })();
 }

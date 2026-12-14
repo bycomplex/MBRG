@@ -84,6 +84,40 @@ MBRG_DATABASE=/var/lib/mbrg/mbrg.sqlite
 MBRG_TRUSTED_PROXY_HOPS=1
 ```
 
+## Accounts: sign-in with Discord (spec 048)
+
+Optional. With it on, a visitor can sign in with Discord (the `identify` scope only: id, display name, avatar) and join
+matches from the web as `discord:<id>`, the same player the bot plays as. Nothing else changes while it is off.
+
+**On or off.** The four variables below are all absent: sign-in is **off** (every account route answers `404`, the viewer
+shows no control, `GET /config` says `"signIn":false`). All four present and valid: **on**. Some present: the server refuses to
+start (`invalid settings: <names>`). Turning it on or off is an env change and a restart; nothing else is needed.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `MBRG_DISCORD_CLIENT_ID` | Client ID of the Discord application (a 17 to 20 digit id). | none |
+| `MBRG_DISCORD_CLIENT_SECRET` | Client Secret of the same application. **Secret**: only in the environment, never committed, never logged; the server keeps no Discord token after the sign-in. | none |
+| `MBRG_DISCORD_REDIRECT_URI` | The address Discord sends the browser back to: `https://<host>/api/auth/callback` (https; plain http only for localhost). Its path minus `/auth/callback` (here `/api`) is the `Path` of the session cookie. | none |
+| `MBRG_VIEWER_ORIGIN` | Exact origin of the viewer, e.g. `https://<host>`. Sign-in returns only to it, and a cookie-carrying write from any other `Origin` is refused (`forbidden-origin`). | none |
+| `MBRG_SESSION_DAYS` | session lifetime, 1 to 90. | 30 |
+| `MBRG_ADMIN_IDS` | comma-separated Discord user ids that are admins (17 to 20 digits each). | none |
+| `MBRG_LIMIT_SIGNIN` / `MBRG_LIMIT_ACCOUNT` | per-minute, per-source limits: sign-in start and return (20), account deletion (5). | as listed |
+
+**Create the Discord application (you, once).**
+
+1. In the Discord Developer Portal create an application (any name; it is what the sign-in screen shows).
+2. OAuth2 -> General: copy the **Client ID**; reset and copy the **Client Secret** (it is shown once; enter it straight into the environment, nowhere else).
+3. OAuth2 -> Redirects: add exactly `https://<host>/api/auth/callback` (the value of `MBRG_DISCORD_REDIRECT_URI`). Discord compares it character by character.
+4. Enter the four variables in the environment of the **server** app (Coolify: the `factionfall-server` env UI) and restart it. Check: `curl -s https://<host>/api/config` ends with `"signIn":true`.
+5. Try it: open the viewer, `Entrar con Discord`, authorise, and you come back signed in. For admins, add your own Discord user id to `MBRG_ADMIN_IDS`.
+
+**Things that bite.**
+
+- **Same site, in practice same origin.** The session cookie is `HttpOnly`, `Secure` (except plain-http localhost) and `SameSite=Lax`, so viewer and server must be **same-site** or the browser drops it. The viewer also calls the server with credentials, and the server never sends `Access-Control-Allow-Credentials` (spec 008 FR-286): accounts work only when the viewer and the server share **one origin**, as in the production layout (server under `/api` of the viewer's domain). A split-origin setup, such as `npm run dev` (viewer on :5173, server on :8787), shows the sign-in control but cannot complete a sign-in without a proxy that makes them one origin.
+- **The redirect path is the cookie path.** Changing the prefix of `MBRG_DISCORD_REDIRECT_URI` (for example `/api` to `/v2`) changes the cookie `Path`: every browser that holds the old cookie is signed out until that cookie expires (`MBRG_SESSION_DAYS`). Changing only the host or scheme keeps the prefix.
+- **Schema v6 is not reversible.** The accounts and sessions tables raise the database `user_version` to 6. An older server refuses a database it does not know, so rolling back to a pre-048 build needs `PRAGMA user_version = 5;` set by hand on the file (the new tables are then simply ignored). Back the file up first; there is no automatic downgrade.
+- **Secrets.** The Client Secret and the session cookies are credentials. Logs name closed events only and never hold a token, a code, the secret or a Discord user id.
+
 ## The Discord bot
 
 Run from the repo root: `npm run start -w @mbrg/bot`.
@@ -192,6 +226,9 @@ add it to `MBRG_MAPS` (and `MBRG_PUBLIC_MAPS`), and restart the server app.
   `/data/maps`), `MBRG_PUBLIC_MAPS` (all five), `MBRG_ALLOWED_ORIGINS`,
   `MBRG_TRUSTED_PROXY_HOPS=1`, `MBRG_FORCED_PHASE_SECONDS=10`. Host, port and
   database path come from the Dockerfile.
+  Sign-in with Discord (optional, spec 048; see "Accounts"): `MBRG_DISCORD_CLIENT_ID`,
+  `MBRG_DISCORD_CLIENT_SECRET`, `MBRG_DISCORD_REDIRECT_URI=https://factionfall.bycomplex.dev/api/auth/callback`,
+  `MBRG_VIEWER_ORIGIN=https://factionfall.bycomplex.dev`, optionally `MBRG_ADMIN_IDS`.
 - bot: `DISCORD_TOKEN`, `MBRG_DISCORD_CREDENTIAL` (same value as in
   `MBRG_CLIENTS`), `MBRG_SERVER_URL=http://zdzbz91ck79h4cawa658eccc:8787` (the
   server container on the Docker network, not the public address),

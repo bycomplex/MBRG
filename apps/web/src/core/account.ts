@@ -29,6 +29,9 @@ export function accountStateOf(signInOn: boolean, me: Me | undefined): AccountSt
   return { state: 'in', name: me.name, avatar: avatarUrl(me.discordId, me.avatar), initial: initialOf(me.name) };
 }
 
+/** FR-837: the display name a signed-in visitor joins with (the join then uses the account); none for anybody else. */
+export const joinAccountOf = (me: Me | undefined): string | undefined => (me !== undefined && me.signedIn ? me.name : undefined);
+
 /** The address of the sign-in start: the server sends the browser to Discord and back to `returnPath` of the viewer (FR-819). */
 export function signInHref(base: string, returnPath: string): string {
   const root = base.endsWith('/') ? base.slice(0, -1) : base;
