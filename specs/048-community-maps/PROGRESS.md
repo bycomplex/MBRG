@@ -105,3 +105,9 @@
 - Finding 2: the test about a match owned by another client now says what it covers (the discord client credential, and a `discord:` token held there by hand: both `403 forbidden`); new HTTP test: the previous token of a rejoined player gets `403` on `POST /predictions`, the new one `200`.
 - Finding 3 (out of scope, info): `rankingNames` (`store/sqlite.ts`) reads `client_names` only, so a web-only player in a bot match (a `players` row, no client name) shows without a name in the community ranking. Candidate for a follow-up spec (the ranking should fall back to `players.name`).
 - Next: M3.
+
+## 2026-12-14 - T11 account module, web side (implementer, `medium-core`)
+- Changed: `ui/live-net.ts` (`PlayNet` gains `me`, `signOut`, `deleteAccount`, `joinAsAccount`; `call` takes the credentials mode, default `omit`; only these four send `include`; the sign-in join sends `{requestId}` with no name and no Authorization), new pure `core/account.ts` (`accountStateOf`, `avatarUrl`, `signInHref`, `signInFailure`, `withoutSignInParam`), string `accountSignInFailed`. The calls live in `live-net.ts` (not a new `account.ts`) because the scan allows `fetch(` only in `ui/load.ts` and `ui/live-net.ts`.
+- Tests: `account-net.test.ts` (10: signed out/in, disabled, unavailable, unreadable, network, sign-out, delete body and credentials, signed-in join, anonymous join stays `omit`), `account-model.test.ts` (10). Red first. Full suite 7340 passed; typecheck clean.
+- Note for the deployment docs (T14): the server never sends `Access-Control-Allow-Credentials` (spec 008 FR-286, pinned by tests). Credentialed calls therefore work only when viewer and server share ONE origin (production: `https://<host>` with the server under `/api`). A split-origin dev setup (5173 -> 8787) cannot use accounts without a proxy.
+- Untested: the UI (T12, T13). Next: T12 header control, delete confirmation, failure message.

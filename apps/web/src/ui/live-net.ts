@@ -3,6 +3,7 @@
 // credential-free GET (`credentials: 'omit'`, no Authorization): a cross-origin read is a simple request answered `*`. The
 // stream reconnection adds only `Last-Event-ID`. Failures are classified for the retry policy of `core/live-retry.ts`.
 // The player interface calls (`createPlayNet`, spec 013) are the commands (create, join, start, predict) and the reads of the player screens.
+// Only the account calls and the signed-in join (spec 048) send credentials (`credentials: 'include'`, the session cookie); the page and the server share one origin.
 import {
   MAP_FILE_NAMES,
   isLocalId,
@@ -10,6 +11,7 @@ import {
   mapDigestBytes,
   readErrorReply,
   readJoinReply,
+  readMe,
   isCredentialText,
   readLeaderboardPage,
   readOwnPredictionsPage,
@@ -27,6 +29,7 @@ import {
   type JoinBody,
   type JoinReply,
   type LeaderboardRow,
+  type Me,
   type MapFileName,
   type OwnPrediction,
   type Page,
@@ -297,6 +300,14 @@ export interface PlayNet {
   create(body: CreationBody): Promise<PlayRead<CreationReply>>;
   join(matchId: string, body: JoinBody): Promise<PlayRead<JoinReply>>;
   start(matchId: string, hostToken: string, requestId: string): Promise<PlayRead<PublicMatch>>;
+  /** Spec 048 FR-837: the join of a signed-in visitor. The account is the credential (cookie), the name is the account's: none is sent. */
+  joinAsAccount(matchId: string, requestId: string): Promise<PlayRead<JoinReply>>;
+  /** Spec 048 FR-825: who the cookie is (signed out is an answer). An outcome `sign-in-disabled` means the server has sign-in off. */
+  me(): Promise<PlayRead<Me>>;
+  /** Spec 048 FR-826: sign out (idempotent). */
+  signOut(): Promise<PlayRead<undefined>>;
+  /** Spec 048 FR-827: delete the account of the cookie; the body carries the confirmation. */
+  deleteAccount(): Promise<PlayRead<undefined>>;
   /** Every player of the match, all pages. */
   players(matchId: string): Promise<PlayRead<PlayerListItem[]>>;
   /** FR-401: a prediction; the player token is the only credential and travels as `Authorization: Bearer`. */
@@ -317,6 +328,10 @@ export interface PlayNet {
   mapPreviewData?(mapId: string): Promise<{ readonly mapJson: unknown; readonly idsBlob: Blob } | undefined>;
 }
 
+/** A reply that is exactly `{<name>: <value>}`. */
+const isFlag = (body: unknown, name: string, value: boolean): boolean =>
+  typeof body === 'object' && body !== null && Object.keys(body).length === 1 && (body as Record<string, unknown>)[name] === value;
+
 const MATCH_ID_TEXT = /^[A-Za-z0-9_-]{16}$/;
 
 export function createPlayNet(deps: PlayNetDeps): PlayNet {
@@ -325,9 +340,10 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
     retryAfter === undefined ? { ok: false, outcome, status } : { ok: false, outcome, status, retryAfter };
   const json = (extra: HeadersInit = {}): HeadersInit => ({ 'Content-Type': 'application/json', ...extra });
 
-  async function call<T>(path: string, init: RequestInit, read: (input: unknown) => { readonly ok: boolean; readonly value?: T }): Promise<PlayRead<T>> {
+  /** Every call is credential-free unless it is an account call or the signed-in join (spec 048): those pass `'include'`. */
+  async function call<T>(path: string, init: RequestInit, read: (input: unknown) => { readonly ok: boolean; readonly value?: T }, credentials: RequestCredentials = 'omit'): Promise<PlayRead<T>> {
     try {
-      const response = await deps.fetch(`${base}${path}`, { ...init, credentials: 'omit' });
+      const response = await deps.fetch(`${base}${path}`, { ...init, credentials });
       let body: unknown;
       try {
         body = JSON.parse(await response.text());
@@ -384,6 +400,13 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
       if (!MATCH_ID_TEXT.test(matchId)) return failed('invalid-match');
       return call(`/matches/${matchId}/players`, post(body), readJoinReply);
     },
+    async joinAsAccount(matchId, requestId) {
+      if (!MATCH_ID_TEXT.test(matchId)) return failed('invalid-match');
+      return call(`/matches/${matchId}/players`, post({ requestId }), readJoinReply, 'include');
+    },
+    me: () => call('/me', {}, readMe, 'include'),
+    signOut: () => call('/auth/signout', { method: 'POST' }, (body) => (isFlag(body, 'signedIn', false) ? { ok: true, value: undefined } : { ok: false }), 'include'),
+    deleteAccount: () => call('/account/delete', post({ confirm: true }), (body) => (isFlag(body, 'deleted', true) ? { ok: true, value: undefined } : { ok: false }), 'include'),
     async start(matchId, hostToken, requestId) {
       if (!MATCH_ID_TEXT.test(matchId)) return failed('invalid-match');
       return call(`/matches/${matchId}/start`, post({ requestId }, { Authorization: `Bearer ${hostToken}` }), readPublicMatch);

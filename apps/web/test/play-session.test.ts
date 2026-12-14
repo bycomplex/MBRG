@@ -36,6 +36,10 @@ function fakeNet(script: {
     config: no,
     create: no,
     join: no,
+    joinAsAccount: no,
+    me: no,
+    signOut: no,
+    deleteAccount: no,
     start: no,
     async players() {
       return no();

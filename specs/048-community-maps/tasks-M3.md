@@ -1,5 +1,5 @@
 # Tasks 048 — M3 Web and docs
-- [ ] **T11. Account module.** FR-825, FR-826, FR-827 (web side), FR-839
+- [x] **T11. Account module.** FR-825, FR-826, FR-827 (web side), FR-839
   - Done when: `account.ts` unit tests with a fake `fetch` cover signed-out, signed-in, sign-out, delete and disabled; only account calls and the signed-in join send credentials.
 - [ ] **T12. Header control, delete confirmation, failure message.** FR-835, FR-836, FR-838
   - Done when: Landing and Create Match show the control only when `signIn` is on; screenshots (desktop + mobile, signed out and signed in) under `.claude/review/048/` are reviewed.

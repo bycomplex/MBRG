@@ -377,6 +377,8 @@ export const STRINGS = {
   hudJumpConfirmLabel: 'Confirmar salto de ronda',
   // Round captures (spec 042): the caption bar reads `<absorber> anexa <annexed>`.
   captureAnnexVerb: 'anexa',
+  // Accounts with Discord (spec 048 FR-835..FR-839).
+  accountSignInFailed: 'No se ha podido iniciar sesión con Discord. Sigues sin sesión; puedes volver a intentarlo.',
 } as const;
 
 /** Fills {name} placeholders; a placeholder without a value is left as written. */
