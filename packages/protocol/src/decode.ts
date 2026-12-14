@@ -1,5 +1,5 @@
 import { ERROR_ORDER, ERROR_REPLY_KEYS, type ErrorReply } from './errors';
-import { isCredentialText, isJoinedPlayerId, isLocalId, isMapId, isPlayerId } from './ids';
+import { isCredentialText, isLocalId, isMapId, isPlayerId, isTokenPlayerId } from './ids';
 import { readName } from './names';
 import {
   EVENT_KEYS,
@@ -516,7 +516,7 @@ export function readPhaseWinnersPage(input: unknown): Decoded<PhaseWinnersPage> 
 
 const playersItem: Reader<PlayerListItem> = (v, f) =>
   object(v, f, PLAYER_LIST_ITEM_KEYS, (m) => ({
-    playerId: m.get('playerId', textWhere(isJoinedPlayerId)),
+    playerId: m.get('playerId', textWhere(isTokenPlayerId)),
     name: m.get('name', nameOf),
     joinedSeq: m.get('joinedSeq', int(1)),
   }));
@@ -530,7 +530,7 @@ export function readPlayersPage(input: unknown): Decoded<Page<PlayerListItem>> {
 export function readJoinReply(input: unknown): Decoded<JoinReply> {
   return run(() =>
     object(input, '', JOIN_REPLY_KEYS, (m) => {
-      const playerId = m.get('playerId', textWhere(isJoinedPlayerId));
+      const playerId = m.get('playerId', textWhere(isTokenPlayerId));
       const name = m.get('name', nameOf);
       const playerToken = m.get('playerToken', textWhere(isCredentialText));
       const match = m.get('match', (v, f) => {
@@ -628,7 +628,7 @@ const knownEvent = (type: MatchEvent['type'], input: unknown): MatchEvent =>
       case 'match-halted':
         return { type, seq, round: m.get('round', int(1)), reason: m.get('reason', oneOf(HALT_REASONS)), reportedTime: m.get('reportedTime', int(0)) };
       case 'player-joined':
-        return { type, seq, playerId: m.get('playerId', textWhere(isJoinedPlayerId)), name: m.get('name', nameOf) };
+        return { type, seq, playerId: m.get('playerId', textWhere(isTokenPlayerId)), name: m.get('name', nameOf) };
     }
   });
 

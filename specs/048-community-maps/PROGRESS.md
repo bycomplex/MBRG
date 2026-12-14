@@ -74,3 +74,9 @@
 - User decision: no rollback procedure or volume backup now ("me la pela el restaurarla ahora mismo"). Note: schema v6 is not reversible without setting `user_version=5` by hand.
 - For M3 (`docs/deployment.md`): (a) viewer and server must be same-site, otherwise `SameSite=Lax` drops the cookie; (b) changing the prefix of `MBRG_DISCORD_REDIRECT_URI` (the cookie `Path`) signs everyone out until the old cookie expires.
 - Next: M2 (T8-T10).
+
+## 2026-12-14 - M2 T8 protocol (implementer, `medium-core`)
+- Most of T8 was done in M1 (T5/T6): `PublicConfig.signIn`, `Me`, error kinds `sign-in-disabled` and `forbidden-origin`, web/bot config fixtures. Left for T8: `discord:<snowflake>` as a player id of a token holder.
+- `protocol/ids.ts`: `DISCORD_NAMESPACE`, `isDiscordPlayerId` (`discord:` + 17-20 digits), `isTokenPlayerId` (`player:` or `discord:`), `namespaceOf`, `localPartOf`. `isJoinedPlayerId` is unchanged (`player:` only), because the store uses it to refuse a client player id of that namespace. Join reply, players-list item and `player-joined` event now accept a token player id; the web's stored-token reader too.
+- Tests: new `token-player-id.test.ts`; `play-token.test.ts` case. Untested: server use of the id (T9/T10).
+- Next: T9 join with a session.

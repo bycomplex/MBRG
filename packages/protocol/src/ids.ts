@@ -42,6 +42,27 @@ export function isPlayerId(value: unknown): value is string {
   return at > 0 && isNamespace(value.slice(0, at)) && isLocalId(value.slice(at + 1));
 }
 
+/** The credential namespace of Discord players: the bot's client namespace, and the web players who joined with a session (spec 048 FR-829). */
+export const DISCORD_NAMESPACE = 'discord';
+
+const DISCORD_PLAYER_ID = /^discord:[0-9]{17,20}$/;
+
+/** The id of a player who joined with a Discord session: `discord:<snowflake>`, the snowflake being 17 to 20 digits (spec 048 FR-829). */
+export function isDiscordPlayerId(value: unknown): value is string {
+  return typeof value === 'string' && DISCORD_PLAYER_ID.test(value);
+}
+
+/** The id of a player who holds a match token: joined by name (`player:<local id>`) or with a Discord session (`discord:<snowflake>`). */
+export function isTokenPlayerId(value: unknown): value is string {
+  return isJoinedPlayerId(value) || isDiscordPlayerId(value);
+}
+
+/** The namespace of a namespaced player id (the text before the separator). */
+export const namespaceOf = (playerId: string): string => playerId.slice(0, playerId.indexOf(NAMESPACE_SEPARATOR));
+
+/** The local part of a namespaced player id (the text after the separator). */
+export const localPartOf = (playerId: string): string => playerId.slice(playerId.indexOf(NAMESPACE_SEPARATOR) + 1);
+
 /** The id of a player who joined by name: `player:<local id>` (FR-377). */
 export function isJoinedPlayerId(value: unknown): value is string {
   return isPlayerId(value) && value.startsWith(`${PLAYER_NAMESPACE}${NAMESPACE_SEPARATOR}`);

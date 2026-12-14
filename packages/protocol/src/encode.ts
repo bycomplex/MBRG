@@ -1,5 +1,5 @@
 import { ERROR_ORDER, ERROR_REPLY_KEYS, listsSeveral, type ErrorReply } from './errors';
-import { isCredentialText, isJoinedPlayerId, isLocalId, isMapId, isPlayerId } from './ids';
+import { isCredentialText, isLocalId, isMapId, isPlayerId, isTokenPlayerId } from './ids';
 import { readName } from './names';
 import { encodePublicMatch } from './public';
 import {
@@ -508,7 +508,7 @@ const nameText = (what: string) =>
     const read = readName(v);
     return read.ok && read.name === v;
   });
-const joinedPlayerId = (what: string) => text(what, isJoinedPlayerId);
+const joinedPlayerId = (what: string) => text(what, isTokenPlayerId);
 
 function encodePhaseWinner(v: unknown): string {
   const o = objectOf(v, 'phase winner', PHASE_WINNER_KEYS);
