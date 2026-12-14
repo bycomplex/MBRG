@@ -14,8 +14,8 @@ Status: approved 2026-12-13 (user: "apruebo plan 048", FR-843 and PD3 confirmed)
   - `POST /auth/signout` (FR-826), `POST /account/delete` with body `{confirm:true}` (FR-827).
   All answer `sign-in-disabled` while off (FR-816).
 - `apps/server/src/http/limits.ts` — two new buckets keyed by source (FR-834).
-- `apps/server/src/http/log.ts` — closed events `sign-in-off`, `sign-in-ok`, `sign-in-failed{kind}`, `account-deleted`; no ids, tokens or codes (FR-840).
-- `packages/protocol` — `PublicConfig.signIn: boolean` (FR-818; web and bot exact-key readers updated in the same PR); `Me` reply type and reader; `JoinReply.playerId` accepts `discord:<snowflake>` as well as `player:` (FR-829); error kinds `sign-in-disabled`, `forbidden-origin`, `sign-in-failed`.
+- `apps/server/src/http/log.ts` — closed events `sign-in-off`, `sign-in-ok`, `sign-in-failed{code, discord?}` (`code` one of `state|denied|discord|unavailable`; `discord`, when the code is `discord`, one of `refused|timeout|unreachable|malformed`), `account-deleted`; no ids, tokens or codes (FR-840).
+- `packages/protocol` — `PublicConfig.signIn: boolean` (FR-818; web and bot exact-key readers updated in the same PR); `Me` reply type and reader; `JoinReply.playerId` accepts `discord:<snowflake>` as well as `player:` (FR-829); error kinds `sign-in-disabled` (404) and `forbidden-origin` (403); there is no `sign-in-failed` error kind: a failed sign-in is a 302 to the viewer with `?signin=state|denied|discord|unavailable` (protocol `SIGN_IN_CODES`, FR-821, FR-838).
 - `apps/server/src/service/matches.ts` + `core/policy.ts` + `core/lobby.ts` — join with a session (M2): FR-829..FR-832, FR-843.
 - `apps/web/src/ui/*` — `account.ts` (new: `/me`, sign-in/out, delete, avatar chip), Landing and Create Match header control, Join prefill, failure message from `?signin=`; strings in the existing UI strings module (FR-835..FR-839). Only account calls and a signed-in join send `credentials: 'include'`.
 - `docs/deployment.md` — variables, Discord app setup (redirect `https://<host>/api/auth/callback`), placeholders only (done criteria).
@@ -40,6 +40,7 @@ join(matchId, body, session?):
 - PD2 PKCE verifier stored server-side keyed by `state`, bound to the browser by the `mbrg_pending` cookie digest: a stolen callback URL cannot be replayed in another browser (FR-821). Discarded: verifier in a cookie.
 - PD3 Partial OAuth settings stop the start (only "all absent" means off): a typo must not look like "off" in production. FR-816 amended to match.
 - PD4 The Discord port is injected; no HTTP mocking library (constitution 4).
+- PD6 (accepted 2026-12-14, user: "ok") `PublicConfig.signIn` is an exact-key wire change: server, web and bot are deployed together, and the PR says so (a new server answers `/config` with a key the old readers refuse). Discarded: an optional key read leniently.
 - PD5 Session `SameSite=Lax` + the Origin check, no CSRF token: same-origin deployment, and the only cross-site navigation that carries the cookie is the top-level GET callback.
 
 ## Test strategy (Vitest, existing runner)

@@ -68,3 +68,9 @@
 ## 2026-12-13 - M1 handover
 - Branch `feat/048-community-maps-m1` (pushed). State: T1-T7 done and ticked; no PR opened; M2 not started. Next step: `strong` review of M1, then M2 (join as `discord:<id>`, FR-829..FR-832, FR-843).
 - Deviations from the plan, for the reviewer: (1) no `sign-in-failed` error kind: a failed sign-in is a 302 to the viewer with `?signin=state|denied|discord|unavailable` (codes in protocol `SIGN_IN_CODES`); (2) added `service/accounts.ts` and `http/cookies.ts`, and `ServerOptions.accounts`; (3) `PublicConfig.signIn` is an exact-key wire change: deploy server before web/bot readers are updated, or the old readers refuse `/config`; (4) a missing `Origin` on a cookie-carrying write is refused (fail closed) and only the viewer origin is accepted (a dev viewer on another origin with credentialed CORS is not supported yet: M3); (5) the Discord port returns `{id, displayName, username, avatar}`; (6) `accounts` moved to base `Settings`; (7) `lobby-secrecy.test.ts` pin of `server-log-scan.test.ts` updated: the only change is `sign-in-off` in the expected event list; (8) a repeated `Cookie` name reads as no cookie.
+
+## 2026-12-14 - M1 review follow-ups (implementer, `medium-core`)
+- `strong` review of M1: approved with minor findings. `plan.md` now matches the code: no `sign-in-failed` error kind (302 with `?signin=<code>`), log event `sign-in-failed{code, discord?}`, and PD6 records decision (3) as accepted by the user ("ok"): deploy server, web and bot together and warn in the PR.
+- User decision: no rollback procedure or volume backup now ("me la pela el restaurarla ahora mismo"). Note: schema v6 is not reversible without setting `user_version=5` by hand.
+- For M3 (`docs/deployment.md`): (a) viewer and server must be same-site, otherwise `SameSite=Lax` drops the cookie; (b) changing the prefix of `MBRG_DISCORD_REDIRECT_URI` (the cookie `Path`) signs everyone out until the old cookie expires.
+- Next: M2 (T8-T10).
