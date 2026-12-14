@@ -97,23 +97,21 @@ export function mountAccount(parent: HTMLElement, deps: AccountDeps): void {
       document.removeEventListener('keydown', escape);
     };
     const outside = (event: Event): void => {
-      if (!slot.contains(event.target as Node)) setOpen(false);
+      if (!slot.contains(event.target as Node)) closeMenu();
     };
     const escape = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
-      setOpen(false);
+      closeMenu();
       chip.focus();
     };
     chip.addEventListener('click', () => {
-      const open = menu.hidden === true;
-      setOpen(open);
-      if (open) {
-        document.addEventListener('click', outside);
-        document.addEventListener('keydown', escape);
-      }
+      if (menu.hidden !== true) return closeMenu();
+      setOpen(true);
+      document.addEventListener('click', outside);
+      document.addEventListener('keydown', escape);
     });
     item(STRINGS.accountSignOut, () => {
-      setOpen(false);
+      closeMenu();
       say(undefined);
       void deps.net.signOut().then((read) => {
         if (read.ok) render({ state: 'out' });
@@ -121,7 +119,7 @@ export function mountAccount(parent: HTMLElement, deps: AccountDeps): void {
       });
     });
     item(STRINGS.accountDelete, () => {
-      setOpen(false);
+      closeMenu();
       say(undefined);
       confirmDelete();
     }, true);

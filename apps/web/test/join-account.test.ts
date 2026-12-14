@@ -33,10 +33,13 @@ describe('FR-837 FR-831 the join screen wiring', () => {
     expect(join).toMatch(/\.join\(deps\.matchId, \{ name: checked\.name/);
   });
 
-  it('FR-837 the door asks who the visitor is only for the join screen, through the same account read', () => {
+  it('FR-837 FR-843 the door asks who the visitor is once, through the same account read, and only where it can matter', () => {
     const entry = stripComments(entrySource);
     expect(entry).toContain('readAccount(');
     expect(entry.match(/readAccount\(/g)?.length).toBe(1);
+    // FR-843: the door asks before it names the screen, and tells the entry rule whether the visitor is signed in.
+    expect(entry).toContain('entryScreen(stage, player !== undefined, clientOnly, me?.signedIn === true)');
+    expect(entry).toMatch(/clientOnly \|\| player === undefined\) \? await readAccount\(net\)/);
     expect(stripComments(controlSource)).toContain('export async function readAccount');
     expect(codeOnly(joinSource)).not.toMatch(/\bfetch\s*\(/);
     expect(languageViolations(joinSource)).toStrictEqual([]);

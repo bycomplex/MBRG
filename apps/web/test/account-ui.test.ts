@@ -56,6 +56,11 @@ describe('FR-835 FR-836 FR-838 the wiring', () => {
     expect(code).toContain("'Escape'");
   });
 
+  it('FR-835 every way of closing the menu removes the document listeners: only closeMenu() closes it', () => {
+    expect(code.match(/setOpen\(false\)/g)?.length).toBe(1);
+    expect(code.match(/closeMenu\(\)/g)?.length).toBeGreaterThanOrEqual(5);
+  });
+
   it('FR-836 the delete asks first in an alert dialog and only the confirm button calls the server', () => {
     expect(code).toContain("'alertdialog'");
     expect(code).toContain('STRINGS.accountDeleteText');

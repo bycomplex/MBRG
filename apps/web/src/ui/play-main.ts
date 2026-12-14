@@ -56,7 +56,10 @@ export function startMatchEntry(matchId: string, spectate = false): void {
     const player = loadPlayer(storage, matchId);
     const host = loadHost(storage, matchId);
     const stage = lobbyStageOf(read.value);
-    const screen = entryScreen(stage, player !== undefined, read.value.clientOnly === true);
+    const clientOnly = read.value.clientOnly === true;
+    // Who the visitor is matters only where a door can open: a lobby or a running match with no player here, or a client-only one (FR-843).
+    const me = (stage === 'lobby' || stage === 'running') && (clientOnly || player === undefined) ? await readAccount(net) : undefined;
+    const screen = entryScreen(stage, player !== undefined, clientOnly, me?.signedIn === true);
     const toLobby = (who: PlayerCredentials): void =>
       showLobby({
         matchId, net, live, after, player: who, hostToken: host, pageUrl: pageUrl(), makeId: requestId,
@@ -78,7 +81,7 @@ export function startMatchEntry(matchId: string, spectate = false): void {
       case 'closed-expired':
         return showClosed(STRINGS.joinExpired, undefined);
       case 'join':
-        return showJoin({ matchId, net, storage, pageUrl: pageUrl(), makeId: requestId, host: host !== undefined, account: joinAccountOf(await readAccount(net)), onLobby: toLobby, onMatch: (who) => watch(who) });
+        return showJoin({ matchId, net, storage, pageUrl: pageUrl(), makeId: requestId, host: host !== undefined, account: joinAccountOf(me), onLobby: toLobby, onMatch: (who) => watch(who) });
     }
   })();
 }

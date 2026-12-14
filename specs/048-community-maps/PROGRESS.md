@@ -125,3 +125,10 @@
 
 ## 2026-12-14 - M3 handover
 - Branch `feat/048-community-maps-m1` (M1, M2 and M3 on it; pushed). State: T11-T13 done and ticked, T14 docs done but its box stays open until the hand run is recorded; no PR opened. Next step: `strong` review of M3, then the user's production hand run (entry above), then the PR to `main` (PR body must warn: `GET /config` gains the `signIn` key, deploy server and viewer together), then archive the spec to `specs/archive/048-community-maps`.
+
+## 2026-12-15 - M3 review follow-ups (implementer, `medium-core`)
+- Blocking (FR-843): a bot-created match arrives `clientOnly`, and the door sent every visitor to `lobby-wait` / `spectate`, so a signed-in user could never join or predict from the web there. `entryScreen(stage, hasPlayer, clientOnly, signedIn)` (`core/play-entry.ts`): a signed-in visitor in a client-only match in a lobby or running gets the join screen, or resumes as the stored player; over or expired and everybody signed out keep the spec 020 behaviour. `ui/play-main.ts` asks `readAccount(net)` once, only where it can matter (lobby or running, and either client-only or no stored player), and reuses the answer for the join prefill. Tests (red first): 5 new `play-entry` cases (signed in lobby/running with and without a stored player, over/expired, signed out unchanged for every combination, no flag unchanged) and the wiring scan.
+- Minor: the menu's outside-click, Escape and chip handlers now call `closeMenu()`, which removes the `document` listeners (they called `setOpen(false)` and left them registered); scan: `setOpen(false)` appears once (inside `closeMenu`).
+- Screenshots in `.claude/review/048/`: `bot-join-account-{desktop,mobile}.png` (signed-in Join on a bot match, from a throwaway mock) and `bot-join-anonymous-desktop.png` (signed out: the waiting room of spec 020, unchanged; its "sin conexion" line is the mock having no event stream).
+- Untested: the real bot match (needs the deployed server and bot).
+- Next: PR to `main` (do not merge); the user's production hand run (NFR-237) before archiving the spec.
