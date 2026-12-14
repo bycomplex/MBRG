@@ -72,3 +72,34 @@ describe('spec 020 FR-519 to FR-521 FR-524 a client-only match never opens the j
     }
   });
 });
+
+describe('spec 048 FR-843 a signed-in visitor has a door in a client-only (bot) match', () => {
+  it('FR-843 signed in, lobby: the join screen, or the lobby when this browser holds a player', () => {
+    expect(entryScreen('lobby', false, true, true)).toBe('join');
+    expect(entryScreen('lobby', true, true, true)).toBe('lobby');
+  });
+
+  it('FR-843 signed in, running: the join screen, or the match as the stored player', () => {
+    expect(entryScreen('running', false, true, true)).toBe('join');
+    expect(entryScreen('running', true, true, true)).toBe('match');
+  });
+
+  it('FR-843 signed in, over or expired: as without a session (nothing to join)', () => {
+    for (const has of [false, true]) {
+      expect(entryScreen('ended', has, true, true)).toBe('closed-ended');
+      expect(entryScreen('expired', has, true, true)).toBe('closed-expired');
+    }
+  });
+
+  it('FR-843 FR-519 signed out, or no answer: spec 020 as it was', () => {
+    for (const stage of ['lobby', 'running', 'ended', 'expired'] as const) {
+      for (const has of [false, true]) expect(entryScreen(stage, has, true, false)).toBe(entryScreen(stage, has, true));
+    }
+  });
+
+  it('FR-843 the session changes nothing for a match with no flag', () => {
+    for (const stage of ['lobby', 'running', 'ended', 'expired'] as const) {
+      for (const has of [false, true]) expect(entryScreen(stage, has, false, true)).toBe(entryScreen(stage, has));
+    }
+  });
+});

@@ -297,7 +297,7 @@ describe('the 008 secrecy suites and the sources are unchanged', () => {
   // storage check in M3, the new routes and names of the log scan in M4); their present text is pinned so that a later edit is seen.
   const EXTENDED: Record<string, string> = {
     'apps/server/test/service-db-secrecy.test.ts': '17b0c27e3d997607e38452c75451fafb9cd6e6dfdb5312b762f1404b967d899a',
-    'apps/server/test/server-log-scan.test.ts': '80b1849796b5a0dc1813efce2ad3857fa836d9da2927d08b34e24654a321e15b',
+    'apps/server/test/server-log-scan.test.ts': 'b17850d48b494bcb55dd003a06c2f3be24e074d914572a9354a4c26f3917432e',
   };
 
   it('NFR-74 the eight 008 secrecy suites that spec 011 does not touch are byte-equal to their 008 text, and the two it extended are as pinned', () => {

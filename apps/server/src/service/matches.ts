@@ -37,7 +37,10 @@
 
 import {
   PAGE_LIMIT_MAX,
+  DISCORD_NAMESPACE,
   PLAYER_NAMESPACE,
+  localPartOf,
+  namespaceOf,
   RANKING_ORDERS,
   RANKING_PERIODS,
   canonicalBody,
@@ -46,7 +49,7 @@ import {
   encodePublicMatch,
   errorReply,
   isCommunityKey,
-  isJoinedPlayerId,
+  isTokenPlayerId,
   isLocalId,
   isNamespace,
   isPlayerId,
@@ -92,7 +95,8 @@ import type { Clock } from '../clock';
 import { decideAdvance } from '../core/advance';
 import { createLobby, createMatch, creationEvents, lobbyEvents } from '../core/create';
 import { entryOf } from '../core/history';
-import { expireDecision, joinDecision, startDecision } from '../core/lobby';
+import { expireDecision, joinDecision, rejoinDecision, startDecision } from '../core/lobby';
+import { joinBodyOf } from '../core/auth';
 import { MEMO_RETENTION_MS, decideMemo, isMemoisable } from '../core/memo';
 import type { MemoScope } from '../core/memo';
 import { decideSubmission } from '../core/predictions';
@@ -174,10 +178,18 @@ export const joinPath = (matchId: string): string => `${CREATION_PATH}/${matchId
  * A join (spec 011 FR-377): no credential. `source` is the text the HTTP layer resolved for the caller (the service keys the
  * memo by its digest and trusts it); the parsed JSON body is `{ name, requestId }`.
  */
+/** The account of a join with a session (spec 048 FR-829): the Discord id and the display name that is the default name. */
+export interface JoinSession {
+  readonly discordId: string;
+  readonly name: string;
+}
+
 export interface JoinRequest {
   readonly source: string;
   readonly matchId: string;
   readonly body: unknown;
+  /** Spec 048: the signed-in account of the request, when there is one: the player is `discord:<id>`. */
+  readonly session?: JoinSession;
 }
 
 /** The reply of a join: `{ playerId, name, playerToken, match }` (the only time the token leaves the server), or the error. */
@@ -221,7 +233,7 @@ const isPlayerCaller = (caller: ClientIdentity | PlayerCaller): caller is Player
 const PLAYER_TOKEN_DIGEST = /^[0-9a-f]{64}$/;
 /** A resolved player is a digest and a joined player id; anything else is a programming error of the caller. */
 const checkPlayerCaller = (caller: PlayerCaller): void => {
-  if (!PLAYER_TOKEN_DIGEST.test(String(caller.tokenDigest)) || !isJoinedPlayerId(caller.playerId)) {
+  if (!PLAYER_TOKEN_DIGEST.test(String(caller.tokenDigest)) || !isTokenPlayerId(caller.playerId)) {
     throw new TypeError('the caller identity is a token digest and a joined player id');
   }
 };
@@ -1209,13 +1221,15 @@ export function createMatchService(options: ServiceOptions): MatchService {
 
     join(request: JoinRequest): JoinOutcome {
       if (typeof request.source !== 'string' || request.source.length === 0) throw new TypeError('the source of a join is a non-empty text');
-      const read = readJoin(request.body);
+      const session = request.session;
+      const read = readJoin(joinBodyOf(request.body, session?.name));
       if (!read.ok) return { ok: false, error: read.error };
       const { matchId } = request;
       if (typeof matchId !== 'string') return { ok: false, error: errorReply('unknown-match') };
       const { name, requestId } = read.value;
       // The scope is the digest of the source and the match: the same id from another source, or for another match, is another join.
-      const scope: MemoScope = { credentialDigest: credentialDigest(`join:${request.source}`), match: matchId };
+      // A join with a session is another join from the same source (spec 048): the account is part of the scope.
+      const scope: MemoScope = { credentialDigest: credentialDigest(session === undefined ? `join:${request.source}` : `join:${request.source}:${session.discordId}`), match: matchId };
       const content = sha256Ascii(canonicalBody('POST', joinPath(matchId), request.body));
       const done: { committed?: Committed; reported: number; memoAt?: number } = { reported: 0 };
       const unavailable = { ok: false as const, error: errorReply('unavailable') };
@@ -1236,7 +1250,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
               if (stored === undefined) return { ok: false, error: errorReply('unknown-match') };
               // Spec 018 FR-496: right after the match is found, before every stage, cap and name rule, so the reply is the same
               // for every join on a client-only match and shows nothing of its names, cap or stage. Nothing is stored or drawn.
-              const closed = joinPolicy(store.getClientNamespace(matchId));
+              const closed = joinPolicy(store.getClientNamespace(matchId), session !== undefined);
               if (!closed.ok) return { ok: false, error: closed.error };
               const times = timesOf(stored.match);
               done.reported = times.reported;
@@ -1244,15 +1258,31 @@ export function createMatchService(options: ServiceOptions): MatchService {
               const expiresMs = stored.match.stage === 'lobby' ? store.getLobby(matchId)?.expiresMs : undefined;
               if (expiresMs !== undefined && times.effective >= expiresMs) return { ok: false, error: errorReply('match-expired') };
               const count = store.playerCount(matchId);
+              const sessionPlayer = session === undefined ? undefined : playerIdOf(DISCORD_NAMESPACE, session.discordId);
+              const held = sessionPlayer === undefined ? undefined : store.playerById(matchId, sessionPlayer);
+              if (held !== undefined) {
+                // Spec 048 FR-830: the account is a player of this match already: no second player, a new token, and the
+                // previous token stops working. The name, the count and the events stay as they are.
+                const open = rejoinDecision(stored.match);
+                if (!open.ok) return { ok: false, error: open.error };
+                const playerToken = newPlayerToken(random);
+                const again: JoinReply = { playerId: held.playerId, name: held.name, playerToken, match: publicView(stored.match, times.reported, undefined, count, flagOf(matchId)) };
+                encodeJoinReply(again);
+                store.setPlayerToken(matchId, held.playerId, credentialDigest(playerToken));
+                const rejoined: JoinOutcome = { ok: true, reply: again };
+                store.memoPut(scope, requestId, { contentDigest: content, reply: rejoined, createdMs: now });
+                done.memoAt = now;
+                return rejoined;
+              }
               const decision = joinDecision(stored.match, count, settings.maxPlayers);
               if (!decision.ok) return { ok: false, error: decision.error };
               // The name rule comes after the shape, stage and cap checks, and before any draw: a taken name draws nothing.
               const key = nameKey(name);
               if (store.nameKeyTaken(matchId, key)) return { ok: false, error: errorReply('name-taken') };
 
-              const playerId = playerIdOf(PLAYER_NAMESPACE, newPlayerLocalId(random));
+              const playerId = sessionPlayer ?? playerIdOf(PLAYER_NAMESPACE, newPlayerLocalId(random));
               const playerToken = newPlayerToken(random);
-              const reply: JoinReply = { playerId, name, playerToken, match: publicView(decision.view, times.reported, undefined, count + 1, false) };
+              const reply: JoinReply = { playerId, name, playerToken, match: publicView(decision.view, times.reported, undefined, count + 1, flagOf(matchId)) };
               encodeJoinReply(reply); // the reply must be encodable before anything is stored
               const events: MatchEvent[] = [{ type: 'player-joined', seq: decision.seq, playerId, name }];
               store.insertPlayer({ matchId, playerId, name, nameKey: key, tokenDigest: credentialDigest(playerToken), joinedSeq: decision.seq, joinedMs: now });
@@ -1414,7 +1444,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
       let scopeDigest: string;
       if (isPlayerCaller(client)) {
         checkPlayerCaller(client);
-        if (playerIdOf(PLAYER_NAMESPACE, body.playerId) !== client.playerId) return { ok: false, error: errorReply('forbidden') };
+        if (playerIdOf(namespaceOf(client.playerId), body.playerId) !== client.playerId) return { ok: false, error: errorReply('forbidden') };
         playerId = client.playerId;
         scopeDigest = client.tokenDigest;
       } else {
@@ -1432,7 +1462,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
         const now = wholeMs(clock.now());
         // Spec 018 FR-497: on a client-only match only a client credential of the owning namespace goes on. `forbidden` comes
         // before the memo (FR-301 puts it before `request-id-reused`), the cutoff and every stage rule, and stores nothing.
-        const allowed = submitPolicy(typeof matchId === 'string' ? store.getClientNamespace(matchId) : undefined, isPlayerCaller(client) ? { role: 'other' } : { role: 'client', namespace: client.namespace });
+        const allowed = submitPolicy(typeof matchId === 'string' ? store.getClientNamespace(matchId) : undefined, isPlayerCaller(client) ? { role: 'client', namespace: namespaceOf(client.playerId) } : { role: 'client', namespace: client.namespace });
         if (!allowed.ok) return { ok: false, error: allowed.error };
         // Spec 022 FR-531: a display name is for a client credential; a player token with one is refused (plan PD1) before the memo.
         const named = submissionName(isPlayerCaller(client) ? { role: 'other' } : { role: 'client', namespace: client.namespace }, body.name);
@@ -1478,7 +1508,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
         checkPlayerCaller(request.player);
         if (!isLocalId(request.playerId)) return { ok: false, error: errorReply('invalid-player-id', ['playerId']) };
         // A player reads its own predictions only (a malformed id first, then another player's id).
-        if (playerIdOf(PLAYER_NAMESPACE, request.playerId) !== request.player.playerId) return { ok: false, error: errorReply('forbidden') };
+        if (playerIdOf(namespaceOf(request.player.playerId), request.playerId) !== request.player.playerId) return { ok: false, error: errorReply('forbidden') };
         player = request.player.playerId;
       } else {
         if (!isNamespace(request.namespace)) throw new TypeError('the caller identity is a namespace');
@@ -1588,9 +1618,9 @@ export function createMatchService(options: ServiceOptions): MatchService {
         // A player: the namespace is the reserved one and the local id is its own, whatever the caller asked for.
         checkPlayerCaller(request.player);
         if (playerId !== undefined && !isLocalId(playerId)) return { ok: false, error: errorReply('invalid-player-id', ['playerId']) };
-        const own = request.player.playerId.slice(PLAYER_NAMESPACE.length + 1);
+        const own = localPartOf(request.player.playerId);
         if (playerId !== undefined && playerId !== own) return { ok: false, error: errorReply('forbidden') };
-        namespace = PLAYER_NAMESPACE;
+        namespace = namespaceOf(request.player.playerId);
         playerId = own;
       } else {
         namespace = request.namespace;

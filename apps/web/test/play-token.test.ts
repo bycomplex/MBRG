@@ -27,6 +27,15 @@ describe('FR-397 the personal token is kept per match in the browser storage', (
     expect(loadPlayer(storage, OTHER)).toBeUndefined();
   });
 
+  it('spec 048 FR-829 a player who joined with a Discord session is kept and read back like any other', () => {
+    const storage = memory();
+    const discord = 'discord:123456789012345678';
+    expect(savePlayer(storage, ID, { playerId: discord, token: TOKEN })).toBe(true);
+    expect(loadPlayer(storage, ID)).toStrictEqual({ playerId: discord, token: TOKEN });
+    storage.data.set(`mbrg:player:${ID}`, JSON.stringify({ playerId: 'discord:Ana', token: TOKEN }));
+    expect(loadPlayer(storage, ID)).toBeUndefined();
+  });
+
   it('FR-397 the host token is kept apart from the player token of the same match', () => {
     const storage = memory();
     saveHost(storage, ID, HOST);

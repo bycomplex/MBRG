@@ -1,13 +1,14 @@
 // Schema version 1 (spec 008 FR-291, plan section 4) and its additions of version 2 (spec 011 FR-391, plan section 3) and
-// version 3 (spec 018 FR-506, plan section 3), version 4 (spec 022 FR-536, plan section 4) and version 5 (spec 024 FR-560).
+// version 3 (spec 018 FR-506, plan section 3), version 4 (spec 022 FR-536, plan section 4), version 5 (spec 024 FR-560) and
+// version 6 (spec 048 plan "Files": accounts, sessions and pending sign-ins).
 // Instants are INTEGER milliseconds. The absorber and the pending state have no column outside `records` (plan PD11); no
 // column holds a credential text (PD12): the host token is stored as a digest and memo scopes are digests too.
 // Version 2 only ADDS tables: `matches` and every other table of version 1 keep their definition, so a file written by
 // the 008 code opens unchanged (no data migration).
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
-export const TABLES = ['meta', 'matches', 'states', 'records', 'steps', 'predictions', 'results', 'events', 'memo', 'lobbies', 'players', 'client_matches', 'client_names', 'communities'] as const;
+export const TABLES = ['meta', 'matches', 'states', 'records', 'steps', 'predictions', 'results', 'events', 'memo', 'lobbies', 'players', 'client_matches', 'client_names', 'communities', 'accounts', 'sessions', 'pending_signins'] as const;
 
 /** Every statement is idempotent; the caller runs them all inside one transaction. */
 export const SCHEMA_V1: readonly string[] = [
@@ -169,4 +170,36 @@ export const SCHEMA_V5_ADDITIONS: readonly string[] = [
     community TEXT NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS communities_by_key ON communities (community, match_id)',
+];
+
+/**
+ * The storage of version 6 (spec 048 plan "Files"): one row per Discord account, the sessions of a browser and the pending
+ * sign-ins. A session token and a state are stored only as digests (NFR-231); the PKCE verifier is kept for the 10 minutes of its
+ * pending sign-in. Deleting an account removes its sessions in the same statement (FR-827, ON DELETE CASCADE); no match table
+ * refers to an account, so the matches played as `discord:<id>` stay. The indexes serve the purge by expiry (NFR-233) and the
+ * cascade. Idempotent, run inside the transaction of the version change.
+ */
+export const SCHEMA_V6_ADDITIONS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS accounts (
+    discord_id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    avatar TEXT,
+    created_ms INTEGER NOT NULL,
+    last_ms INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token_digest TEXT NOT NULL PRIMARY KEY,
+    discord_id TEXT NOT NULL REFERENCES accounts (discord_id) ON DELETE CASCADE,
+    expires_ms INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS pending_signins (
+    state_digest TEXT NOT NULL PRIMARY KEY,
+    browser_digest TEXT NOT NULL,
+    verifier TEXT NOT NULL,
+    return_to TEXT NOT NULL,
+    expires_ms INTEGER NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS sessions_by_account ON sessions (discord_id)',
+  'CREATE INDEX IF NOT EXISTS sessions_by_expiry ON sessions (expires_ms)',
+  'CREATE INDEX IF NOT EXISTS pending_signins_by_expiry ON pending_signins (expires_ms)',
 ];

@@ -1,5 +1,5 @@
 import { ERROR_ORDER, ERROR_REPLY_KEYS, listsSeveral, type ErrorReply } from './errors';
-import { isCredentialText, isJoinedPlayerId, isLocalId, isMapId, isPlayerId } from './ids';
+import { isCredentialText, isLocalId, isMapId, isPlayerId, isTokenPlayerId } from './ids';
 import { readName } from './names';
 import { encodePublicMatch } from './public';
 import {
@@ -26,7 +26,11 @@ import {
   PLAYER_RESULT_KEYS,
   PREDICTION_KINDS,
   PREDICTION_REPLY_KEYS,
+  ME_KEYS,
   PUBLIC_CONFIG_KEYS,
+  isAvatarRef,
+  isDiscordId,
+  type Me,
   RANKING_ASKER_KEYS,
   RANKING_PAGE_KEYS,
   RANKING_ROW_KEYS,
@@ -504,7 +508,7 @@ const nameText = (what: string) =>
     const read = readName(v);
     return read.ok && read.name === v;
   });
-const joinedPlayerId = (what: string) => text(what, isJoinedPlayerId);
+const joinedPlayerId = (what: string) => text(what, isTokenPlayerId);
 
 function encodePhaseWinner(v: unknown): string {
   const o = objectOf(v, 'phase winner', PHASE_WINNER_KEYS);
@@ -576,7 +580,32 @@ export function encodePublicConfig(config: PublicConfig): string {
     minPhase2: int('config.minPhase2', 1),
     maxPlayers: int('config.maxPlayers', 1),
     enabled: (v) => (typeof v === 'boolean' ? String(v) : bad('config.enabled is not a boolean')),
+    signIn: (v) => (typeof v === 'boolean' ? String(v) : bad('config.signIn is not a boolean')),
   });
+}
+
+/** Who the caller is (spec 048 FR-825): `{"signedIn":false}`, or the account with fixed key order. */
+export function encodeMe(me: Me): string {
+  const o = objectOf(me, 'me', ME_KEYS);
+  if (o.signedIn === false) {
+    for (const k of Object.keys(o)) if (k !== 'signedIn') bad('me has a member besides signedIn when signed out');
+    return '{"signedIn":false}';
+  }
+  if (o.signedIn !== true) bad('me.signedIn is not a boolean');
+  return write(
+    o,
+    'me',
+    ME_KEYS,
+    {
+      signedIn: () => 'true',
+      discordId: text('me.discordId', isDiscordId),
+      name: text('me.name'),
+      avatar: text('me.avatar', isAvatarRef),
+      admin: (v) => (typeof v === 'boolean' ? String(v) : bad('me.admin is not a boolean')),
+    },
+    [],
+    ['avatar'],
+  );
 }
 
 const SCHEDULE_STAGES = ['phase-1', 'phase-2', 'locked', 'lobby', 'expired'] as const;

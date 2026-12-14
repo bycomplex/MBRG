@@ -33,6 +33,7 @@ const settings: ServerSettings = {
   port: 0,
   limits: DEFAULT_LIMITS,
   trustedProxyHops: 0,
+  accounts: { signIn: undefined, sessionDays: 30, adminIds: [] },
 };
 const table = credentialTable(settings);
 

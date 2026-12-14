@@ -21,6 +21,7 @@ const BASE: PublicConfig = {
   minPhase2: 6,
   maxPlayers: 201,
   enabled: true,
+  signIn: true,
 };
 const parsed = (text: string): Record<string, unknown> => JSON.parse(text) as Record<string, unknown>;
 const withMember = (key: string, value: unknown): Record<string, unknown> => ({ ...BASE, [key]: value });
@@ -32,7 +33,7 @@ const without = (key: string): Record<string, unknown> => {
 
 describe('public config wire (spec 014)', () => {
   it('FR-416 the key list is the flat order of the public config', () => {
-    expect([...PUBLIC_CONFIG_KEYS]).toStrictEqual(['maps', 'minInterval', 'maxInterval', 'minPhase1', 'minPhase2', 'maxPlayers', 'enabled']);
+    expect([...PUBLIC_CONFIG_KEYS]).toStrictEqual(['maps', 'minInterval', 'maxInterval', 'minPhase1', 'minPhase2', 'maxPlayers', 'enabled', 'signIn']);
   });
 
   it('FR-416 the golden holds the three fixed examples', () => {
@@ -50,10 +51,10 @@ describe('public config wire (spec 014)', () => {
 
   it('FR-416 the canonical text of the first example is the literal of plan section 2 (key order, no whitespace, whole numbers)', () => {
     expect(encodePublicConfig(GOLDEN[0]!.config)).toBe(
-      '{"maps":["classic-eu"],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":200,"enabled":true}',
+      '{"maps":["classic-eu"],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":200,"enabled":true,"signIn":false}',
     );
     expect(encodePublicConfig(GOLDEN[2]!.config)).toBe(
-      '{"maps":[],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":200,"enabled":false}',
+      '{"maps":[],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":200,"enabled":false,"signIn":false}',
     );
   });
 
@@ -66,6 +67,7 @@ describe('public config wire (spec 014)', () => {
 
   it('FR-416 the encoder writes the key order whatever the order of the input object', () => {
     const shuffled = {
+      signIn: true,
       enabled: true,
       maxPlayers: 201,
       maps: ['classic-eu', 'iberia'],
@@ -133,7 +135,7 @@ describe('public config wire (spec 014)', () => {
     expect(readPublicConfig({ ...BASE, zeta: 1, alpha: 1 })).toStrictEqual({ ok: false, field: 'alpha' });
   });
 
-  it.each([...['maps', 'minInterval', 'maxInterval', 'minPhase1', 'minPhase2', 'maxPlayers', 'enabled']])(
+  it.each([...['maps', 'minInterval', 'maxInterval', 'minPhase1', 'minPhase2', 'maxPlayers', 'enabled', 'signIn']])(
     'FR-416 the decoder refuses a missing %s',
     (key) => {
       expect(readPublicConfig(without(key))).toStrictEqual({ ok: false, field: key });
@@ -159,6 +161,11 @@ describe('public config wire (spec 014)', () => {
     for (const key of ['minInterval', 'maxInterval', 'minPhase1', 'minPhase2', 'maxPlayers']) {
       expect(readPublicConfig(withMember(key, value)), key).toStrictEqual({ ok: false, field: key });
     }
+  });
+
+  it('FR-818 the decoder refuses a wrong type for signIn, and the encoder a value that is not a boolean', () => {
+    for (const v of ['true', 1, null, 0]) expect(readPublicConfig(withMember('signIn', v))).toStrictEqual({ ok: false, field: 'signIn' });
+    expect(() => encodePublicConfig({ ...BASE, signIn: 'yes' } as unknown as PublicConfig)).toThrow(RangeError);
   });
 
   it('FR-416 the decoder refuses a wrong type for enabled and for maps', () => {

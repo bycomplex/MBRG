@@ -8,7 +8,7 @@
 //   advance request, asks the match (`hostTokenMatches`) and promotes it with `hostIdentity`; otherwise it is anonymous.
 // - An identity holds a role and a digest (and a client's namespace), never the credential text.
 
-import { PLAYER_NAMESPACE, errorReply, isLocalId, playerIdOf } from '@mbrg/protocol';
+import { errorReply, isLocalId, localPartOf, playerIdOf } from '@mbrg/protocol';
 import type { ErrorReply } from '@mbrg/protocol';
 import { credentialDigest, sameDigest } from '../service/ids';
 import type { ServerSettings } from '../service/settings';
@@ -111,6 +111,6 @@ export function playerIdFor(identity: Identity, localId: string): { readonly ok:
 export function submitterOf(identity: Identity, localId: string): { readonly ok: true; readonly playerId: string } | { readonly ok: false; readonly error: ErrorReply } {
   if (identity.role !== 'player') return playerIdFor(identity, localId);
   if (!isLocalId(localId)) return { ok: false, error: errorReply('invalid-player-id') };
-  const own = playerIdOf(PLAYER_NAMESPACE, localId);
-  return own === identity.playerId ? { ok: true, playerId: own } : { ok: false, error: errorReply('forbidden') };
+  // The token holder's own id: `player:<local id>`, or `discord:<snowflake>` for a web player who joined with a session (spec 048).
+  return localId === localPartOf(identity.playerId) ? { ok: true, playerId: identity.playerId } : { ok: false, error: errorReply('forbidden') };
 }

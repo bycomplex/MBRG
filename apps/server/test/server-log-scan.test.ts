@@ -267,7 +267,7 @@ describe('the log scan', () => {
       const out = `${child.stdout()}\n${child.stderr()}`;
       const needles: (string | Uint8Array)[] = [CHILD_OPERATOR, CLIENT, hostToken, 'nope-0123456789abcdefghij', matchId, ...encodingsOf(secret), ...[1, 2, 3, 4].flatMap((k) => encodingsOf(roundSeed(secret, k))).filter((n) => typeof n !== 'string' || n.length >= 8)];
       for (const needle of needles) expect(holds(out, needle), String(needle).slice(0, 16)).toBe(false);
-      expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'listening']);
+      expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'sign-in-off', 'listening']);
       expect(child.stderr()).toBe('');
     });
   }, 120_000);

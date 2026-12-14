@@ -377,6 +377,20 @@ export const STRINGS = {
   hudJumpConfirmLabel: 'Confirmar salto de ronda',
   // Round captures (spec 042): the caption bar reads `<absorber> anexa <annexed>`.
   captureAnnexVerb: 'anexa',
+  // Accounts with Discord (spec 048 FR-835..FR-839).
+  accountSignIn: 'Entrar con Discord',
+  joinTextAccount: 'Entrarás con tu cuenta de Discord y aparecerás con este nombre en la clasificación.',
+  accountMenuLabel: 'Cuenta de {name}',
+  accountSignOut: 'Cerrar sesión',
+  accountDelete: 'Borrar cuenta',
+  accountDeleteTitle: '¿Borrar tu cuenta?',
+  accountDeleteText: 'Se borran tu cuenta y todas tus sesiones abiertas. Las partidas que ya has jugado se conservan: tus predicciones y tus puntos siguen en su clasificación. Si vuelves a entrar con Discord se crea una cuenta nueva.',
+  accountDeleteConfirm: 'Sí, borrar mi cuenta',
+  accountDeleteCancel: 'Cancelar',
+  accountDeleteWorking: 'Borrando…',
+  accountDeleted: 'Tu cuenta se ha borrado.',
+  accountActionFailed: 'No se ha podido completar la acción. Vuelve a intentarlo.',
+  accountSignInFailed: 'No se ha podido iniciar sesión con Discord. Sigues sin sesión; puedes volver a intentarlo.',
 } as const;
 
 /** Fills {name} placeholders; a placeholder without a value is left as written. */

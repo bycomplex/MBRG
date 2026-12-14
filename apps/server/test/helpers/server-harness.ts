@@ -9,9 +9,12 @@ import type { Route } from '../../src/http/router';
 import { createServer } from '../../src/http/server';
 import { createStreamHub } from '../../src/http/streams';
 import type { StreamHub } from '../../src/http/streams';
+import { createAccountService } from '../../src/service/accounts';
+import type { AccountService } from '../../src/service/accounts';
+import type { DiscordOAuth } from '../../src/service/discord';
 import type { MatchService } from '../../src/service/matches';
 import { DEFAULT_LIMITS } from '../../src/service/settings';
-import type { Limits, ServerSettings } from '../../src/service/settings';
+import type { AccountSettings, Limits, ServerSettings } from '../../src/service/settings';
 import { withFaults } from '../../src/store/faults';
 import type { FaultPlan } from '../../src/store/faults';
 import { openStore } from '../../src/store/sqlite';
@@ -32,8 +35,14 @@ export const CLIENT_NAMESPACE = 'web';
 export const PLANTED = 'planted-secret-value-7f3a9c';
 
 export interface ServerHarnessOptions {
-  /** The route table: given the real service and the settings (default: `testRoutes`). */
-  readonly routes?: (service: MatchService, settings: ServerSettings) => readonly Route[];
+  /** The route table: given the real service, the settings and the account service (default: `testRoutes`). */
+  readonly routes?: (service: MatchService, settings: ServerSettings, accounts: AccountService) => readonly Route[];
+  /** Spec 048: account settings (default: sign-in off, 30-day sessions, no admin). */
+  readonly accounts?: Partial<AccountSettings>;
+  /** The Discord port of the account service (default: none, so no sign-in can complete). */
+  readonly discord?: DiscordOAuth;
+  /** The random source of the account service (default: the platform's). */
+  readonly accountRandom?: (length: number) => Uint8Array;
   readonly limits?: Partial<Limits>;
   /** Methods of the real service replaced by stubs (a stub that throws, for the unexpected-exception tests). */
   readonly stub?: Partial<MatchService>;
@@ -57,6 +66,7 @@ export interface ServerHarness {
   readonly port: number;
   readonly server: Server;
   readonly service: MatchService;
+  readonly accounts: AccountService;
   readonly base: Harness;
   readonly clock: FakeClock;
   readonly settings: ServerSettings;
@@ -170,7 +180,7 @@ export function testRoutes(service: MatchService, settings: ServerSettings): rea
 export async function startServer(options: ServerHarnessOptions = {}): Promise<ServerHarness> {
   const inner = options.faults === undefined ? openStore(':memory:') : withFaults(openStore(':memory:'), options.faults);
   const store = options.wrapStore === undefined ? inner : options.wrapStore(inner);
-  const base = serviceHarness({ ...(options.service ?? {}), store });
+  const base = serviceHarness({ ...(options.service ?? {}), ...(options.accounts === undefined ? {} : { accounts: options.accounts }), store });
   const service: MatchService = options.stub === undefined ? base.service : { ...base.service, ...options.stub };
   const settings: ServerSettings = {
     ...base.settings,
@@ -180,17 +190,25 @@ export async function startServer(options: ServerHarnessOptions = {}): Promise<S
     port: options.port ?? 0,
     limits: { ...DEFAULT_LIMITS, ...(options.limits ?? {}) },
     trustedProxyHops: options.trustedProxyHops ?? 0,
+    accounts: { signIn: undefined, sessionDays: 30, adminIds: [], ...(options.accounts ?? {}) },
   };
   const logs: LogEvent[] = [];
-  const routes = (options.routes ?? testRoutes)(service, settings);
+  const log = (event: LogEvent): void => {
+    logs.push(event);
+    options.onLog?.(event);
+  };
+  const accounts = createAccountService({
+    store,
+    clock: base.clock,
+    settings: settings.accounts,
+    ...(options.discord === undefined ? {} : { discord: options.discord }),
+    ...(options.accountRandom === undefined ? {} : { random: options.accountRandom }),
+    log,
+  });
+  const routes = (options.routes ?? testRoutes)(service, settings, accounts);
   const scheduler = fakeScheduler(base.clock);
   const streams = createStreamHub({ service, scheduler, clock: base.clock });
-  const server = createServer({ service, settings, clock: base.clock, streams, log: (event) => {
-      logs.push(event);
-      options.onLog?.(event);
-    },
-    routes,
-  });
+  const server = createServer({ service, settings, clock: base.clock, streams, accounts, log, routes });
   const sockets = new Set<Socket>();
   server.on('connection', (socket: Socket) => {
     sockets.add(socket);
@@ -207,6 +225,7 @@ export async function startServer(options: ServerHarnessOptions = {}): Promise<S
     port: address.port,
     server,
     service,
+    accounts,
     base,
     clock: base.clock,
     settings,

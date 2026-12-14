@@ -10,10 +10,11 @@
       "minPhase1": 10,
       "minPhase2": 5,
       "maxPlayers": 200,
-      "enabled": true
+      "enabled": true,
+      "signIn": false
     },
-    "text": "{\"maps\":[\"classic-eu\"],\"minInterval\":30,\"maxInterval\":3600,\"minPhase1\":10,\"minPhase2\":5,\"maxPlayers\":200,\"enabled\":true}",
-    "sha256": "78538853bb15af5fdfd9db4e15c3aa7a0c9b4232659f52b190598e2ef2f15b22"
+    "text": "{\"maps\":[\"classic-eu\"],\"minInterval\":30,\"maxInterval\":3600,\"minPhase1\":10,\"minPhase2\":5,\"maxPlayers\":200,\"enabled\":true,\"signIn\":false}",
+    "sha256": "e012e37a997d15301d05780269257ac2c25b6ea6635ee5abde21e4f578aff712"
   },
   {
     "name": "three maps, custom bounds",
@@ -28,10 +29,11 @@
       "minPhase1": 12,
       "minPhase2": 7,
       "maxPlayers": 64,
-      "enabled": true
+      "enabled": true,
+      "signIn": true
     },
-    "text": "{\"maps\":[\"iberia\",\"europe-1444\",\"world-2\"],\"minInterval\":45,\"maxInterval\":7200,\"minPhase1\":12,\"minPhase2\":7,\"maxPlayers\":64,\"enabled\":true}",
-    "sha256": "bc7237af8d433f96352beb0b9446f83f8b9188a400cccf0e4114cc6b1feda21f"
+    "text": "{\"maps\":[\"iberia\",\"europe-1444\",\"world-2\"],\"minInterval\":45,\"maxInterval\":7200,\"minPhase1\":12,\"minPhase2\":7,\"maxPlayers\":64,\"enabled\":true,\"signIn\":true}",
+    "sha256": "cecb7dcf0279b82a1c160443b27833e4b250db6b2f9e9575ec09b740aeb26342"
   },
   {
     "name": "disabled, bounds present",
@@ -42,9 +44,10 @@
       "minPhase1": 10,
       "minPhase2": 5,
       "maxPlayers": 200,
-      "enabled": false
+      "enabled": false,
+      "signIn": false
     },
-    "text": "{\"maps\":[],\"minInterval\":30,\"maxInterval\":3600,\"minPhase1\":10,\"minPhase2\":5,\"maxPlayers\":200,\"enabled\":false}",
-    "sha256": "d33068dde39c6daaf746e515787dd169599ae3d68f12a1614abb4b7ec1404984"
+    "text": "{\"maps\":[],\"minInterval\":30,\"maxInterval\":3600,\"minPhase1\":10,\"minPhase2\":5,\"maxPlayers\":200,\"enabled\":false,\"signIn\":false}",
+    "sha256": "87bd55057cf488e19ca6e906f94490f0ca3859a224b2f839c501b11732eeca84"
   }
 ]

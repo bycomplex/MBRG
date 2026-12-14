@@ -18,5 +18,6 @@ export function publicConfigOf(settings: Settings): PublicConfig {
     minPhase2: rules.minPhase2,
     maxPlayers: settings.maxPlayers,
     enabled: rules.maps.length > 0,
+    signIn: settings.accounts.signIn !== undefined,
   };
 }

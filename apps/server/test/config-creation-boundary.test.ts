@@ -220,7 +220,7 @@ describe('a disabled config', () => {
       const { surface, close } = await make();
       try {
         const config = await surface.config();
-        expect(config).toStrictEqual({ maps: [], minInterval: 61, maxInterval: 3600, minPhase1: 12, minPhase2: 8, maxPlayers: 9, enabled: false });
+        expect(config).toStrictEqual({ maps: [], minInterval: 61, maxInterval: 3600, minPhase1: 12, minPhase2: 8, maxPlayers: 9, enabled: false, signIn: false });
         for (const mapId of ['dev', 'zeta-map', 'hidden', 'nowhere']) {
           const out = await surface.create(mapId, config.minInterval, config.minPhase1, config.minPhase2);
           expect([mapId, out.ok, out.kind]).toStrictEqual([mapId, false, 'unknown-map']);

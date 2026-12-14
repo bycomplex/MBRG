@@ -34,6 +34,17 @@ export function joinDecision(view: CoreMatch, count: number, max: number): JoinD
 }
 
 /**
+ * A rejoin of a player the match already holds (spec 048 FR-830): the same stage rules as a join, but no cap (the player is
+ * counted already) and no event or sequence number (nothing public changes; only the token does).
+ */
+export function rejoinDecision(view: CoreMatch): { readonly ok: true } | { readonly ok: false; readonly error: ErrorReply } {
+  if (view.stage === 'finished') return { ok: false, error: errorReply('match-finished') };
+  if (view.stage === 'halted') return { ok: false, error: errorReply('match-halted') };
+  if (view.stage === 'expired') return { ok: false, error: errorReply('match-expired') };
+  return { ok: true };
+}
+
+/**
  * The start of a lobby: stage `phase-1` of round 1, `lastStepMs` and the clock anchored at the start instant (the effective
  * instant, never below the last step instant, FR-249), none for timing `manual` (the host then advances, FR-375). One
  * `schedule` event with the next sequence number carries the anchors and the reported time. A start at or after `expiresMs`

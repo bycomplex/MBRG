@@ -6,10 +6,13 @@ import { cssVariables } from '../core/hud-tokens';
 import { atlasCaption, nextVisitIndex, selectAtlasPlate } from '../core/landing-atlas';
 import { matchAddress } from '../core/start-screen';
 import { STRINGS } from '../core/strings';
+import { ACCOUNT_CSS } from './account-style';
+import { mountAccount } from './account-control';
 import { buildBrandLogo } from './brand-logo-svg';
 import { LANDING_CSS } from './landing-style';
 import { PANEL_CSS } from './live-panel-style';
 import { mountCreate } from './play-create';
+import { pageServerOrigin } from './live-config';
 import { enterCreated, playNets } from './play-main';
 import { requestId } from './web-crypto';
 
@@ -23,7 +26,7 @@ function installLandingStyles(): void {
   if (document.getElementById('landing-style') === null) {
     const style = document.createElement('style');
     style.id = 'landing-style';
-    style.textContent = LANDING_CSS;
+    style.textContent = LANDING_CSS + ACCOUNT_CSS;
     document.head.append(style);
   }
 }
@@ -74,6 +77,7 @@ export function showStart(): void {
   el('div', 'landing-veil', stage).setAttribute('aria-hidden', 'true');
 
   const shell = el('div', 'landing-shell', stage);
+  mountAccount(shell, { net: playNets().net, base: pageServerOrigin(), placement: 'floating' });
 
   // Anchored left console: brand lockup, pitch, match/spectator entry, create disclosure.
   const consoleBox = el('section', 'landing-console', shell);
@@ -255,6 +259,8 @@ export function showCreate(): void {
   back.textContent = STRINGS.createBack;
   topLeft.append(back);
   el('h1', 'create-heading', topLeft).textContent = STRINGS.createTitle;
+
+  mountAccount(topbar, { net: playNets().net, base: pageServerOrigin(), placement: 'inline' });
 
   mountCreate(page, {
     net: playNets().net,

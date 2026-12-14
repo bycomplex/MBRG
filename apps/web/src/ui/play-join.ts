@@ -16,6 +16,8 @@ export interface JoinDeps {
   /** The page address without query or fragment, for the links. */
   readonly pageUrl: string;
   readonly makeId: () => string;
+  /** Spec 048 FR-837: the display name of the signed-in visitor, who joins with the account; undefined for anybody else. */
+  readonly account?: string | undefined;
   /** The viewer holds the host token of this match (it created it). */
   readonly host: boolean;
   readonly onLobby: (player: PlayerCredentials) => void;
@@ -36,7 +38,7 @@ export function personalBlock(parent: HTMLElement, pageUrl: string, matchId: str
 
 /** The join screen of a lobby or a running match. */
 export function showJoin(deps: JoinDeps): void {
-  const card = openCard(STRINGS.joinTitle, STRINGS.joinText);
+  const card = openCard(STRINGS.joinTitle, deps.account === undefined ? STRINGS.joinText : STRINGS.joinTextAccount);
   if (deps.host) {
     h('p', 'hud-note', card).textContent = STRINGS.joinHostNote;
     h('div', 'hud-title', card).textContent = STRINGS.shareTitle;
@@ -50,6 +52,10 @@ export function showJoin(deps: JoinDeps): void {
   input.maxLength = 48;
   input.setAttribute('aria-label', STRINGS.joinName);
   input.placeholder = STRINGS.joinName;
+  if (deps.account !== undefined) {
+    input.value = deps.account;
+    input.readOnly = true;
+  }
   const submit = h('button', 'hud-btn primary', form) as HTMLButtonElement;
   submit.type = 'submit';
   submit.textContent = STRINGS.joinButton;
@@ -59,9 +65,29 @@ export function showJoin(deps: JoinDeps): void {
 
   // The same name is the same request while it is retried (the server answers a repeat from its memo, FR-296).
   let draft: { readonly name: string; readonly requestId: string } | undefined;
+  let accountRequestId: string | undefined;
+  const arrived = (read: Awaited<ReturnType<PlayNet['join']>>): void => {
+    submit.disabled = false;
+    submit.textContent = STRINGS.joinButton;
+    if (!read.ok) {
+      problem.textContent = joinFailure(read.outcome, read.retryAfter);
+      return;
+    }
+    const player: PlayerCredentials = { playerId: read.value.playerId, token: read.value.playerToken };
+    savePlayer(deps.storage, deps.matchId, player);
+    arrive(deps, read.value.match, player);
+  };
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     problem.textContent = '';
+    if (deps.account !== undefined) {
+      // FR-837: the account is the credential and the name is the account's; a retry is the same request.
+      accountRequestId ??= deps.makeId();
+      submit.disabled = true;
+      submit.textContent = STRINGS.joinWorking;
+      void deps.net.joinAsAccount(deps.matchId, accountRequestId).then(arrived);
+      return;
+    }
     const checked = checkName(input.value);
     if (!checked.ok) {
       problem.textContent = checked.sentence;
@@ -70,17 +96,7 @@ export function showJoin(deps: JoinDeps): void {
     draft = draft !== undefined && draft.name === checked.name ? draft : { name: checked.name, requestId: deps.makeId() };
     submit.disabled = true;
     submit.textContent = STRINGS.joinWorking;
-    void deps.net.join(deps.matchId, { name: checked.name, requestId: draft.requestId }).then((read) => {
-      submit.disabled = false;
-      submit.textContent = STRINGS.joinButton;
-      if (!read.ok) {
-        problem.textContent = joinFailure(read.outcome, read.retryAfter);
-        return;
-      }
-      const player: PlayerCredentials = { playerId: read.value.playerId, token: read.value.playerToken };
-      savePlayer(deps.storage, deps.matchId, player);
-      arrive(deps, read.value.match, player);
-    });
+    void deps.net.join(deps.matchId, { name: checked.name, requestId: draft.requestId }).then(arrived);
   });
 }
 

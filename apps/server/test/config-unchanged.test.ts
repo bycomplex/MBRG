@@ -76,16 +76,20 @@ describe('spec 014 leaves the existing wire as it was', () => {
   it('FR-420 the production route table is the previous 18 routes plus exactly GET /config', async () => {
     const table = await productionTable();
     // Spec 024 adds the history read, `POST /history`; spec 025 the ranking read, `POST /ranking`; spec 014's own addition is `GET /config`.
-    expect(table).toHaveLength(PREVIOUS_ROUTES.length + 3);
-    expect([...table].sort()).toStrictEqual([...PREVIOUS_ROUTES, 'GET /config', 'POST /history', 'POST /ranking'].sort());
-    expect(table.filter((r) => !PREVIOUS_ROUTES.includes(r)).sort()).toStrictEqual(['GET /config', 'POST /history', 'POST /ranking']);
+    // Spec 048 adds the five account routes.
+    const accounts = ['GET /auth/start', 'GET /auth/callback', 'GET /me', 'POST /auth/signout', 'POST /account/delete'];
+    expect(table).toHaveLength(PREVIOUS_ROUTES.length + 3 + accounts.length);
+    expect([...table].sort()).toStrictEqual([...PREVIOUS_ROUTES, 'GET /config', 'POST /history', 'POST /ranking', ...accounts].sort());
+    expect(table.filter((r) => !PREVIOUS_ROUTES.includes(r)).sort()).toStrictEqual(['GET /config', 'POST /history', 'POST /ranking', ...accounts].sort());
   });
 
   it('FR-420 the error kinds and the 30 settings variables are the ones of spec 011', () => {
-    expect([...ERROR_ORDER].filter((kind) => kind !== 'joins-closed')).toStrictEqual(ERROR_KINDS_BEFORE);
+    // Spec 048 added `sign-in-disabled` and `forbidden-origin`; the kinds of spec 011 keep their relative order.
+    expect([...ERROR_ORDER].filter((kind) => kind !== 'joins-closed' && kind !== 'sign-in-disabled' && kind !== 'forbidden-origin')).toStrictEqual(ERROR_KINDS_BEFORE);
     expect(ERROR_ORDER.indexOf('joins-closed')).toBe(ERROR_ORDER.indexOf('too-many-matches') + 1);
-    expect([...SETTING_VARIABLES]).toStrictEqual(SETTING_VARIABLES_BEFORE);
-    expect(SETTING_VARIABLES).toHaveLength(30);
+    // Spec 048 appended eight variables (accounts): the first 30 are still the ones of spec 011, in order.
+    expect([...SETTING_VARIABLES].slice(0, 30)).toStrictEqual(SETTING_VARIABLES_BEFORE);
+    expect(SETTING_VARIABLES).toHaveLength(38);
   });
 
   it('FR-420 wire-008, the 008 and 011 goldens and protected-files.json hash to the bytes of the end of spec 011', () => {

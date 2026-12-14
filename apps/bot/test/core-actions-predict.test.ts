@@ -79,7 +79,7 @@ describe('FR-452 who may start, stop and create', () => {
   });
 
   it('FR-451 the pace stays inside the public bounds', () => {
-    const config: PublicConfig = { maps: ['europe'], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 50, enabled: true };
+    const config: PublicConfig = { maps: ['europe'], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 50, enabled: true, signIn: false };
     expect(paceTiming('fast', config)).toEqual({ i: 30, l1: 10, l2: 5 });
     expect(paceTiming('normal', config)).toEqual({ i: 60, l1: 30, l2: 5 });
     expect(paceTiming('slow', config)).toEqual({ i: 300, l1: 150, l2: 5 });

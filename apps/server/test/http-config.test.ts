@@ -13,7 +13,7 @@ import { OPERATOR, creationBody } from './helpers/service-harness';
 
 afterEach(closeAllServers);
 
-const DEFAULT_TEXT = '{"maps":["dev"],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":200,"enabled":true}';
+const DEFAULT_TEXT = '{"maps":["dev"],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":200,"enabled":true,"signIn":false}';
 
 const begin = (options: ServerHarnessOptions = {}): Promise<ServerHarness> =>
   startServer({
@@ -43,9 +43,9 @@ describe('GET /config: the reply', () => {
     const many = await begin({
       service: { publicCreation: { maps: ['zeta', 'dev', 'alpha'], minInterval: 61, maxInterval: 7000, minPhase1: 12, minPhase2: 8 }, maxPlayers: 33 },
     });
-    expect((await config(many)).text).toBe('{"maps":["zeta","dev","alpha"],"minInterval":61,"maxInterval":7000,"minPhase1":12,"minPhase2":8,"maxPlayers":33,"enabled":true}');
+    expect((await config(many)).text).toBe('{"maps":["zeta","dev","alpha"],"minInterval":61,"maxInterval":7000,"minPhase1":12,"minPhase2":8,"maxPlayers":33,"enabled":true,"signIn":false}');
     const off = await begin({ service: { publicCreation: { maps: [] } } });
-    expect((await config(off)).text).toBe('{"maps":[],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":200,"enabled":false}');
+    expect((await config(off)).text).toBe('{"maps":[],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":200,"enabled":false,"signIn":false}');
   });
 
   it('FR-413 FR-418 Content-Length matches the bytes and the header set is the one of GET /matches/:id/players', async () => {

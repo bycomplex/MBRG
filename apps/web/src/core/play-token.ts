@@ -1,7 +1,7 @@
 // The personal tokens of the player interface (spec 013 FR-394, FR-397, NFR-78). Pure: the storage is a parameter. A token is kept
 // per match in the browser storage and travels only as `Authorization: Bearer` to the same server; the personal link carries it
 // in the URL fragment, which the browser never sends. Nothing here logs, sends or puts a token in a query.
-import { isCredentialText, isJoinedPlayerId } from '@mbrg/protocol';
+import { isCredentialText, isTokenPlayerId } from '@mbrg/protocol';
 
 /** The part of the browser storage this module uses. */
 export interface StorageLike {
@@ -30,7 +30,7 @@ function readPlayer(text: string | null): PlayerCredentials | undefined {
     const keys = Object.keys(value);
     if (keys.length !== 2 || !hasOwn(value, 'playerId') || !hasOwn(value, 'token')) return undefined;
     const { playerId, token } = value as Record<string, unknown>;
-    return isJoinedPlayerId(playerId) && isCredentialText(token) ? { playerId, token } : undefined;
+    return isTokenPlayerId(playerId) && isCredentialText(token) ? { playerId, token } : undefined;
   } catch {
     return undefined;
   }
@@ -91,7 +91,7 @@ export function readFragment(hash: string): PlayerCredentials | undefined {
     if (names.length !== 2 || params.getAll('p').length !== 1 || params.getAll('t').length !== 1) return undefined;
     const playerId = params.get('p');
     const token = params.get('t');
-    return isJoinedPlayerId(playerId) && isCredentialText(token) ? { playerId, token } : undefined;
+    return isTokenPlayerId(playerId) && isCredentialText(token) ? { playerId, token } : undefined;
   } catch {
     return undefined;
   }

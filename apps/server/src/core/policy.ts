@@ -3,7 +3,7 @@
 // source. The shell classifies the caller (a client credential gives its namespace; everything else is `other`) and stores
 // the policy and the namespace with the match.
 
-import { errorReply } from '@mbrg/protocol';
+import { DISCORD_NAMESPACE, errorReply } from '@mbrg/protocol';
 import type { ErrorReply, JoinPolicy } from '@mbrg/protocol';
 
 /** A client credential with its namespace (008 FR-284), or any other caller: anonymous, host, player, unknown token, operator. */
@@ -34,9 +34,13 @@ export function creationPolicy(requested: JoinPolicy | undefined, caller: Policy
   return { ok: true, policy: 'client', namespace: caller.namespace, ...(community !== undefined ? { community } : {}) };
 }
 
-/** A join (FR-496): refused with `joins-closed` for every caller whenever the match has an owning namespace. */
-export function joinPolicy(owner: string | undefined): PolicyDecision {
-  return owner === undefined ? { ok: true } : { ok: false, error: errorReply('joins-closed') };
+/**
+ * A join (FR-496): refused with `joins-closed` for every caller whenever the match has an owning namespace. Spec 048 FR-843:
+ * a caller with a Discord session (`signedIn`) may join a match owned by the `discord` namespace, the bot's, and no other.
+ */
+export function joinPolicy(owner: string | undefined, signedIn = false): PolicyDecision {
+  if (owner === undefined) return { ok: true };
+  return signedIn && owner === DISCORD_NAMESPACE ? { ok: true } : { ok: false, error: errorReply('joins-closed') };
 }
 
 /** A submission (FR-497): on a client-only match only a client credential of the owning namespace passes; else `forbidden`. */

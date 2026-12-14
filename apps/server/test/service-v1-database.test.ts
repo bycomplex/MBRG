@@ -57,7 +57,7 @@ describe('a database written before the lobby tables', () => {
       copyFileSync(V1_FIXTURE, file);
       const h = harnessOn(file, START_MS + 10_000);
       try {
-        expect(h.store.settings().userVersion).toBe(5);
+        expect(h.store.settings().userVersion).toBe(6);
         const a = h.service.publicMatch('AAAAAAAAAAAAAAAA');
         const b = h.service.publicMatch('BBBBBBBBBBBBBBBB');
         expect(a).toMatchObject({ stage: 'phase-2', appliedRounds: 1, lastSeq: 3 });
@@ -128,7 +128,7 @@ describe('a database written before the lobby tables', () => {
       expect(JSON.parse(a.results).players['web:p1'].items.length).toBeGreaterThan(0);
       // The stored rows end equal, the upgrade included (both files are version 3 now).
       expect(withRawDb(old, dumpRows) === withRawDb(native, dumpRows)).toBe(true);
-      expect(withRawDb(old, (db) => Number(db.prepare('PRAGMA user_version').get()?.user_version))).toBe(5);
+      expect(withRawDb(old, (db) => Number(db.prepare('PRAGMA user_version').get()?.user_version))).toBe(6);
     });
   });
 });

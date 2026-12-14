@@ -58,7 +58,7 @@ describe('public config from the settings', () => {
   it('FR-414 the defaults: no public map means disabled, an empty list, the bounds 30 / 3600 / 10 / 5 and the cap 200', () => {
     const settings = settingsOf();
     const out = publicConfigOf(settings);
-    expect(out).toStrictEqual({ maps: [], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 200, enabled: false });
+    expect(out).toStrictEqual({ maps: [], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 200, enabled: false, signIn: false });
     expect(Object.keys(out)).toStrictEqual([...PUBLIC_CONFIG_KEYS]);
   });
 
@@ -71,6 +71,7 @@ describe('public config from the settings', () => {
       minPhase2: 5,
       maxPlayers: 200,
       enabled: true,
+      signIn: false,
     });
     const many = publicConfigOf(settingsOf({ MBRG_PUBLIC_MAPS: 'world,dev,europe,iberia' }));
     expect(many.enabled).toBe(true);
@@ -95,6 +96,7 @@ describe('public config from the settings', () => {
       minPhase2: 9,
       maxPlayers: 77,
       enabled: true,
+      signIn: false,
     });
   });
 
@@ -106,7 +108,7 @@ describe('public config from the settings', () => {
 
   it('FR-414 disabled keeps the bounds and the player cap, with an empty list', () => {
     const settings = settingsOf({ MBRG_PUBLIC_MIN_INTERVAL: '61', MBRG_PUBLIC_MAX_INTERVAL: '4001', MBRG_PUBLIC_MIN_PHASE1: '21', MBRG_PUBLIC_MIN_PHASE2: '11', MBRG_MAX_PLAYERS: '33' });
-    expect(publicConfigOf(settings)).toStrictEqual({ maps: [], minInterval: 61, maxInterval: 4001, minPhase1: 21, minPhase2: 11, maxPlayers: 33, enabled: false });
+    expect(publicConfigOf(settings)).toStrictEqual({ maps: [], minInterval: 61, maxInterval: 4001, minPhase1: 21, minPhase2: 11, maxPlayers: 33, enabled: false, signIn: false });
   });
 
   it('FR-414 the result is a fresh array and a fresh object: changing it does not change the settings', () => {
@@ -125,12 +127,12 @@ describe('public config from the settings', () => {
     try {
       expect(h.service.publicConfig()).toStrictEqual({
         ok: true,
-        reply: { maps: ['dev'], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 9, enabled: true },
+        reply: { maps: ['dev'], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 9, enabled: true, signIn: false },
       });
       mutable(h.settings).publicCreation = { ...h.settings.publicCreation, maps: ['dev', 'second'], minInterval: 44 };
       mutable(h.settings).maxPlayers = 12;
       const next = h.service.publicConfig();
-      expect(next.ok && next.reply).toStrictEqual({ maps: ['dev', 'second'], minInterval: 44, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 12, enabled: true });
+      expect(next.ok && next.reply).toStrictEqual({ maps: ['dev', 'second'], minInterval: 44, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 12, enabled: true, signIn: false });
       mutable(h.settings).publicCreation = { ...h.settings.publicCreation, maps: [] };
       const off = h.service.publicConfig();
       expect(off.ok && off.reply.enabled).toBe(false);
@@ -194,7 +196,7 @@ describe('public config from the settings', () => {
     });
     const text = encodePublicConfig(publicConfigOf(settings));
     for (const planted of ['PLANTED', 'SENTINEL', 'sentinel', '10.254', '54321', '8765', '713', '3217', 'maps/dev']) expect(text, planted).not.toContain(planted);
-    expect(text).toBe('{"maps":["dev"],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":200,"enabled":true}');
+    expect(text).toBe('{"maps":["dev"],"minInterval":30,"maxInterval":3600,"minPhase1":10,"minPhase2":5,"maxPlayers":200,"enabled":true,"signIn":false}');
   });
 
   it('FR-414 an extra property on the settings object never reaches the result', () => {

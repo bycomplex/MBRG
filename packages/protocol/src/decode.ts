@@ -1,5 +1,5 @@
 import { ERROR_ORDER, ERROR_REPLY_KEYS, type ErrorReply } from './errors';
-import { isCredentialText, isJoinedPlayerId, isLocalId, isMapId, isPlayerId } from './ids';
+import { isCredentialText, isLocalId, isMapId, isPlayerId, isTokenPlayerId } from './ids';
 import { readName } from './names';
 import {
   EVENT_KEYS,
@@ -20,7 +20,12 @@ import {
   PLAYER_RESULT_KEYS,
   PREDICTION_KINDS,
   PREDICTION_REPLY_KEYS,
+  ME_KEYS,
+  ME_SIGNED_OUT_KEYS,
   PUBLIC_CONFIG_KEYS,
+  isAvatarRef,
+  isDiscordId,
+  type Me,
   PUBLIC_MATCH_KEYS,
   PUBLIC_VICTIM_KEYS,
   RANKING_ASKER_KEYS,
@@ -511,7 +516,7 @@ export function readPhaseWinnersPage(input: unknown): Decoded<PhaseWinnersPage> 
 
 const playersItem: Reader<PlayerListItem> = (v, f) =>
   object(v, f, PLAYER_LIST_ITEM_KEYS, (m) => ({
-    playerId: m.get('playerId', textWhere(isJoinedPlayerId)),
+    playerId: m.get('playerId', textWhere(isTokenPlayerId)),
     name: m.get('name', nameOf),
     joinedSeq: m.get('joinedSeq', int(1)),
   }));
@@ -525,7 +530,7 @@ export function readPlayersPage(input: unknown): Decoded<Page<PlayerListItem>> {
 export function readJoinReply(input: unknown): Decoded<JoinReply> {
   return run(() =>
     object(input, '', JOIN_REPLY_KEYS, (m) => {
-      const playerId = m.get('playerId', textWhere(isJoinedPlayerId));
+      const playerId = m.get('playerId', textWhere(isTokenPlayerId));
       const name = m.get('name', nameOf);
       const playerToken = m.get('playerToken', textWhere(isCredentialText));
       const match = m.get('match', (v, f) => {
@@ -541,6 +546,21 @@ export function readJoinReply(input: unknown): Decoded<JoinReply> {
  * The public config (FR-416): exact key set, whole numbers >= 1, map ids of the map-id shape without duplicates, and an
  * `enabled` that agrees with the list (true exactly when it is not empty).
  */
+/** Who the caller is (spec 048 FR-825): `{signedIn:false}` exactly, or the five members of a signed-in account. */
+export function readMe(input: unknown): Decoded<Me> {
+  return run(() => {
+    if (isObject(input) && input.signedIn === false) return object(input, '', ME_SIGNED_OUT_KEYS, () => ({ signedIn: false as const }));
+    return object(input, '', ME_KEYS, (m) => {
+      if (m.get('signedIn', bool) !== true) refuse(m.path('signedIn'));
+      const discordId = m.get('discordId', textWhere(isDiscordId));
+      const name = m.get('name', nameOf);
+      const avatar = m.get('avatar', nullOr(textWhere(isAvatarRef)));
+      const admin = m.get('admin', bool);
+      return { signedIn: true as const, discordId, name, avatar, admin };
+    });
+  });
+}
+
 export function readPublicConfig(input: unknown): Decoded<PublicConfig> {
   return run(() =>
     object(input, '', PUBLIC_CONFIG_KEYS, (m) => {
@@ -554,7 +574,8 @@ export function readPublicConfig(input: unknown): Decoded<PublicConfig> {
       const maxPlayers = m.get('maxPlayers', int(1));
       const enabled = m.get('enabled', bool);
       if (enabled !== maps.length > 0) refuse(m.path('enabled'));
-      return { maps, minInterval, maxInterval, minPhase1, minPhase2, maxPlayers, enabled };
+      const signIn = m.get('signIn', bool);
+      return { maps, minInterval, maxInterval, minPhase1, minPhase2, maxPlayers, enabled, signIn };
     }),
   );
 }
@@ -607,7 +628,7 @@ const knownEvent = (type: MatchEvent['type'], input: unknown): MatchEvent =>
       case 'match-halted':
         return { type, seq, round: m.get('round', int(1)), reason: m.get('reason', oneOf(HALT_REASONS)), reportedTime: m.get('reportedTime', int(0)) };
       case 'player-joined':
-        return { type, seq, playerId: m.get('playerId', textWhere(isJoinedPlayerId)), name: m.get('name', nameOf) };
+        return { type, seq, playerId: m.get('playerId', textWhere(isTokenPlayerId)), name: m.get('name', nameOf) };
     }
   });
 

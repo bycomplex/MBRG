@@ -24,6 +24,7 @@ describe('the entry point as a process', () => {
       const events = eventsOf(child.stdout());
       expect(events).toStrictEqual([
         { event: 'start-report', purged: 0, performed: 0, failed: 0, halted: 0, retry: false },
+        { event: 'sign-in-off' },
         { event: 'listening', port },
       ]);
       expect(child.stderr()).toBe('');
@@ -48,7 +49,7 @@ describe('the entry point as a process', () => {
       const r = await runToExit(baseEnv({ MBRG_PORT: String(address.port) }));
       expect(r.code).toBe(1);
       expect(eventsOf(r.stderr)).toStrictEqual([{ event: 'listen-failed', code: 'EADDRINUSE' }]);
-      expect(eventsOf(r.stdout).map((e) => e.event)).toStrictEqual(['start-report', 'shutdown-start', 'shutdown-done']);
+      expect(eventsOf(r.stdout).map((e) => e.event)).toStrictEqual(['start-report', 'sign-in-off', 'shutdown-start', 'shutdown-done']);
       expect(r.stderr + r.stdout).not.toContain(String(address.port) + '"');
     } finally {
       await new Promise<void>((resolve) => blocker.close(() => resolve()));
@@ -115,7 +116,7 @@ describe('the entry point as a process', () => {
         child.signal('SIGTERM');
         const exit = await child.exited;
         expect(exit).toStrictEqual({ code: 0, signal: null });
-        expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'listening', 'shutdown-start', 'shutdown-done']);
+        expect(eventsOf(child.stdout()).map((e) => e.event)).toStrictEqual(['start-report', 'sign-in-off', 'listening', 'shutdown-start', 'shutdown-done']);
         expect(child.stderr()).toBe('');
         return id;
       });

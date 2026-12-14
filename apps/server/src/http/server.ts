@@ -25,6 +25,7 @@ import {
   encodeCreation,
   encodeHistoryPage,
   encodeJoinReply,
+  encodeMe,
   encodeLeaderboardRow,
   encodeMatchSummary,
   encodeOwnPrediction,
@@ -52,20 +53,24 @@ import {
 } from '@mbrg/protocol';
 import type { ErrorReply } from '@mbrg/protocol';
 import type { Clock } from '../clock';
+import { SESSION_COOKIE, joinBodyOf } from '../core/auth';
+import { DISABLED_ACCOUNTS } from '../service/accounts';
+import type { AccountService } from '../service/accounts';
 import { CREATION_PATH } from '../service/matches';
 import type { MatchService } from '../service/matches';
 import type { MapFile } from '../service/maps';
 import { CONNECTION_OPTIONS } from '../service/settings';
 import type { ServerSettings } from '../service/settings';
 import { answerClientError } from './client-error';
+import { carriesSession, isWrite, originAllowed, singleOrigin } from './cookies';
 import { discardBody, readBody, tooLargeByLength, unreadLargeBody } from './body';
 import { credentialTable, hostIdentity, identify, playerIdentity, readBearer, requireClient, submitterOf } from './identity';
 import type { Identity } from './identity';
-import { createGauge, createKeys, createLimiter, joinKeys, limitKeys, playerKey, streamKeys } from './limits';
+import { accountDeleteKeys, createGauge, createKeys, createLimiter, joinKeys, limitKeys, playerKey, signInKeys, streamKeys } from './limits';
 import type { RequestClass, StreamLease } from './limits';
 import { requestFailed } from './log';
 import type { FailureStage, LogSink } from './log';
-import { corsRequestOf, sendError, sendFile, sendPreflight, sendSuccess, sendUnexpected, streamHeaders } from './respond';
+import { corsRequestOf, sendError, sendFile, sendPreflight, sendRedirect, sendSuccess, sendUnexpected, streamHeaders } from './respond';
 import type { ReplyTarget } from './respond';
 import { createRouter, holdersOf, parseRoundSegment } from './router';
 import type { Reply, Route, RouteContext } from './router';
@@ -83,10 +88,12 @@ export interface ServerOptions {
   readonly streams: StreamHub;
   /** The route table; omitted: the production table. The pipeline tests inject their own. */
   readonly routes?: readonly Route[];
+  /** Spec 048: the account service (sessions, sign-in flow). Omitted: sign-in is off and no cookie is read. */
+  readonly accounts?: AccountService;
 }
 
 /** The option keys of `createServer`, pinned by a test: nothing here can name a seed or a seed source (FR-260). */
-export const SERVER_OPTION_KEYS = ['clock', 'log', 'routes', 'service', 'settings', 'streams'] as const satisfies readonly (keyof ServerOptions)[];
+export const SERVER_OPTION_KEYS = ['accounts', 'clock', 'log', 'routes', 'service', 'settings', 'streams'] as const satisfies readonly (keyof ServerOptions)[];
 type UnlistedOptionKey = Exclude<keyof ServerOptions, (typeof SERVER_OPTION_KEYS)[number]>;
 const ALL_OPTION_KEYS_LISTED: [UnlistedOptionKey] extends [never] ? true : false = true;
 void ALL_OPTION_KEYS_LISTED;
@@ -172,7 +179,97 @@ async function fileReply(file: MapFile): Promise<Reply> {
  * list, a match, its states and records, the caller's own predictions (client credential) and the three map files; all
  * credential-free except the own predictions; and `GET /config` (spec 014), the public config. A list read takes `limit` and `cursor` (and `playerId` for the own predictions).
  */
-export const productionRoutes = (service: MatchService, settings: ServerSettings): readonly Route[] => [
+/** The members of a query as read by an account route: a name given once, or none (a repeated one reads as absent). */
+const onlyOne = (query: string, name: string): string | undefined => {
+  const all = new URLSearchParams(query).getAll(name);
+  return all.length === 1 ? all[0] : undefined;
+};
+
+/** Spec 048 FR-827: the body of an account deletion is exactly `{"confirm":true}`; the first member that is not (sorted) is named. */
+const readConfirm = (body: unknown): ErrorReply | undefined => {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return errorReply('invalid-request', ['body']);
+  const record = body as Record<string, unknown>;
+  const extra = Object.keys(record)
+    .filter((key) => key !== 'confirm')
+    .sort()[0];
+  if (extra !== undefined) return errorReply('invalid-request', [extra]);
+  return record.confirm === true ? undefined : errorReply('invalid-request', ['confirm']);
+};
+
+/** An account flow outcome as a route reply: a redirect with its cookies, or the error. */
+const redirectOf = (outcome: { readonly ok: true; readonly reply: { readonly location: string; readonly cookies: readonly string[] } } | { readonly ok: false; readonly error: ErrorReply }): Reply =>
+  outcome.ok ? { kind: 'redirect', location: outcome.reply.location, cookies: outcome.reply.cookies } : { kind: 'error', error: outcome.error };
+
+export const productionRoutes = (service: MatchService, settings: ServerSettings, accounts: AccountService = DISABLED_ACCOUNTS): readonly Route[] => [
+  {
+    // Spec 048 FR-819: start a Discord sign-in. A GET (a link), so the browser is redirected; `return` is a path of the viewer.
+    method: 'GET',
+    path: '/auth/start',
+    body: 'none',
+    signIn: true,
+    checkQuery: (ctx) => {
+      const first = pairsOf(ctx.query)
+        .map(([name]) => name)
+        .filter((name) => name !== 'return')
+        .sort()[0];
+      return first === undefined ? undefined : errorReply('invalid-request', [first]);
+    },
+    playerLimit: (ctx) => signInKeys('start', ctx.source, settings.limits),
+    decide: (ctx) => redirectOf(accounts.start(onlyOne(ctx.query, 'return'))),
+  },
+  {
+    // Spec 048 FR-820, FR-821: Discord sends the browser back here. Every outcome is a redirect to the viewer; no query
+    // parameter is refused (Discord may add its own).
+    method: 'GET',
+    path: '/auth/callback',
+    body: 'none',
+    signIn: true,
+    playerLimit: (ctx) => signInKeys('return', ctx.source, settings.limits),
+    decide: async (ctx) => redirectOf(await accounts.callback({ code: onlyOne(ctx.query, 'code'), state: onlyOne(ctx.query, 'state'), error: onlyOne(ctx.query, 'error'), cookies: ctx.cookies })),
+  },
+  {
+    // Spec 048 FR-825: who am I. Signed out is an answer, not an error; a failing store is `unavailable`.
+    method: 'GET',
+    path: '/me',
+    body: 'none',
+    signIn: true,
+    session: true,
+    checkQuery: noQuery,
+    decide: (ctx) => {
+      if (ctx.sessionFailed) return { kind: 'error', error: errorReply('unavailable') };
+      const session = ctx.session;
+      const me = session === undefined ? { signedIn: false as const } : { signedIn: true as const, discordId: session.discordId, name: session.name, avatar: session.avatar, admin: session.admin };
+      return { kind: 'success', status: 200, body: encodeMe(me) };
+    },
+  },
+  {
+    // Spec 048 FR-826: sign out; idempotent, and the cookie is always cleared.
+    method: 'POST',
+    path: '/auth/signout',
+    body: 'none',
+    signIn: true,
+    decide: (ctx) => {
+      const out = accounts.signOut(ctx.cookies);
+      return out.ok ? { kind: 'success', status: 200, body: '{"signedIn":false}', cookies: out.reply } : { kind: 'error', error: out.error };
+    },
+  },
+  {
+    // Spec 048 FR-827: delete the account of the session; the body must confirm. The shape comes before the Origin check and
+    // the account check (`forbidden`) after it.
+    method: 'POST',
+    path: '/account/delete',
+    body: 'object',
+    signIn: true,
+    session: true,
+    shape: (ctx) => readConfirm(ctx.body),
+    authorize: (ctx) => (ctx.sessionFailed ? errorReply('unavailable') : ctx.session === undefined ? errorReply('forbidden') : undefined),
+    playerLimit: (ctx) => accountDeleteKeys(ctx.source, settings.limits),
+    decide: (ctx) => {
+      if (ctx.session === undefined) return { kind: 'error', error: errorReply('forbidden') };
+      const out = accounts.deleteAccount(ctx.session);
+      return out.ok ? { kind: 'success', status: 200, body: '{"deleted":true}', cookies: out.reply } : { kind: 'error', error: out.error };
+    },
+  },
   {
     // The public match config (spec 014 FR-413): credential-free, no query, no body; the service holds the rule (FR-421).
     method: 'GET',
@@ -486,12 +583,20 @@ export const productionRoutes = (service: MatchService, settings: ServerSettings
     method: 'POST',
     path: '/matches/:id/players',
     body: 'object',
+    // Spec 048 FR-829: a signed-in caller may leave the name out (the account's name is used).
+    session: true,
     shape: (ctx) => {
-      const read = readJoin(ctx.body);
+      // A session that could not be read is not "signed out": the join must not turn into an anonymous one or a missing name.
+      if (ctx.sessionFailed) return errorReply('unavailable');
+      const read = readJoin(joinBodyOf(ctx.body, ctx.session?.name));
       return read.ok ? undefined : read.error;
     },
     playerLimit: (ctx) => joinKeys(ctx.source, ctx.params.id as string, settings.limits),
-    decide: (ctx) => replyOf(service.join({ source: ctx.source, matchId: ctx.params.id as string, body: ctx.body }), 201, encodeJoinReply),
+    decide: (ctx) => replyOf(
+        service.join({ source: ctx.source, matchId: ctx.params.id as string, body: ctx.body, ...(ctx.session === undefined ? {} : { session: { discordId: ctx.session.discordId, name: ctx.session.name } }) }),
+        201,
+        encodeJoinReply,
+      ),
   },
   {
     method: 'POST',
@@ -549,7 +654,9 @@ const classOf = (method: string): RequestClass => (method === 'POST' ? 'command'
 
 export function createServer(options: ServerOptions): Server {
   const { service, settings, clock, log, streams } = options;
-  const router = createRouter(options.routes ?? productionRoutes(service, settings));
+  const accounts = options.accounts ?? DISABLED_ACCOUNTS;
+  const viewerOrigin = settings.accounts.signIn?.viewerOrigin;
+  const router = createRouter(options.routes ?? productionRoutes(service, settings, accounts));
   const table = credentialTable(settings);
   const limiter = createLimiter();
   const gauge = createGauge();
@@ -616,6 +723,11 @@ export function createServer(options: ServerOptions): Server {
     if (resolution.kind === 'method-not-allowed') return sendError(target, errorReply('method-not-allowed'), resolution.allow);
     if (resolution.kind === 'preflight') return sendPreflight(target);
     const { route, params, query } = resolution;
+    // Spec 048: an account route answers `sign-in-disabled` while sign-in is off (FR-816), whatever else the request holds.
+    if (route.signIn === true && !accounts.enabled) return sendError(target, errorReply('sign-in-disabled'));
+    // Stage 1 (session), only for a route that declares it: one indexed read of the cookie's digest; no cookie, no read.
+    const cookies = req.headers.cookie;
+    const read = route.session === true ? accounts.sessionOf(cookies) : ({ ok: true, session: undefined } as const);
 
     // 3. Body (a declared length over the limit is answered before anything is read), then the query.
     at.stage = 'body';
@@ -633,7 +745,7 @@ export function createServer(options: ServerOptions): Server {
       if (read.kind === 'aborted') return;
       if (read.kind === 'error') return sendError(target, read.error);
     }
-    const ctx: RouteContext = { params, query, body, token, lastEventId: req.headersDistinct['last-event-id'], identity, now, source: address };
+    const ctx: RouteContext = { params, query, body, token, lastEventId: req.headersDistinct['last-event-id'], identity, now, source: address, session: read.ok ? read.session : undefined, sessionFailed: !read.ok, cookies };
     const queryError = route.checkQuery?.(ctx);
     if (queryError !== undefined) return sendError(target, queryError);
 
@@ -641,6 +753,10 @@ export function createServer(options: ServerOptions): Server {
     at.stage = 'shape';
     const shapeError = route.shape?.(ctx);
     if (shapeError !== undefined) return sendError(target, shapeError);
+    // Spec 048 FR-833: a write that carries the session cookie must come from the viewer's origin; checked before authorization.
+    if (viewerOrigin !== undefined && isWrite(method) && carriesSession(cookies, SESSION_COOKIE) && !originAllowed(singleOrigin(req.headersDistinct.origin), viewerOrigin)) {
+      return sendError(target, errorReply('forbidden-origin'));
+    }
     at.stage = 'authorize';
     const authError = route.authorize?.(ctx);
     if (authError !== undefined) return sendError(target, authError);
@@ -665,7 +781,8 @@ export function createServer(options: ServerOptions): Server {
       at.lease = undefined; // the hub owns the response and the place now
       return;
     }
-    if (reply.kind === 'success') return sendSuccess(target, reply.status, reply.body);
+    if (reply.kind === 'success') return sendSuccess(target, reply.status, reply.body, reply.cookies);
+    if (reply.kind === 'redirect') return sendRedirect(target, reply.location, reply.cookies);
     if (reply.kind === 'file') return sendFile(target, reply.contentType, reply.body);
     return sendError(target, reply.error);
   };
