@@ -39,6 +39,8 @@ import {
   PAGE_LIMIT_MAX,
   DISCORD_NAMESPACE,
   PLAYER_NAMESPACE,
+  localPartOf,
+  namespaceOf,
   RANKING_ORDERS,
   RANKING_PERIODS,
   canonicalBody,
@@ -1442,7 +1444,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
       let scopeDigest: string;
       if (isPlayerCaller(client)) {
         checkPlayerCaller(client);
-        if (playerIdOf(PLAYER_NAMESPACE, body.playerId) !== client.playerId) return { ok: false, error: errorReply('forbidden') };
+        if (playerIdOf(namespaceOf(client.playerId), body.playerId) !== client.playerId) return { ok: false, error: errorReply('forbidden') };
         playerId = client.playerId;
         scopeDigest = client.tokenDigest;
       } else {
@@ -1460,7 +1462,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
         const now = wholeMs(clock.now());
         // Spec 018 FR-497: on a client-only match only a client credential of the owning namespace goes on. `forbidden` comes
         // before the memo (FR-301 puts it before `request-id-reused`), the cutoff and every stage rule, and stores nothing.
-        const allowed = submitPolicy(typeof matchId === 'string' ? store.getClientNamespace(matchId) : undefined, isPlayerCaller(client) ? { role: 'other' } : { role: 'client', namespace: client.namespace });
+        const allowed = submitPolicy(typeof matchId === 'string' ? store.getClientNamespace(matchId) : undefined, isPlayerCaller(client) ? { role: 'client', namespace: namespaceOf(client.playerId) } : { role: 'client', namespace: client.namespace });
         if (!allowed.ok) return { ok: false, error: allowed.error };
         // Spec 022 FR-531: a display name is for a client credential; a player token with one is refused (plan PD1) before the memo.
         const named = submissionName(isPlayerCaller(client) ? { role: 'other' } : { role: 'client', namespace: client.namespace }, body.name);
@@ -1506,7 +1508,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
         checkPlayerCaller(request.player);
         if (!isLocalId(request.playerId)) return { ok: false, error: errorReply('invalid-player-id', ['playerId']) };
         // A player reads its own predictions only (a malformed id first, then another player's id).
-        if (playerIdOf(PLAYER_NAMESPACE, request.playerId) !== request.player.playerId) return { ok: false, error: errorReply('forbidden') };
+        if (playerIdOf(namespaceOf(request.player.playerId), request.playerId) !== request.player.playerId) return { ok: false, error: errorReply('forbidden') };
         player = request.player.playerId;
       } else {
         if (!isNamespace(request.namespace)) throw new TypeError('the caller identity is a namespace');
@@ -1616,9 +1618,9 @@ export function createMatchService(options: ServiceOptions): MatchService {
         // A player: the namespace is the reserved one and the local id is its own, whatever the caller asked for.
         checkPlayerCaller(request.player);
         if (playerId !== undefined && !isLocalId(playerId)) return { ok: false, error: errorReply('invalid-player-id', ['playerId']) };
-        const own = request.player.playerId.slice(PLAYER_NAMESPACE.length + 1);
+        const own = localPartOf(request.player.playerId);
         if (playerId !== undefined && playerId !== own) return { ok: false, error: errorReply('forbidden') };
-        namespace = PLAYER_NAMESPACE;
+        namespace = namespaceOf(request.player.playerId);
         playerId = own;
       } else {
         namespace = request.namespace;

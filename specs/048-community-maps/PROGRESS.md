@@ -89,3 +89,13 @@
 - Store: `playerById`, `setPlayerToken` (+ fault wrapper); `insertPlayer` accepts token player ids. Test helper `helpers/account-flow.ts` (sign-in through the real routes).
 - Tests: new `http-join-session.test.ts` (12). Full suite: 7311 passed, 0 failed.
 - Untested: predictions with the web token (T10). Next: T10.
+
+## 2026-12-14 - M2 T10 predictions in owned matches (implementer, `medium-core`)
+- A match token of a web player predicts and reads its own predictions under its own namespace, not only `player:`: `submitterOf` (http/identity.ts) compares the local part of the token's player id; the service derives the player id and the namespace from the caller's id (`namespaceOf`/`localPartOf`) in `submit`, `ownPredictions` and `ownPredictionsPage`.
+- Submit policy (FR-497) for a token holder: its own namespace is the "client namespace", so a `discord:<id>` token passes in a `discord`-owned match and writes the same row as the bot's credential for that id (one player, versions 1, 2, 3 across both); a token of another namespace (`player:`) or a `discord:` token in a match owned by another client is `forbidden`. Name field for a token holder is still refused (names come from the join).
+- Tests: new `http-predict-session.test.ts` (7): open and owned match, change of mind, other local id forbidden, same player as the bot (reads both ways), leaderboard with the web player and a bot-only player, foreign namespace forbidden, public reads hold no username/avatar/plain Discord id (FR-842). Mutation proof: with the policy reverted to `other`, 2 of them fail. Full suite: 7317 passed; 1 load flake (`service-restart`) green alone.
+- Untested: the web UI (M3). Done criteria of T10 met.
+
+## 2026-12-14 - M2 handover
+- Branch `feat/048-community-maps-m1` (M2 continues on it; pushed). State: T8-T10 done and ticked; no PR opened; M3 not started. Next step: `strong` review of M2, then M3 (web account UI, `docs/deployment.md`, state docs).
+- Decisions for the reviewer: (1) `isJoinedPlayerId` stays `player:` only; new `isTokenPlayerId` for token holders, because the store uses the first to refuse client ids of that namespace; (2) a rejoin is allowed in any stage a join is, and ignores the cap; (3) a bot player (predictions, no `players` row) gets a row at its first web join: it then appears in the players list and a `player-joined` event is announced; (4) the join memo scope includes the account, so a replay returns the same token even if it was rotated in between by another tab (documented edge, same as any memoised join); (5) a web join reply to a `discord`-owned match carries `clientOnly: true`.
