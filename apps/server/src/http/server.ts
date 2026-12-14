@@ -586,6 +586,8 @@ export const productionRoutes = (service: MatchService, settings: ServerSettings
     // Spec 048 FR-829: a signed-in caller may leave the name out (the account's name is used).
     session: true,
     shape: (ctx) => {
+      // A session that could not be read is not "signed out": the join must not turn into an anonymous one or a missing name.
+      if (ctx.sessionFailed) return errorReply('unavailable');
       const read = readJoin(joinBodyOf(ctx.body, ctx.session?.name));
       return read.ok ? undefined : read.error;
     },

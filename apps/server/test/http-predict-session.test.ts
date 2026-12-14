@@ -85,6 +85,22 @@ describe('a web player token predicts (FR-832)', () => {
   });
 });
 
+describe('a rotated token (FR-830)', () => {
+  it('the previous token of a rejoined player is refused on a prediction, the new one is accepted', async () => {
+    const a = await start();
+    const match = await createOpen(a);
+    const session = await signInAs(a.h, a.discord, ANA);
+    const join = async (id: string): Promise<string> => ((await post(a, `/matches/${match.matchId}/players`, { requestId: id }, browser(session))).json() as { playerToken: string }).playerToken;
+    const oldToken = await join('j-1');
+    const newToken = await join('j-2');
+    begin(a, match);
+    const stale = await post(a, `/matches/${match.matchId}/predictions`, winner(ANA.id, 1), bearer(oldToken));
+    expect([stale.status, stale.text]).toStrictEqual([403, errorBody('forbidden')]);
+    const fresh = await post(a, `/matches/${match.matchId}/predictions`, winner(ANA.id, 1), bearer(newToken));
+    expect(fresh.status, fresh.text).toBe(200);
+  });
+});
+
 describe('a match owned by the discord namespace (FR-832)', () => {
   it('the web token and the bot predict for the same player: one row, the latest wins, the bot reads see it', async () => {
     const a = await start();
@@ -129,12 +145,19 @@ describe('a match owned by the discord namespace (FR-832)', () => {
     expect([refused.status, refused.text]).toStrictEqual([403, errorBody('forbidden')]);
   });
 
-  it('a match owned by another client stays closed to the discord token and to the discord client', async () => {
+  it('a match owned by another client stays closed to the discord client credential and to a discord token held there', async () => {
     const a = await start();
     const other = (await post(a, '/matches', creationBody('w-1', { joinPolicy: 'client' }), bearer(CLIENT_CREDENTIAL))).json() as { matchId: string; hostToken: string };
     begin(a, other);
-    const refused = await post(a, `/matches/${other.matchId}/predictions`, winner(ANA.id, 1), bearer(DISCORD_CREDENTIAL));
-    expect(refused.status).toBe(403);
+    const byClient = await post(a, `/matches/${other.matchId}/predictions`, winner(ANA.id, 1), bearer(DISCORD_CREDENTIAL));
+    expect([byClient.status, byClient.text]).toStrictEqual([403, errorBody('forbidden')]);
+    // A join cannot put a discord player in this match; a row written by hand shows the policy holds even then.
+    const token = 'D1scordD1scordD1scordD1scordD1sc';
+    a.h.base.store.transaction(() =>
+      a.h.base.store.insertPlayer({ matchId: other.matchId, playerId: `discord:${ANA.id}`, name: 'Ana', nameKey: 'ana', tokenDigest: credentialDigest(token), joinedSeq: 90, joinedMs: START_MS }),
+    );
+    const byToken = await post(a, `/matches/${other.matchId}/predictions`, winner(ANA.id, 1), bearer(token));
+    expect([byToken.status, byToken.text]).toStrictEqual([403, errorBody('forbidden')]);
   });
 });
 

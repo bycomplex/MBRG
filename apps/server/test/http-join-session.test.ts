@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../src/core/auth';
 import { credentialDigest } from '../src/service/ids';
+import { StoreError } from '../src/store/store';
 import { ANA, BEN, VIEWER, browser, signInAs, startWithAccounts } from './helpers/account-flow';
 import type { Accounts } from './helpers/account-flow';
 import { request } from './helpers/http-client';
@@ -95,6 +96,30 @@ describe('a join with a session (FR-829)', () => {
       expect([refused.status, refused.text]).toStrictEqual([403, errorBody('forbidden-origin')]);
     }
     expect(a.h.base.store.playerCount(matchId)).toBe(0);
+  });
+});
+
+describe('a session that cannot be read (storage failure)', () => {
+  it('a join is unavailable (503), with or without a name, and stores nothing; an anonymous join still works', async () => {
+    const a = await start();
+    const matchId = await createOpen(a);
+    const session = await signInAs(a.h, a.discord, ANA);
+    const store = a.h.base.store as { sessionByDigest: typeof a.h.base.store.sessionByDigest };
+    const original = store.sessionByDigest.bind(a.h.base.store);
+    store.sessionByDigest = () => {
+      throw new StoreError('store-failure', 'planted');
+    };
+    try {
+      for (const body of [{ requestId: 'j-1' }, { name: 'Anita', requestId: 'j-2' }]) {
+        const refused = await join(a, matchId, body, session);
+        expect([refused.status, refused.text], JSON.stringify(body)).toStrictEqual([503, errorBody('unavailable')]);
+      }
+      expect(a.h.base.store.playerCount(matchId)).toBe(0);
+      const anonymous = await join(a, matchId, { name: 'Zoe', requestId: 'j-3' });
+      expect((anonymous.json() as Joined).playerId).toMatch(/^player:/);
+    } finally {
+      store.sessionByDigest = original;
+    }
   });
 });
 

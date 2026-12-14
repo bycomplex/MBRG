@@ -99,3 +99,9 @@
 ## 2026-12-14 - M2 handover
 - Branch `feat/048-community-maps-m1` (M2 continues on it; pushed). State: T8-T10 done and ticked; no PR opened; M3 not started. Next step: `strong` review of M2, then M3 (web account UI, `docs/deployment.md`, state docs).
 - Decisions for the reviewer: (1) `isJoinedPlayerId` stays `player:` only; new `isTokenPlayerId` for token holders, because the store uses the first to refuse client ids of that namespace; (2) a rejoin is allowed in any stage a join is, and ignores the cap; (3) a bot player (predictions, no `players` row) gets a row at its first web join: it then appears in the players list and a `player-joined` event is announced; (4) the join memo scope includes the account, so a replay returns the same token even if it was rotated in between by another tab (documented edge, same as any memoised join); (5) a web join reply to a `discord`-owned match carries `clientOnly: true`.
+
+## 2026-12-14 - M2 review follow-ups (implementer, `medium-core`)
+- Finding 1: a join whose session read failed in storage is now `503 unavailable` (shape stage of `POST /matches/:id/players`), with or without `name`; it no longer turns into a 400 or an anonymous join. Test added (red without the line).
+- Finding 2: the test about a match owned by another client now says what it covers (the discord client credential, and a `discord:` token held there by hand: both `403 forbidden`); new HTTP test: the previous token of a rejoined player gets `403` on `POST /predictions`, the new one `200`.
+- Finding 3 (out of scope, info): `rankingNames` (`store/sqlite.ts`) reads `client_names` only, so a web-only player in a bot match (a `players` row, no client name) shows without a name in the community ranking. Candidate for a follow-up spec (the ranking should fall back to `players.name`).
+- Next: M3.
