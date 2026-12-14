@@ -103,6 +103,8 @@ export const withFaults = (store: Store, plan: FaultPlan): Store => {
     playerCount: (matchId) => store.playerCount(matchId),
     nameKeyTaken: (matchId, key) => store.nameKeyTaken(matchId, key),
     playerByTokenDigest: (matchId, tokenDigest) => store.playerByTokenDigest(matchId, tokenDigest),
+    playerById: (matchId, playerId) => store.playerById(matchId, playerId),
+    setPlayerToken: (matchId, playerId, tokenDigest) => (write(), store.setPlayerToken(matchId, playerId, tokenDigest)),
     playersAfter: (matchId, after, limit) => store.playersAfter(matchId, after, limit),
     playerNames: (matchId, ids) => store.playerNames(matchId, ids),
     getState: (matchId, round) => store.getState(matchId, round),

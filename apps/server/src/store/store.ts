@@ -351,6 +351,13 @@ export interface Store {
    * to the match. A value that is not a digest is a RangeError.
    */
   playerByTokenDigest(matchId: string, tokenDigest: string): StoredPlayer | undefined;
+  /** The player of a match with this id, or undefined (the id is `player:<local id>` or `discord:<snowflake>`). */
+  playerById(matchId: string, playerId: string): StoredPlayer | undefined;
+  /**
+   * Replaces the token digest of a player the match holds (spec 048 FR-830: the previous token stops working). A digest that is
+   * not 64 lowercase hexadecimal characters, a player the match does not hold or a call outside a transaction is `invalid-write`.
+   */
+  setPlayerToken(matchId: string, playerId: string, tokenDigest: string): void;
   /**
    * The players of a match with a join order above `after` (exclusive; from the start when absent), at most `limit`, in
    * join order. A page asks `limit + 1` to know whether another follows.

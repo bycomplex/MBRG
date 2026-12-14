@@ -80,3 +80,12 @@
 - `protocol/ids.ts`: `DISCORD_NAMESPACE`, `isDiscordPlayerId` (`discord:` + 17-20 digits), `isTokenPlayerId` (`player:` or `discord:`), `namespaceOf`, `localPartOf`. `isJoinedPlayerId` is unchanged (`player:` only), because the store uses it to refuse a client player id of that namespace. Join reply, players-list item and `player-joined` event now accept a token player id; the web's stored-token reader too.
 - Tests: new `token-player-id.test.ts`; `play-token.test.ts` case. Untested: server use of the id (T9/T10).
 - Next: T9 join with a session.
+
+## 2026-12-14 - M2 T9 join with a session (implementer, `medium-core`)
+- `POST /matches/:id/players` now reads the session (`session: true`). With a session: player id `discord:<id>`; the body's `name` may be left out (default = account name, `core/auth.ts joinBodyOf`, applied both in the shape stage and in the service); the name rules, cap and stage rules are the ones of any join. Signed out: unchanged (`player:` id, name required).
+- Rejoin (FR-830): if the match already holds `players` row `discord:<id>`, no second player: new token (`store.setPlayerToken`, the old digest is gone), same name, no event, no count change, no cap check (`core/lobby.ts rejoinDecision`: finished/halted/expired still refuse). A bot player with predictions but no `players` row (client names only) gets a row on its first web join, same id.
+- FR-843: `core/policy.ts joinPolicy(owner, signedIn)`: a session may join a match owned by `discord`; other owners and signed-out callers stay `joins-closed`; the join reply of an owned match carries `clientOnly: true`.
+- Memo scope of a join with a session includes the account (`join:<source>:<id>`): another account with the same request id is another join; the same account replays the same reply (the token too).
+- Store: `playerById`, `setPlayerToken` (+ fault wrapper); `insertPlayer` accepts token player ids. Test helper `helpers/account-flow.ts` (sign-in through the real routes).
+- Tests: new `http-join-session.test.ts` (12). Full suite: 7311 passed, 0 failed.
+- Untested: predictions with the web token (T10). Next: T10.

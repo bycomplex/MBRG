@@ -1,7 +1,7 @@
 // The SQLite adapter (spec 008 FR-291, FR-292; plan PD9, PD10): the only module that imports `node:sqlite`.
 // It does not depend on the ExperimentalWarning being printed: warnings.ts only hides it where Node prints it.
 import { DatabaseSync } from 'node:sqlite';
-import { isCommunityKey, isJoinedPlayerId, isLocalId, isPlayerId, isNamespace, NAMESPACE_SEPARATOR, PREDICTION_KINDS } from '@mbrg/protocol';
+import { isCommunityKey, isJoinedPlayerId, isLocalId, isPlayerId, isNamespace, isTokenPlayerId, NAMESPACE_SEPARATOR, PREDICTION_KINDS } from '@mbrg/protocol';
 import type { MatchEvent, MatchSummary, PredictionKind, PublicState, PublicVictim, Timing } from '@mbrg/protocol';
 import { MEMO_RETENTION_MS, type MemoScope } from '../core/memo';
 import type { StoredPrediction } from '../core/predictions';
@@ -727,7 +727,7 @@ export const openStore = (path: string): Store => {
     insertPlayer(player: NewPlayer): void {
       requireTransaction();
       if (!DIGEST.test(player.tokenDigest)) throw invalid('a player token is stored as a digest (64 lowercase hexadecimal characters)');
-      if (!isJoinedPlayerId(player.playerId)) throw invalid('a joined player id is player:<local id>');
+      if (!isTokenPlayerId(player.playerId)) throw invalid('a joined player id is player:<local id> or discord:<snowflake>');
       if (typeof player.name !== 'string' || player.name.length === 0 || typeof player.nameKey !== 'string' || player.nameKey.length === 0) throw invalid('a player has a name and a name key');
       if (!Number.isSafeInteger(player.joinedSeq) || player.joinedSeq < 1) throw invalid('a join order is a whole number from 1');
       checkInstant(player.joinedMs, 'a join instant');
@@ -755,6 +755,16 @@ export const openStore = (path: string): Store => {
       if (typeof tokenDigest !== 'string' || !DIGEST.test(tokenDigest)) throw new RangeError('a token digest is 64 lowercase hexadecimal characters');
       const row = one(READ_SQL.playerByTokenDigest, matchId, tokenDigest);
       return row === undefined ? undefined : playerOf(row);
+    },
+    playerById(matchId: string, playerId: string): StoredPlayer | undefined {
+      const row = one('SELECT player_id, name, joined_seq, joined_ms FROM players WHERE match_id = ? AND player_id = ?', matchId, playerId);
+      return row === undefined ? undefined : playerOf(row);
+    },
+    setPlayerToken(matchId: string, playerId: string, tokenDigest: string): void {
+      requireTransaction();
+      if (typeof tokenDigest !== 'string' || !DIGEST.test(tokenDigest)) throw invalid('a player token is stored as a digest (64 lowercase hexadecimal characters)');
+      if (one('SELECT 1 AS found FROM players WHERE match_id = ? AND player_id = ?', matchId, playerId) === undefined) throw invalid('the match does not hold this player');
+      guard(() => db.prepare('UPDATE players SET token_digest = ? WHERE match_id = ? AND player_id = ?').run(tokenDigest, matchId, playerId));
     },
     playersAfter(matchId: string, after: number | undefined, limit: number): StoredPlayer[] {
       if (after !== undefined && (!Number.isSafeInteger(after) || after < 0)) throw new RangeError('a players keyset is a join order of at least 0');

@@ -53,7 +53,7 @@ import {
 } from '@mbrg/protocol';
 import type { ErrorReply } from '@mbrg/protocol';
 import type { Clock } from '../clock';
-import { SESSION_COOKIE } from '../core/auth';
+import { SESSION_COOKIE, joinBodyOf } from '../core/auth';
 import { DISABLED_ACCOUNTS } from '../service/accounts';
 import type { AccountService } from '../service/accounts';
 import { CREATION_PATH } from '../service/matches';
@@ -583,12 +583,18 @@ export const productionRoutes = (service: MatchService, settings: ServerSettings
     method: 'POST',
     path: '/matches/:id/players',
     body: 'object',
+    // Spec 048 FR-829: a signed-in caller may leave the name out (the account's name is used).
+    session: true,
     shape: (ctx) => {
-      const read = readJoin(ctx.body);
+      const read = readJoin(joinBodyOf(ctx.body, ctx.session?.name));
       return read.ok ? undefined : read.error;
     },
     playerLimit: (ctx) => joinKeys(ctx.source, ctx.params.id as string, settings.limits),
-    decide: (ctx) => replyOf(service.join({ source: ctx.source, matchId: ctx.params.id as string, body: ctx.body }), 201, encodeJoinReply),
+    decide: (ctx) => replyOf(
+        service.join({ source: ctx.source, matchId: ctx.params.id as string, body: ctx.body, ...(ctx.session === undefined ? {} : { session: { discordId: ctx.session.discordId, name: ctx.session.name } }) }),
+        201,
+        encodeJoinReply,
+      ),
   },
   {
     method: 'POST',

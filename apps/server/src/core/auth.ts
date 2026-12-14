@@ -163,6 +163,17 @@ export function maxAgeSeconds(expiresMs: number, nowMs: number): number {
 }
 
 /** Whether a Discord user id is in the operator's admin list (FR-817). */
+/**
+ * The body of a join as the join reader should see it: a signed-in caller may leave the name out, and then the account's
+ * display name is the name (spec 048 FR-829). A body that already has a `name` member, is not a plain object, or comes from a
+ * signed-out caller is returned as it is, so every other refusal stays what it was.
+ */
+export function joinBodyOf(body: unknown, accountName: string | undefined): unknown {
+  if (accountName === undefined || typeof body !== 'object' || body === null || Array.isArray(body)) return body;
+  if (Object.prototype.hasOwnProperty.call(body, 'name')) return body;
+  return { ...body, name: accountName };
+}
+
 export const isAdmin = (adminIds: readonly string[], discordId: string): boolean => adminIds.includes(discordId);
 
 const NOT_NAME = /[^\p{L}\p{N} _.-]/gu;
