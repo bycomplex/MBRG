@@ -1,5 +1,5 @@
 # Spec 050 — Faction Flags
-Status: implemented 2026-12-16 (user: "si, apruebo"); `world-1815` flag mapping and its visual checks deferred by user decision 2026-12-16 because neither the map package nor its importer curation is in this repository
+Status: implemented 2026-12-16 (user: "si, apruebo") with `world-countries`; the `world-1815` flags and visual checks are deferred by user decision 2026-12-17 ("vale") to a small follow-up task that will bring the `world-1815` curation from production into this repository (FR-925 and the `world-1815` parts of NFR-267/done criteria belong to that follow-up)
 Tier: Full SDD (extends the map package presentation format and validation, map build/import tooling, server map-asset delivery and caching, and web viewer UI).
 Ids: FR-901..FR-927, NFR-260..NFR-269.
 
@@ -7,11 +7,11 @@ User decisions:
 - **D1 (Visual style — Option 3)**: Faction flags are displayed as a compact rectangular icon framed by a 2 px border in the faction's map colour, in the faction legend, the prediction choice chips, and the reveal duel callout. Eliminated factions in the legend show a desaturated flag. Factions or maps without a flag fall back to the faction colour swatch with no layout gap. **Amended 2026-12-16 (user):** the frame hugs each flag's own opaque proportions (computed once from the decoded atlas cell; up to 24×16 px inner in the HUD and 42×28 px in round captures) inside a fixed slot, so square (Switzerland), 2:1 (Australia) and pennant (Nepal) flags keep their own shape and transparent atlas padding is never inside the border.
 - **D2 (Real flags, preprocessed)**: Use real public-domain flags (e.g. Wikimedia Commons, with licence and attribution recorded), preprocessed offline at build/import time into small raster images (~64×42 px for 2× displays). Never serve raw third-party SVGs to clients.
 - **D3 (Optional per-faction data)**: Flags are optional per faction in the map package, designed so a future in-page map importer/editor can assign flags from a built-in catalogue or user uploads without changing the package format (the editor itself is out of scope here).
-- **D4 (Initial map coverage)**: Ship flags for `world-countries` and `world-1815` first. `spain-provinces` is deferred to a later content update; `spain-municipios` and `dev` stay without flags.
+- **D4 (Initial map coverage)**: Ship flags for `world-countries` in spec 050. `world-1815` is deferred (user decision 2026-12-17: "vale") to a small follow-up task that brings its curation from production into the repository; `spain-provinces` is deferred to a later content update; `spain-municipios` and `dev` stay without flags.
 - **D5 (Discord round captures — OQ1)**: On flagged maps, round captures (`round >= 1`) show the Option 3 flag for **both** the absorber and the annexed faction in the bottom caption bar (`[flag] <absorber> anexa [flag] <annexed>`), falling back to a colour swatch for an unflagged faction on mixed maps. Flagless maps, round 0, and full-map captures stay unchanged (byte-identical).
 - **D6 (Reveal duel callout — OQ2)**: The live viewer's reveal duel callout (`<victim> → <absorber>`) uses the same Option 3 flag icon (with colour-swatch fallback).
 - **D7 (Atlas format — OQ3)**: Format, validation, server, and viewer support both `flags.png` and `flags.webp`; spec 050 generates `flags.png` with zero new dependencies.
-- **D8 (`world-1815` coverage — OQ4)**: Assign flags only to sovereign states and major empires with verifiable public-domain circa-1815 flags; all other polities omit `flag` and use the aligned colour-swatch fallback.
+- **D8 (`world-1815` coverage — OQ4)**: Assign flags only to sovereign states and major empires with verifiable public-domain circa-1815 flags; all other polities omit `flag` and use the aligned colour-swatch fallback. **Deferred 2026-12-17 (user: "vale"):** these `world-1815` flags and their visual checks become a small follow-up task after spec 050 (ship with `world-countries` now; bring the `world-1815` curation from production into the repo there).
 
 ## Context and goal
 Today every faction in the viewer is identified only by its name and a small colour square. On maps with many real-world or historical states (`world-countries` with 193 factions, `world-1815` with 301), players scan long lists of names and prediction chips where colour squares repeat across the 20-colour palette and carry no immediate identity.
@@ -111,7 +111,8 @@ Goal: allow any map package to optionally attach preprocessed raster flags to so
 - **Stale cache after map update**: because the viewer requests `?v=<sha256>` from the verified `presentation.json`, updating a map's flags immediately busts browser and proxy caches.
 
 ## Out of scope
-- In-page map importer or map editor UI for picking or uploading flags (future spec; this spec only designs the package format so that editor can target it cleanly).
+- In-page map importer or map editor UI for picking or uploading flags (future spec; this spec only designs the package format so that the future editor can target it cleanly).
+- `world-1815` historical flags, its provenance/mapping and its mixed-map/capture visual checks: deferred by user decision 2026-12-17 ("vale") to a small follow-up task after spec 050, which will bring the `world-1815` curation from production into the repo and implement FR-925 and the `world-1815` parts of NFR-267/done criteria there.
 - Flags for `spain-provinces` (deferred to a small follow-up content update) and `spain-municipios` (8,778 municipalities; colour swatches remain).
 - Rendering flags directly on the WebGL map canvas (territories keep their solid faction colours and text labels).
 - Flag icons inside Discord text messages or Discord select menus (Discord API does not support arbitrary per-option images without custom server emojis).
@@ -119,9 +120,9 @@ Goal: allow any map package to optionally attach preprocessed raster flags to so
 
 ## Done criteria
 - All FRs (FR-901..FR-927) and NFRs (NFR-260..NFR-269) implemented and verified by passing tests.
-- Provenance manifest complete for every flag shipped in `world-countries` and `world-1815`.
-- `world-countries` and `world-1815` rebuilt deterministically and verified; `dev` and `spain-provinces` remain byte-identical.
-- Desktop and mobile visual checks reviewed (including before/after comparison), plus round capture caption screenshots for `world-countries` and `world-1815`.
+- Provenance manifest complete for every flag shipped in `world-countries` (`world-1815` provenance is part of the deferred follow-up task).
+- `world-countries` rebuilt deterministically and verified (`world-1815` rebuild belongs to the deferred follow-up task); `dev` and `spain-provinces` remain byte-identical.
+- Desktop and mobile visual checks reviewed (including before/after comparison), plus round capture caption screenshots for `world-countries` (`world-1815` mixed/eliminated and capture screenshots belong to the deferred follow-up task).
 - `npm run typecheck` and `npm test` pass green.
 
 ## Open questions
