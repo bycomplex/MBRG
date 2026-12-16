@@ -39,3 +39,8 @@
 
 ## 2026-12-16 — M1 review minors (strong review: approved with minors)
 - **Changed**: `checkFlagAtlasHeader` reads the VP8L length (`< 25`) before the signature byte, so a 20-byte VP8L is `atlas-truncated` like VP8; `declaredAtlas` runs `statSync` (`isFile()`, `size <= 2 MiB`) before `readFileSync`, so a directory or an oversized file is never read. Tests: a 20-byte VP8L case in `flag-atlas.test.ts`; `maps-flags-read.test.ts` wraps `node:fs` to prove the atlas of 2 MiB + is not read, exactly 2 MiB is, a directory is not. Shared re-pinned again with the official generator (only `flag-atlas.ts` changed) and the three pinned hashes of the JSON updated. T1-T4 marked done in `tasks-M1.md`.
+
+## 2026-12-16 — M2 T5: pure viewer flag helpers
+- **Changed**: `apps/web/src/core/flags.ts` (pure): `hasFlags`, `flagSlotMap` / `flagSlotOf` (a `flag` counts only when it is an integer slot of the descriptor), `flagSlotBox(descriptor, slot, w, h)` (background size/position strings, never `-0px`), `flagIconMode` (`flag` | `aligned-swatch` | `legacy-swatch`; a flagless map or an atlas that did not load is `legacy-swatch` for every faction, FR-917/FR-922), `FLAG_CELL_ASPECT`. Test: `apps/web/test/flags.test.ts` (18).
+- **Tests run**: `flags` + `purity` green; 12 mutants killed (one boundary test added); web typecheck green.
+- **Handover**: next T6 `readFlagAtlas` in `live-net.ts`.
