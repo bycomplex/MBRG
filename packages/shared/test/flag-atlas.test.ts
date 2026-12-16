@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLAG_ATLAS_MAX_BYTES, checkFlagAtlasHeader } from '../src/index';
+import { FLAG_ATLAS_MAX_BYTES, checkFlagAtlasHeader, isFlagsDescriptor } from '../src/index';
 import type { FlagsDescriptor } from '../src/index';
 
 const desc = (over: Partial<FlagsDescriptor> = {}): FlagsDescriptor => ({
@@ -220,5 +220,17 @@ describe('FR-907 NFR-261 the check is a pure function of its inputs', () => {
     const raw = new Uint8Array(100);
     raw.set(pngHead(256, 84), 17);
     expect(checkFlagAtlasHeader(raw.subarray(17, 17 + 33), desc())).toStrictEqual({ ok: true, value: { width: 256, height: 84 } });
+  });
+});
+
+describe('FR-906 isFlagsDescriptor', () => {
+  it('FR-906 accepts a valid descriptor and refuses non-objects, lists, extra and missing members', () => {
+    expect(isFlagsDescriptor(desc())).toBe(true);
+    for (const v of [null, undefined, 3, 'flags.png', [], [desc()], { ...desc(), extra: 1 }, { ...desc(), count: 0 }, { ...desc(), file: 'flags.svg' }]) {
+      expect(isFlagsDescriptor(v)).toBe(false);
+    }
+    const missing: Record<string, unknown> = { ...desc() };
+    delete missing.height;
+    expect(isFlagsDescriptor(missing)).toBe(false);
   });
 });

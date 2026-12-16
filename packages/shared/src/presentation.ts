@@ -2,6 +2,7 @@ import type { ValidationError } from './errors';
 import { factionOrder } from './faction-order';
 import { isValidId } from './ids';
 import { isValidColor, isValidName } from './names';
+import { isFlagsDescriptor } from './flag-atlas';
 import { PRESENTATION_KIND_ORDER } from './package-errors';
 import type { PresentationError, PresentationLocation } from './package-errors';
 import type { PresentationData, PresentationList } from './package-types';
@@ -12,33 +13,13 @@ import { validateMap } from './validate';
 const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 
+/** Spec 050 FR-905: a faction `flag` is an integer slot in [0, count - 1]. */
+const isSlot = (v: unknown, count: number): boolean => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < count;
+
 const ENTRY_FIELDS: Record<PresentationList, readonly string[]> = {
   factions: ['id', 'name', 'color', 'flag'],
   territories: ['id', 'name'],
 };
-
-const FLAG_FILES: readonly string[] = ['flags.png', 'flags.webp'];
-const FLAGS_FIELDS: readonly string[] = ['file', 'width', 'height', 'columns', 'count', 'sha256'];
-const SHA256_HEX = /^[0-9a-f]{64}$/;
-
-const intIn = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
-
-/** Spec 050 FR-906: the own members of the `flags` descriptor, all within the bounds; `count` for the slot check when valid. */
-function validFlags(v: unknown): v is Record<string, unknown> & { count: number } {
-  if (!isObject(v)) return false;
-  for (const field of Object.keys(v)) if (!FLAGS_FIELDS.includes(field)) return false;
-  const own = (k: string): unknown => (Object.hasOwn(v, k) ? v[k] : undefined);
-  const file = own('file');
-  if (typeof file !== 'string' || !FLAG_FILES.includes(file)) return false;
-  const width = own('width');
-  const height = own('height');
-  const columns = own('columns');
-  const count = own('count');
-  if (!intIn(width, 16, 128) || !intIn(height, 12, 96) || !intIn(columns, 1, 64) || !intIn(count, 1, 1024)) return false;
-  if (columns * width > 4096 || Math.ceil(count / columns) * height > 4096) return false;
-  const sha = own('sha256');
-  return typeof sha === 'string' && SHA256_HEX.test(sha);
-}
 
 /** Structural phase, FR-95..FR-99. Errors in emission order; `blocking` per FR-92 table. */
 function structuralErrors(data: Record<string, unknown>): {
@@ -65,7 +46,7 @@ function structuralErrors(data: Record<string, unknown>): {
   if (Object.hasOwn(data, 'flags')) {
     hasFlags = true;
     const flags: unknown = data.flags;
-    if (validFlags(flags)) flagCount = flags.count;
+    if (isFlagsDescriptor(flags)) flagCount = flags.count;
     else errors.push({ kind: 'invalid-flags' });
   }
 
@@ -101,7 +82,7 @@ function structuralErrors(data: Record<string, unknown>): {
       if (list === 'factions' && Object.hasOwn(e, 'flag')) {
         // FR-905: no descriptor -> flag-without-atlas; an invalid descriptor is reported once above, slots are not judged.
         if (!hasFlags) errors.push({ kind: 'flag-without-atlas', list, position, ...idData });
-        else if (flagCount !== undefined && !intIn(e.flag, 0, flagCount - 1)) {
+        else if (flagCount !== undefined && !isSlot(e.flag, flagCount)) {
           errors.push({ kind: 'invalid-flag', list, position, ...idData });
         }
       }

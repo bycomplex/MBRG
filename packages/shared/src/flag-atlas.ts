@@ -1,6 +1,33 @@
 import type { FlagsDescriptor } from './package-types';
 import type { Result } from './types';
 
+const FLAG_FILES: readonly string[] = ['flags.png', 'flags.webp'];
+const FLAGS_FIELDS: readonly string[] = ['file', 'width', 'height', 'columns', 'count', 'sha256'];
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+const intIn = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+/**
+ * Spec 050 FR-906: whether `v` is a `flags` descriptor with exactly its six own members, each within the bounds (file name,
+ * cell size, grid, count, digest). The one reading of the descriptor: `checkPresentation` and the server's package load use it.
+ */
+export function isFlagsDescriptor(v: unknown): v is FlagsDescriptor {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const o = v as Record<string, unknown>;
+  for (const field of Object.keys(o)) if (!FLAGS_FIELDS.includes(field)) return false;
+  const own = (k: string): unknown => (Object.hasOwn(v, k) ? o[k] : undefined);
+  const file = own('file');
+  if (typeof file !== 'string' || !FLAG_FILES.includes(file)) return false;
+  const width = own('width');
+  const height = own('height');
+  const columns = own('columns');
+  const count = own('count');
+  if (!intIn(width, 16, 128) || !intIn(height, 12, 96) || !intIn(columns, 1, 64) || !intIn(count, 1, 1024)) return false;
+  if (columns * width > 4096 || Math.ceil(count / columns) * height > 4096) return false;
+  const sha = own('sha256');
+  return typeof sha === 'string' && SHA256_HEX.test(sha);
+}
+
 /** Spec 050 FR-907: the largest flag atlas file, in bytes (2 MiB). */
 export const FLAG_ATLAS_MAX_BYTES = 2_097_152;
 

@@ -27,7 +27,7 @@ const ADDED_BY_003A = [
 ];
 
 // Runtime exports added by spec 050 (additive only, pinned).
-const ADDED_BY_050 = ['FLAG_ATLAS_MAX_BYTES', 'checkFlagAtlasHeader'];
+const ADDED_BY_050 = ['FLAG_ATLAS_MAX_BYTES', 'checkFlagAtlasHeader', 'isFlagsDescriptor'];
 
 describe('no regression', () => {
   it('NFR-22 the sim package exports exactly its pre-003a public surface plus the three of spec 008', () => {
