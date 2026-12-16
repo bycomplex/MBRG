@@ -23,3 +23,10 @@
 - Key lists now end with `avatar`: six existing tests that pinned the old lists (`encode*.test.ts`, `service-players.test.ts`, `hand-run-script.test.ts`) were updated to keep their intent; bytes without `avatar` are unchanged (new tests pin it).
 - Tests: `packages/protocol/test/avatar-profile.test.ts`. `npm run typecheck` clean; protocol, web, bot suites and the two touched server tests green.
 - **Branch**: `feat/049-avatars-profile-impl`. **State**: T1 done. **Next step**: T2 (schema v7 index, `accountAvatars`, `playerProfileData`, `core/profile.ts`).
+
+## 2026-12-16 — M1 T2 store v7, avatars lookup, profile aggregation (implementer, `medium-core`)
+- `store/schema.ts`: `SCHEMA_VERSION` 7, `SCHEMA_V7_ADDITIONS` = one index `results_by_player (player_id, match_id)`; `openStore` upgrades v1..v6 in one transaction (v6 only adds the index); `main.ts` self-check now says 7. Existing version-pinning tests (`store-open`, `store-upgrade-v3..v6`, `service-v1-database`) moved from 6 to 7 and "future version" from 7 to 8.
+- `Store.accountAvatars(discordIds)`: ONE statement per group of up to 1,000 distinct ids (`accountAvatarsSql`), only accounts with an avatar, by Discord id; `Store.playerProfileData(playerId)`: `READ_SQL.profileMatches` + `READ_SQL.profileTotals` (2 statements, 1 when the player has none), `stage = 'finished'` only, never records/predictions/states/events/secret. `withFaults` passes both through.
+- `core/profile.ts`: pure `profileOf(account, playerMatches, matchTotals)` (competition rank, wins = top total > 0 with ties, 0-point matches count, top-5 history order, `bestRank` omitted at 0 matches, inconsistent input is a RangeError).
+- Tests: `core-profile`, `store-profile` (avatars, finished-only, ordering, statement counts 2 with 10/300/+1,000 unrelated matches, plan through `results_by_player` with no SCAN, SQL scan), `store-upgrade-v7`. Typecheck clean; store, core-purity, protected-files, config-unchanged suites green.
+- **Branch**: `feat/049-avatars-profile-impl`. **State**: T2 done. **Next step**: T3 (enrich `players`, `leaderboard`, `player-joined` live and on replay with the live avatar).

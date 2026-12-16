@@ -1,12 +1,12 @@
 // Schema version 1 (spec 008 FR-291, plan section 4) and its additions of version 2 (spec 011 FR-391, plan section 3) and
 // version 3 (spec 018 FR-506, plan section 3), version 4 (spec 022 FR-536, plan section 4), version 5 (spec 024 FR-560) and
-// version 6 (spec 048 plan "Files": accounts, sessions and pending sign-ins).
+// version 6 (spec 048 plan "Files": accounts, sessions and pending sign-ins) and version 7 (spec 049 plan PD2: one index for the profile reads).
 // Instants are INTEGER milliseconds. The absorber and the pending state have no column outside `records` (plan PD11); no
 // column holds a credential text (PD12): the host token is stored as a digest and memo scopes are digests too.
 // Version 2 only ADDS tables: `matches` and every other table of version 1 keep their definition, so a file written by
 // the 008 code opens unchanged (no data migration).
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const TABLES = ['meta', 'matches', 'states', 'records', 'steps', 'predictions', 'results', 'events', 'memo', 'lobbies', 'players', 'client_matches', 'client_names', 'communities', 'accounts', 'sessions', 'pending_signins'] as const;
 
@@ -203,3 +203,10 @@ export const SCHEMA_V6_ADDITIONS: readonly string[] = [
   'CREATE INDEX IF NOT EXISTS sessions_by_expiry ON sessions (expires_ms)',
   'CREATE INDEX IF NOT EXISTS pending_signins_by_expiry ON pending_signins (expires_ms)',
 ];
+
+/**
+ * The storage of version 7 (spec 049 plan PD2): one index and no table, column or row. `results_by_player` lets the profile reads
+ * reach the result rows of one player through the player id (the primary key of `results` starts with the match). Idempotent, run
+ * inside the transaction of the version change.
+ */
+export const SCHEMA_V7_ADDITIONS: readonly string[] = ['CREATE INDEX IF NOT EXISTS results_by_player ON results (player_id, match_id)'];
