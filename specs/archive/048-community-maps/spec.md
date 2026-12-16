@@ -1,5 +1,5 @@
 # Spec 048 — Accounts (Discord sign-in)
-Status: implemented 2026-12-14 (code M1-M3 on `feat/048-community-maps-m1`; NFR-237 production hand run pending the user; archive at merge). Approved 2026-12-13 (user: "apruebo 048", OQ1 and OQ2 answered "ok" = the recommendations); amended the same day with FR-843 (clarification needed by FR-830 and the done criteria) and the FR-816 on/off rule of plan PD3, both confirmed by the user with the plan ("apruebo plan 048"; FR-843: "vale tio"; PD3: "ok")
+Status: implemented (merged in PR #122, `2b787e7`; NFR-237 production hand run passed 2026-12-15; archived in `specs/archive/048-community-maps`). Approved 2026-12-13 (user: "apruebo 048", OQ1 and OQ2 answered "ok" = the recommendations); amended the same day with FR-843 (clarification needed by FR-830 and the done criteria) and the FR-816 on/off rule of plan PD3, both confirmed by the user with the plan ("apruebo plan 048"; FR-843: "vale tio"; PD3: "ok")
 Tier: Full SDD (touches `apps/server` identity, persistence and secrets; `packages/protocol` wire types; `apps/web`). First spec of the community-maps scope (`scope.md`); 049 (uploaded maps), 050 (in-browser importer) and 051 (community catalog) build on it.
 Ids: FR-816..FR-843, NFR-231..NFR-237 (highest in use on main: FR-815, NFR-230).
 
