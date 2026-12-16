@@ -92,8 +92,8 @@ function readWebp(bytes: Uint8Array): Read {
   }
   if (is(VP8L_CHUNK)) {
     // Signature 0x2f, then 14 bits of width - 1 and 14 bits of height - 1 (little endian bit fields).
-    if (bytes[20] !== 0x2f) return badType;
     if (bytes.length < 25) return truncated;
+    if (bytes[20] !== 0x2f) return badType;
     const bits = u32le(bytes, 21);
     return { kind: 'size', size: { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 } };
   }

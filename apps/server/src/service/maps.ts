@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { MAP_FILE_NAMES, mapDigestBytes } from '@mbrg/protocol';
 import type { MapFileName } from '@mbrg/protocol';
-import { FLAG_FILE_NAMES, checkFlagAtlasHeader, isFlagsDescriptor, validateMap } from '@mbrg/shared';
+import { FLAG_ATLAS_MAX_BYTES, FLAG_FILE_NAMES, checkFlagAtlasHeader, isFlagsDescriptor, validateMap } from '@mbrg/shared';
 import type { FlagFileName, FlagsDescriptor } from '@mbrg/shared';
 import { sha256Bytes } from './ids';
 
@@ -86,7 +86,11 @@ function declaredAtlas(folder: string, presentation: Uint8Array): Declared {
   if (fixed === undefined) return { kind: 'invalid' };
   let bytes: Uint8Array;
   try {
-    bytes = Uint8Array.from(readFileSync(join(folder, fixed)));
+    // Look before reading: a directory or a file past the limit is refused without being read into memory (FR-907).
+    const path = join(folder, fixed);
+    const stat = statSync(path);
+    if (!stat.isFile() || stat.size > FLAG_ATLAS_MAX_BYTES) return { kind: 'invalid' };
+    bytes = Uint8Array.from(readFileSync(path));
   } catch {
     return { kind: 'invalid' };
   }

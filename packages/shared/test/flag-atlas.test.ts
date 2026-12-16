@@ -196,6 +196,7 @@ describe('FR-907 WebP atlas header', () => {
     ['VP8X cut one byte before the height', vp8x(256, 84).slice(0, 29)],
     ['first chunk header cut, RIFF size consistent', webp('VP8L', []).slice(0, 19).map((v, i) => (i === 4 ? 11 : v))],
     ['VP8 frame cut before the height, RIFF size consistent', webp('VP8 ', [0x10, 0x02, 0x00, 0x9d, 0x01, 0x2a, 0, 1, 84])],
+    ['VP8L chunk with an empty payload (20 bytes), RIFF size consistent', webp('VP8L', [])],
     ['VP8L cut before the size, RIFF size consistent', webp('VP8L', [0x2f, 0, 0, 0])],
     ['RIFF size claims more than present', webp('VP8L', [0x2f, ...le32(255 | (83 << 14))], 1000)],
   ])('FR-907 %s is atlas-truncated', (_label, bytes) => {
