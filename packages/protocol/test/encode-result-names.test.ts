@@ -62,7 +62,8 @@ describe('FR-257 (results encoders) the optional player name', () => {
 
   it('FR-257 (results encoders) name is the last key of each shape and is written only when present', () => {
     expect(PHASE_RESULT_KEYS.at(-1)).toBe('name');
-    expect(LEADERBOARD_ROW_KEYS.at(-1)).toBe('name');
+    // Spec 049 added the optional `avatar` after the name.
+    expect(LEADERBOARD_ROW_KEYS.at(-2)).toBe('name');
     expect(PLAYER_RESULTS_PAGE_KEYS.at(-1)).toBe('name');
     const item = { ...phase1.items[0]!, name: 'Ana' };
     expect(encodePhaseResults({ ...phase1, items: [item] })).toBe(

@@ -62,7 +62,8 @@ describe('the players list', () => {
     try {
       const { matchId, replies } = lobbyWithPlayers(h);
       const page = pageOf(h, matchId, 500);
-      for (const item of page.items) expect(Object.keys(item)).toStrictEqual([...PLAYER_LIST_ITEM_KEYS]);
+      // The avatar (spec 049) is present only for a Discord player with an account: these are `player:` players.
+      for (const item of page.items) expect(Object.keys(item)).toStrictEqual(PLAYER_LIST_ITEM_KEYS.filter((key) => key !== 'avatar'));
       const bytes = JSON.stringify(page);
       for (const r of replies) {
         expect(bytes).not.toContain(r.playerToken);

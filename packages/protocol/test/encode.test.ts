@@ -216,9 +216,9 @@ describe('the join reply and the players list item', () => {
   const joined: JoinReply = { playerId: 'player:Ab3_x-9.Qz1k', name: 'Ana Ruiz', playerToken: token, match: lobbyView };
   const item: PlayerListItem = { playerId: 'player:Ab3_x-9.Qz1k', name: 'Ana Ruiz', joinedSeq: 2 };
 
-  it('FR-384 the join reply keys are playerId, name, playerToken, match; the item keys are playerId, name, joinedSeq', () => {
+  it('FR-384 the join reply keys are playerId, name, playerToken, match; the item keys are playerId, name, joinedSeq and the optional avatar (spec 049)', () => {
     expect([...JOIN_REPLY_KEYS]).toStrictEqual(['playerId', 'name', 'playerToken', 'match']);
-    expect([...PLAYER_LIST_ITEM_KEYS]).toStrictEqual(['playerId', 'name', 'joinedSeq']);
+    expect([...PLAYER_LIST_ITEM_KEYS]).toStrictEqual(['playerId', 'name', 'joinedSeq', 'avatar']);
     // The token is the join reply's only credential; the list item carries none.
     expect(JOIN_REPLY_KEYS.filter((k) => /token/i.test(k))).toStrictEqual(['playerToken']);
     for (const key of PLAYER_LIST_ITEM_KEYS) expect(key).not.toMatch(/secret|token|credential|seed|password|digest|key/i);
@@ -251,7 +251,8 @@ describe('the join reply and the players list item', () => {
     }
     for (const key of PLAYER_LIST_ITEM_KEYS) {
       const { [key]: _gone, ...rest } = item;
-      expect(() => encodePlayerListItem(rest as never), `without ${key}`).toThrow(RangeError);
+      // The avatar is optional (spec 049): its absence is the old shape.
+      if (key !== 'avatar') expect(() => encodePlayerListItem(rest as never), `without ${key}`).toThrow(RangeError);
       expect(() => encodePlayerListItem({ ...item, [key]: null } as never), `null ${key}`).toThrow(RangeError);
     }
     expect(() => encodeJoinReply(Object.create(joined) as JoinReply)).toThrow(RangeError);
