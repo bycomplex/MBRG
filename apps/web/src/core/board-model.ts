@@ -243,6 +243,15 @@ export function boardOwnName(state: BoardState): string | undefined {
   return (state.data.tail[at - state.data.scored.length] as TailRow).name;
 }
 
+/** The avatar reference the list gives the viewer, or undefined when the list does not hold the row or has none. */
+export function boardOwnAvatar(state: BoardState): string | undefined {
+  const at = state.data.index.get(state.ui.me);
+  if (at === undefined) return undefined;
+  const scored = state.data.scored[at];
+  if (scored !== undefined) return scored.avatar;
+  return (state.data.tail[at - state.data.scored.length] as TailRow).avatar;
+}
+
 /** Something was read (or failed to be): the column has a board to show, even an empty one. */
 export const boardReady = (state: BoardState): boolean => state.data.scoredDone || state.data.scored.length > 0 || state.data.roster.length > 0 || state.ui.failed;
 

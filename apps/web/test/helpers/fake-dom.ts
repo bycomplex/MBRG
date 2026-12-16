@@ -14,11 +14,17 @@ export class FakeElement {
   autocomplete = '';
   maxLength = 0;
   id = '';
+  disabled = false;
   scrollTop = 0;
+  clientWidth = 0;
   clientHeight = 0;
   parentNode: FakeElement | undefined;
   children: FakeElement[] = [];
-  style: Record<string, string> = {};
+  style: Record<string, string> & { setProperty(name: string, value: string): void } = Object.assign({} as Record<string, string>, {
+    setProperty(this: Record<string, string>, name: string, value: string): void {
+      this[name] = value;
+    },
+  });
   dataset: Record<string, string> = {};
   readonly attributes = new Map<string, string>();
   private readonly listeners = new Map<string, ((event: unknown) => void)[]>();
@@ -88,6 +94,15 @@ export class FakeElement {
     this.children.unshift(...nodes);
   }
 
+  insertBefore(node: FakeElement, ref: FakeElement | null): FakeElement {
+    node.remove();
+    node.parentNode = this;
+    const at = ref === null ? -1 : this.children.indexOf(ref);
+    if (at === -1) this.children.push(node);
+    else this.children.splice(at, 0, node);
+    return node;
+  }
+
   remove(): void {
     const parent = this.parentNode;
     if (parent === undefined) return;
@@ -135,11 +150,24 @@ export class FakeElement {
 export class FakeDocument {
   /** Every element made, in order: a test counts `img` made to see whether a refresh recreated one. */
   readonly made: FakeElement[] = [];
+  readonly head = new FakeElement('head');
 
   createElement(tagName: string): FakeElement {
     const element = new FakeElement(tagName);
     this.made.push(element);
     return element;
+  }
+
+  createElementNS(_ns: string, tagName: string): FakeElement {
+    return this.createElement(tagName);
+  }
+
+  getElementById(id: string): FakeElement | null {
+    return this.head.all().find((e) => e.id === id) ?? this.made.find((e) => e.id === id) ?? null;
+  }
+
+  addEventListener(_type: string, _listener: (event: unknown) => void): void {
+    // No-op for tests that mount the HUD panel without firing document-level events.
   }
 
   made_(tagName: string): FakeElement[] {

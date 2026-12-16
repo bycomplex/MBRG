@@ -264,6 +264,7 @@ a.hud-btn { display: inline-flex; align-items: center; text-decoration: none; }
 /* the box is as tall as its text; the touch area is the box plus an invisible margin (44 px on the phone, FR-429) */
 .hud-playerchip::after { content: ''; position: absolute; left: -6px; right: -6px; top: -8px; bottom: -8px; }
 .hud[data-layout="phone"] .hud-playerchip::after { top: -13px; bottom: -13px; }
+.hud-chip-avatar { font-size: 11px; }
 .hud-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-chip-stats { flex: none; white-space: nowrap; }
 .hud-pop { position: absolute; right: 12px; top: 58px; z-index: 10; box-sizing: border-box; width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 70px); overflow-y: auto; padding: 12px 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--hud-gilt), 0 14px 36px rgba(0, 0, 0, 0.7); }

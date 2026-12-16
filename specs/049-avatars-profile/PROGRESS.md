@@ -56,3 +56,11 @@
 - `ui/live-panel-style.ts`: `.hud-avatar`, `.hud-avatar-initial`, `.hud-avatar-img`, and 4-column `.hud-boardrow` grid.
 - Tests: `avatar-lists.test.ts` (14, including 600-row virtualised ranking, zero `<img>` churn on 20 refreshes, scroll windowing, error fallback, pinned own row); updated 2 `toStrictEqual` expectations in `play-view.test.ts` for `BoardRowView.avatar`. Typecheck clean; all 155 web test files (2,395 tests) green.
 - **Branch**: `feat/049-avatars-profile-impl`. **State**: T6 done. **Next step**: T7 (in-match top bar player badge avatar).
+
+## 2026-12-16 — M2 T7 in-match top bar player badge avatar (implementer)
+- `core/board-model.ts`: exported `boardOwnAvatar(state)` returning the viewer's live avatar reference from the board when listed.
+- `core/play-view.ts`: added `chipAvatar: AvatarSpec | undefined` to `PlayHud` and optional `avatar?: string` to `PlayInput`; prefers live `boardOwnAvatar` once the viewer is listed (reflecting updates and immediate account deletion) and falls back to `input.avatar` before the board loads (also threaded to the pinned own row). Anonymous players always resolve to initial fallback.
+- `ui/play-session.ts`: reads `/me` once on start only for `discord:<snowflake>` players (never for anonymous `player:` visitors) to supply `accountAvatar` immediately before/without the player's board page.
+- `ui/live-panel.ts` + `ui/live-panel-style.ts`: added a 20 px `createAvatarNode` / `patchAvatarNode` slot (`.hud-chip-avatar`) inside `.hud-playerchip` on desktop and mobile; idempotent patching avoids `<img>` churn on 1 s HUD ticks, and error falls back to the initial.
+- Tests: `avatar-chip.test.ts` (9 tests covering `playHud`, `createPlaySession`, and desktop + mobile `createLivePanel` DOM/error/no-churn/anonymous behavior). `npm run typecheck` clean; 10 affected web test files (218 tests) green.
+- **Branch**: `feat/049-avatars-profile-impl`. **State**: T7 done (all M2 tasks T5–T7 implemented). **Next step**: capture desktop + mobile before/after screenshots under `.claude/review/049-m2/`, post slider widgets, run full `npm test` + `npm run typecheck`, and stop for `strong` review.

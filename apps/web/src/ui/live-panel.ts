@@ -35,6 +35,7 @@ import type { PlayHud, PredictView, WinnersLine } from '../core/play-view';
 import type { ResultView } from '../core/results-model';
 import type { BoardView } from '../core/board-model';
 import type { ScreenRect } from '../core/reveal-camera';
+import { createAvatarNode, patchAvatarNode } from './avatar';
 import { createBoardPanel, type BoardPanel } from './board-panel';
 import { buildBrandLogo } from './brand-logo-svg';
 import { STRINGS, fillTemplate } from '../core/strings';
@@ -43,6 +44,9 @@ import { PANEL_CSS } from './live-panel-style';
 
 /** How many factions the list shows before "ver todas" (FR-361). */
 const LIST_LIMIT = 12;
+/** Spec 049 FR-847: side in CSS pixels of the avatar inside the top bar player chip. */
+export const CHIP_AVATAR_PX = 20;
+const CHIP_AVATAR_LOOK = 'hud-chip-avatar';
 
 export interface LivePanelHandlers {
   onNavigate(action: NavAction): void;
@@ -217,6 +221,8 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
     }
   }, 'hud-playerchip');
   chipButton.hidden = true;
+  const chipAvatar = createAvatarNode(document, { url: undefined, initial: '' }, { px: CHIP_AVATAR_PX, className: CHIP_AVATAR_LOOK });
+  chipButton.append(chipAvatar);
   const chipName = el('span', 'hud-chip-name', chipButton);
   const chipStats = el('span', 'hud-chip-stats', chipButton);
 
@@ -942,6 +948,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
       renderChronicle(hud.chronicle, hud.play?.winners, hud.chronicleLoading === true);
       const chip = hud.play?.chip;
       chipButton.hidden = chip === undefined;
+      if (hud.play?.chipAvatar !== undefined) patchAvatarNode(chipAvatar, hud.play.chipAvatar);
       chipName.textContent = hud.play?.chipParts?.name ?? '';
       chipStats.textContent = hud.play?.chipParts?.stats ?? '';
       chipButton.setAttribute('aria-label', chip === undefined ? '' : `${chip}. ${STRINGS.personalTitle}`);

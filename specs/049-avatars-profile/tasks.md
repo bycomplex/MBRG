@@ -37,7 +37,7 @@ Rules: tests first (red), then code; `npm test` + `npm run typecheck` green befo
   - Ensure `board-panel.ts` patches avatar slots in place on virtual scroll and per-second updates without recreating unchanged `<img>` nodes.
   - Done when: unit tests cover lobby + ranking rendering with mixed Discord avatars and anonymous initial fallbacks, including a 500+ row ranking test verifying virtualisation and zero `<img>` churn on refresh.
 
-- [ ] **T7. Render avatar in in-match top bar player badge.** FR-847..FR-851
+- [x] **T7. Render avatar in in-match top bar player badge.** FR-847..FR-851
   - Thread the signed-in player's avatar into the in-match top bar player chip (`core/play-view.ts`, `ui/live-panel.ts`, `ui/play-session.ts`, `ui/play-main.ts`) on desktop and mobile viewports, with initial fallback for anonymous/no-avatar players.
   - Done when: unit tests verify top bar badge renders Discord avatar when present and initial fallback otherwise without breaking anonymous play.
 
