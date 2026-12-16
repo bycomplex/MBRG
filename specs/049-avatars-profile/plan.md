@@ -1,6 +1,6 @@
 # Plan 049 — Discord Avatars and Player Profile
 
-Status: draft (awaiting approval). Covers FR-844..FR-864, NFR-238..NFR-244.
+Status: approved 2026-12-16 (user: "Sí, apruebo"). Covers FR-844..FR-864, NFR-238..NFR-244.
 Three milestones: **M1** Protocol + Server (`medium-core`), **M2** Web avatars (`medium-ui`), **M3** Web Profile Variant A + visual verification (`medium-ui`).
 
 ## Files and responsibilities
