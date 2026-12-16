@@ -8,6 +8,7 @@ import type { Me } from '@mbrg/protocol';
 import { STRINGS, fillTemplate } from '../core/strings';
 import type { PlayNet } from './live-net';
 import { button, h } from './play-dom';
+import { openProfileModal } from './profile-modal';
 
 const TITLE_ID = 'account-dialog-title';
 const TEXT_ID = 'account-dialog-text';
@@ -109,6 +110,11 @@ export function mountAccount(parent: HTMLElement, deps: AccountDeps): void {
       setOpen(true);
       document.addEventListener('click', outside);
       document.addEventListener('keydown', escape);
+    });
+    item(STRINGS.accountProfile, () => {
+      closeMenu();
+      say(undefined);
+      openProfileModal({ net: deps.net, host: root, trigger: chip });
     });
     item(STRINGS.accountSignOut, () => {
       closeMenu();

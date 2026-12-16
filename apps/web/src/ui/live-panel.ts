@@ -84,6 +84,8 @@ export interface PlayHandlers {
   onWinnersPage(key: string, delta: number): void;
   /** FR-397: fills the box of the personal link (once, when the player chip is first opened). */
   fillPersonal(parent: HTMLElement): void;
+  /** Spec 049 FR-859: opens the signed-in user's profile modal without interrupting the stream; absent for anonymous players. */
+  onProfile?(host: HTMLElement, trigger: HTMLElement): void;
 }
 
 /** What the HUD shows besides the panel view. */
@@ -217,6 +219,13 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
     personal.hidden = !personal.hidden;
     if (!personal.hidden && !personalFilled) {
       personalFilled = true;
+      if (handlers.play?.onProfile !== undefined) {
+        const openProfile = handlers.play.onProfile;
+        button(personal, STRINGS.accountProfile, () => {
+          personal.hidden = true;
+          openProfile(root, chipButton);
+        }, 'hud-btn primary hud-pop-profile');
+      }
       handlers.play?.fillPersonal(personal);
     }
   }, 'hud-playerchip');
@@ -948,7 +957,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
       renderChronicle(hud.chronicle, hud.play?.winners, hud.chronicleLoading === true);
       const chip = hud.play?.chip;
       chipButton.hidden = chip === undefined;
-      if (hud.play?.chipAvatar !== undefined) patchAvatarNode(chipAvatar, hud.play.chipAvatar);
+      patchAvatarNode(chipAvatar, hud.play?.chipAvatar ?? { url: undefined, initial: '' });
       chipName.textContent = hud.play?.chipParts?.name ?? '';
       chipStats.textContent = hud.play?.chipParts?.stats ?? '';
       chipButton.setAttribute('aria-label', chip === undefined ? '' : `${chip}. ${STRINGS.personalTitle}`);

@@ -45,6 +45,7 @@ import { STRINGS } from '../core/strings';
 import type { PlayNet } from './live-net';
 import type { PlayHandlers } from './live-panel';
 import { personalBlock } from './play-join';
+import { openProfileModal } from './profile-modal';
 
 export interface PlaySessionDeps {
   readonly matchId: string;
@@ -214,6 +215,13 @@ export function createPlaySession(deps: PlaySessionDeps): PlaySession {
       fillPersonal: (parent) => {
         if (deps.player !== undefined) personalBlock(parent, deps.pageUrl, deps.matchId, deps.player);
       },
+      ...(deps.player !== undefined && discordIdOf(deps.player.playerId) !== undefined
+        ? {
+            onProfile: (host: HTMLElement, trigger: HTMLElement) => {
+              openProfileModal({ net: deps.net, host, trigger });
+            },
+          }
+        : {}),
     },
     view(next, at, tour) {
       model = next;

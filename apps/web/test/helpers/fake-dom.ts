@@ -151,6 +151,7 @@ export class FakeDocument {
   /** Every element made, in order: a test counts `img` made to see whether a refresh recreated one. */
   readonly made: FakeElement[] = [];
   readonly head = new FakeElement('head');
+  private readonly listeners = new Map<string, ((event: unknown) => void)[]>();
 
   createElement(tagName: string): FakeElement {
     const element = new FakeElement(tagName);
@@ -166,8 +167,20 @@ export class FakeDocument {
     return this.head.all().find((e) => e.id === id) ?? this.made.find((e) => e.id === id) ?? null;
   }
 
-  addEventListener(_type: string, _listener: (event: unknown) => void): void {
-    // No-op for tests that mount the HUD panel without firing document-level events.
+  addEventListener(type: string, listener: (event: unknown) => void): void {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
+
+  removeEventListener(type: string, listener: (event: unknown) => void): void {
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter((fn) => fn !== listener));
+  }
+
+  dispatch(type: string, event: unknown = {}): void {
+    for (const listener of [...(this.listeners.get(type) ?? [])]) listener(event);
+  }
+
+  listenerCount(type: string): number {
+    return (this.listeners.get(type) ?? []).length;
   }
 
   made_(tagName: string): FakeElement[] {

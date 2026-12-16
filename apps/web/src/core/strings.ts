@@ -381,6 +381,7 @@ export const STRINGS = {
   accountSignIn: 'Entrar con Discord',
   joinTextAccount: 'Entrarás con tu cuenta de Discord y aparecerás con este nombre en la clasificación.',
   accountMenuLabel: 'Cuenta de {name}',
+  accountProfile: 'Mi perfil',
   accountSignOut: 'Cerrar sesión',
   accountDelete: 'Borrar cuenta',
   accountDeleteTitle: '¿Borrar tu cuenta?',
@@ -392,6 +393,9 @@ export const STRINGS = {
   accountActionFailed: 'No se ha podido completar la acción. Vuelve a intentarlo.',
   accountSignInFailed: 'No se ha podido iniciar sesión con Discord. Sigues sin sesión; puedes volver a intentarlo.',
   // Player profile (spec 049 FR-859..FR-863).
+  profileTitle: 'Mi perfil',
+  profileClose: 'Cerrar perfil',
+  profileCloseIcon: '×',
   profileMonths: 'ene,feb,mar,abr,may,jun,jul,ago,sep,oct,nov,dic',
   profileDash: '—',
   profileLoading: 'Cargando perfil…',

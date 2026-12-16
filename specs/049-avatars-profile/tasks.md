@@ -48,7 +48,7 @@ Rules: tests first (red), then code; `npm test` + `npm run typecheck` green befo
   - Create pure `apps/web/src/core/profile-view.ts` (accuracy %, member-since date, match finish date, average points, empty/loading/error view states) and add all new Spanish UI strings to `apps/web/src/core/strings.ts`.
   - Done when: unit tests cover `profile-view.ts` (0 matches, populated matches, 0-point matches, missing map fallback) and `PlayNet.profile()` decode/error handling; language/strings scans pass.
 
-- [ ] **T9. Profile Variant A modal / mobile bottom sheet and `Mi perfil` entry points.** FR-859..FR-863, NFR-244
+- [x] **T9. Profile Variant A modal / mobile bottom sheet and `Mi perfil` entry points.** FR-859..FR-863, NFR-244
   - Create `apps/web/src/ui/profile-modal.ts` and styles in `account-style.ts`: desktop modal / mobile bottom sheet, `role="dialog"`, `aria-modal="true"`, backdrop + `Escape` + close button dismissal with focus restoration, loading / error+retry / empty states, 4 metric cards, and recent-match rows with cached map thumbnails via `loadMapPreview`.
   - Wire `Mi perfil` into `ui/account-control.ts` (above `Cerrar sesión`) and into the signed-in top bar badge in Lobby (`ui/play-lobby.ts`) and Match (`ui/live-panel.ts`, `ui/play-main.ts`) without interrupting the live stream.
   - Done when: DOM tests verify opening/closing, focus restoration, loading/retry/empty states, map thumbnail hookup, and uninterrupted stream state.

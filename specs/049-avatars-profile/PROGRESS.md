@@ -71,3 +71,10 @@
 - `core/strings.ts`: added Spanish profile strings using allowlisted placeholders only.
 - Tests: `profile-view.test.ts` (4), `profile-net.test.ts` (2); `strings-language.test.ts` (10) and `npm run typecheck` green.
 - **Branch**: `feat/049-avatars-profile-impl`. **State**: T8 done. **Next step**: T9 (Profile Variant A modal / mobile bottom sheet, `Mi perfil` entry points, and M2 review findings).
+
+## 2026-12-16 — M3 T9 Profile Variant A modal / mobile bottom sheet and entry points (implementer)
+- `ui/profile-modal.ts` (new) + `ui/account-style.ts` + `core/strings.ts`: Profile Variant A centred modal on desktop and bottom sheet on phone (`role="dialog"`, `aria-modal="true"`, `aria-labelledby`), backdrop / `Escape` / close button dismissal with focus restoration, loading / error + retry / empty states, 4 metric cards, and recent-match rows with cached map thumbnails via `loadMapPreview`.
+- Entry points: `ui/account-control.ts` (`Mi perfil` above `Cerrar sesión`), `ui/play-lobby.ts` (signed-in top bar badge opening `Mi perfil` without closing lobby stream), `ui/play-session.ts` + `ui/live-panel.ts` (`Mi perfil` in top bar chip popover for `discord:` players only, leaving anonymous play and live stream uninterrupted).
+- M2 review findings addressed: reduced phone `.hud-playerchip` horizontal padding to `2px 6px` (`gap: 4px`) in `ui/live-panel-style.ts`; cleared `chipAvatar` slot when `hud.play?.chipAvatar` becomes `undefined` in `ui/live-panel.ts`.
+- Tests: `profile-modal.test.ts` (7 tests) + 9 affected test files (155 tests) + `npm run typecheck` green.
+- **Branch**: `feat/049-avatars-profile-impl`. **State**: T9 done. **Next step**: T10 (desktop + mobile screenshots under `.claude/review/049-m3/`, before/after sliders, full `npm run typecheck` + `npm test`, update `spec.md`, `MEMORY.md`, `docs/board.md`).
