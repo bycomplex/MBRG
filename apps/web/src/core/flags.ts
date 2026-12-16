@@ -42,7 +42,7 @@ export type FlagIconMode = 'flag' | 'aligned-swatch' | 'legacy-swatch';
  * icon, so names stay aligned) for an unflagged faction of a map that has flags; `legacy-swatch` (the unchanged 12 x 12 square) on a
  * flagless map and, when the atlas could not be loaded, for every faction.
  */
-export function flagIconMode(presentation: PresentationData, factionId: number, atlasLoaded: boolean): FlagIconMode {
+export function flagIconMode(presentation: PresentationData, factionId: number, atlasLoaded: boolean, slots?: ReadonlyMap<number, number>): FlagIconMode {
   if (!hasFlags(presentation) || !atlasLoaded) return 'legacy-swatch';
-  return flagSlotMap(presentation).has(factionId) ? 'flag' : 'aligned-swatch';
+  return (slots ?? flagSlotMap(presentation)).has(factionId) ? 'flag' : 'aligned-swatch';
 }

@@ -371,7 +371,7 @@ describe('atlas URL lifecycle and wiring', () => {
   it('FR-916 the live scene loads the atlas once and hands its Blob URL to the panel; the panel uses the shared icon builder', () => {
     const liveMain = liveMainSource.replace(/\/\/.*$/gm, '');
     expect(liveMain).toMatch(/loadFlagAtlas\(net, match\.mapId, presentation\)/);
-    expect(liveMain).toMatch(/URL\.createObjectURL\(new Blob\(\[atlas\.bytes as BlobPart\]/);
+    expect(liveMain).toContain('prepareFlagAtlas(atlas)');
     expect(liveMain).toMatch(/panel\.setFlagAtlas\(/);
     expect(livePanelSource.replace(/\/\/.*$/gm, '')).toContain("from './flag-icon'");
     expect(flagIconSource).toContain('flagIcon(');

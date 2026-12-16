@@ -39,6 +39,7 @@ import { watchMotion } from './motion';
 import { attachInput } from './input';
 import { pageServerOrigin } from './live-config';
 import { loadFlagAtlas } from './flag-atlas';
+import { prepareFlagAtlas } from './flag-image';
 import { createLiveNet, createPlayNet } from './live-net';
 import type { MapFiles } from './live-net';
 import { createLivePanel, showCard } from './live-panel';
@@ -242,11 +243,16 @@ export function startLiveScene(matchId: string, player?: PlayerCredentials, spec
       panel.showMessages(address.problems.map((problem) => liveProblemMessage(problem, address.round)));
       built = { pkg, map, presentation, colors: colors.value, address, factions: presentation.factions.map((f) => ({ id: f.id, name: f.name })), panel };
       // Spec 050 FR-916, FR-917: one verified atlas request for a flagged map, after the match is on screen (never blocking it); a
-      // flagless map makes no request, and a failed atlas leaves the panel on its legacy swatches.
-      void loadFlagAtlas(net, match.mapId, presentation).then((atlas) => {
-        if (atlas === undefined || built?.panel !== panel) return;
-        const mime = atlas.descriptor.file === 'flags.webp' ? 'image/webp' : 'image/png';
-        panel.setFlagAtlas(URL.createObjectURL(new Blob([atlas.bytes as BlobPart], { type: mime })));
+      // flagless map makes no request, and a missing, undecodable or failed atlas leaves the panel on its legacy swatches.
+      void loadFlagAtlas(net, match.mapId, presentation).then(async (atlas) => {
+        if (atlas === undefined) return;
+        const url = await prepareFlagAtlas(atlas);
+        if (url === undefined) return;
+        if (built?.panel !== panel) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        panel.setFlagAtlas(url);
       });
       return { ok: true, round: address.round };
     },

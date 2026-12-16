@@ -18,6 +18,7 @@ import { THEME } from '../core/theme';
 import { probeCapabilities } from '../render/renderer';
 import { buildCaption } from './capture-caption';
 import { loadCapture, readCaptureAtlas } from './capture-load';
+import { prepareFlagAtlas } from './flag-image';
 import { pageServerOrigin } from './live-config';
 import { createLiveNet } from './live-net';
 import { createFrameLoop } from './frame-loop';
@@ -62,13 +63,10 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   await font;
   const colors = assignFactionColors(map, presentation, THEME);
   if (!colors.ok) return false;
-  // Spec 050 FR-927: the flag atlas once, only for a round capture of round >= 1 of a flagged map; a failure draws without it.
+  // Spec 050 FR-927: the flag atlas once, only for a round capture of round >= 1 of a flagged map; the decode finishes before
+  // the frame is painted so it never competes with the two rAF of `painted()` under SwiftShader, and a failure draws without it.
   const atlas = await readCaptureAtlas(net, request, data.match.mapId, presentation);
-  let atlasUrl: string | undefined;
-  if (atlas !== undefined) {
-    const mime = atlas.descriptor.file === 'flags.webp' ? 'image/webp' : 'image/png';
-    atlasUrl = URL.createObjectURL(new Blob([atlas.bytes as BlobPart], { type: mime }));
-  }
+  const atlasUrl = atlas === undefined ? undefined : await prepareFlagAtlas(atlas);
   const owners = ownersOf(data.state.owners);
   const absorber = data.record === undefined ? undefined : factionIndexOf(map).get(data.record.absorber);
   const marks = captureMarks(request.round, absorber);
