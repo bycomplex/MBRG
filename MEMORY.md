@@ -2,7 +2,7 @@
 Durable decisions, limits and lessons; no per-task diary (that is `specs/<id>/PROGRESS.md`; live work is `docs/board.md`). Area lessons: `docs/lessons/{web,bot,server,map}.md`. Keep <= ~4 KB.
 
 ## State
-Specs 001-048 implemented; 048 (accounts: Discord sign-in, `discord:<id>` web players) code-complete on `feat/048-community-maps-m1` (M1-M3), PR and the production hand run (NFR-237: Discord app + Coolify env, `docs/deployment.md` "Accounts") pending. Spec 050 (faction flags) final strong review passed on `feat/050-faction-flags-impl`, PR into `main` awaiting user approval (spec archived in `specs/archive/050-faction-flags`): `world-countries` has its real flag atlas; `world-1815` mapping and visuals are a follow-up task on `docs/board.md`.
+Specs 001-048 implemented (048: Discord sign-in, `discord:<id>` web players, live in production; PR #122 `2b787e7`). Spec 050 (faction flags) final strong review passed on `feat/050-faction-flags-impl`, PR #126 open and awaiting user approval (spec archived in `specs/archive/050-faction-flags`): `world-countries` has its real flag atlas; `world-1815` mapping and visuals are a follow-up task on `docs/board.md`. Branch from `main`, PR into `main`.
 Production: Coolify project `factionfall`, https://factionfall.bycomplex.dev (server under `/api`, bot worker, 5 maps; imported maps on the server volume): `docs/deployment.md`. Private for now: viewer and `/api` allow only listed IPs ("Access restriction" there).
 Predefined maps: `maps/spain-provinces` (52 provinces), `maps/world-countries` (193 countries, 8 sea zones, Robinson; data in `tools/build-map/data/world-countries/`).
 Next: viewer follow-ups V3, in-page map importer, painted-image importer (route A), replay of finished matches (`docs/board.md`).

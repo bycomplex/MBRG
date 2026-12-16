@@ -45,16 +45,22 @@ export function showJoin(deps: JoinDeps): void {
     linkRow(card, STRINGS.shareLabel, matchLink(deps.pageUrl, deps.matchId), STRINGS.shareCopy);
   }
   const form = h('form', 'hud-form', card) as HTMLFormElement;
-  const input = h('input', 'hud-input', form) as HTMLInputElement;
-  input.type = 'text';
-  input.name = 'name';
-  input.autocomplete = 'off';
-  input.maxLength = 48;
-  input.setAttribute('aria-label', STRINGS.joinName);
-  input.placeholder = STRINGS.joinName;
+  let input: HTMLInputElement | undefined;
   if (deps.account !== undefined) {
-    input.value = deps.account;
-    input.readOnly = true;
+    // Render static text rather than an <input> so no browser, mobile keyboard or autofill can edit or delete the account name.
+    const field = h('div', 'hud-input hud-input-readonly', form);
+    field.setAttribute('role', 'textbox');
+    field.setAttribute('aria-readonly', 'true');
+    field.setAttribute('aria-label', STRINGS.joinName);
+    field.textContent = deps.account;
+  } else {
+    input = h('input', 'hud-input', form) as HTMLInputElement;
+    input.type = 'text';
+    input.name = 'name';
+    input.autocomplete = 'off';
+    input.maxLength = 48;
+    input.setAttribute('aria-label', STRINGS.joinName);
+    input.placeholder = STRINGS.joinName;
   }
   const submit = h('button', 'hud-btn primary', form) as HTMLButtonElement;
   submit.type = 'submit';
@@ -88,7 +94,7 @@ export function showJoin(deps: JoinDeps): void {
       void deps.net.joinAsAccount(deps.matchId, accountRequestId).then(arrived);
       return;
     }
-    const checked = checkName(input.value);
+    const checked = checkName(input?.value ?? '');
     if (!checked.ok) {
       problem.textContent = checked.sentence;
       return;
