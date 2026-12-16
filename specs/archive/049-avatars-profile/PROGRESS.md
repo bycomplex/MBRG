@@ -84,3 +84,9 @@
 - Docs updated: `specs/049-avatars-profile/spec.md` (`Status: implemented`), `MEMORY.md`, `docs/board.md`, `specs/049-avatars-profile/tasks.md` (T1–T10 all `[x]`). No new runtime dependencies added (NFR-241).
 - Verification: full `npm run typecheck` and `npm test` executed at end of M3.
 - **Branch**: `feat/049-avatars-profile-impl`. **State**: M3 (T8–T10) complete; all tasks T1–T10 done. **Next step**: final `strong` review, then archive spec and open PR to `main`.
+
+## 2026-12-17 — Pre-PR polish and archive (implementer)
+- Archived `specs/049-avatars-profile/` to `specs/archive/049-avatars-profile/`; updated `docs/board.md` and `MEMORY.md`.
+- `ui/profile-modal.ts`: added `Tab` / `Shift+Tab` focus trap inside `.profile-dialog` (`focusablesOf`).
+- `test/profile-modal.test.ts`: added tests for modal Tab/Shift+Tab trapping and `showLobby` `.hud-lobby-profile` button (signed-in opens modal without aborting stream; anonymous omits button).
+- **Branch**: `feat/049-avatars-profile-impl`. **State**: PR open against `main` (squash), awaiting user review. **Next step**: user review and merge.

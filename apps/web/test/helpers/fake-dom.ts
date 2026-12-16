@@ -30,13 +30,25 @@ export class FakeElement {
   private readonly listeners = new Map<string, ((event: unknown) => void)[]>();
   private own = '';
   focused = false;
+  ownerDoc: FakeDocument | undefined;
 
-  constructor(tagName: string) {
+  constructor(tagName: string, ownerDoc?: FakeDocument) {
     this.tagName = tagName.toUpperCase();
+    this.ownerDoc = ownerDoc;
   }
 
   get parentElement(): FakeElement | undefined {
     return this.parentNode;
+  }
+
+  get firstElementChild(): FakeElement | null {
+    return this.children[0] ?? null;
+  }
+
+  querySelector(selector: string): FakeElement | null {
+    const match = (e: FakeElement): boolean =>
+      selector.startsWith('.') ? e.className.split(/\s+/).includes(selector.slice(1)) : e.tagName === selector.toUpperCase();
+    return this.children.flatMap((c) => c.all()).find(match) ?? null;
   }
 
   get textContent(): string {
@@ -131,6 +143,7 @@ export class FakeElement {
 
   focus(): void {
     this.focused = true;
+    if (this.ownerDoc !== undefined) this.ownerDoc.activeElement = this;
   }
 
   /** Every element below this one (and this one), depth first. */
@@ -150,11 +163,12 @@ export class FakeElement {
 export class FakeDocument {
   /** Every element made, in order: a test counts `img` made to see whether a refresh recreated one. */
   readonly made: FakeElement[] = [];
-  readonly head = new FakeElement('head');
+  readonly head = new FakeElement('head', this);
+  activeElement: FakeElement | null = null;
   private readonly listeners = new Map<string, ((event: unknown) => void)[]>();
 
   createElement(tagName: string): FakeElement {
-    const element = new FakeElement(tagName);
+    const element = new FakeElement(tagName, this);
     this.made.push(element);
     return element;
   }

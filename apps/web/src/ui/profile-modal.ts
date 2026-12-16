@@ -47,6 +47,20 @@ function ensureStyle(doc: Document): void {
   doc.head.append(style);
 }
 
+const FOCUSABLE_TAGS = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
+
+/** Collects visible, enabled focusable elements inside `root` in DOM order for modal Tab trapping. */
+function focusablesOf(root: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const walk = (node: HTMLElement): void => {
+    if (node.hidden) return;
+    if (FOCUSABLE_TAGS.has(node.tagName) && (node as HTMLButtonElement).disabled !== true) out.push(node);
+    for (const child of Array.from(node.children)) walk(child as HTMLElement);
+  };
+  walk(root);
+  return out;
+}
+
 /** Opens the personal profile modal over `deps.host` and loads `GET /account/profile`. */
 export function openProfileModal(deps: ProfileModalDeps): ProfileModalHandle {
   const doc = deps.doc ?? document;
@@ -86,7 +100,25 @@ export function openProfileModal(deps: ProfileModalDeps): ProfileModalHandle {
   };
 
   const onKey = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') close();
+    if (event.key === 'Escape') {
+      close();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const list = focusablesOf(dialog);
+    if (list.length === 0) return;
+    const first = list[0]!;
+    const last = list[list.length - 1]!;
+    const active = doc.activeElement;
+    if (event.shiftKey) {
+      if (active === first || active === null || !dialog.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || active === null || !dialog.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
   };
 
   scrim.addEventListener('click', (event: Event) => {

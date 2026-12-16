@@ -5,7 +5,8 @@ import { STRINGS } from '../src/core/strings';
 import accountControlSource from '../src/ui/account-control.ts?raw';
 import { PANEL_CSS } from '../src/ui/live-panel-style';
 import { createLivePanel, type HudView } from '../src/ui/live-panel';
-import type { PlayNet, PlayRead } from '../src/ui/live-net';
+import type { LiveNet, PlayNet, PlayRead } from '../src/ui/live-net';
+import { showLobby } from '../src/ui/play-lobby';
 import { createPlaySession } from '../src/ui/play-session';
 import { openProfileModal } from '../src/ui/profile-modal';
 import { FakeDocument, FakeElement, asDocument, asElement } from './helpers/fake-dom';
@@ -194,6 +195,38 @@ describe('FR-860..FR-863 NFR-244 openProfileModal DOM behaviour', () => {
     expect(host.byClass('profile-scrim')).toHaveLength(0);
     expect(trigger.focused).toBe(true);
   });
+
+  it('FR-860 NFR-244 traps Tab and Shift+Tab focus within the dialog', async () => {
+    const doc = new FakeDocument();
+    const host = doc.createElement('div');
+    const net = netWithProfile(async () => ({ ok: false, outcome: 'network', status: undefined }));
+    const handle = openProfileModal({ net, host: asElement(host), doc: asDocument(doc) });
+    await tick();
+    await tick();
+
+    const closeBtn = host.byClass('profile-close')[0]!;
+    const retryBtn = host.byClass('profile-retry')[0]!;
+    expect(doc.activeElement).toBe(closeBtn);
+
+    // Shift+Tab on first focusable wraps to last (retryBtn).
+    let prevented = false;
+    doc.dispatch('keydown', { key: 'Tab', shiftKey: true, preventDefault: () => { prevented = true; } });
+    expect(prevented).toBe(true);
+    expect(doc.activeElement).toBe(retryBtn);
+
+    // Tab on last focusable wraps to first (closeBtn).
+    prevented = false;
+    doc.dispatch('keydown', { key: 'Tab', shiftKey: false, preventDefault: () => { prevented = true; } });
+    expect(prevented).toBe(true);
+    expect(doc.activeElement).toBe(closeBtn);
+
+    // Tab on first (not last) lets browser advance normally without preventDefault.
+    prevented = false;
+    doc.dispatch('keydown', { key: 'Tab', shiftKey: false, preventDefault: () => { prevented = true; } });
+    expect(prevented).toBe(false);
+
+    handle.close();
+  });
 });
 
 describe('FR-859 FR-851 Mi perfil entry points, uninterrupted stream, and M2 review fixes', () => {
@@ -298,5 +331,59 @@ describe('FR-859 FR-851 Mi perfil entry points, uninterrupted stream, and M2 rev
     // M2 finding #1: phone top-bar chip uses compact horizontal padding.
     expect(PANEL_CSS).toContain('.hud[data-layout="phone"] .hud-top .hud-playerchip');
     expect(PANEL_CSS).toContain('padding: 2px 6px');
+  });
+
+  it('FR-859 FR-851 showLobby mounts hud-lobby-profile for signed-in discord: players only and opens profile without aborting the stream', async () => {
+    const mountLobby = (playerId: string) => {
+      const doc = new FakeDocument();
+      const panel = doc.createElement('div');
+      panel.id = 'panel';
+      vi.stubGlobal('document', doc);
+      vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 720, addEventListener: () => undefined });
+      let streamAborted = false;
+      const net = {
+        ...netWithProfile(async () => ({ ok: true, value: sampleProfile() })),
+        players: async () => ({ ok: true as const, value: [] }),
+      };
+      const live: LiveNet = {
+        readPublic: async () => ({ ok: false, outcome: 'retry' }),
+        readState: async () => ({ ok: false, outcome: 'retry' }),
+        readRecord: async () => ({ ok: false, outcome: 'retry' }),
+        readMapFiles: async () => ({ ok: false, outcome: 'retry' }),
+        openStream: (_matchId, _start, _handlers, signal) => new Promise(() => {
+          signal.addEventListener('abort', () => { streamAborted = true; });
+        }),
+      };
+      showLobby({
+        matchId: MATCH_ID,
+        net,
+        live,
+        after: () => () => undefined,
+        player: { playerId, token: TOKEN },
+        hostToken: undefined,
+        pageUrl: 'https://mbrg.test/',
+        makeId: () => 'req-lobby',
+        onStarted: () => undefined,
+        onExpired: () => undefined,
+      });
+      return { panel, isAborted: () => streamAborted };
+    };
+
+    const signed = mountLobby(DISCORD_PLAYER);
+    await tick();
+    await tick();
+    const btn = signed.panel.byClass('hud-lobby-profile')[0]!;
+    expect(btn).toBeDefined();
+    expect(btn.byClass('hud-chip-name')[0]!.textContent).toBe('Elena');
+    expect(btn.all().find((e) => e.tagName === 'IMG')?.getAttribute('src')).toBe(avatarUrl(DISCORD_ID, HASH));
+    btn.dispatch('click');
+    await tick();
+    await tick();
+    expect(signed.panel.byClass('profile-dialog')).toHaveLength(1);
+    expect(signed.isAborted()).toBe(false);
+
+    const anon = mountLobby(ANON_PLAYER);
+    await tick();
+    expect(anon.panel.byClass('hud-lobby-profile')).toHaveLength(0);
   });
 });
