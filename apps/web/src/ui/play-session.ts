@@ -18,6 +18,7 @@ import {
   nextFetch,
   type BoardData,
 } from '../core/board-model';
+import { discordIdOf } from '../core/account';
 import type { LiveModel } from '../core/live-model';
 import { pickFor, spectatorSentence, repeatsPick, submitFailure, type InFlight } from '../core/predict-model';
 import {
@@ -44,6 +45,7 @@ import { STRINGS } from '../core/strings';
 import type { PlayNet } from './live-net';
 import type { PlayHandlers } from './live-panel';
 import { personalBlock } from './play-join';
+import { openProfileModal } from './profile-modal';
 
 export interface PlaySessionDeps {
   readonly matchId: string;
@@ -89,6 +91,7 @@ export function createPlaySession(deps: PlaySessionDeps): PlaySession {
   let offerKey = '';
   let started = false;
   let inFlight: InFlight | undefined;
+  let accountAvatar: string | undefined;
 
   const set = (next: PlayState): void => {
     state = next;
@@ -159,7 +162,19 @@ export function createPlaySession(deps: PlaySessionDeps): PlaySession {
     }
   }
 
+  async function readAccountAvatar(): Promise<void> {
+    const discordId = deps.player === undefined ? undefined : discordIdOf(deps.player.playerId);
+    if (discordId === undefined) return;
+    const read = await deps.net.me();
+    if (!read.ok || !read.value.signedIn || read.value.discordId !== discordId) return;
+    const next = read.value.avatar ?? undefined;
+    if (next === accountAvatar) return;
+    accountAvatar = next;
+    deps.changed();
+  }
+
   async function start(): Promise<void> {
+    void readAccountAvatar();
     if (deps.player !== undefined) {
       const own = await deps.net.ownPredictions(deps.matchId, deps.player.token, deps.player.playerId.slice(deps.player.playerId.indexOf(':') + 1));
       if (own.ok) state = withOwn(state, own.value);
@@ -200,6 +215,13 @@ export function createPlaySession(deps: PlaySessionDeps): PlaySession {
       fillPersonal: (parent) => {
         if (deps.player !== undefined) personalBlock(parent, deps.pageUrl, deps.matchId, deps.player);
       },
+      ...(deps.player !== undefined && discordIdOf(deps.player.playerId) !== undefined
+        ? {
+            onProfile: (host: HTMLElement, trigger: HTMLElement) => {
+              openProfileModal({ net: deps.net, host, trigger });
+            },
+          }
+        : {}),
     },
     view(next, at, tour) {
       model = next;
@@ -220,7 +242,17 @@ export function createPlaySession(deps: PlaySessionDeps): PlaySession {
       const quiet = !tour.revealing && !tour.absorbing && tour.finalised !== true;
       if (quiet) settled = { scores: state.scores, scored: state.scored, board: state.board.data, winners: state.winners };
       const shown: PlayState = quiet ? state : { ...state, scores: settled?.scores, scored: settled?.scored, board: boardFrozen(state.board, settled?.board ?? emptyBoard(state.board.ui.me).data), winners: settled?.winners ?? state.winners };
-      return playHud({ state: shown, model: next, player: deps.player, factions: deps.factions, revealing: tour.revealing, at, forcedRounds, clientOnly: deps.clientOnly });
+      return playHud({
+        state: shown,
+        model: next,
+        player: deps.player,
+        factions: deps.factions,
+        revealing: tour.revealing,
+        at,
+        forcedRounds,
+        clientOnly: deps.clientOnly,
+        ...(accountAvatar === undefined ? {} : { avatar: accountAvatar }),
+      });
     },
     onFrame(data) {
       const joined = withJoined(state, data);

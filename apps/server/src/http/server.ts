@@ -26,6 +26,7 @@ import {
   encodeHistoryPage,
   encodeJoinReply,
   encodeMe,
+  encodeProfile,
   encodeLeaderboardRow,
   encodeMatchSummary,
   encodeOwnPrediction,
@@ -269,6 +270,22 @@ export const productionRoutes = (service: MatchService, settings: ServerSettings
       const session = ctx.session;
       const me = session === undefined ? { signedIn: false as const } : { signedIn: true as const, discordId: session.discordId, name: session.name, avatar: session.avatar, admin: session.admin };
       return { kind: 'success', status: 200, body: encodeMe(me) };
+    },
+  },
+  {
+    // Spec 049 FR-852, FR-853: the profile of the signed-in account, and of nobody else (no id, no query). Sign-in off is
+    // `sign-in-disabled` (the `signIn` flag, first); a request with no live session is `unauthorized`; a session that could not
+    // be read is `unavailable`, not "signed out".
+    method: 'GET',
+    path: '/account/profile',
+    body: 'none',
+    signIn: true,
+    session: true,
+    checkQuery: noQuery,
+    authorize: (ctx) => (ctx.sessionFailed ? errorReply('unavailable') : ctx.session === undefined ? errorReply('unauthorized') : undefined),
+    decide: (ctx) => {
+      if (ctx.session === undefined) return { kind: 'error', error: errorReply('unauthorized') };
+      return replyOf(accounts.profile(ctx.session), 200, encodeProfile);
     },
   },
   {

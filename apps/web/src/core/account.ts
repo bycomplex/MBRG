@@ -1,6 +1,6 @@
 // The web side of the accounts of spec 048 (FR-835..FR-839), pure: what the header control shows for the answer of `/me`, the
 // avatar address, the sign-in link, and the message of a failed sign-in (`?signin=<code>`, FR-838). No request is made here.
-import { SIGN_IN_CODES, isAvatarRef, isDiscordId } from '@mbrg/protocol';
+import { SIGN_IN_CODES, isAvatarRef, isDiscordId, isDiscordPlayerId, localPartOf } from '@mbrg/protocol';
 import type { Me } from '@mbrg/protocol';
 import { STRINGS } from './strings';
 
@@ -10,14 +10,35 @@ export type AccountState =
   | { readonly state: 'out' }
   | { readonly state: 'in'; readonly name: string; readonly avatar: string | undefined; readonly initial: string };
 
-/** The Discord CDN address of an avatar (64 px), or none when the user has no avatar or the values are not what the server stores. */
-export function avatarUrl(discordId: string, avatar: string | null): string | undefined {
+/** The sizes the viewer asks of the Discord CDN: 64 for badges and rows, 128 for the profile header (spec 049 FR-848). */
+export type AvatarSize = 64 | 128;
+
+/** The Discord CDN address of an avatar, or none when the user has no avatar or the values are not what the server stores. */
+export function avatarUrl(discordId: string, avatar: string | null, size: AvatarSize = 64): string | undefined {
   if (avatar === null || !isDiscordId(discordId) || !isAvatarRef(avatar)) return undefined;
-  return `https://cdn.discordapp.com/avatars/${discordId}/${avatar}.png?size=64`;
+  return `https://cdn.discordapp.com/avatars/${discordId}/${avatar}.png?size=${size}`;
+}
+
+/** The Discord user id of a player id `discord:<id>`, or none for any other id (an anonymous player has no avatar, FR-851). */
+export const discordIdOf = (playerId: string): string | undefined => (isDiscordPlayerId(playerId) ? localPartOf(playerId) : undefined);
+
+/** FR-847, FR-848: the CDN address of a player's avatar from the player id and the reference the server sent; none for anybody else. */
+export function playerAvatarUrl(playerId: string, avatar: string | null | undefined, size: AvatarSize = 64): string | undefined {
+  const discordId = discordIdOf(playerId);
+  return discordId === undefined || avatar === undefined ? undefined : avatarUrl(discordId, avatar, size);
 }
 
 /** The first letter of a name, upper case (shown when there is no avatar). */
-const initialOf = (name: string): string => (Array.from(name)[0] ?? '?').toLocaleUpperCase('es');
+export const initialOf = (name: string): string => (Array.from(name.trim())[0] ?? '?').toLocaleUpperCase('es');
+
+/** What an avatar slot shows: the image address when the player has a valid one, and always the initial (the fallback under it). */
+export interface AvatarSpec {
+  readonly url: string | undefined;
+  readonly initial: string;
+}
+
+/** The avatar slot of a player: the image when the id and the reference are valid (FR-847), else the initial badge. */
+export const avatarSpecOf = (playerId: string, avatar: string | null | undefined, name: string, size: AvatarSize = 64): AvatarSpec => ({ url: playerAvatarUrl(playerId, avatar, size), initial: initialOf(name) });
 
 /**
  * The state of the header: `signInOn` is the `signIn` flag of the public config (FR-818); `me` is the answer of `/me`, or undefined

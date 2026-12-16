@@ -1,7 +1,7 @@
 // The SQLite adapter (spec 008 FR-291, FR-292; plan PD9, PD10): the only module that imports `node:sqlite`.
 // It does not depend on the ExperimentalWarning being printed: warnings.ts only hides it where Node prints it.
 import { DatabaseSync } from 'node:sqlite';
-import { isCommunityKey, isJoinedPlayerId, isLocalId, isPlayerId, isNamespace, isTokenPlayerId, NAMESPACE_SEPARATOR, PREDICTION_KINDS } from '@mbrg/protocol';
+import { isCommunityKey, isDiscordPlayerId, isJoinedPlayerId, isLocalId, isPlayerId, isNamespace, isTokenPlayerId, NAMESPACE_SEPARATOR, PREDICTION_KINDS } from '@mbrg/protocol';
 import type { MatchEvent, MatchSummary, PredictionKind, PublicState, PublicVictim, Timing } from '@mbrg/protocol';
 import { MEMO_RETENTION_MS, type MemoScope } from '../core/memo';
 import type { StoredPrediction } from '../core/predictions';
@@ -9,7 +9,7 @@ import type { PlayerTotals, ResultRow, ScorablePrediction } from '../core/scorin
 import type { HistoryKey, HistoryMatch } from '../core/history';
 import type { Anchors } from '../core/time';
 import type { CoreMatch } from '../core/view';
-import { SCHEMA_V1, SCHEMA_V2_ADDITIONS, SCHEMA_V3_ADDITIONS, SCHEMA_V4_ADDITIONS, SCHEMA_V5_ADDITIONS, SCHEMA_V6_ADDITIONS, SCHEMA_VERSION, TABLES } from './schema';
+import { SCHEMA_V1, SCHEMA_V2_ADDITIONS, SCHEMA_V3_ADDITIONS, SCHEMA_V4_ADDITIONS, SCHEMA_V5_ADDITIONS, SCHEMA_V6_ADDITIONS, SCHEMA_V7_ADDITIONS, SCHEMA_VERSION, TABLES } from './schema';
 import {
   LOBBY_RETENTION_MS,
   NameTakenError,
@@ -21,6 +21,7 @@ import {
   type NewPlayer,
   type PlayerResultKey,
   type PredictionKey,
+  type ProfileSource,
   type RankingNameRow,
   type RankingSourceRow,
   type Store,
@@ -188,6 +189,24 @@ export const READ_SQL = {
     WHERE match_id = ? AND player_id >= ? AND player_id < ? AND (? IS NULL OR player_id = ?) AND (player_id, round, kind) > (?, ?, ?)
     ORDER BY player_id, round, kind LIMIT ?`,
   hostTokenDigest: 'SELECT host_token_digest FROM matches WHERE id = ?',
+  // The profile reads (spec 049 FR-854, NFR-238, NFR-239): TWO statements, through `results_by_player`, over finished matches only.
+  // The first is the owner's aggregate per counted match (a match is counted with at least one result row) in history order; the second
+  // the total of every scored player in the same matches, reached by the primary key of `results` (its match comes first). Nothing but
+  // `matches` (id, map, stage, finish instant) and `results` is named: no record, prediction, state, event or secret.
+  profileMatches: `SELECT m.id AS match_id, m.map_id AS map_id, m.last_step_ms AS finished_ms,
+    SUM(r.points) AS points, SUM(r.correct) AS correct, COUNT(*) AS scored
+    FROM results r INDEXED BY results_by_player
+    JOIN matches m ON m.id = r.match_id
+    WHERE r.player_id = ? AND m.stage = 'finished'
+    GROUP BY m.id
+    ORDER BY m.last_step_ms DESC, m.id ASC`,
+  profileTotals: `SELECT r.match_id AS match_id, SUM(r.points) AS total
+    FROM results r
+    WHERE r.match_id IN (
+      SELECT o.match_id FROM results o INDEXED BY results_by_player
+      JOIN matches m ON m.id = o.match_id
+      WHERE o.player_id = ? AND m.stage = 'finished')
+    GROUP BY r.match_id, r.player_id`,
   // A live session by the digest of its token (spec 048 NFR-232): the primary key of `sessions`, then the account by its primary key.
   sessionByDigest:
     'SELECT s.token_digest AS token_digest, s.discord_id AS discord_id, a.name AS name, a.avatar AS avatar, s.expires_ms AS expires_ms FROM sessions s JOIN accounts a ON a.discord_id = s.discord_id WHERE s.token_digest = ? AND s.expires_ms > ?',
@@ -300,6 +319,11 @@ const playerOf = (r: Row): StoredPlayer => ({ playerId: str(r, 'player_id'), nam
 
 /** The ids of `playerNames` go to SQLite in groups of this many (one `?` each). */
 const NAME_IDS_PER_QUERY = 400;
+/** The Discord ids of `accountAvatars` go to SQLite in groups of this many: a page of at most 500 players is one statement (spec 049 NFR-239). */
+const AVATAR_IDS_PER_QUERY = 1000;
+/** The statement of one group of `accountAvatars`: `count` marks, one per id; only an account with an avatar answers. Exported for the plan test. */
+export const accountAvatarsSql = (count: number): string =>
+  `SELECT discord_id, avatar FROM accounts WHERE discord_id IN (${Array.from({ length: count }, () => '?').join(', ')}) AND avatar IS NOT NULL`;
 /** The message SQLite gives when the unique index on (match, name key) refuses a row. */
 const NAME_KEY_CONFLICT = /UNIQUE constraint failed: players\.match_id, players\.name_key/;
 
@@ -350,15 +374,17 @@ export const openStore = (path: string): Store => {
         for (const statement of SCHEMA_V4_ADDITIONS) db.exec(statement);
         for (const statement of SCHEMA_V5_ADDITIONS) db.exec(statement);
         for (const statement of SCHEMA_V6_ADDITIONS) db.exec(statement);
+        for (const statement of SCHEMA_V7_ADDITIONS) db.exec(statement);
         db.prepare('INSERT INTO meta (schema_version) VALUES (?)').run(SCHEMA_VERSION);
         db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-      } else if (version >= 1 && version <= 5) {
-        // Storage is only added (FR-506, FR-560, spec 048): no row of an existing table is written, `meta` included (nothing reads it).
+      } else if (version >= 1 && version <= 6) {
+        // Storage is only added (FR-506, FR-560, specs 048 and 049): no row of an existing table is written, `meta` included (nothing reads it).
         if (version === 1) for (const statement of SCHEMA_V2_ADDITIONS) db.exec(statement);
         if (version <= 2) for (const statement of SCHEMA_V3_ADDITIONS) db.exec(statement);
         if (version <= 3) for (const statement of SCHEMA_V4_ADDITIONS) db.exec(statement);
         if (version <= 4) for (const statement of SCHEMA_V5_ADDITIONS) db.exec(statement);
-        for (const statement of SCHEMA_V6_ADDITIONS) db.exec(statement);
+        if (version <= 5) for (const statement of SCHEMA_V6_ADDITIONS) db.exec(statement);
+        for (const statement of SCHEMA_V7_ADDITIONS) db.exec(statement);
         db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       } else if (version !== SCHEMA_VERSION) {
         throw new StoreError('unknown-schema-version', `the database has schema version ${version}; this server supports version ${SCHEMA_VERSION}`);
@@ -600,6 +626,31 @@ export const openStore = (path: string): Store => {
       const row = one('SELECT discord_id, name, avatar, created_ms, last_ms FROM accounts WHERE discord_id = ?', discordId);
       if (row === undefined) return undefined;
       return { discordId: str(row, 'discord_id'), name: str(row, 'name'), avatar: row.avatar === null ? null : str(row, 'avatar'), createdMs: num(row, 'created_ms'), lastMs: num(row, 'last_ms') };
+    },
+    accountAvatars(discordIds: readonly string[]): ReadonlyMap<string, string> {
+      for (const discordId of discordIds) if (typeof discordId !== 'string' || !SNOWFLAKE.test(discordId)) throw new RangeError('a Discord id is 17 to 20 digits');
+      const avatars = new Map<string, string>();
+      const wanted = [...new Set(discordIds)];
+      for (let from = 0; from < wanted.length; from += AVATAR_IDS_PER_QUERY) {
+        const group = wanted.slice(from, from + AVATAR_IDS_PER_QUERY);
+        for (const row of all(accountAvatarsSql(group.length), ...group)) avatars.set(str(row, 'discord_id'), str(row, 'avatar'));
+      }
+      return avatars;
+    },
+    playerProfileData(playerId: string): ProfileSource {
+      if (!isDiscordPlayerId(playerId)) throw new RangeError('a profile belongs to a Discord player id (discord:<17 to 20 digits>)');
+      const matches = all(READ_SQL.profileMatches, playerId).map((r) => ({
+        matchId: str(r, 'match_id'),
+        mapId: str(r, 'map_id'),
+        finishedAt: num(r, 'finished_ms'),
+        points: num(r, 'points'),
+        correct: num(r, 'correct'),
+        scored: num(r, 'scored'),
+      }));
+      // No counted match: nothing to rank, and the second statement is not run.
+      if (matches.length === 0) return { matches, totals: [] };
+      const totals = all(READ_SQL.profileTotals, playerId).map((r) => ({ matchId: str(r, 'match_id'), total: num(r, 'total') }));
+      return { matches, totals };
     },
     deleteAccount(discordId: string): boolean {
       requireTransaction();

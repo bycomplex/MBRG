@@ -1,5 +1,5 @@
 import { ERROR_ORDER, ERROR_REPLY_KEYS, listsSeveral, type ErrorReply } from './errors';
-import { isCredentialText, isLocalId, isMapId, isPlayerId, isTokenPlayerId } from './ids';
+import { isCredentialText, isDiscordPlayerId, isLocalId, isMapId, isPlayerId, isTokenPlayerId } from './ids';
 import { readName } from './names';
 import { encodePublicMatch } from './public';
 import {
@@ -26,6 +26,10 @@ import {
   PLAYER_RESULT_KEYS,
   PREDICTION_KINDS,
   PREDICTION_REPLY_KEYS,
+  PROFILE_KEYS,
+  PROFILE_RECENT_KEYS,
+  PROFILE_RECENT_MAX,
+  PROFILE_STATS_KEYS,
   ME_KEYS,
   PUBLIC_CONFIG_KEYS,
   isAvatarRef,
@@ -54,6 +58,7 @@ import {
   type PlayerListItem,
   type PlayerResultsPage,
   type PredictionReply,
+  type ProfileReply,
   type PublicConfig,
   type RankingPage,
   type RecordReply,
@@ -491,6 +496,7 @@ export function encodeRankingPage(page: RankingPage): string {
 export function encodeLeaderboardRow(row: LeaderboardRow): string {
   const o = objectOf(row, 'leaderboard row', LEADERBOARD_ROW_KEYS);
   noInherited(o, 'leaderboard row', LEADERBOARD_ROW_KEYS);
+  checkAvatarOwner(o, 'leaderboard row');
   return write(o, 'leaderboard row', LEADERBOARD_ROW_KEYS, {
     rank: int('leaderboard row.rank', 1),
     playerId: playerId('leaderboard row.playerId'),
@@ -499,7 +505,16 @@ export function encodeLeaderboardRow(row: LeaderboardRow): string {
     correctAbsorbers: int('leaderboard row.correctAbsorbers', 0),
     correctWinner: (v) => (v === 0 || v === 1 ? String(v) : bad('leaderboard row.correctWinner is not 0 or 1')),
     name: nameText('leaderboard row.name'),
-  }, ['name']);
+    avatar: avatarText('leaderboard row.avatar'),
+  }, ['name', 'avatar']);
+}
+
+/** A Discord avatar hash (spec 049 FR-844): the `a_` prefix optional, then 32 lowercase hexadecimal characters. */
+const avatarText = (what: string) => text(what, isAvatarRef);
+
+/** An avatar belongs to a Discord player (spec 049 FR-844, FR-845): the member on any other player id is refused. */
+function checkAvatarOwner(o: Raw, what: string): void {
+  if (present(o, 'avatar') && !isDiscordPlayerId(o.playerId)) bad(`${what}.avatar is allowed only for a Discord player`);
 }
 
 /** A name as the server stores and serves it: it already satisfies the name rule and is its own trimmed NFC form (FR-384). */
@@ -553,11 +568,19 @@ export function encodeJoinReply(reply: JoinReply): string {
 export function encodePlayerListItem(item: PlayerListItem): string {
   const o = objectOf(item, 'player', PLAYER_LIST_ITEM_KEYS);
   noInherited(o, 'player', PLAYER_LIST_ITEM_KEYS);
-  return write(o, 'player', PLAYER_LIST_ITEM_KEYS, {
-    playerId: joinedPlayerId('player.playerId'),
-    name: nameText('player.name'),
-    joinedSeq: int('player.joinedSeq', 1),
-  });
+  checkAvatarOwner(o, 'player');
+  return write(
+    o,
+    'player',
+    PLAYER_LIST_ITEM_KEYS,
+    {
+      playerId: joinedPlayerId('player.playerId'),
+      name: nameText('player.name'),
+      joinedSeq: int('player.joinedSeq', 1),
+      avatar: avatarText('player.avatar'),
+    },
+    ['avatar'],
+  );
 }
 
 /**
@@ -641,7 +664,7 @@ const EVENT_WRITERS: Record<MatchEvent['type'], Record<string, (v: unknown) => s
   schedule: { seq: int('event.seq', 1), stage: member('event.stage', SCHEDULE_STAGES), schedule, reportedTime: int('event.reportedTime', 0) },
   'match-finished': { seq: int('event.seq', 1), winner: int('event.winner', 1), matchSecret: hex64('event.matchSecret'), rule: text('event.rule'), reportedTime: int('event.reportedTime', 0) },
   'match-halted': { seq: int('event.seq', 1), round: int('event.round', 1), reason: member('event.reason', HALT_REASONS), reportedTime: int('event.reportedTime', 0) },
-  'player-joined': { seq: int('event.seq', 1), playerId: joinedPlayerId('event.playerId'), name: nameText('event.name') },
+  'player-joined': { seq: int('event.seq', 1), playerId: joinedPlayerId('event.playerId'), name: nameText('event.name'), avatar: avatarText('event.avatar') },
 };
 
 /**
@@ -660,12 +683,82 @@ export function encodeEvent(event: MatchEvent): string {
   for (const k of keys) if (k in o && !own(o, k)) bad(`event.${k} is inherited`);
   if (kind === 'schedule' && (o.stage === 'lobby' || o.stage === 'expired') && o.schedule !== undefined) bad('event.schedule is not allowed in a lobby stage');
   if (kind === 'victim-revealed' && (o.c2 === null) !== (o.a === null)) bad('event.c2 and event.a are null together or not at all');
+  if (kind === 'player-joined') checkAvatarOwner(o, 'event');
   return write(
     o,
     'event',
     keys,
     { type: member('event.type', [kind]), ...EVENT_WRITERS[kind] },
-    kind === 'schedule' ? ['schedule'] : kind === 'victim-revealed' ? ['forced'] : [],
+    kind === 'schedule' ? ['schedule'] : kind === 'victim-revealed' ? ['forced'] : kind === 'player-joined' ? ['avatar'] : [],
     kind === 'victim-revealed' ? ['c2', 'a'] : [],
   );
+}
+
+/** One recent counted match of a profile (spec 049 FR-856): a rank within its players, hits within its scored predictions, one scored prediction at least. */
+function encodeProfileRecent(v: unknown): string {
+  const o = objectOf(v, 'profile match', PROFILE_RECENT_KEYS);
+  noInherited(o, 'profile match', PROFILE_RECENT_KEYS);
+  const out = write(o, 'profile match', PROFILE_RECENT_KEYS, {
+    matchId: text('profile match.matchId'),
+    mapId: text('profile match.mapId', isMapId),
+    finishedAt: int('profile match.finishedAt', 0),
+    playerCount: int('profile match.playerCount', 1),
+    rank: int('profile match.rank', 1),
+    points: int('profile match.points', 0),
+    correct: int('profile match.correct', 0),
+    scored: int('profile match.scored', 1),
+  });
+  if ((o.rank as number) > (o.playerCount as number)) bad('profile match.rank exceeds profile match.playerCount');
+  if ((o.correct as number) > (o.scored as number)) bad('profile match.correct exceeds profile match.scored');
+  return out;
+}
+
+/** The statistics of a profile (spec 049 FR-855, FR-857): the best rank is present exactly when a match was played. */
+function encodeProfileStats(v: unknown): string {
+  const o = objectOf(v, 'profile stats', PROFILE_STATS_KEYS);
+  noInherited(o, 'profile stats', PROFILE_STATS_KEYS);
+  if ((o.matchesPlayed === 0) === present(o, 'bestRank')) bad('profile stats.bestRank is present exactly when a match was played');
+  const out = write(
+    o,
+    'profile stats',
+    PROFILE_STATS_KEYS,
+    {
+      matchesPlayed: int('profile stats.matchesPlayed', 0),
+      correctPredictions: int('profile stats.correctPredictions', 0),
+      scoredPredictions: int('profile stats.scoredPredictions', 0),
+      bestRank: int('profile stats.bestRank', 1),
+      wins: int('profile stats.wins', 0),
+      totalPoints: int('profile stats.totalPoints', 0),
+    },
+    ['bestRank'],
+  );
+  if ((o.correctPredictions as number) > (o.scoredPredictions as number)) bad('profile stats.correctPredictions exceeds profile stats.scoredPredictions');
+  if ((o.wins as number) > (o.matchesPlayed as number)) bad('profile stats.wins exceeds profile stats.matchesPlayed');
+  if ((o.scoredPredictions as number) < (o.matchesPlayed as number)) bad('profile stats.scoredPredictions is below profile stats.matchesPlayed');
+  return out;
+}
+
+/** The profile of the signed-in account (spec 049 FR-852): fixed key order, `avatar` omitted when absent, at most 5 recent matches. */
+export function encodeProfile(reply: ProfileReply): string {
+  const o = objectOf(reply, 'profile', PROFILE_KEYS);
+  noInherited(o, 'profile', PROFILE_KEYS);
+  const out = write(
+    o,
+    'profile',
+    PROFILE_KEYS,
+    {
+      discordId: text('profile.discordId', isDiscordId),
+      name: nameText('profile.name'),
+      avatar: avatarText('profile.avatar'),
+      createdAt: int('profile.createdAt', 0),
+      stats: encodeProfileStats,
+      recentMatches: (v) => {
+        if (!Array.isArray(v) || v.length > PROFILE_RECENT_MAX) return bad(`profile.recentMatches is not a list of at most ${PROFILE_RECENT_MAX} matches`);
+        return `[${(v as unknown[]).map(encodeProfileRecent).join(',')}]`;
+      },
+    },
+    ['avatar'],
+  );
+  if ((o.recentMatches as unknown[]).length > ((o.stats as Raw).matchesPlayed as number)) bad('profile.recentMatches outnumber profile.stats.matchesPlayed');
+  return out;
 }

@@ -4,6 +4,7 @@
 import { scrollForIndex, windowOf, ROW_HEIGHT } from '../core/board-window';
 import type { BoardRowView, BoardView } from '../core/board-model';
 import { STRINGS, fillTemplate } from '../core/strings';
+import { createAvatarNode, patchAvatarNode } from './avatar';
 
 export interface BoardHandlers {
   /** The list shows rows up to this index (exclusive): the model keeps a margin loaded beyond it. */
@@ -21,6 +22,9 @@ export interface BoardPanel {
 }
 
 const EXTRA = '#extra';
+/** The side of the avatar slot of a row, in pixels (the rows are 44 px high). */
+export const BOARD_AVATAR_PX = 28;
+const AVATAR_LOOK = 'hud-boardavatar';
 
 interface Drawn {
   readonly node: HTMLElement;
@@ -86,11 +90,20 @@ export function createBoardPanel(parent: HTMLElement, handlers: BoardHandlers): 
     return { name, label };
   };
 
-  /** Writes a row into `node` (three spans made on first use); only text that changed is written. */
+  /**
+   * Writes a row into `node` (rank, avatar slot, name and total, made on first use); only what changed is written, and the avatar
+   * slot keeps its `<img>` while its address is the same (spec 049 FR-850, NFR-240).
+   */
   const fill = (node: HTMLElement, row: BoardRowView): void => {
     const { name, label } = rowText(row);
-    if (node.children.length === 0) for (const cls of ['hud-num', 'hud-boardname', 'hud-num']) el('span', cls, node);
-    const [rank, who, total] = [node.children[0], node.children[1], node.children[2]] as [HTMLElement, HTMLElement, HTMLElement];
+    if (node.children.length === 0) {
+      el('span', 'hud-num', node);
+      node.append(createAvatarNode(document, row.avatar, { px: BOARD_AVATAR_PX, className: AVATAR_LOOK }));
+      el('span', 'hud-boardname', node);
+      el('span', 'hud-num', node);
+    }
+    const [rank, face, who, total] = [node.children[0], node.children[1], node.children[2], node.children[3]] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    patchAvatarNode(face, row.avatar);
     const rankText = row.rank === undefined ? STRINGS.boardNoRank : String(row.rank);
     if (rank.textContent !== rankText) rank.textContent = rankText;
     if (who.textContent !== name) who.textContent = name;
@@ -126,7 +139,7 @@ export function createBoardPanel(parent: HTMLElement, handlers: BoardHandlers): 
     const last = Math.ceil((scroller.scrollTop + scroller.clientHeight) / ROW_HEIGHT);
     const out = mine.index === undefined || mine.index < first || mine.index >= last;
     pinned.hidden = !out;
-    const sig = `${mine.row.rank}|${mine.row.name}|${mine.row.total}`;
+    const sig = `${mine.row.rank}|${mine.row.name}|${mine.row.total}|${mine.row.avatar.url ?? ''}`;
     if (out && sig !== pinnedSig) {
       pinnedSig = sig;
       fill(pinned, mine.row);
@@ -148,7 +161,7 @@ export function createBoardPanel(parent: HTMLElement, handlers: BoardHandlers): 
       const row = isExtra ? undefined : view.at(i);
       const key = row === undefined ? EXTRA : row.key;
       keep.add(key);
-      const sig = row === undefined ? (view.failed ? 'failed' : 'loading') : `${row.rank}|${row.name}|${row.total}|${row.me}`;
+      const sig = row === undefined ? (view.failed ? 'failed' : 'loading') : `${row.rank}|${row.name}|${row.total}|${row.me}|${row.avatar.url ?? ''}`;
       let entry = drawn.get(key);
       if (entry === undefined) {
         const node = row === undefined ? extraRow(view) : el('div', 'hud-boardrow');

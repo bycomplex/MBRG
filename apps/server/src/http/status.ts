@@ -1,5 +1,6 @@
 // The HTTP status of every reply (spec 008 FR-301, plan 18.4, decision C1). Pure: a table and two small functions.
-// One status per error kind; `forbidden` is always 403 (never 401, so nothing about the header leaks); an unexpected
+// One status per error kind; `forbidden` is always 403 (so nothing about a credential header leaks); `unauthorized` (spec 049, 401)
+// is only the answer of a route that needs a signed-in account when the cookie names none; an unexpected
 // exception is 500 with the body kind `unavailable` (the closed kind list of FR-301 gets no new kind).
 
 import { ERROR_ORDER } from '@mbrg/protocol';
@@ -14,6 +15,7 @@ export const STATUS_OF_KIND: Readonly<Record<ErrorKind, number>> = Object.freeze
   'too-large': 413,
   'invalid-request': 400,
   'invalid-player-id': 400,
+  unauthorized: 401,
   forbidden: 403,
   'forbidden-origin': 403,
   'request-id-reused': 409,

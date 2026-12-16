@@ -2,7 +2,8 @@
 // pure function from that state and the live model to the data the panel draws. The shell (`ui/play-session.ts`) owns the calls and
 // the timers; every transition of the state and every sentence is here. No DOM, no network, no token.
 import type { LeaderboardRow, OwnPrediction, PlayerListItem, PlayerResult, PredictionReply } from '@mbrg/protocol';
-import { boardOwnName, boardPlayers, boardRankOf, boardReady, boardScored, boardView, emptyBoard, type BoardState, type BoardView } from './board-model';
+import { avatarSpecOf, type AvatarSpec } from './account';
+import { boardOwnAvatar, boardOwnName, boardPlayers, boardRankOf, boardReady, boardScored, boardView, emptyBoard, type BoardState, type BoardView } from './board-model';
 import { estimateAt, type LiveModel } from './live-model';
 import { emptyLobby, lobbyAfterFrame, lobbyAfterPlayers, type LobbyModel } from './lobby-model';
 import { countdownTime, scheduleOf } from './live-text';
@@ -112,6 +113,8 @@ export interface PlayHud {
   readonly chip: string | undefined;
   /** The chip in two parts: the screen shortens the name only, never the score. */
   readonly chipParts: { readonly name: string; readonly stats: string } | undefined;
+  /** Spec 049 FR-847: the avatar slot of the top bar player badge; undefined for a spectator. */
+  readonly chipAvatar: AvatarSpec | undefined;
   readonly predict: PredictView | undefined;
   readonly result: ResultView | undefined;
   /** Spec 019: the board for the screen; undefined until something was read. */
@@ -135,6 +138,8 @@ export interface PlayInput {
   readonly forcedRounds?: ReadonlySet<number>;
   /** Spec 020: the match is client-only, so a spectator is told predictions are made from Discord. */
   readonly clientOnly?: boolean;
+  /** Spec 049 FR-847: the signed-in account's avatar reference from `/me`, used before the player's row is in the board. */
+  readonly avatar?: string;
 }
 
 const localName = (playerId: string): string => playerId.slice(playerId.indexOf(':') + 1);
@@ -151,6 +156,8 @@ export function playHud(input: PlayInput): PlayHud {
   const chipTotal = state.scored === undefined ? undefined : state.scores?.total;
   const chip = player === undefined || myName === undefined ? undefined : chipText(myName, chipTotal, rank);
   const parts = player === undefined || myName === undefined ? undefined : chipParts(myName, chipTotal, rank);
+  const myAvatar = player === undefined ? undefined : (state.board.data.index.has(player.playerId) ? boardOwnAvatar(state.board) : input.avatar);
+  const chipAvatar = player === undefined || myName === undefined ? undefined : avatarSpecOf(player.playerId, myAvatar, myName);
 
   const offer = offerFor(model, player !== undefined, input.revealing);
   let predict: PredictView | undefined;
@@ -182,8 +189,10 @@ export function playHud(input: PlayInput): PlayHud {
     const view = winnersView(phase, names, state.expanded.has(key), state.winnersPage.get(key) ?? 0);
     lines.set(round, [...(lines.get(round) ?? []), { key, phase, view }].sort((a, b) => a.phase - b.phase));
   }
-  const board = boardReady(state.board) ? boardView(state.board, myName === undefined ? undefined : { name: myName, total: state.scores?.total ?? 0 }) : undefined;
+  const board = boardReady(state.board)
+    ? boardView(state.board, myName === undefined ? undefined : { name: myName, total: state.scores?.total ?? 0, ...(myAvatar === undefined ? {} : { avatar: myAvatar }) })
+    : undefined;
   const champion = model.stage === 'finished' && boardReady(state.board) ? championLine(boardScored(state.board), player?.playerId ?? '') : undefined;
-  return { chip, chipParts: parts, predict, result, board, champion, winners: lines };
+  return { chip, chipParts: parts, chipAvatar, predict, result, board, champion, winners: lines };
 }
 

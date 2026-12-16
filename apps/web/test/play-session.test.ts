@@ -38,6 +38,7 @@ function fakeNet(script: {
     join: no,
     joinAsAccount: no,
     me: no,
+    profile: no,
     signOut: no,
     deleteAccount: no,
     start: no,

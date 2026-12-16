@@ -49,6 +49,7 @@ import {
   encodePublicMatch,
   errorReply,
   isCommunityKey,
+  isDiscordPlayerId,
   isTokenPlayerId,
   isLocalId,
   isNamespace,
@@ -642,9 +643,19 @@ export function createMatchService(options: ServiceOptions): MatchService {
   /** Publishes after the commit (FR-290): a subscriber that throws never undoes a stored decision. */
   const publish = (matchId: string, events: readonly MatchEvent[]): void => {
     if (events.length === 0) return;
+    // The live avatar of a Discord join goes out with the event (spec 049 FR-844), one lookup however many streams listen. The
+    // decision is stored: a lookup that fails sends the events as stored (no avatar) and never undoes it.
+    let outgoing: readonly MatchEvent[] = events;
+    if (listeners.size > 0) {
+      try {
+        outgoing = withAvatars(events);
+      } catch {
+        outgoing = events;
+      }
+    }
     for (const listener of [...listeners]) {
       try {
-        listener(matchId, events);
+        listener(matchId, outgoing);
       } catch {
         // Ignored on purpose: the decision is stored; this service logs nothing (NFR-54).
       }
@@ -1053,6 +1064,34 @@ export function createMatchService(options: ServiceOptions): MatchService {
    * callers, and the winners read gets its names from the store query.
    */
   const namesOf = (matchId: string, ids: readonly string[]): ReadonlyMap<string, string> => withClientNames(store.playerNames(matchId, ids), store.clientNames(matchId, ids));
+  /**
+   * The live avatar hash of each Discord player in `ids` that has one (spec 049 FR-844, FR-845), keyed by player id. It is read from
+   * `accounts` every time (never stored in an event or a player), so a new avatar or a deleted account shows at once (FR-846,
+   * FR-858). One batched lookup per call, and none when no id is a Discord player id (NFR-239). Only the hash leaves the account.
+   */
+  const avatarsOf = (ids: readonly string[]): ReadonlyMap<string, string> => {
+    const discordIds = ids.filter(isDiscordPlayerId).map(localPartOf);
+    if (discordIds.length === 0) return new Map();
+    const found = store.accountAvatars(discordIds);
+    const byPlayer = new Map<string, string>();
+    for (const [discordId, hash] of found) byPlayer.set(playerIdOf(DISCORD_NAMESPACE, discordId), hash);
+    return byPlayer;
+  };
+  /** The `avatar` member of a player with a live avatar, or nothing: a response without one is the one of before spec 049. */
+  const avatarOf = (avatars: ReadonlyMap<string, string>, playerId: string): { avatar?: string } => {
+    const avatar = avatars.get(playerId);
+    return avatar === undefined ? {} : { avatar };
+  };
+  /**
+   * The events with the live avatar on each `player-joined` of a Discord player (FR-844). The stored events are not touched: the
+   * enriched ones are copies, and the other events are the same objects (a list with no join is returned as it came).
+   */
+  const withAvatars = (events: readonly MatchEvent[]): readonly MatchEvent[] => {
+    const joins = events.flatMap((e) => (e.type === 'player-joined' ? [e.playerId] : []));
+    const avatars = avatarsOf(joins);
+    if (avatars.size === 0) return events;
+    return events.map((e): MatchEvent => (e.type === 'player-joined' ? { ...e, ...avatarOf(avatars, e.playerId) } : e));
+  };
   const recordReply = (r: StoredRecord): RecordReply => ({ round: r.round, eliminated: r.eliminated, absorber: r.absorber, transferred: [...r.transferred] });
 
   /** Everything after the shape, credential and memo checks; runs inside the transaction and writes only on success. */
@@ -1721,7 +1760,8 @@ export function createMatchService(options: ServiceOptions): MatchService {
         const ranked = rankLeaderboard(store.leaderboardTotals(stored.match.matchId));
         const page = pageOf(ranked, (e): readonly [number, string] => [e.rank, e.playerId], after === undefined ? undefined : [after[1], after[2]], limit);
         const names = namesOf(stored.match.matchId, page.items.map((e) => e.playerId));
-        const items = page.items.map((e): LeaderboardRow => ({ rank: e.rank, playerId: e.playerId, total: e.total, correctVictims: e.correctVictims, correctAbsorbers: e.correctAbsorbers, correctWinner: e.correctWinner, ...nameOf(names, e.playerId) }));
+        const avatars = avatarsOf(page.items.map((e) => e.playerId));
+        const items = page.items.map((e): LeaderboardRow => ({ rank: e.rank, playerId: e.playerId, total: e.total, correctVictims: e.correctVictims, correctAbsorbers: e.correctAbsorbers, correctWinner: e.correctWinner, ...nameOf(names, e.playerId), ...avatarOf(avatars, e.playerId) }));
         return { ok: true, reply: page.next === undefined ? { items } : { items, next: encodeCursor('leaderboard', [generation, page.next[0], page.next[1]]) } };
       });
     },
@@ -1834,7 +1874,9 @@ export function createMatchService(options: ServiceOptions): MatchService {
         if (stored === undefined) return unknownMatch();
         // The store never reads back a token digest or a name key; only id, name and join order are copied (FR-385).
         const rows = store.playersAfter(stored.match.matchId, after === undefined ? undefined : after[0], limit + 1);
-        return { ok: true, reply: pageFrom('players', rows, limit, (p): PlayerListItem => ({ playerId: p.playerId, name: p.name, joinedSeq: p.joinedSeq }), (p) => [p.joinedSeq]) };
+        // The live avatar of the page's Discord players (spec 049 FR-844): one lookup for the page, none for a page of anonymous players.
+        const avatars = avatarsOf(rows.slice(0, limit).map((p) => p.playerId));
+        return { ok: true, reply: pageFrom('players', rows, limit, (p): PlayerListItem => ({ playerId: p.playerId, name: p.name, joinedSeq: p.joinedSeq, ...avatarOf(avatars, p.playerId) }), (p) => [p.joinedSeq]) };
       });
     },
 
@@ -1856,7 +1898,8 @@ export function createMatchService(options: ServiceOptions): MatchService {
         const { lastSeq } = stored.match;
         // Nothing above the stored last number: no read of the events (also keeps a huge number out of the query).
         const events = after === undefined || after >= lastSeq ? [] : store.eventsAfter(stored.match.matchId, after);
-        return { ok: true, reply: { lastSeq, events } };
+        // A replay carries the avatar the account has now, not the one at the join (spec 049 FR-844, FR-846, FR-858).
+        return { ok: true, reply: { lastSeq, events: withAvatars(events) } };
       });
     },
 

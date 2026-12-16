@@ -14,6 +14,7 @@ const PINNED: Readonly<Record<ErrorKind, number>> = {
   'too-large': 413,
   'invalid-request': 400,
   'invalid-player-id': 400,
+  unauthorized: 401,
   forbidden: 403,
   'forbidden-origin': 403,
   'request-id-reused': 409,
@@ -41,7 +42,7 @@ const PINNED: Readonly<Record<ErrorKind, number>> = {
 
 describe('http status table', () => {
   it('FR-301 (status table) every kind of ERROR_ORDER has exactly the status of plan 18.4', () => {
-    expect(ERROR_ORDER).toHaveLength(30);
+    expect(ERROR_ORDER).toHaveLength(31);
     expect(Object.keys(PINNED).sort()).toStrictEqual([...ERROR_ORDER].sort());
     for (const kind of ERROR_ORDER) expect(statusOf(kind), kind).toBe(PINNED[kind]);
     expect(Object.keys(STATUS_OF_KIND).sort()).toStrictEqual([...ERROR_ORDER].sort());
@@ -61,9 +62,10 @@ describe('http status table', () => {
     }
   });
 
-  it('FR-301 (status table) forbidden is always 403, never 401: one kind, one status', () => {
+  it('FR-301 (status table) forbidden is always 403: one kind, one status; the only 401 is spec 049 `unauthorized` (a route that needs a signed-in account)', () => {
     expect(statusOf('forbidden')).toBe(403);
-    expect(Object.values(STATUS_OF_KIND)).not.toContain(401);
+    expect(statusOf('unauthorized')).toBe(401);
+    expect(Object.entries(STATUS_OF_KIND).filter(([, status]) => status === 401).map(([kind]) => kind)).toStrictEqual(['unauthorized']);
   });
 
   it('FR-301 (status table) an unexpected exception is 500 with the body kind `unavailable`: no new kind', () => {

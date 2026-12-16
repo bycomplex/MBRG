@@ -6,6 +6,7 @@ import type { MatchEvent, MatchSummary, PredictionKind, PublicState } from '@mbr
 import type { HistoryKey, HistoryMatch } from '../core/history';
 import type { RankingNameRow, RankingSourceRow } from '../core/ranking';
 import type { MemoScope } from '../core/memo';
+import type { MatchTotal, ProfileMatchRow } from '../core/profile';
 import type { StoredPrediction } from '../core/predictions';
 import type { PlayerTotals, ResultRow, ScorablePrediction } from '../core/scoring';
 import type { CoreMatch, StepRow } from '../core/view';
@@ -210,6 +211,15 @@ export interface NewPending {
 
 export type StoredPending = Omit<NewPending, 'stateDigest'>;
 
+/**
+ * What the profile of a player is computed from (spec 049 FR-854): the player's aggregate over each counted match (finished, at
+ * least one result row) in history order, and the final total of every scored player of those matches.
+ */
+export interface ProfileSource {
+  readonly matches: readonly ProfileMatchRow[];
+  readonly totals: readonly MatchTotal[];
+}
+
 /** An expired lobby is kept this long after its expiry, then purged with its match (FR-282 retention, 24 h). */
 export const LOBBY_RETENTION_MS = 24 * 60 * 60 * 1000;
 
@@ -265,6 +275,18 @@ export interface Store {
   putAccount(profile: AccountProfile, nowMs: number): void;
   /** The account of a Discord id, or undefined; an id that is not 17 to 20 digits is a RangeError. */
   getAccount(discordId: string): StoredAccount | undefined;
+  /**
+   * The avatar hashes of the accounts among `discordIds` (17 to 20 digits each, else a RangeError) that exist and have one, by Discord
+   * id (spec 049 FR-844..FR-846, NFR-239): ONE statement for up to 1,000 distinct ids, never one per id. An id with no account, or an
+   * account without an avatar, is left out. Reads `accounts` only: nothing is cached, so an updated or deleted account shows at once.
+   */
+  accountAvatars(discordIds: readonly string[]): ReadonlyMap<string, string>;
+  /**
+   * The profile data of one player id (`discord:<snowflake>`, else a RangeError; spec 049 FR-854, NFR-238, NFR-239): TWO statements
+   * through `results_by_player`, over matches whose stage is `finished` only. Reads match id, map id, finish instant and result rows,
+   * never records, predictions, states, events or the secret.
+   */
+  playerProfileData(playerId: string): ProfileSource;
   /**
    * Deletes an account and, in the same statement, every one of its sessions (FR-827); says whether the account existed. No match
    * table refers to an account: the matches played as `discord:<id>` stay. A write: inside a transaction.

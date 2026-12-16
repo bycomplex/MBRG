@@ -64,7 +64,7 @@ describe('the hand-run script: pure parts', () => {
     expect(leaderboardProblems([row(1, 'Ana')], ['Ana', 'Bea'])).toStrictEqual(['the leaderboard has no row named Bea']);
     expect(leaderboardProblems([row(1, 'Ana'), row(2, undefined)], ['Ana'])).toStrictEqual(['row 2 has no name']);
     expect(leaderboardProblems([row(2, 'Ana'), row(1, 'Bea')], ['Ana', 'Bea'])).toStrictEqual(['ranks fall at row 2']);
-    expect(leaderboardProblems([{ ...row(1, 'Ana'), secret: 1 }], ['Ana'])).toStrictEqual(['row 1 has the members ' + [...LEADERBOARD_ROW_KEYS, 'secret'].join(',') + ', not the documented ones']);
+    expect(leaderboardProblems([{ ...row(1, 'Ana'), secret: 1 }], ['Ana'])).toStrictEqual(['row 1 has the members ' + [...LEADERBOARD_ROW_KEYS.filter((key) => key !== 'avatar'), 'secret'].join(',') + ', not the documented ones']);
     expect(leaderboardProblems('nope', ['Ana'])).toStrictEqual(['the leaderboard is not a list of rows']);
   });
 });

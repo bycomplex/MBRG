@@ -161,8 +161,8 @@ describe('a match owned by the discord namespace (FR-832)', () => {
   });
 });
 
-describe('what the public reads show of an account (FR-842)', () => {
-  it('only the id and the display name: no username, avatar or Discord id outside the player id', async () => {
+describe('what the public reads show of an account (FR-842, spec 049 FR-844)', () => {
+  it('only the id, the display name and (spec 049) the avatar of the players and the leaderboard: no username or Discord id outside the player id', async () => {
     const a = await start();
     const planted = { id: ANA.id, displayName: 'Ana', username: 'planted_username_ana', avatar: 'a_' + 'e'.repeat(32) };
     const match = await createOwned(a);
@@ -181,9 +181,11 @@ describe('what the public reads show of an account (FR-842)', () => {
     ];
     const text = reads.map((r) => r.text).join('\n') + joined.text;
     expect(text).not.toContain('planted_username_ana');
-    expect(text).not.toContain(planted.avatar);
     expect(text).not.toContain(`"${ANA.id}"`);
-    expect(JSON.parse(reads[1]!.text).items[0]).toStrictEqual({ playerId: `discord:${ANA.id}`, name: 'Ana', joinedSeq: expect.any(Number) });
+    // Spec 049 FR-844: the avatar hash is on the two reads that list players, and on no other read nor on the join reply.
+    expect(reads.map((r) => r.text.includes(planted.avatar))).toStrictEqual([false, true, true, false, false]);
+    expect(joined.text).not.toContain(planted.avatar);
+    expect(JSON.parse(reads[1]!.text).items[0]).toStrictEqual({ playerId: `discord:${ANA.id}`, name: 'Ana', joinedSeq: expect.any(Number), avatar: planted.avatar });
     expect(Object.keys(JSON.parse(joined.text))).toStrictEqual(['playerId', 'name', 'playerToken', 'match']);
   });
 });

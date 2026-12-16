@@ -68,6 +68,7 @@ const VIEW: LivePanelView = {
 const PLAY: PlayHud = {
   chip: undefined,
   chipParts: undefined,
+  chipAvatar: undefined,
   predict: {
     title: 'Prediccion',
     line: 'Elige una faccion',
