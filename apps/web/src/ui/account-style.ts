@@ -70,7 +70,7 @@ export const ACCOUNT_CSS = `
 .profile-row-stats { flex: none; display: flex; align-items: center; gap: 8px; }
 .profile-rank { min-width: 30px; padding: 2px 6px; text-align: center; background: var(--hud-wood); border: 1px solid var(--hud-wood2); color: var(--hud-text); font: 700 12px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif); }
 .profile-rank.top { border-color: var(--hud-gilt); color: var(--hud-gilt); }
-.profile-row-nums { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.profile-row-nums { min-width: 52px; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
 .profile-row-pts { font-size: 13px; font-weight: 600; color: var(--hud-text); }
 .profile-row-hits { font-size: 11px; color: var(--hud-muted); }
 
