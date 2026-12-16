@@ -38,6 +38,7 @@ import { now } from './clock';
 import { watchMotion } from './motion';
 import { attachInput } from './input';
 import { pageServerOrigin } from './live-config';
+import { loadFlagAtlas } from './flag-atlas';
 import { createLiveNet, createPlayNet } from './live-net';
 import type { MapFiles } from './live-net';
 import { createLivePanel, showCard } from './live-panel';
@@ -94,6 +95,7 @@ export function startLiveScene(matchId: string, player?: PlayerCredentials, spec
   let tour: TourReport | undefined;
 
   const syncAddress = (round: number, camera: Camera): void => syncLiveAddress(matchId, round, camera, undefined, spectate);
+  const net = createLiveNet({ base: pageServerOrigin(), fetch: fetch.bind(globalThis) });
 
   // FR-443: the map area is what the top bar and the open (or folded) dock leave; the camera follows the dock.
   let dockFolded = false;
@@ -236,9 +238,16 @@ export function startLiveScene(matchId: string, player?: PlayerCredentials, spec
           if (view === undefined) return;
           userMoved(cameraAtPoint(point, view.camera(), view.viewport(), image));
         },
-      });
+      }, presentation);
       panel.showMessages(address.problems.map((problem) => liveProblemMessage(problem, address.round)));
       built = { pkg, map, presentation, colors: colors.value, address, factions: presentation.factions.map((f) => ({ id: f.id, name: f.name })), panel };
+      // Spec 050 FR-916, FR-917: one verified atlas request for a flagged map, after the match is on screen (never blocking it); a
+      // flagless map makes no request, and a failed atlas leaves the panel on its legacy swatches.
+      void loadFlagAtlas(net, match.mapId, presentation).then((atlas) => {
+        if (atlas === undefined || built?.panel !== panel) return;
+        const mime = atlas.descriptor.file === 'flags.webp' ? 'image/webp' : 'image/png';
+        panel.setFlagAtlas(URL.createObjectURL(new Blob([atlas.bytes as BlobPart], { type: mime })));
+      });
       return { ok: true, round: address.round };
     },
 
@@ -423,7 +432,7 @@ export function startLiveScene(matchId: string, player?: PlayerCredentials, spec
 
   runner = startRunner({
     matchId,
-    net: createLiveNet({ base: pageServerOrigin(), fetch: fetch.bind(globalThis) }),
+    net,
     port,
     now,
     after,
