@@ -1,5 +1,5 @@
 # Spec 050 — Faction Flags
-Status: draft
+Status: approved 2026-12-16 (user: "si, apruebo")
 Tier: Full SDD (extends the map package presentation format and validation, map build/import tooling, server map-asset delivery and caching, and web viewer UI).
 Ids: FR-901..FR-927, NFR-260..NFR-269.
 
