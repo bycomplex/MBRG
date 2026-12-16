@@ -72,15 +72,17 @@ export const PANEL_CSS = `${pageCss()}
 .hud-legend li { flex: none; min-height: 28px; }
 .hud-more { flex: none; margin-top: 8px; align-self: flex-start; }
 .hud-swatch { width: 12px; height: 12px; border-radius: 2px; flex: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); }
-/* spec 050 FR-918..FR-922, FR-926: Option 3 flag frame (24 x 16 inner cell, 2 px faction-colour border, 3 px radius), the aligned
-   colour swatch of a mixed map (28 x 20 = the outer frame size), the eliminated dim/desaturation and the selected-chip contrast ring.
-   The flagless map keeps the 12 x 12 .hud-swatch and the 12 px legend column. */
-.hud-flag { display: inline-block; flex: none; width: 24px; height: 16px; border: 2px solid transparent; border-radius: 3px; background-repeat: no-repeat; box-sizing: content-box; }
+/* spec 050 FR-918..FR-922, FR-926 + user amendment 2026-12-16: Option 3 flag frame: a fixed 28 x 20 slot centering a 2 px
+   faction-colour border hugging the flag's own opaque bounds (up to 24 x 16 inner; square/2:1/pennant flags are not framed as a
+   3:2 cell), 3 px radius; aligned 28 x 20 colour swatch on a mixed map; eliminated dim/desaturation and selected-chip contrast ring
+   on the frame. The flagless map keeps the 12 x 12 .hud-swatch and the 12 px legend column. */
+.hud-flag { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 20px; }
+.hud-flag-frame { display: block; flex: none; border: 2px solid transparent; border-radius: 3px; background-repeat: no-repeat; box-sizing: content-box; }
 .hud-swatch-aligned { display: inline-block; flex: none; width: 28px; height: 20px; border-radius: 3px; box-sizing: border-box; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); }
 .hud[data-flags="on"] .hud-row { grid-template-columns: 28px 1fr 34px 34px 34px; }
 .hud-row.out .hud-flag { filter: grayscale(1); opacity: 0.55; }
 .hud-row.out .hud-swatch-aligned { opacity: 0.55; }
-.hud-pick[aria-pressed="true"] .hud-flag { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65); }
+.hud-pick[aria-pressed="true"] .hud-flag-frame { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65); }
 .hud-pick[aria-pressed="true"] .hud-swatch-aligned { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65); }
 
 /* command panel / bottom hub (spec 031, spec 046 NFR-222 sharp 0px corners) */

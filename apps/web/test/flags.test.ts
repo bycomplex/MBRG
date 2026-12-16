@@ -1,6 +1,6 @@
 import type { FlagsDescriptor, PresentationData } from '@mbrg/shared';
 import { describe, expect, it } from 'vitest';
-import { FLAG_CELL_ASPECT, flagIconMode, flagSlotBox, flagSlotMap, flagSlotOf, hasFlags } from '../src/core/flags';
+import { FLAG_CELL_ASPECT, flagAtlasBounds, flagCellBounds, flagFrameBox, flagIconMode, flagSlotBox, flagSlotMap, flagSlotOf, hasFlags } from '../src/core/flags';
 
 const SHA = 'a'.repeat(64);
 const desc = (over: Partial<FlagsDescriptor> = {}): FlagsDescriptor => ({ file: 'flags.png', width: 64, height: 42, columns: 4, count: 10, sha256: SHA, ...over });
@@ -86,6 +86,54 @@ describe('FR-902 FR-918 reading the slot of a faction', () => {
   it('FR-922 a faction flag without a descriptor is not read', () => {
     const p: PresentationData = { factions: [{ id: 1, name: 'Uno', flag: 0 }], territories: [] };
     expect(flagSlotMap(p).size).toBe(0);
+  });
+});
+
+describe('FR-918 amendment (user, 2026-12-16): border hugs the opaque flag bounds', () => {
+  const rgbaAtlas = (): Uint8Array => new Uint8Array(256 * 84 * 4);
+  const paint = (rgba: Uint8Array, atlasW: number, x0: number, y0: number, w: number, h: number): void => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) rgba[(y * atlasW + x) * 4 + 3] = 255;
+  };
+
+  it('flagCellBounds finds the opaque rectangle of each slot (square, 2:1 and an empty cell fallback)', () => {
+    const rgba = rgbaAtlas();
+    paint(rgba, 256, 64 + 11, 0, 42, 42); // slot 1, square 1:1 in cell 42 px wide, left 11
+    paint(rgba, 256, 64, 42 + 5, 64, 32); // slot 5, 2:1, top 5
+    expect(flagCellBounds(rgba, 256, desc(), 1)).toStrictEqual({ x: 11, y: 0, w: 42, h: 42 });
+    expect(flagCellBounds(rgba, 256, desc(), 5)).toStrictEqual({ x: 0, y: 5, w: 64, h: 32 });
+    expect(flagCellBounds(rgba, 256, desc(), 0)).toStrictEqual({ x: 0, y: 0, w: 64, h: 42 });
+  });
+
+  it('flagAtlasBounds returns one entry per slot', () => {
+    const rgba = rgbaAtlas();
+    paint(rgba, 256, 2 * 64, 0, 63, 42); // slot 2: 3:2 real cell 63 px wide
+    const bounds = flagAtlasBounds(rgba, desc());
+    expect(bounds).toHaveLength(10);
+    expect(bounds[2]).toStrictEqual({ x: 0, y: 0, w: 63, h: 42 });
+    expect(bounds[0]).toStrictEqual({ x: 0, y: 0, w: 64, h: 42 });
+  });
+
+  it('flagFrameBox frames 3:2, 2:1 and 1:1 flags with their own proportions, never stretched', () => {
+    // 3:2 real cell (63 x 42 from the 64 x 42 fit): fills the 24 x 16 HUD slot exactly.
+    expect(flagFrameBox(desc(), 0, { x: 0, y: 0, w: 63, h: 42 }, 24, 16)).toStrictEqual({
+      width: '24px',
+      height: '16px',
+      bgSize: '97.524px 48px',
+      bgPos: '0px 0px',
+    });
+    // 2:1 (64 x 32, top 5 in slot 5): 24 x 12, no transparent padding inside the frame.
+    expect(flagFrameBox(desc(), 5, { x: 0, y: 5, w: 64, h: 32 }, 24, 16)).toStrictEqual({
+      width: '24px',
+      height: '12px',
+      bgSize: '96px 47.25px',
+      bgPos: '-24px -17.625px',
+    });
+    // 1:1 (42 x 42, left 11 in slot 2): 16 x 16.
+    const square = flagFrameBox(desc(), 2, { x: 11, y: 0, w: 42, h: 42 }, 24, 16);
+    expect([square.width, square.height]).toStrictEqual(['16px', '16px']);
+    expect(square.bgPos.startsWith('-52.952px 0px')).toBe(true);
+    // Capture caption: 3:2 fits 42 x 28.
+    expect(flagFrameBox(desc(), 0, { x: 0, y: 0, w: 63, h: 42 }, 42, 28)).toMatchObject({ width: '42px', height: '28px' });
   });
 });
 

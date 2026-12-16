@@ -170,20 +170,54 @@ describe('FR-918 FR-921 FR-922 legend rows', () => {
     const flagUno = firstWithClass(uno, 'hud-flag')!;
     expect(flagUno).toBeDefined();
     expect(flagUno.getAttribute('aria-hidden')).toBe('true');
-    expect(flagUno.style.backgroundImage).toBe(`url("${ATLAS}")`);
-    // 4 columns of 24 x 16: 96 x 32; slot 0 at 0px 0px.
-    expect(flagUno.style.backgroundSize).toBe('96px 32px');
-    expect(flagUno.style.backgroundPosition).toBe('0px 0px');
-    expect(flagUno.style.borderColor).toBe('rgb(255,0,0)');
+    const frameUno = firstWithClass(flagUno, 'hud-flag-frame')!;
+    expect(frameUno.style.backgroundImage).toBe(`url("${ATLAS}")`);
+    // No bounds: the frame falls back to the 3:2 cell: 4 columns of 24 x 16 -> 96 x 32; slot 0 at 0px 0px.
+    expect(frameUno.style.width).toBe('24px');
+    expect(frameUno.style.height).toBe('16px');
+    expect(frameUno.style.backgroundSize).toBe('96px 32px');
+    expect(frameUno.style.backgroundPosition).toBe('0px 0px');
+    expect(frameUno.style.borderColor).toBe('rgb(255,0,0)');
     const tres = rows.find((row) => firstWithClass(row, 'hud-n')?.textContent === 'Tres')!;
     const flagTres = firstWithClass(tres, 'hud-flag')!;
-    expect(flagTres.style.backgroundPosition).toBe('-48px 0px');
-    expect(flagTres.style.borderColor).toBe('rgb(0,0,255)');
+    const frameTres = firstWithClass(flagTres, 'hud-flag-frame')!;
+    expect(frameTres.style.backgroundPosition).toBe('-48px 0px');
+    expect(frameTres.style.borderColor).toBe('rgb(0,0,255)');
     const dos = rows.find((row) => row.hasClass('out'))!;
     const flagDos = firstWithClass(dos, 'hud-flag')!;
-    expect(flagDos.style.backgroundPosition).toBe('-24px -16px');
-    expect(flagDos.style.borderColor).toBe('rgb(0,255,0)');
+    const frameDos = firstWithClass(flagDos, 'hud-flag-frame')!;
+    expect(frameDos.style.backgroundPosition).toBe('-24px -16px');
+    expect(frameDos.style.borderColor).toBe('rgb(0,255,0)');
     expect(container.children[0]!.dataset.flags).toBe('on');
+  });
+
+  it('FR-918 amendment (user, 2026-12-16): when the atlas bounds arrive the border hugs each flag proportions inside the 28 x 20 slot', () => {
+    const { panel, container } = mount(FLAGGED);
+    const bounds = [
+      { x: 11, y: 0, w: 42, h: 42 }, // slot 0 (Uno): square 1:1
+      { x: 0, y: 0, w: 64, h: 42 },
+      { x: 0, y: 0, w: 63, h: 42 }, // slot 2 (Tres): 3:2 real cell (63 px wide)
+      { x: 0, y: 0, w: 64, h: 42 },
+      { x: 0, y: 0, w: 64, h: 42 },
+      { x: 0, y: 5, w: 64, h: 32 }, // slot 5 (Dos): 2:1
+    ];
+    panel.setFlagAtlas(ATLAS, bounds);
+    panel.update(VIEW, HUD);
+    const rows = legendRows(container);
+    const uno = rows.find((row) => firstWithClass(row, 'hud-n')?.textContent === 'Uno')!;
+    const square = firstWithClass(firstWithClass(uno, 'hud-flag')!, 'hud-flag-frame')!;
+    expect([square.style.width, square.style.height]).toStrictEqual(['16px', '16px']);
+    expect(square.style.backgroundPosition).toBe('-4.19px 0px');
+    const tres = rows.find((row) => firstWithClass(row, 'hud-n')?.textContent === 'Tres')!;
+    const wide = firstWithClass(firstWithClass(tres, 'hud-flag')!, 'hud-flag-frame')!;
+    expect([wide.style.width, wide.style.height]).toStrictEqual(['24px', '16px']);
+    expect(wide.style.backgroundSize).toBe('97.524px 32px');
+    expect(wide.style.backgroundPosition).toBe('-48.762px 0px');
+    const dos = rows.find((row) => row.hasClass('out'))!;
+    const banner = firstWithClass(firstWithClass(dos, 'hud-flag')!, 'hud-flag-frame')!;
+    expect([banner.style.width, banner.style.height]).toStrictEqual(['24px', '12px']);
+    expect(banner.style.backgroundPosition).toBe('-24px -17.625px');
+    expect(PANEL_CSS).toMatch(/\.hud-flag\s*\{[^}]*display:\s*inline-flex;[^}]*width:\s*28px; height:\s*20px/);
   });
 
   it('FR-919 an eliminated flagged faction keeps its flag; the stylesheet desaturates and dims it', () => {
@@ -230,17 +264,18 @@ describe('FR-920 prediction chips (desktop and mobile)', () => {
     const first = picks[0]!;
     expect(first.children[0]!.hasClass('hud-flag')).toBe(true);
     expect(first.children[0]!.getAttribute('aria-hidden')).toBe('true');
-    expect(first.children[0]!.style.backgroundPosition).toBe('0px 0px');
+    expect(firstWithClass(first, 'hud-flag-frame')!.style.backgroundPosition).toBe('0px 0px');
     expect(first.getAttribute('aria-pressed')).toBe('true');
-    expect(first.children[0]!.style.borderColor).toBe('rgb(255,0,0)');
+    expect(firstWithClass(first, 'hud-flag-frame')!.style.borderColor).toBe('rgb(255,0,0)');
     const second = picks[1]!;
-    expect(second.children[0]!.style.backgroundPosition).toBe('-24px -16px');
+    expect(firstWithClass(second, 'hud-flag-frame')!.style.backgroundPosition).toBe('-24px -16px');
     expect(second.getAttribute('aria-pressed')).toBe('false');
     const fourth = picks[3]!;
     expect(fourth.children[0]!.className).toBe('hud-swatch hud-swatch-aligned');
     expect(fourth.children[0]!.style.background).toBe('rgb(255,255,0)');
-    expect(PANEL_CSS).toMatch(/\.hud-pick\[aria-pressed="true"\] \.hud-flag\s*\{[^}]*box-shadow:/);
-    expect(PANEL_CSS).toMatch(/\.hud-flag\s*\{[^}]*width:\s*24px; height:\s*16px;[^}]*border:\s*2px solid[^}]*border-radius:\s*3px/);
+    expect(PANEL_CSS).toMatch(/\.hud-pick\[aria-pressed="true"\] \.hud-flag-frame\s*\{[^}]*box-shadow:/);
+    expect(PANEL_CSS).toMatch(/\.hud-flag\s*\{[^}]*width:\s*28px; height:\s*20px/);
+    expect(PANEL_CSS).toMatch(/\.hud-flag-frame\s*\{[^}]*border:\s*2px solid[^}]*border-radius:\s*3px/);
   });
 
   it('FR-920 on the phone layout the same chip buttons carry the same flag icons', () => {
@@ -281,10 +316,12 @@ describe('FR-926 reveal duel callout', () => {
     const absorberFlag = firstWithClass(taker, 'hud-flag')!;
     expect(victimFlag).toBeDefined();
     expect(absorberFlag).toBeDefined();
-    expect(victimFlag.style.backgroundPosition).toBe('-24px -16px');
-    expect(victimFlag.style.borderColor).toBe('rgb(0,255,0)');
-    expect(absorberFlag.style.backgroundPosition).toBe('0px 0px');
-    expect(absorberFlag.style.borderColor).toBe('rgb(255,0,0)');
+    const victimFrame = firstWithClass(victimFlag, 'hud-flag-frame')!;
+    const absorberFrame = firstWithClass(absorberFlag, 'hud-flag-frame')!;
+    expect(victimFrame.style.backgroundPosition).toBe('-24px -16px');
+    expect(victimFrame.style.borderColor).toBe('rgb(0,255,0)');
+    expect(absorberFrame.style.backgroundPosition).toBe('0px 0px');
+    expect(absorberFrame.style.borderColor).toBe('rgb(255,0,0)');
     expect(victimFlag.getAttribute('aria-hidden')).toBe('true');
   });
 
@@ -293,10 +330,10 @@ describe('FR-926 reveal duel callout', () => {
     panel.setFlagAtlas('blob:one');
     panel.update(VIEW, { ...HUD, banner: duelOf(2, 1) });
     const fallen = firstWithClass(container, 'hud-duel-fallen')!;
-    expect(firstWithClass(fallen, 'hud-flag')!.style.backgroundImage).toBe('url("blob:one")');
+    expect(firstWithClass(firstWithClass(fallen, 'hud-flag')!, 'hud-flag-frame')!.style.backgroundImage).toBe('url("blob:one")');
     panel.setFlagAtlas('blob:two');
-    expect(firstWithClass(firstWithClass(container, 'hud-duel-fallen')!, 'hud-flag')!.style.backgroundImage).toBe('url("blob:two")');
-    expect(firstWithClass(legendRows(container)[0]!, 'hud-flag')!.style.backgroundImage).toBe('url("blob:two")');
+    expect(firstWithClass(firstWithClass(firstWithClass(container, 'hud-duel-fallen')!, 'hud-flag')!, 'hud-flag-frame')!.style.backgroundImage).toBe('url("blob:two")');
+    expect(firstWithClass(firstWithClass(legendRows(container)[0]!, 'hud-flag')!, 'hud-flag-frame')!.style.backgroundImage).toBe('url("blob:two")');
   });
 
   it('FR-926 FR-921 a duel side without a flag on a mixed map gets the aligned colour swatch instead', () => {

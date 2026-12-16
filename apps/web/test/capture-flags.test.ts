@@ -6,7 +6,7 @@ import type { LiveNet } from '../src/ui/live-net';
 import captureLoadSource from '../src/ui/capture-load.ts?raw';
 import captureMainSource from '../src/ui/capture-main.ts?raw';
 import captureCaptionSource from '../src/ui/capture-caption.ts?raw';
-import { allWithClass, installFakeDom, type FakeDocument, type FakeElement } from './helpers/fake-dom';
+import { allWithClass, firstWithClass, installFakeDom, type FakeDocument, type FakeElement } from './helpers/fake-dom';
 import { languageViolations } from './helpers/scan';
 
 // Spec 050 T8: the round-capture caption shows the Option 3 flag of the absorber and of the annexed faction on flagged maps, falls
@@ -139,16 +139,20 @@ describe('FR-927 caption bar', () => {
     expect(right.className).toBe('caption-flag');
     expect(left.getAttribute('aria-hidden')).toBe('true');
     expect(right.getAttribute('aria-hidden')).toBe('true');
-    expect(left.style.width).toBe('42px');
-    expect(left.style.height).toBe('28px');
-    expect(left.style.border).toBe(`2px solid ${color(ABS)}`);
-    expect(right.style.border).toBe(`2px solid ${color(ANN)}`);
-    expect(left.style.backgroundImage).toBe('url("blob:flags")');
-    expect(right.style.backgroundImage).toBe('url("blob:flags")');
+    // The caption reserves the 46 x 32 slot; the frame inside hugs the cell (no bounds: the 3:2 fallback 42 x 28).
+    expect([left.style.width, left.style.height]).toStrictEqual(['46px', '32px']);
+    const leftFrame = left.children[0]!;
+    const rightFrame = right.children[0]!;
+    expect(leftFrame.className).toBe('caption-flag-frame');
+    expect([leftFrame.style.width, leftFrame.style.height]).toStrictEqual(['42px', '28px']);
+    expect(leftFrame.style.border).toBe(`2px solid ${color(ABS)}`);
+    expect(rightFrame.style.border).toBe(`2px solid ${color(ANN)}`);
+    expect(leftFrame.style.backgroundImage).toBe('url("blob:flags")');
+    expect(rightFrame.style.backgroundImage).toBe('url("blob:flags")');
     // 4 columns of 42 x 28: 168 x 56; slot 0 at 0px 0px, slot 2 at -84px 0px.
-    expect(left.style.backgroundSize).toBe('168px 56px');
-    expect(left.style.backgroundPosition).toBe('0px 0px');
-    expect(right.style.backgroundPosition).toBe('-84px 0px');
+    expect(leftFrame.style.backgroundSize).toBe('168px 56px');
+    expect(leftFrame.style.backgroundPosition).toBe('0px 0px');
+    expect(rightFrame.style.backgroundPosition).toBe('-84px 0px');
     expect(bar.children[1]!.textContent).toBe('Uno');
     expect(bar.children[2]!.textContent).toBe('anexa');
     expect(bar.children[4]!.textContent).toBe('Dos');
@@ -181,7 +185,39 @@ describe('FR-927 caption bar', () => {
     expect(two.children[0]!.className).toBe('caption-swatch-aligned');
     expect(two.children[0]!.style.background).toBe(color(ANN));
     expect(two.children[3]!.className).toBe('caption-flag');
-    expect(two.children[3]!.style.backgroundPosition).toBe('0px 0px');
+    expect(firstWithClass(two.children[3]!, 'caption-flag-frame')!.style.backgroundPosition).toBe('0px 0px');
+  });
+
+  it('FR-918 FR-927 amendment (user, 2026-12-16): with decoded bounds each caption frame hugs its flag proportions', () => {
+    const bar = buildCaption({
+      parts: PARTS,
+      absorberId: 1,
+      annexedId: 2,
+      absorberRgb: ABS,
+      annexedRgb: ANN,
+      flags: {
+        presentation: FLAGGED,
+        descriptor: DESC,
+        atlasUrl: 'blob:flags',
+        bounds: [
+          { x: 11, y: 0, w: 42, h: 42 }, // slot 0: square 1:1
+          { x: 0, y: 0, w: 64, h: 42 },
+          { x: 0, y: 5, w: 64, h: 32 }, // slot 2: 2:1
+          { x: 0, y: 0, w: 64, h: 42 },
+          { x: 0, y: 0, w: 64, h: 42 },
+          { x: 0, y: 0, w: 64, h: 42 },
+        ],
+      },
+    }) as unknown as FakeElement;
+    const square = firstWithClass(bar, 'caption-flag-frame')!;
+    // First frame in the bar is the absorber (slot 0, square): 28 x 28 inside the 46 x 32 slot.
+    expect([square.style.width, square.style.height]).toStrictEqual(['28px', '28px']);
+    expect(square.style.backgroundPosition).toBe('-7.333px 0px');
+    const frames = allWithClass(bar, 'caption-flag-frame');
+    const wide = frames[1]!;
+    // Annexed (slot 2, 2:1): 42 x 21.
+    expect([wide.style.width, wide.style.height]).toStrictEqual(['42px', '21px']);
+    expect(wide.style.backgroundPosition).toBe('-84px -3.281px');
   });
 
   it('FR-927 when the atlas failed both sides fall back to their aligned colour swatches, never an image', () => {

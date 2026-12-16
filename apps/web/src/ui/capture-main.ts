@@ -5,6 +5,7 @@
 import type { MapData, PresentationData, Rgb } from '@mbrg/shared';
 import { captionOf, captureCamera, captureMarks, roundFrame } from '../core/capture';
 import type { CaptureRequest } from '../core/capture';
+import type { FlagBounds } from '../core/flags';
 import { checkCapabilities, checkCounts } from '../core/capabilities';
 import type { Camera } from '../core/camera';
 import { assignFactionColors } from '../core/colors';
@@ -66,7 +67,9 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   // Spec 050 FR-927: the flag atlas once, only for a round capture of round >= 1 of a flagged map; the decode finishes before
   // the frame is painted so it never competes with the two rAF of `painted()` under SwiftShader, and a failure draws without it.
   const atlas = await readCaptureAtlas(net, request, data.match.mapId, presentation);
-  const atlasUrl = atlas === undefined ? undefined : await prepareFlagAtlas(atlas);
+  const preparedAtlas = atlas === undefined ? undefined : await prepareFlagAtlas(atlas);
+  const atlasUrl = preparedAtlas?.url;
+  const atlasBounds = preparedAtlas?.bounds;
   const owners = ownersOf(data.state.owners);
   const absorber = data.record === undefined ? undefined : factionIndexOf(map).get(data.record.absorber);
   const marks = captureMarks(request.round, absorber);
@@ -115,7 +118,7 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   view.paint(0);
   if (round !== undefined) {
     const nameOf = (id: number): string => presentation.factions.find((f) => f.id === id)?.name ?? '';
-    addCaption(captionOf(nameOf(round.absorber), nameOf(round.eliminated)), round, colors.value, atlasUrl, presentation);
+    addCaption(captionOf(nameOf(round.absorber), nameOf(round.eliminated)), round, colors.value, atlasUrl, atlasBounds, presentation);
   }
   await painted();
   return true;
@@ -127,6 +130,7 @@ function addCaption(
   round: { readonly absorber: number; readonly eliminated: number },
   colors: ReadonlyMap<number, Rgb>,
   atlasUrl: string | undefined,
+  atlasBounds: readonly FlagBounds[] | undefined,
   presentation: PresentationData,
 ): void {
   const descriptor = presentation.flags;
@@ -136,7 +140,7 @@ function addCaption(
     annexedId: round.eliminated,
     absorberRgb: colors.get(round.absorber) ?? [255, 255, 255],
     annexedRgb: colors.get(round.eliminated) ?? [255, 255, 255],
-    flags: descriptor === undefined ? undefined : { presentation, descriptor, atlasUrl },
+    flags: descriptor === undefined ? undefined : { presentation, descriptor, atlasUrl, bounds: atlasBounds },
   });
   document.body.appendChild(bar);
 }

@@ -2,7 +2,7 @@
 // declares flags (Option 3 flag cells, or an aligned colour swatch per side when a faction has no flag or the atlas failed); the
 // exact legacy single-swatch bar on a flagless map.
 import type { FlagsDescriptor, PresentationData, Rgb } from '@mbrg/shared';
-import { flagSlotBox, flagSlotOf } from '../core/flags';
+import { flagFrameBox, flagSlotBox, flagSlotOf, type FlagBounds } from '../core/flags';
 import { rgbCss } from './flag-icon';
 
 /** Inner size of the capture caption flag cell in CSS px (3:2, larger than the HUD icon because the caption text is 30 px). */
@@ -28,6 +28,8 @@ export interface CaptionFlags {
   readonly descriptor: FlagsDescriptor;
   /** Object URL of the verified atlas, or undefined when the atlas failed to load. */
   readonly atlasUrl: string | undefined;
+  /** Opaque bounds per slot from the decoded atlas; absent means the frame keeps the 3:2 cell. */
+  readonly bounds?: readonly FlagBounds[] | undefined;
 }
 
 export interface CaptionInput {
@@ -55,27 +57,48 @@ function verbSpan(text: string): HTMLElement {
 }
 
 /** One side of a flagged-map caption: the Option 3 flag cell when the faction has a flag and the atlas loaded, else a swatch. */
-function sideIcon(presentation: PresentationData, descriptor: FlagsDescriptor, atlasUrl: string | undefined, factionId: number, rgb: Rgb): HTMLElement {
+function sideIcon(
+  presentation: PresentationData,
+  descriptor: FlagsDescriptor,
+  atlasUrl: string | undefined,
+  bounds: readonly FlagBounds[] | undefined,
+  factionId: number,
+  rgb: Rgb,
+): HTMLElement {
   const color = rgbCss(rgb) ?? 'rgb(255,255,255)';
   if (atlasUrl !== undefined) {
     const slot = flagSlotOf(presentation, factionId);
     if (slot !== undefined) {
-      const box = flagSlotBox(descriptor, slot, CAPTION_FLAG_WIDTH, CAPTION_FLAG_HEIGHT);
-      const flag = document.createElement('span');
-      flag.className = 'caption-flag';
-      flag.setAttribute('aria-hidden', 'true');
-      flag.style.display = 'inline-block';
-      flag.style.flex = 'none';
-      flag.style.width = `${CAPTION_FLAG_WIDTH}px`;
-      flag.style.height = `${CAPTION_FLAG_HEIGHT}px`;
-      flag.style.border = `${CAPTION_BORDER_PX}px solid ${color}`;
-      flag.style.borderRadius = '3px';
-      flag.style.boxSizing = 'content-box';
-      flag.style.backgroundImage = `url("${atlasUrl}")`;
-      flag.style.backgroundSize = box.bgSize;
-      flag.style.backgroundPosition = box.bgPos;
-      flag.style.backgroundRepeat = 'no-repeat';
-      return flag;
+      const visible = bounds?.[slot];
+      const box =
+        visible === undefined
+          ? { width: `${CAPTION_FLAG_WIDTH}px`, height: `${CAPTION_FLAG_HEIGHT}px`, ...flagSlotBox(descriptor, slot, CAPTION_FLAG_WIDTH, CAPTION_FLAG_HEIGHT) }
+          : flagFrameBox(descriptor, slot, visible, CAPTION_FLAG_WIDTH, CAPTION_FLAG_HEIGHT);
+      const slotNode = document.createElement('span');
+      slotNode.className = 'caption-flag';
+      slotNode.setAttribute('aria-hidden', 'true');
+      slotNode.style.display = 'inline-flex';
+      slotNode.style.alignItems = 'center';
+      slotNode.style.justifyContent = 'center';
+      slotNode.style.flex = 'none';
+      slotNode.style.width = `${CAPTION_SLOT_WIDTH}px`;
+      slotNode.style.height = `${CAPTION_SLOT_HEIGHT}px`;
+      slotNode.style.boxSizing = 'border-box';
+      const frame = document.createElement('span');
+      frame.className = 'caption-flag-frame';
+      frame.style.display = 'block';
+      frame.style.flex = 'none';
+      frame.style.width = box.width;
+      frame.style.height = box.height;
+      frame.style.border = `${CAPTION_BORDER_PX}px solid ${color}`;
+      frame.style.borderRadius = '3px';
+      frame.style.boxSizing = 'content-box';
+      frame.style.backgroundImage = `url("${atlasUrl}")`;
+      frame.style.backgroundSize = box.bgSize;
+      frame.style.backgroundPosition = box.bgPos;
+      frame.style.backgroundRepeat = 'no-repeat';
+      slotNode.append(frame);
+      return slotNode;
     }
   }
   const swatch = document.createElement('span');
@@ -102,9 +125,9 @@ export function buildCaption(input: CaptionInput): HTMLElement {
     bar.append(swatch, nameSpan(parts.absorber), verbSpan(parts.verb), nameSpan(parts.annexed));
     return bar;
   }
-  const { presentation, descriptor, atlasUrl } = input.flags;
-  const absorberIcon = sideIcon(presentation, descriptor, atlasUrl, input.absorberId, input.absorberRgb);
-  const annexedIcon = sideIcon(presentation, descriptor, atlasUrl, input.annexedId, input.annexedRgb);
+  const { presentation, descriptor, atlasUrl, bounds } = input.flags;
+  const absorberIcon = sideIcon(presentation, descriptor, atlasUrl, bounds, input.absorberId, input.absorberRgb);
+  const annexedIcon = sideIcon(presentation, descriptor, atlasUrl, bounds, input.annexedId, input.annexedRgb);
   bar.append(absorberIcon, nameSpan(parts.absorber), verbSpan(parts.verb), annexedIcon, nameSpan(parts.annexed));
   return bar;
 }

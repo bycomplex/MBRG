@@ -28,6 +28,7 @@ import {
 } from '../core/live-track';
 import { liveTitle, skipLabel } from '../core/live-text';
 import { filterChoices } from '../core/map-catalog';
+import type { FlagBounds } from '../core/flags';
 import type { LivePanelView } from '../core/live-view';
 import type { UnitRect } from '../core/minimap';
 import type { NavAction } from '../core/navigation';
@@ -129,8 +130,8 @@ export interface LivePanel {
   mapAreaRect(): ScreenRect;
   /** Spec 032 FR-625: floating full-name readout on map hover/tap, or undefined to hide. */
   showReadout(info: MapReadout | undefined, point?: ScreenPoint): void;
-  /** Spec 050 FR-916: the verified flag atlas as an object URL; the panel owns it (a replacement or `destroy` revokes it). */
-  setFlagAtlas(url: string | undefined): void;
+  /** Spec 050 FR-916: the verified atlas object URL and its opaque per-slot bounds; the panel owns the URL (replacement or `destroy` revokes it). */
+  setFlagAtlas(url: string | undefined, bounds?: readonly FlagBounds[]): void;
   /** Revokes the atlas object URL and drops the window listeners. */
   destroy(): void;
 }
@@ -199,8 +200,9 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   // Spec 050: the verified flag atlas URL (object URL owned by this panel). Without it, or on a flagless map, every faction keeps
   // the legacy 12 x 12 swatch and the root carries no `data-flags` (the default 12 px legend column is untouched).
   let atlasUrl: string | undefined;
+  let atlasBounds: readonly FlagBounds[] | undefined;
   let flagVersion = 0;
-  const flagsNow = () => flagRender(presentation, atlasUrl);
+  const flagsNow = () => flagRender(presentation, atlasUrl, atlasBounds);
   const paintFlagRoot = (): void => {
     if (flagsNow().loaded) root.dataset.flags = 'on';
     else delete root.dataset.flags;
@@ -1057,10 +1059,11 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
       maptip.style.top = `${topPx}px`;
       maptip.hidden = false;
     },
-    setFlagAtlas(url: string | undefined): void {
-      if (url === atlasUrl) return;
-      if (atlasUrl !== undefined) URL.revokeObjectURL(atlasUrl);
+    setFlagAtlas(url: string | undefined, bounds?: readonly FlagBounds[]): void {
+      if (url === atlasUrl && bounds === atlasBounds) return;
+      if (url !== atlasUrl && atlasUrl !== undefined) URL.revokeObjectURL(atlasUrl);
       atlasUrl = url;
+      atlasBounds = bounds;
       flagVersion += 1;
       paintFlagRoot();
       repaintFlags();
@@ -1069,6 +1072,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
       if (atlasUrl !== undefined) {
         URL.revokeObjectURL(atlasUrl);
         atlasUrl = undefined;
+        atlasBounds = undefined;
       }
       window.removeEventListener('resize', onResize);
     },

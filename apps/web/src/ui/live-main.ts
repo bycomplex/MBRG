@@ -246,13 +246,13 @@ export function startLiveScene(matchId: string, player?: PlayerCredentials, spec
       // flagless map makes no request, and a missing, undecodable or failed atlas leaves the panel on its legacy swatches.
       void loadFlagAtlas(net, match.mapId, presentation).then(async (atlas) => {
         if (atlas === undefined) return;
-        const url = await prepareFlagAtlas(atlas);
-        if (url === undefined) return;
+        const prepared = await prepareFlagAtlas(atlas);
+        if (prepared === undefined) return;
         if (built?.panel !== panel) {
-          URL.revokeObjectURL(url);
+          URL.revokeObjectURL(prepared.url);
           return;
         }
-        panel.setFlagAtlas(url);
+        panel.setFlagAtlas(prepared.url, prepared.bounds);
       });
       return { ok: true, round: address.round };
     },
