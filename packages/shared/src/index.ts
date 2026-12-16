@@ -40,4 +40,4 @@ export { encodePixel, decodePixel } from './pixel-codec';
 export { contactPairs } from './contact';
 export { checkIdImage } from './id-image';
 export type { FlagAtlasError } from './flag-atlas';
-export { FLAG_ATLAS_MAX_BYTES, checkFlagAtlasHeader, isFlagsDescriptor } from './flag-atlas';
+export { FLAG_ATLAS_MAX_BYTES, FLAG_FILE_NAMES, checkFlagAtlasHeader, isFlagsDescriptor } from './flag-atlas';

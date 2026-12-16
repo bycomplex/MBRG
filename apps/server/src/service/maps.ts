@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { MAP_FILE_NAMES, mapDigestBytes } from '@mbrg/protocol';
 import type { MapFileName } from '@mbrg/protocol';
-import { checkFlagAtlasHeader, isFlagsDescriptor, validateMap } from '@mbrg/shared';
+import { FLAG_FILE_NAMES, checkFlagAtlasHeader, isFlagsDescriptor, validateMap } from '@mbrg/shared';
 import type { FlagFileName, FlagsDescriptor } from '@mbrg/shared';
 import { sha256Bytes } from './ids';
 
@@ -30,9 +30,6 @@ export interface MapFile {
   /** Opens a new read stream of the file (one per request; the caller consumes or destroys it). */
   open(): Readable;
 }
-
-/** The two fixed names of a flag atlas (spec 050 FR-913); the only other files a package can have. */
-export const FLAG_FILE_NAMES: readonly FlagFileName[] = ['flags.png', 'flags.webp'];
 
 /** A verified flag atlas, read once: its bytes, and the sha256 the package's presentation data declares for exactly these bytes. */
 export interface FlagAtlas {

@@ -115,8 +115,8 @@ import { seedOfSecret } from '../seeds';
 import { LOBBY_RETENTION_MS, NameTakenError, StoreError } from '../store/store';
 import type { Store, StoredMatch, StoredRecord, StoredStep } from '../store/store';
 import { credentialDigest, newHostToken, newMatchId, newPlayerLocalId, newPlayerToken, sameDigest, sha256Ascii } from './ids';
-import { isMapFileName, mapForStep } from './maps';
-import type { MapCatalog, MapFile } from './maps';
+import { isFlagFileName, isMapFileName, mapForStep } from './maps';
+import type { FlagAtlas, MapCatalog, MapFile } from './maps';
 import { publicConfigOf } from './public-config';
 import { checkPublicCreation } from './publiccreate';
 import { submissionName, withClientNames } from '../core/client-name';
@@ -509,6 +509,11 @@ export interface MatchService {
   publicConfig(): { readonly ok: true; readonly reply: PublicConfig };
   /** FR-281 (j): one of the three files of a listed map package; `unknown-map`, `unknown-path` (another name), `unavailable` (unreadable). */
   mapFile(mapId: string, name: string): ReadOutcome<MapFile>;
+  /**
+   * Spec 050 FR-913: the verified flag atlas of a listed map package; `unknown-map`, `unknown-path` (not one of the two fixed
+   * names, or the package declares no atlas of that name), `unavailable` (declared but unreadable or failing its checks).
+   */
+  flagAtlas(mapId: string, name: string): ReadOutcome<FlagAtlas>;
   /** Registers a subscriber of every event stored after this call (FR-290); returns the function that removes it. */
   subscribe(listener: MatchListener): () => void;
   /** Deletes the memo entries past the 24 h retention, host tokens in plain form included (FR-238); returns how many. */
@@ -1867,6 +1872,15 @@ export function createMatchService(options: ServiceOptions): MatchService {
       // A listed package whose file cannot be read now: the server cannot serve it (retry later).
       if (file === null) return { ok: false, error: errorReply('unavailable') };
       return { ok: true, reply: file };
+    },
+
+    flagAtlas(mapId: string, name: string): ReadOutcome<FlagAtlas> {
+      if (!isFlagFileName(name)) return { ok: false, error: errorReply('unknown-path') };
+      const atlas = maps.flagAtlas?.(mapId, name);
+      if (atlas === undefined) return { ok: false, error: errorReply('unknown-map') };
+      if (atlas === 'absent') return { ok: false, error: errorReply('unknown-path') };
+      if (atlas === 'unreadable') return { ok: false, error: errorReply('unavailable') };
+      return { ok: true, reply: atlas };
     },
 
     subscribe(listener: MatchListener): () => void {

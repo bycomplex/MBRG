@@ -1,7 +1,8 @@
-import type { FlagsDescriptor } from './package-types';
+import type { FlagFileName, FlagsDescriptor } from './package-types';
 import type { Result } from './types';
 
-const FLAG_FILES: readonly string[] = ['flags.png', 'flags.webp'];
+/** Spec 050 FR-901, FR-913: the two fixed names of a flag atlas file (never SVG, never a path). */
+export const FLAG_FILE_NAMES: readonly FlagFileName[] = ['flags.png', 'flags.webp'];
 const FLAGS_FIELDS: readonly string[] = ['file', 'width', 'height', 'columns', 'count', 'sha256'];
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -17,7 +18,7 @@ export function isFlagsDescriptor(v: unknown): v is FlagsDescriptor {
   for (const field of Object.keys(o)) if (!FLAGS_FIELDS.includes(field)) return false;
   const own = (k: string): unknown => (Object.hasOwn(v, k) ? o[k] : undefined);
   const file = own('file');
-  if (typeof file !== 'string' || !FLAG_FILES.includes(file)) return false;
+  if (typeof file !== 'string' || !(FLAG_FILE_NAMES as readonly string[]).includes(file)) return false;
   const width = own('width');
   const height = own('height');
   const columns = own('columns');

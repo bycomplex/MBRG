@@ -85,3 +85,15 @@ export function writeFlaggedPackage(dir: string, name: string, options: FlaggedO
   if (options.omitAtlas !== true) writeFileSync(join(folder, file.includes('/') || file.includes('..') ? 'flags.png' : file), atlas);
   return { folder, atlas, descriptor };
 }
+
+/** A RIFF/WEBP file with a VP8L header of `width` x `height` (the header is all the server reads; the image data is junk). */
+export function webpOf(width: number, height: number): Buffer {
+  const payload = Buffer.alloc(5 + 8);
+  payload[0] = 0x2f;
+  payload.writeUInt32LE(((width - 1) | ((height - 1) << 14)) >>> 0, 1);
+  const chunk = Buffer.concat([Buffer.from('VP8L', 'ascii'), Buffer.from([payload.length, 0, 0, 0]), payload]);
+  const body = Buffer.concat([Buffer.from('WEBP', 'ascii'), chunk]);
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(body.length);
+  return Buffer.concat([Buffer.from('RIFF', 'ascii'), size, body]);
+}

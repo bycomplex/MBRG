@@ -58,7 +58,8 @@ import { DISABLED_ACCOUNTS } from '../service/accounts';
 import type { AccountService } from '../service/accounts';
 import { CREATION_PATH } from '../service/matches';
 import type { MatchService } from '../service/matches';
-import type { MapFile } from '../service/maps';
+import { isFlagFileName } from '../service/maps';
+import type { FlagAtlas, MapFile } from '../service/maps';
 import { CONNECTION_OPTIONS } from '../service/settings';
 import type { ServerSettings } from '../service/settings';
 import { answerClientError } from './client-error';
@@ -162,6 +163,34 @@ async function readFileBytes(stream: Readable): Promise<Uint8Array> {
   for await (const chunk of stream) chunks.push(chunk as Buffer);
   return Buffer.concat(chunks);
 }
+
+/** Spec 050 FR-914: the query of a flag atlas is at most one `v`, 64 lowercase hex characters; the first other name, in sorted order, is named. */
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+const flagQuery = (ctx: RouteContext): ErrorReply | undefined => {
+  const pairs = pairsOf(ctx.query);
+  const other = pairs
+    .map(([name]) => name)
+    .filter((name) => name !== 'v')
+    .sort()[0];
+  if (other !== undefined) return errorReply('invalid-request', [other]);
+  const versions = pairs.filter(([name]) => name === 'v').map(([, value]) => value);
+  return versions.length === 0 || (versions.length === 1 && SHA256_HEX.test(versions[0] as string)) ? undefined : errorReply('invalid-request', ['v']);
+};
+
+/** The version of the request (already checked by `flagQuery`), or undefined. */
+const versionOf = (ctx: RouteContext): string | undefined => pairsOf(ctx.query).find(([name]) => name === 'v')?.[1];
+
+const FLAG_TYPES = Object.freeze({ 'flags.png': 'image/png', 'flags.webp': 'image/webp' } as const);
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+const ONE_HOUR = 'public, max-age=3600';
+
+/** An atlas: immutable only when the version asked for is the digest of the very bytes sent, else one hour (never a mismatched immutable). */
+const atlasReply = (atlas: FlagAtlas, version: string | undefined): Reply => ({
+  kind: 'file',
+  contentType: FLAG_TYPES[atlas.name],
+  body: atlas.bytes,
+  cacheControl: version === atlas.sha256 ? IMMUTABLE : ONE_HOUR,
+});
 
 async function fileReply(file: MapFile): Promise<Reply> {
   try {
@@ -471,8 +500,12 @@ export const productionRoutes = (service: MatchService, settings: ServerSettings
     method: 'GET',
     path: '/maps/:mapId/:file',
     body: 'none',
-    checkQuery: noQuery,
+    checkQuery: (ctx) => (isFlagFileName(ctx.params.file) ? flagQuery(ctx) : noQuery(ctx)),
     decide: async (ctx) => {
+      if (isFlagFileName(ctx.params.file)) {
+        const atlas = service.flagAtlas(ctx.params.mapId as string, ctx.params.file);
+        return atlas.ok ? atlasReply(atlas.reply, versionOf(ctx)) : { kind: 'error', error: atlas.error };
+      }
       const found = service.mapFile(ctx.params.mapId as string, ctx.params.file as string);
       return found.ok ? fileReply(found.reply) : { kind: 'error', error: found.error };
     },
@@ -783,7 +816,7 @@ export function createServer(options: ServerOptions): Server {
     }
     if (reply.kind === 'success') return sendSuccess(target, reply.status, reply.body, reply.cookies);
     if (reply.kind === 'redirect') return sendRedirect(target, reply.location, reply.cookies);
-    if (reply.kind === 'file') return sendFile(target, reply.contentType, reply.body);
+    if (reply.kind === 'file') return sendFile(target, reply.contentType, reply.body, reply.cacheControl);
     return sendError(target, reply.error);
   };
 
