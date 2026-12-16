@@ -1,5 +1,5 @@
 # Tasks 050 — Faction Flags
-Plan: `plan.md`. Spec: `spec.md` (approved 2026-12-16). Status: draft (awaiting user approval of plan + tasks).
+Plan: `plan.md`. Spec: `spec.md` (approved 2026-12-16). Status: approved 2026-12-16 (user: "si, apruebo").
 One file per milestone; each task is at most 20–30 minutes and ends with tests green, a `PROGRESS.md` entry, and one commit.
 
 ## Milestones
