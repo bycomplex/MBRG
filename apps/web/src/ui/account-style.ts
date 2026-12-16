@@ -36,8 +36,8 @@ export const ACCOUNT_CSS = `
 .hud[data-layout="phone"] .account-dialog-actions .hud-btn { flex: 1 1 100%; min-height: 44px; }
 
 /* Profile Variant A (spec 049 FR-859..FR-862): centred modal on desktop, bottom sheet on phone. */
-.profile-scrim { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, 0.72); }
-.profile-dialog { position: relative; box-sizing: border-box; width: 100%; max-width: 540px; max-height: min(86vh, 720px); display: flex; flex-direction: column; overflow: hidden; background: var(--hud-panel); color: var(--hud-text); box-shadow: inset 0 0 0 1px var(--hud-gilt-dim), 0 18px 48px rgba(0, 0, 0, 0.7); text-align: left; }
+.profile-scrim { position: fixed; inset: 0; z-index: 20; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, 0.72); }
+.profile-dialog { position: relative; box-sizing: border-box; width: 100%; min-width: 0; max-width: 540px; max-height: min(86vh, 720px); display: flex; flex-direction: column; overflow: hidden; background: var(--hud-panel); color: var(--hud-text); box-shadow: inset 0 0 0 1px var(--hud-gilt-dim), 0 18px 48px rgba(0, 0, 0, 0.7); text-align: left; }
 .profile-sheet-handle { display: none; }
 .profile-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--hud-wood2); background: var(--hud-dock); }
 .profile-dialog-title { margin: 0; color: var(--hud-gilt); font: 700 18px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.1em; }

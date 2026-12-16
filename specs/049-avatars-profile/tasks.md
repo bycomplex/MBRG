@@ -53,7 +53,7 @@ Rules: tests first (red), then code; `npm test` + `npm run typecheck` green befo
   - Wire `Mi perfil` into `ui/account-control.ts` (above `Cerrar sesión`) and into the signed-in top bar badge in Lobby (`ui/play-lobby.ts`) and Match (`ui/live-panel.ts`, `ui/play-main.ts`) without interrupting the live stream.
   - Done when: DOM tests verify opening/closing, focus restoration, loading/retry/empty states, map thumbnail hookup, and uninterrupted stream state.
 
-- [ ] **T10. Visual verification, full suite, and documentation updates.** NFR-241..NFR-243, done criteria
+- [x] **T10. Visual verification, full suite, and documentation updates.** NFR-241..NFR-243, done criteria
   - Capture and review desktop (1280 px) and mobile (390 px) screenshots of top bar badge, lobby player list, ranking panel (mixed avatars + initial fallbacks), and Profile Variant A modal/bottom sheet (with map thumbnails) under `.claude/review/049-avatars-profile/`.
   - Run full `npm run typecheck` and `npm test`; verify no new runtime dependencies were added.
   - Update `specs/049-avatars-profile/spec.md` (`Status: implemented`), `MEMORY.md`, `docs/board.md`, and archive spec in the feature PR.

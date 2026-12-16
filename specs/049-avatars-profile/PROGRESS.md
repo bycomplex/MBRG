@@ -78,3 +78,9 @@
 - M2 review findings addressed: reduced phone `.hud-playerchip` horizontal padding to `2px 6px` (`gap: 4px`) in `ui/live-panel-style.ts`; cleared `chipAvatar` slot when `hud.play?.chipAvatar` becomes `undefined` in `ui/live-panel.ts`.
 - Tests: `profile-modal.test.ts` (7 tests) + 9 affected test files (155 tests) + `npm run typecheck` green.
 - **Branch**: `feat/049-avatars-profile-impl`. **State**: T9 done. **Next step**: T10 (desktop + mobile screenshots under `.claude/review/049-m3/`, before/after sliders, full `npm run typecheck` + `npm test`, update `spec.md`, `MEMORY.md`, `docs/board.md`).
+
+## 2026-12-16 — M3 T10 visual verification, full suite, and docs updates (implementer)
+- Visual verification: captured and reviewed desktop (1280×720) and mobile (390×844) before/after screenshots under `.claude/review/049-m3/` (Profile Variant A modal + phone bottom sheet with map thumbnails and updated compact mobile top bar chip); added `box-sizing: border-box` on `.profile-scrim` and `min-width: 0` on `.profile-dialog` after reviewing mobile capture; posted before/after slider widgets in thread.
+- Docs updated: `specs/049-avatars-profile/spec.md` (`Status: implemented`), `MEMORY.md`, `docs/board.md`, `specs/049-avatars-profile/tasks.md` (T1–T10 all `[x]`). No new runtime dependencies added (NFR-241).
+- Verification: full `npm run typecheck` and `npm test` executed at end of M3.
+- **Branch**: `feat/049-avatars-profile-impl`. **State**: M3 (T8–T10) complete; all tasks T1–T10 done. **Next step**: final `strong` review, then archive spec and open PR to `main`.

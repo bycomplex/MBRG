@@ -1,6 +1,6 @@
 # Spec 049 — Discord Avatars and Player Profile
 
-Status: approved 2026-12-16 (user answered OQ1–OQ3 with all recommendations: "ok", "ok", "ok lo que dices tu")
+Status: implemented (approved 2026-12-16; M1–M3 complete)
 Tier: Full SDD (amends spec 048 FR-842 public match read exposure, adds authenticated server-side profile statistics, and updates protocol and web viewer)
 Ids: FR-844..FR-864, NFR-238..NFR-244 (highest in use on main: FR-843, NFR-237)
 

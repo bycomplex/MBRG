@@ -73,7 +73,7 @@ describe('FR-861 FR-862 profile states', () => {
 
 describe('FR-848 FR-861 profileViewOf formatting', () => {
   it('FR-848 FR-861 formats populated profile with 128 px avatar, 4 metric cards and Spanish map names', () => {
-    const view = profileViewOf(baseReply(), true);
+    const view = profileViewOf(baseReply());
     expect(view.name).toBe('Elena');
     expect(view.avatar).toStrictEqual({ url: avatarUrl(DISCORD_ID, HASH, 128), initial: 'E' });
     expect(view.memberSince).toContain('15 mar 2026');
@@ -109,7 +109,7 @@ describe('FR-848 FR-861 profileViewOf formatting', () => {
       stats: { matchesPlayed: 0, correctPredictions: 0, scoredPredictions: 0, wins: 0, totalPoints: 0 },
       recentMatches: [],
     });
-    const view = profileViewOf(reply, true);
+    const view = profileViewOf(reply);
     expect(view.avatar).toStrictEqual({ url: undefined, initial: 'E' });
     expect(view.cards[0]!.value).toBe('0');
     expect(view.cards[1]).toStrictEqual({ label: STRINGS.profileCardHits, value: STRINGS.profileDash, sub: '0 / 0' });
@@ -135,7 +135,7 @@ describe('FR-848 FR-861 profileViewOf formatting', () => {
         },
       ],
     });
-    const view = profileViewOf(reply, true);
+    const view = profileViewOf(reply);
     expect(view.cards[1]).toStrictEqual({ label: STRINGS.profileCardHits, value: '0 %', sub: '0 / 4' });
     expect(view.cards[2]).toStrictEqual({ label: STRINGS.profileCardBestRank, value: '5.º', sub: '0 victorias' });
     expect(view.cards[3]).toStrictEqual({ label: STRINGS.profileCardPoints, value: '0', sub: '0 / partida' });

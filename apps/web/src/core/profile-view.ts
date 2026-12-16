@@ -41,21 +41,39 @@ const pad2 = (n: number): string => String(n).padStart(2, '0');
 
 const monthNames = (): readonly string[] => STRINGS.profileMonths.split(',');
 
-function formatDateFull(ms: number, utc: boolean): string {
-  const d = new Date(ms);
-  const day = utc ? d.getUTCDate() : d.getDate();
-  const month = monthNames()[utc ? d.getUTCMonth() : d.getMonth()] ?? '';
-  const year = utc ? d.getUTCFullYear() : d.getFullYear();
-  return fillTemplate(STRINGS.profileDateFull, { value: day, text: month, total: year });
+const MS_PER_DAY = 86_400_000;
+const MS_PER_MIN = 60_000;
+
+/** Pure Gregorian UTC breakdown from epoch ms (civil-from-days): NFR-25 pure, zero clock/calendar globals. */
+function utcParts(ms: number): { readonly year: number; readonly month: number; readonly day: number; readonly hour: number; readonly minute: number } {
+  const days = Math.floor(ms / MS_PER_DAY);
+  const remMs = ms - days * MS_PER_DAY;
+  const totalMin = Math.floor(remMs / MS_PER_MIN);
+  const hour = Math.floor(totalMin / 60);
+  const minute = totalMin - hour * 60;
+  const z = days + 719468;
+  const era = Math.floor((z >= 0 ? z : z - 146096) / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const y = yoe + era * 400;
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const month = mp + (mp < 10 ? 3 : -9) - 1;
+  const year = y + (month <= 1 ? 1 : 0);
+  return { year, month, day, hour, minute };
 }
 
-function formatDateTime(ms: number, utc: boolean): string {
-  const d = new Date(ms);
-  const day = utc ? d.getUTCDate() : d.getDate();
-  const month = monthNames()[utc ? d.getUTCMonth() : d.getMonth()] ?? '';
-  const hh = pad2(utc ? d.getUTCHours() : d.getHours());
-  const mm = pad2(utc ? d.getUTCMinutes() : d.getMinutes());
-  return fillTemplate(STRINGS.profileDateTime, { value: day, text: month, time: `${hh}:${mm}` });
+function formatDayFull(ms: number): string {
+  const p = utcParts(ms);
+  const month = monthNames()[p.month] ?? '';
+  return fillTemplate(STRINGS.profileDateFull, { value: p.day, text: month, total: p.year });
+}
+
+function formatDayTime(ms: number): string {
+  const p = utcParts(ms);
+  const month = monthNames()[p.month] ?? '';
+  return fillTemplate(STRINGS.profileDateTime, { value: p.day, text: month, time: `${pad2(p.hour)}:${pad2(p.minute)}` });
 }
 
 function formatAverage(totalPoints: number, matchesPlayed: number): string {
@@ -66,7 +84,7 @@ function formatAverage(totalPoints: number, matchesPlayed: number): string {
   return fillTemplate(STRINGS.profileCardAvg, { value: text });
 }
 
-function recentRowOf(match: ProfileRecentMatch, utc: boolean): ProfileRecentRowView {
+function recentRowOf(match: ProfileRecentMatch): ProfileRecentRowView {
   const players = match.playerCount === 1
     ? STRINGS.profileRecentPlayersOne
     : fillTemplate(STRINGS.profileRecentPlayers, { count: match.playerCount });
@@ -74,7 +92,7 @@ function recentRowOf(match: ProfileRecentMatch, utc: boolean): ProfileRecentRowV
     matchId: match.matchId,
     mapId: match.mapId,
     mapName: mapDisplayName(match.mapId),
-    meta: fillTemplate(STRINGS.profileRecentMeta, { time: formatDateTime(match.finishedAt, utc), text: players }),
+    meta: fillTemplate(STRINGS.profileRecentMeta, { time: formatDayTime(match.finishedAt), text: players }),
     rankBadge: fillTemplate(STRINGS.profileCardRank, { rank: match.rank }),
     isTop: match.rank === 1 && match.points > 0,
     hits: fillTemplate(STRINGS.profileCardHitsSub, { count: match.correct, total: match.scored }),
@@ -82,8 +100,8 @@ function recentRowOf(match: ProfileRecentMatch, utc: boolean): ProfileRecentRowV
   };
 }
 
-/** Builds the ready profile view from a verified `ProfileReply`. `utc` is true in deterministic unit tests. */
-export function profileViewOf(reply: ProfileReply, utc = false): ProfileView {
+/** Builds the ready profile view from a verified `ProfileReply`. */
+export function profileViewOf(reply: ProfileReply): ProfileView {
   const { stats } = reply;
   const accuracy = stats.scoredPredictions === 0
     ? STRINGS.profileDash
@@ -98,7 +116,7 @@ export function profileViewOf(reply: ProfileReply, utc = false): ProfileView {
   return {
     name: reply.name,
     avatar: { url: avatarUrl(reply.discordId, reply.avatar ?? null, 128), initial: initialOf(reply.name) },
-    memberSince: fillTemplate(STRINGS.profileMemberSince, { text: formatDateFull(reply.createdAt, utc) }),
+    memberSince: fillTemplate(STRINGS.profileMemberSince, { text: formatDayFull(reply.createdAt) }),
     cards: [
       { label: STRINGS.profileCardMatches, value: String(stats.matchesPlayed), sub: STRINGS.profileCardMatchesSub },
       { label: STRINGS.profileCardHits, value: accuracy, sub: fillTemplate(STRINGS.profileCardHitsSub, { count: stats.correctPredictions, total: stats.scoredPredictions }) },
@@ -107,7 +125,7 @@ export function profileViewOf(reply: ProfileReply, utc = false): ProfileView {
     ],
     recentHeading: STRINGS.profileRecentHeading,
     emptyMessage: reply.recentMatches.length === 0 ? STRINGS.profileEmpty : undefined,
-    recent: reply.recentMatches.map((m) => recentRowOf(m, utc)),
+    recent: reply.recentMatches.map((m) => recentRowOf(m)),
   };
 }
 
@@ -119,7 +137,7 @@ export const profileErrorState = (outcome: string): Extract<ProfileState, { read
   retryLabel: STRINGS.profileRetry,
 });
 
-export const profileReadyState = (reply: ProfileReply, utc = false): Extract<ProfileState, { readonly status: 'ready' }> => ({
+export const profileReadyState = (reply: ProfileReply): Extract<ProfileState, { readonly status: 'ready' }> => ({
   status: 'ready',
-  data: profileViewOf(reply, utc),
+  data: profileViewOf(reply),
 });
