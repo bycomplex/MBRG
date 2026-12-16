@@ -19,6 +19,7 @@ import {
   readPlayerResultsPage,
   readPlayersPage,
   readPredictionReply,
+  readProfile,
   readPublicConfig,
   readPublicMatch,
   readRecordReply,
@@ -39,6 +40,7 @@ import {
   type PlayerResult,
   type PlayerResultsPage,
   type PredictionReply,
+  type ProfileReply,
   type PublicConfig,
   type PublicMatch,
   type RecordReply,
@@ -304,6 +306,8 @@ export interface PlayNet {
   joinAsAccount(matchId: string, requestId: string): Promise<PlayRead<JoinReply>>;
   /** Spec 048 FR-825: who the cookie is (signed out is an answer). An outcome `sign-in-disabled` means the server has sign-in off. */
   me(): Promise<PlayRead<Me>>;
+  /** Spec 049 FR-852: the signed-in user's own profile (stats + recent counted matches). */
+  profile(): Promise<PlayRead<ProfileReply>>;
   /** Spec 048 FR-826: sign out (idempotent). */
   signOut(): Promise<PlayRead<undefined>>;
   /** Spec 048 FR-827: delete the account of the cookie; the body carries the confirmation. */
@@ -405,6 +409,7 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
       return call(`/matches/${matchId}/players`, post({ requestId }), readJoinReply, 'include');
     },
     me: () => call('/me', {}, readMe, 'include'),
+    profile: () => call('/account/profile', {}, readProfile, 'include'),
     signOut: () => call('/auth/signout', { method: 'POST' }, (body) => (isFlag(body, 'signedIn', false) ? { ok: true, value: undefined } : { ok: false }), 'include'),
     deleteAccount: () => call('/account/delete', post({ confirm: true }), (body) => (isFlag(body, 'deleted', true) ? { ok: true, value: undefined } : { ok: false }), 'include'),
     async start(matchId, hostToken, requestId) {

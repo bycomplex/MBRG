@@ -219,12 +219,17 @@ export interface MatchHaltedEvent {
   readonly reason: HaltReason;
   readonly reportedTime: number;
 }
-/** A player joined (FR-376): the namespaced player id and the name, nothing else (no token, no digest, no request id). */
+/**
+ * A player joined (FR-376): the namespaced player id and the name, nothing else (no token, no digest, no request id). Spec 049
+ * FR-844: `avatar` (the Discord avatar hash) only for a `discord:<id>` player with an active account that has one; it is added
+ * when the event is served, never stored in it.
+ */
 export interface PlayerJoinedEvent {
   readonly type: 'player-joined';
   readonly seq: number;
   readonly playerId: string;
   readonly name: string;
+  readonly avatar?: string;
 }
 export type MatchEvent =
   | PhaseClosedEvent
@@ -248,7 +253,7 @@ export const EVENT_KEYS = {
   schedule: ['type', 'seq', 'stage', 'schedule', 'reportedTime'],
   'match-finished': ['type', 'seq', 'winner', 'matchSecret', 'rule', 'reportedTime'],
   'match-halted': ['type', 'seq', 'round', 'reason', 'reportedTime'],
-  'player-joined': ['type', 'seq', 'playerId', 'name'],
+  'player-joined': ['type', 'seq', 'playerId', 'name', 'avatar'],
 } as const satisfies Record<MatchEvent['type'], readonly string[]>;
 
 /** Why a step was performed (FR-240): the clock on time, a manual advance, or a late catch-up (FR-248). */
@@ -305,11 +310,15 @@ export interface JoinReply {
   readonly match: PublicMatch;
 }
 
-/** One row of the players list (FR-385): id, name and the sequence number of the event that announced the join. */
+/**
+ * One row of the players list (FR-385): id, name and the sequence number of the event that announced the join. Spec 049 FR-844:
+ * `avatar` is the Discord avatar hash of a `discord:<id>` player with an active account that has one, absent otherwise (FR-845).
+ */
 export interface PlayerListItem {
   readonly playerId: string;
   readonly name: string;
   readonly joinedSeq: number;
+  readonly avatar?: string;
 }
 
 /** One row of the match list (FR-279 (b): ordered by creation instant, then match id). */
@@ -392,6 +401,8 @@ export interface LeaderboardRow {
   readonly correctWinner: number;
   /** The name of the player when it joined by name; absent otherwise. */
   readonly name?: string;
+  /** The Discord avatar hash of a `discord:<id>` player with an active account that has one (spec 049 FR-844); absent otherwise (FR-845). */
+  readonly avatar?: string;
 }
 
 /** One player who guessed a scored phase right: only the id and the name (no choice, no points). */
@@ -513,7 +524,7 @@ export const RANKING_PAGE_KEYS = ['items', 'total', 'next', 'asker'] as const;
 /** Wire key order of each reply (FR-257 (encoders)): fixed, whatever the order of the input object. */
 export const CREATION_REPLY_KEYS = ['matchId', 'match', 'hostToken'] as const;
 export const JOIN_REPLY_KEYS = ['playerId', 'name', 'playerToken', 'match'] as const;
-export const PLAYER_LIST_ITEM_KEYS = ['playerId', 'name', 'joinedSeq'] as const;
+export const PLAYER_LIST_ITEM_KEYS = ['playerId', 'name', 'joinedSeq', 'avatar'] as const;
 export const ADVANCE_REPLY_KEYS = ['result', 'step', 'match'] as const;
 export const STEP_INFO_KEYS = ['round', 'kind', 'instant', 'cause'] as const;
 export const PREDICTION_REPLY_KEYS = ['kind', 'round', 'choice', 'version'] as const;
@@ -526,7 +537,7 @@ export const PHASE_RESULT_KEYS = ['playerId', 'choice', 'correct', 'points', 'na
 export const PHASE_RESULTS_PAGE_KEYS = ['round', 'phase', 'victim', 'record', 'items', 'next'] as const;
 export const PLAYER_RESULT_KEYS = ['kind', 'round', 'choice', 'correct', 'points'] as const;
 export const PLAYER_RESULTS_PAGE_KEYS = ['playerId', 'total', 'items', 'next', 'name'] as const;
-export const LEADERBOARD_ROW_KEYS = ['rank', 'playerId', 'total', 'correctVictims', 'correctAbsorbers', 'correctWinner', 'name'] as const;
+export const LEADERBOARD_ROW_KEYS = ['rank', 'playerId', 'total', 'correctVictims', 'correctAbsorbers', 'correctWinner', 'name', 'avatar'] as const;
 export const PHASE_WINNER_KEYS = ['playerId', 'name'] as const;
 export const PHASE_WINNERS_PAGE_KEYS = ['round', 'phase', 'items', 'next'] as const;
 
@@ -559,6 +570,51 @@ export type Me =
 
 export const ME_KEYS = ['signedIn', 'discordId', 'name', 'avatar', 'admin'] as const;
 export const ME_SIGNED_OUT_KEYS = ['signedIn'] as const;
+
+/** The most recent counted matches a profile lists (spec 049 FR-856). */
+export const PROFILE_RECENT_MAX = 5;
+
+/**
+ * The aggregate statistics of a profile over the counted matches (spec 049 FR-855). `bestRank` is the lowest competition rank
+ * reached and is present exactly when `matchesPlayed` is above 0 (FR-857).
+ */
+export interface ProfileStats {
+  readonly matchesPlayed: number;
+  readonly correctPredictions: number;
+  readonly scoredPredictions: number;
+  readonly bestRank?: number;
+  readonly wins: number;
+  readonly totalPoints: number;
+}
+
+/** One recent counted match of the profile owner (FR-856): `playerCount` counts every scored player of its final leaderboard. */
+export interface ProfileRecentMatch {
+  readonly matchId: string;
+  readonly mapId: string;
+  readonly finishedAt: number;
+  readonly playerCount: number;
+  readonly rank: number;
+  readonly points: number;
+  readonly correct: number;
+  readonly scored: number;
+}
+
+/**
+ * The reply of `GET /account/profile` (spec 049 FR-852): the identity of the signed-in account (`avatar` absent when the Discord
+ * user has none), the instant the account was created, the statistics and at most 5 recent counted matches, newest first.
+ */
+export interface ProfileReply {
+  readonly discordId: string;
+  readonly name: string;
+  readonly avatar?: string;
+  readonly createdAt: number;
+  readonly stats: ProfileStats;
+  readonly recentMatches: readonly ProfileRecentMatch[];
+}
+
+export const PROFILE_KEYS = ['discordId', 'name', 'avatar', 'createdAt', 'stats', 'recentMatches'] as const;
+export const PROFILE_STATS_KEYS = ['matchesPlayed', 'correctPredictions', 'scoredPredictions', 'bestRank', 'wins', 'totalPoints'] as const;
+export const PROFILE_RECENT_KEYS = ['matchId', 'mapId', 'finishedAt', 'playerCount', 'rank', 'points', 'correct', 'scored'] as const;
 
 /** The closed codes of a failed sign-in, as the viewer receives them in `?signin=<code>` (spec 048 FR-821, FR-838). */
 export const SIGN_IN_CODES = ['state', 'denied', 'discord', 'unavailable'] as const;

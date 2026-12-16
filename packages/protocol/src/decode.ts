@@ -1,5 +1,5 @@
 import { ERROR_ORDER, ERROR_REPLY_KEYS, type ErrorReply } from './errors';
-import { isCredentialText, isLocalId, isMapId, isPlayerId, isTokenPlayerId } from './ids';
+import { isCredentialText, isDiscordPlayerId, isLocalId, isMapId, isPlayerId, isTokenPlayerId } from './ids';
 import { readName } from './names';
 import {
   EVENT_KEYS,
@@ -20,6 +20,10 @@ import {
   PLAYER_RESULT_KEYS,
   PREDICTION_KINDS,
   PREDICTION_REPLY_KEYS,
+  PROFILE_KEYS,
+  PROFILE_RECENT_KEYS,
+  PROFILE_RECENT_MAX,
+  PROFILE_STATS_KEYS,
   ME_KEYS,
   ME_SIGNED_OUT_KEYS,
   PUBLIC_CONFIG_KEYS,
@@ -49,6 +53,9 @@ import {
   type PlayerResult,
   type PlayerResultsPage,
   type PredictionReply,
+  type ProfileReply,
+  type ProfileRecentMatch,
+  type ProfileStats,
   type PublicConfig,
   type PublicMatch,
   type PublicSchedule,
@@ -122,6 +129,15 @@ const nameOf: Reader<string> = (v, f) => {
   const read = readName(v);
   return read.ok && read.name === v ? read.name : refuse(f);
 };
+/**
+ * The optional `avatar` of a player row or event (spec 049 FR-844): a Discord avatar hash, present only on a `discord:<id>` player.
+ * Absent gives an empty object, so the member is never written as `undefined`.
+ */
+function avatarOf(m: Members, playerId: string): { avatar?: string } {
+  if (!m.has('avatar')) return {};
+  const avatar = m.get('avatar', textWhere(isAvatarRef));
+  return isDiscordPlayerId(playerId) ? { avatar } : refuse(m.path('avatar'));
+}
 const bool: Reader<boolean> = (v, f) => (typeof v === 'boolean' ? v : refuse(f));
 const list =
   <T>(item: Reader<T>): Reader<T[]> =>
@@ -376,15 +392,16 @@ export function readPlayerResultsPage(input: unknown): Decoded<PlayerResultsPage
 }
 
 const leaderboardRow: Reader<LeaderboardRow> = (v, f) =>
-  object(v, f, LEADERBOARD_ROW_KEYS, (m) => ({
-    rank: m.get('rank', int(1)),
-    playerId: m.get('playerId', textWhere(isPlayerId)),
-    total: m.get('total', int(0)),
-    correctVictims: m.get('correctVictims', int(0)),
-    correctAbsorbers: m.get('correctAbsorbers', int(0)),
-    correctWinner: m.get('correctWinner', (x, ff) => (x === 0 || x === 1 ? x : refuse(ff))),
-    ...(m.has('name') ? { name: m.get('name', nameOf) } : {}),
-  }));
+  object(v, f, LEADERBOARD_ROW_KEYS, (m) => {
+    const rank = m.get('rank', int(1));
+    const playerId = m.get('playerId', textWhere(isPlayerId));
+    const total = m.get('total', int(0));
+    const correctVictims = m.get('correctVictims', int(0));
+    const correctAbsorbers = m.get('correctAbsorbers', int(0));
+    const correctWinner = m.get('correctWinner', (x, ff) => (x === 0 || x === 1 ? x : refuse(ff)));
+    const name = m.has('name') ? { name: m.get('name', nameOf) } : {};
+    return { rank, playerId, total, correctVictims, correctAbsorbers, correctWinner, ...name, ...avatarOf(m, playerId) };
+  });
 
 /** A page of the leaderboard. */
 export function readLeaderboardPage(input: unknown): Decoded<Page<LeaderboardRow>> {
@@ -515,11 +532,12 @@ export function readPhaseWinnersPage(input: unknown): Decoded<PhaseWinnersPage> 
 }
 
 const playersItem: Reader<PlayerListItem> = (v, f) =>
-  object(v, f, PLAYER_LIST_ITEM_KEYS, (m) => ({
-    playerId: m.get('playerId', textWhere(isTokenPlayerId)),
-    name: m.get('name', nameOf),
-    joinedSeq: m.get('joinedSeq', int(1)),
-  }));
+  object(v, f, PLAYER_LIST_ITEM_KEYS, (m) => {
+    const playerId = m.get('playerId', textWhere(isTokenPlayerId));
+    const name = m.get('name', nameOf);
+    const joinedSeq = m.get('joinedSeq', int(1));
+    return { playerId, name, joinedSeq, ...avatarOf(m, playerId) };
+  });
 
 /** A page of the players of a match (FR-385). */
 export function readPlayersPage(input: unknown): Decoded<Page<PlayerListItem>> {
@@ -559,6 +577,52 @@ export function readMe(input: unknown): Decoded<Me> {
       return { signedIn: true as const, discordId, name, avatar, admin };
     });
   });
+}
+
+const profileRecent: Reader<ProfileRecentMatch> = (v, f) =>
+  object(v, f, PROFILE_RECENT_KEYS, (m) => {
+    const matchId = m.get('matchId', text);
+    const mapId = m.get('mapId', textWhere(isMapId));
+    const finishedAt = m.get('finishedAt', int(0));
+    const playerCount = m.get('playerCount', int(1));
+    const rank = m.get('rank', int(1));
+    if (rank > playerCount) refuse(m.path('rank'));
+    const points = m.get('points', int(0));
+    const correct = m.get('correct', int(0));
+    const scored = m.get('scored', int(1));
+    if (correct > scored) refuse(m.path('correct'));
+    return { matchId, mapId, finishedAt, playerCount, rank, points, correct, scored };
+  });
+
+const profileStats: Reader<ProfileStats> = (v, f) =>
+  object(v, f, PROFILE_STATS_KEYS, (m) => {
+    const matchesPlayed = m.get('matchesPlayed', int(0));
+    const correctPredictions = m.get('correctPredictions', int(0));
+    const scoredPredictions = m.get('scoredPredictions', int(0));
+    if (correctPredictions > scoredPredictions || scoredPredictions < matchesPlayed) refuse(m.path('scoredPredictions'));
+    const bestRank = optional(m, 'bestRank', matchesPlayed > 0, int(1));
+    const wins = m.get('wins', int(0));
+    if (wins > matchesPlayed) refuse(m.path('wins'));
+    const totalPoints = m.get('totalPoints', int(0));
+    const base = { matchesPlayed, correctPredictions, scoredPredictions, wins, totalPoints };
+    return bestRank === undefined ? base : { matchesPlayed, correctPredictions, scoredPredictions, bestRank, wins, totalPoints };
+  });
+
+/** The profile of the signed-in account (spec 049 FR-852, FR-855..FR-857): exact key set, at most 5 recent matches, counts that agree. */
+export function readProfile(input: unknown): Decoded<ProfileReply> {
+  return run(() =>
+    object(input, '', PROFILE_KEYS, (m) => {
+      const discordId = m.get('discordId', textWhere(isDiscordId));
+      const name = m.get('name', nameOf);
+      const avatar = m.has('avatar') ? m.get('avatar', textWhere(isAvatarRef)) : undefined;
+      const createdAt = m.get('createdAt', int(0));
+      const stats = m.get('stats', profileStats);
+      const recentMatches = m.get('recentMatches', list(profileRecent));
+      if (recentMatches.length > PROFILE_RECENT_MAX || recentMatches.length > stats.matchesPlayed) refuse(m.path('recentMatches'));
+      const base = { discordId, name, createdAt, stats, recentMatches };
+      return avatar === undefined ? base : { discordId, name, avatar, createdAt, stats, recentMatches };
+    }),
+  );
 }
 
 export function readPublicConfig(input: unknown): Decoded<PublicConfig> {
@@ -627,8 +691,11 @@ const knownEvent = (type: MatchEvent['type'], input: unknown): MatchEvent =>
         };
       case 'match-halted':
         return { type, seq, round: m.get('round', int(1)), reason: m.get('reason', oneOf(HALT_REASONS)), reportedTime: m.get('reportedTime', int(0)) };
-      case 'player-joined':
-        return { type, seq, playerId: m.get('playerId', textWhere(isTokenPlayerId)), name: m.get('name', nameOf) };
+      case 'player-joined': {
+        const playerId = m.get('playerId', textWhere(isTokenPlayerId));
+        const name = m.get('name', nameOf);
+        return { type, seq, playerId, name, ...avatarOf(m, playerId) };
+      }
     }
   });
 

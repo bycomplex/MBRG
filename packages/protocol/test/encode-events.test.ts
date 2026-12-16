@@ -59,7 +59,7 @@ describe('the event encoder', () => {
     expect([...EVENT_KEYS.schedule]).toStrictEqual(['type', 'seq', 'stage', 'schedule', 'reportedTime']);
     expect([...EVENT_KEYS['match-finished']]).toStrictEqual(['type', 'seq', 'winner', 'matchSecret', 'rule', 'reportedTime']);
     expect([...EVENT_KEYS['match-halted']]).toStrictEqual(['type', 'seq', 'round', 'reason', 'reportedTime']);
-    expect([...EVENT_KEYS['player-joined']]).toStrictEqual(['type', 'seq', 'playerId', 'name']);
+    expect([...EVENT_KEYS['player-joined']]).toStrictEqual(['type', 'seq', 'playerId', 'name', 'avatar']);
     // Only `match-finished` may name the match secret (FR-259); no event can carry an absorber before its application.
     for (const [type, keys] of Object.entries(EVENT_KEYS)) {
       for (const key of keys) {
@@ -72,8 +72,8 @@ describe('the event encoder', () => {
   it('FR-257 (event encoders) each type is written in its EVENT_KEYS order whatever the order of the input', () => {
     for (const [type, event] of Object.entries(events)) {
       const text = encodeEvent(event);
-      // `forced` is present only for a forced round: the sample events carry none.
-      expect(keysOf(text), type).toStrictEqual(EVENT_KEYS[type as MatchEvent['type']].filter((k) => k !== 'forced'));
+      // `forced` is present only for a forced round and `avatar` only for a Discord player with one: the sample events carry none.
+      expect(keysOf(text), type).toStrictEqual(EVENT_KEYS[type as MatchEvent['type']].filter((k) => k !== 'forced' && k !== 'avatar'));
       expect(encodeEvent(reversed(event)), type).toBe(text);
     }
     expect(encodeEvent(reversed(events['victim-revealed'] as MatchEvent))).toBe(

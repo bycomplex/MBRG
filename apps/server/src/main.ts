@@ -30,7 +30,7 @@ const check = async (): Promise<void> => {
   if (Object.keys(shared).length === 0) throw new Error('@mbrg/shared exports are missing');
   const store = openStore(':memory:');
   try {
-    if (store.settings().userVersion !== 6) throw new Error('the store did not create schema version 6');
+    if (store.settings().userVersion !== 7) throw new Error('the store did not create schema version 7');
   } finally {
     store.close();
   }

@@ -16,16 +16,16 @@ import {
 // FR-301 literally, in order (P33). `map-validation` stands for the map validation errors (001 order).
 const FR_301 = [
   'rate-limited', 'unknown-path', 'method-not-allowed', 'sign-in-disabled', 'too-large', 'invalid-request', 'invalid-player-id',
-  'forbidden', 'forbidden-origin', 'request-id-reused', 'unknown-match', 'unknown-map', 'map-validation', 'too-few-factions',
+  'unauthorized', 'forbidden', 'forbidden-origin', 'request-id-reused', 'unknown-match', 'unknown-map', 'map-validation', 'too-few-factions',
   'invalid-timing', 'too-many-matches', 'joins-closed', 'match-halted', 'match-finished', 'name-taken', 'match-full', 'match-started', 'match-expired', 'step-mismatch', 'round-not-applied',
   'stale-cursor', 'prediction-closed', 'forced-absorber', 'invalid-choice', 'unavailable',
 ];
 
 describe('error kinds', () => {
-  it('FR-301 ERROR_ORDER equals the fixed list: 27 kinds plus the map-validation group, 30 entries (joins-closed added by spec 018, sign-in-disabled and forbidden-origin by spec 048)', () => {
+  it('FR-301 ERROR_ORDER equals the fixed list: 27 kinds plus the map-validation group, 31 entries (joins-closed added by spec 018, sign-in-disabled and forbidden-origin by spec 048, unauthorized by spec 049)', () => {
     expect([...ERROR_ORDER]).toStrictEqual(FR_301);
-    expect(ERROR_ORDER).toHaveLength(30);
-    expect(new Set(ERROR_ORDER).size).toBe(30);
+    expect(ERROR_ORDER).toHaveLength(31);
+    expect(new Set(ERROR_ORDER).size).toBe(31);
   });
 
   it('FR-301 the forced-absorber kind sits right after prediction-closed and right before invalid-choice', () => {

@@ -151,7 +151,7 @@ const row: LeaderboardRow = { rank: 1, playerId: 'web:p1', total: 12, correctVic
 
 describe('FR-257 (results encoders) the leaderboard row', () => {
   it('FR-257 (results encoders) writes rank, playerId, total and the three correct counts in the fixed order', () => {
-    expect([...LEADERBOARD_ROW_KEYS]).toStrictEqual(['rank', 'playerId', 'total', 'correctVictims', 'correctAbsorbers', 'correctWinner', 'name']);
+    expect([...LEADERBOARD_ROW_KEYS]).toStrictEqual(['rank', 'playerId', 'total', 'correctVictims', 'correctAbsorbers', 'correctWinner', 'name', 'avatar']);
     const text = encodeLeaderboardRow(row);
     expect(text).toBe('{"rank":1,"playerId":"web:p1","total":12,"correctVictims":2,"correctAbsorbers":1,"correctWinner":1}');
     expect(encodeLeaderboardRow(reverse(row))).toBe(text);

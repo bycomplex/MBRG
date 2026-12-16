@@ -191,7 +191,7 @@ describe('FR-406 chip, results panel and leaderboard', () => {
     const rows = Array.from({ length: 12 }, (_, i) => row(i + 1, `player:p${i}`, 50 - i, `N${i}`));
     const late = hud(withBoard(mine, rows, 'C1'), m).board!;
     expect(listed(withBoard(mine, rows, 'C1'), m).some((r) => r.me)).toBe(false);
-    expect(late.mine).toStrictEqual({ row: { key: ME, rank: undefined, name: 'Ab3_x-9.Qz1k', total: 0, me: true }, index: undefined });
+    expect(late.mine).toStrictEqual({ row: { key: ME, rank: undefined, name: 'Ab3_x-9.Qz1k', total: 0, me: true, avatar: { url: undefined, initial: 'A' } }, index: undefined });
     const state = withBoard(mine, [...rows, row(13, ME, 1, 'Ana')]);
     expect(hud(state, m).board!.mine).toMatchObject({ row: { rank: 13, name: 'Ana', total: 1, me: true }, index: 12 });
     expect(listed(state, m).filter((r) => r.me).map((r) => r.key)).toStrictEqual([ME]);
@@ -205,7 +205,7 @@ describe('FR-406 chip, results panel and leaderboard', () => {
     expect(out.result).toBeUndefined();
     expect(out.board!.mine).toBeUndefined();
     expect(out.board!.canGoMine).toBe(false);
-    expect(listed(state, m, { joined: false })).toStrictEqual([{ key: 'player:zz', rank: 1, name: 'Zed', total: 40, me: false }]);
+    expect(listed(state, m, { joined: false })).toStrictEqual([{ key: 'player:zz', rank: 1, name: 'Zed', total: 40, me: false, avatar: { url: undefined, initial: 'Z' } }]);
   });
 
   it('FR-406 the board view is the one of the model: the same rows, whatever the HUD tick', async () => {

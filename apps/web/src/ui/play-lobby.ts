@@ -1,6 +1,7 @@
 // The lobby (spec 013 FR-398 to FR-400): the player count, the names (the players read plus the `player-joined` events), the share
 // link, "Empezar" for the host and the wait for everybody else. It leaves for the match screen on the first `schedule` event, with
 // no reload. No round data is read or shown: a lobby has none. The event stream is reopened after a drop with the usual headers.
+import { avatarSpecOf, discordIdOf } from '../core/account';
 import { lobbyAfterFrame, lobbyAfterPlayers, lobbyStageOf, lobbyView, emptyLobby } from '../core/lobby-model';
 import type { LobbyModel } from '../core/lobby-model';
 import { mapCatalogCard, mapDisplayName } from '../core/map-catalog';
@@ -9,9 +10,15 @@ import { matchLink } from '../core/play-token';
 import type { PlayerCredentials } from '../core/play-token';
 import { STRINGS, fillTemplate } from '../core/strings';
 import type { LiveNet, PlayNet } from './live-net';
+import { createAvatarNode, patchAvatarNode } from './avatar';
+import { createRoster } from './lobby-roster';
 import { personalBlock } from './play-join';
 import { button, h, linkRow, openCard } from './play-dom';
+import { openProfileModal } from './profile-modal';
 import type { After } from './live-timer';
+
+const LOBBY_AVATAR_PX = 20;
+const LOBBY_AVATAR_LOOK = 'hud-chip-avatar';
 
 export interface LobbyDeps {
   readonly matchId: string;
@@ -51,6 +58,25 @@ export function showLobby(deps: LobbyDeps): void {
   mapChip.hidden = true;
   const paceChip = h('span', 'hud-lobby-chip', chips);
   paceChip.hidden = true;
+  // Spec 049 FR-859: signed-in Discord players can open their profile from the lobby top bar without closing the stream.
+  const signedDiscordId = discordIdOf(deps.player.playerId);
+  let lobbyAvatarNode: HTMLElement | undefined;
+  let lobbyProfileName: HTMLElement | undefined;
+  if (signedDiscordId !== undefined) {
+    const profileBtn = h('button', 'hud-lobby-profile', chips) as HTMLButtonElement;
+    profileBtn.type = 'button';
+    profileBtn.setAttribute('aria-label', STRINGS.accountProfile);
+    lobbyAvatarNode = createAvatarNode(document, avatarSpecOf(deps.player.playerId, undefined, STRINGS.accountProfile), { px: LOBBY_AVATAR_PX, className: LOBBY_AVATAR_LOOK });
+    profileBtn.append(lobbyAvatarNode);
+    lobbyProfileName = h('span', 'hud-chip-name', profileBtn);
+    lobbyProfileName.textContent = STRINGS.accountProfile;
+    profileBtn.addEventListener('click', () => openProfileModal({ net: deps.net, host: root, trigger: profileBtn }));
+    void deps.net.me().then((read) => {
+      if (finished || !read.ok || !read.value.signedIn || read.value.discordId !== signedDiscordId) return;
+      if (lobbyAvatarNode !== undefined) patchAvatarNode(lobbyAvatarNode, avatarSpecOf(deps.player.playerId, read.value.avatar, read.value.name));
+      if (lobbyProfileName !== undefined) lobbyProfileName.textContent = read.value.name;
+    });
+  }
   root.prepend(bg, veil, topbar);
 
   // Header inside the lobby card: title + subtitle on left, match code badge on right.
@@ -74,6 +100,7 @@ export function showLobby(deps: LobbyDeps): void {
   const count = h('span', 'hud-count hud-num', sideHead);
   const list = h('ul', 'hud-players', side);
   list.setAttribute('aria-label', STRINGS.lobbyTitle);
+  const roster = createRoster(document, list);
 
   const link = h('div', 'hud-share', main);
   const inviteHead = h('div', 'hud-lobby-colhead', link);
@@ -107,18 +134,13 @@ export function showLobby(deps: LobbyDeps): void {
   const render = (): void => {
     const view = lobbyView(model, { host, publicCount });
     count.textContent = view.count === 1 ? STRINGS.lobbyCountOne : fillTemplate(STRINGS.lobbyCount, { count: view.count });
-    list.replaceChildren();
-    if (view.names.length === 0) h('li', 'hud-note', list).textContent = STRINGS.lobbyNobody;
-    for (const player of model.players) {
-      const isMe = player.playerId === deps.player.playerId;
-      const item = h('li', isMe ? 'hud-player-card me' : 'hud-player-card', list);
-      const initial = h('span', 'hud-player-initial', item);
-      initial.textContent = (player.name.trim()[0] ?? '?').toUpperCase();
-      initial.setAttribute('aria-hidden', 'true');
-      const info = h('div', 'hud-player-info', item);
-      h('span', 'hud-player-name', info).textContent = isMe ? fillTemplate(STRINGS.lobbyYou, { name: player.name }) : player.name;
-      const badge = h('span', isMe && host ? 'hud-player-badge host' : 'hud-player-badge ready', item);
-      badge.textContent = isMe && host ? STRINGS.lobbyHostBadge : STRINGS.lobbyReadyBadge;
+    roster.paint(model.players, { me: deps.player.playerId, host });
+    if (lobbyAvatarNode !== undefined) {
+      const own = model.players.find((p) => p.playerId === deps.player.playerId);
+      if (own !== undefined) {
+        patchAvatarNode(lobbyAvatarNode, avatarSpecOf(own.playerId, own.avatar, own.name));
+        if (lobbyProfileName !== undefined) lobbyProfileName.textContent = own.name;
+      }
     }
     action.replaceChildren();
     if (view.start === 'waiting') {

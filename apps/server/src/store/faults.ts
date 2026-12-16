@@ -79,6 +79,8 @@ export const withFaults = (store: Store, plan: FaultPlan): Store => {
     insertCommunity: (matchId, community) => (write(), store.insertCommunity(matchId, community)),
     putAccount: (profile, nowMs) => (write(), store.putAccount(profile, nowMs)),
     getAccount: (discordId) => store.getAccount(discordId),
+    accountAvatars: (discordIds) => store.accountAvatars(discordIds),
+    playerProfileData: (playerId) => store.playerProfileData(playerId),
     deleteAccount: (discordId) => (write(), store.deleteAccount(discordId)),
     insertSession: (tokenDigest, discordId, expiresMs) => (write(), store.insertSession(tokenDigest, discordId, expiresMs)),
     sessionByDigest: (tokenDigest, nowMs) => store.sessionByDigest(tokenDigest, nowMs),
