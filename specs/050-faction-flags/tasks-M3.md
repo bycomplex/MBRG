@@ -15,7 +15,7 @@ Spec: `spec.md`. Plan: `plan.md`. Index: `tasks.md`.
   - Add `tools/build-map/data/world-countries/flags.json` and rebuild `maps/world-countries/` (`presentation.json` + `flags.png` <= 512 KiB); add `world-1815` flag mapping for the importer curation.
   - Done when: automated provenance test verifies every manifest entry exists, matches its SHA-256, and has a valid PD/CC0 licence; `world-map.test.ts` passes byte-identical rebuild; `world-countries` has 193/193 flagged factions and atlas <= 512 KiB.
 
-- [ ] **T12. Visual verification, capture check, and closing docs.** NFR-263, NFR-265, NFR-267, NFR-268
+- [x] **T12. Visual verification, capture check, and closing docs.** NFR-263, NFR-265, NFR-267, NFR-268 *(world-countries, dev, duel banner and capture checks done; `world-1815` visual checks pending with its missing map/curation)*
   - Capture desktop (1280 px) and mobile (390 px) screenshots of `world-countries` (all flagged), `world-1815` (mixed + eliminated), and `dev` (flagless), plus round capture caption screenshots (`world-countries`, `world-1815`), under `.claude/review/050-faction-flags/` with before/after slider widget; measure capture latency delta (<= 100 ms on flagged round captures).
   - Update `MEMORY.md`, `docs/board.md`, and `specs/050-faction-flags/PROGRESS.md`; run full `npm run typecheck` and `npm test`.
   - Done when: all visual checks pass review, capture timing meets NFR-265, `npm run typecheck` and `npm test` are green, and the branch is ready for PR.

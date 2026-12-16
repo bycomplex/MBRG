@@ -9,8 +9,8 @@ export async function prepareFlagAtlas(atlas: FlagAtlasData): Promise<string | u
   try {
     const mime = atlas.descriptor.file === 'flags.webp' ? 'image/webp' : 'image/png';
     url = URL.createObjectURL(new Blob([atlas.bytes as BlobPart], { type: mime }));
-    const image = new Image();
-    image.src = url;
+    const image = document.createElement('img');
+    image.setAttribute('src', url);
     await image.decode();
     return url;
   } catch {

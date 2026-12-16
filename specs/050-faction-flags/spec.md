@@ -1,5 +1,5 @@
 # Spec 050 — Faction Flags
-Status: approved 2026-12-16 (user: "si, apruebo")
+Status: implemented 2026-12-16 (user: "si, apruebo"); `world-1815` flag mapping and its visual checks deferred by user decision 2026-12-16 because neither the map package nor its importer curation is in this repository
 Tier: Full SDD (extends the map package presentation format and validation, map build/import tooling, server map-asset delivery and caching, and web viewer UI).
 Ids: FR-901..FR-927, NFR-260..NFR-269.
 

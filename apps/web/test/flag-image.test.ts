@@ -16,6 +16,9 @@ class FakeImage {
   constructor() {
     FakeImage.created.push(this);
   }
+  setAttribute(name: string, value: string): void {
+    if (name === 'src') this.src = value;
+  }
   decode(): Promise<void> {
     return FakeImage.fail ? Promise.reject(new Error('decode failed')) : Promise.resolve();
   }
@@ -31,7 +34,12 @@ let revokeObjectURL: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   FakeImage.created = [];
   FakeImage.fail = false;
-  vi.stubGlobal('Image', FakeImage);
+  vi.stubGlobal('document', {
+    createElement: (tag: string) => {
+      if (tag !== 'img') throw new Error(`unexpected element ${tag}`);
+      return new FakeImage();
+    },
+  });
   createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:flags');
   revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
 });
