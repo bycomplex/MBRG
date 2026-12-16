@@ -1,7 +1,7 @@
 # Tasks 050 — M3: Packing Tooling, Catalogue & Initial Maps
 Spec: `spec.md`. Plan: `plan.md`. Index: `tasks.md`.
 
-- [ ] **T9. Add pure deterministic 64×42 PNG flag atlas packer (`tools/build-map`).** FR-909, FR-910, FR-912, NFR-260, NFR-261
+- [x] **T9. Add pure deterministic 64×42 PNG flag atlas packer (`tools/build-map`).** FR-909, FR-910, FR-912, NFR-260, NFR-261
   - Add `tools/build-map/src/core/flag-atlas.ts`: aspect-preserving `fitFlagRgba` (transparent padding, no distortion, rejects >2 MiB and non-PNG/SVG inputs) and `packFlagAtlas` producing deterministic RGBA grid PNG bytes (via existing `pngjs` codec) + `FlagsDescriptor` (`sha256` computed cleanly).
   - Done when: `tools/build-map/test/flag-atlas.test.ts` proves byte-identical packing, aspect preservation for 3:2 / 2:1 / 1:1 / pennant shapes, shared-slot deduplication, SVG/size rejection, and `checkFlagAtlasHeader` compliance.
 
