@@ -5,5 +5,5 @@
   - Done when: Landing and Create Match show the control only when `signIn` is on; screenshots (desktop + mobile, signed out and signed in) under `.claude/review/048/` are reviewed.
 - [x] **T13. Join prefill.** FR-837
   - Done when: a signed-in Join shows the display name and joins as `discord:<id>`; a signed-out Join is unchanged (screenshot + test).
-- [ ] **T14. Docs and hand run.** (docs done 2026-12-14; the user's production hand run is pending) NFR-237, done criteria
+- [x] **T14. Docs and hand run.** (docs done 2026-12-14; real production hand run passed 2026-12-15) NFR-237, done criteria
   - Done when: `docs/deployment.md` lists the variables and the Discord redirect setup with placeholders; `MEMORY.md`, `docs/board.md` and `Status: implemented` updated in the PR; the user's production hand run is recorded in PROGRESS.md.
