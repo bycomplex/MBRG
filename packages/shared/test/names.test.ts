@@ -148,6 +148,9 @@ describe('FR-92 FR-110 kind order constants', () => {
       'missing-presentation',
       'duplicate-faction-name',
       'duplicate-color',
+      'invalid-flags',
+      'invalid-flag',
+      'flag-without-atlas',
     ]);
   });
 

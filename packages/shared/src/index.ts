@@ -18,6 +18,8 @@ export { entryKind, isSeaZone } from './kinds';
 export type {
   PresentationList,
   FactionPresentation,
+  FlagFileName,
+  FlagsDescriptor,
   TerritoryPresentation,
   PresentationData,
   Rgb,

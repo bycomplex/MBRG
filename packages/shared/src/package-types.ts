@@ -8,6 +8,8 @@ export interface FactionPresentation {
   id: FactionId;
   name: string;
   color?: string;
+  /** Spec 050 FR-902: slot of the faction's flag in the flag atlas, `0 <= flag < flags.count`. */
+  flag?: number;
 }
 
 /** FR-86 */
@@ -16,10 +18,26 @@ export interface TerritoryPresentation {
   name: string;
 }
 
+/** Spec 050 FR-901: the only two file names a flag atlas can have (never SVG). */
+export type FlagFileName = 'flags.png' | 'flags.webp';
+
+/** Spec 050 FR-901: the optional flag atlas of a package; cells are `width` x `height`, row-major, `columns` per row. */
+export interface FlagsDescriptor {
+  file: FlagFileName;
+  width: number;
+  height: number;
+  columns: number;
+  count: number;
+  /** 64 lowercase hex characters: SHA-256 of the atlas file bytes (FR-904). */
+  sha256: string;
+}
+
 /** FR-84 */
 export interface PresentationData {
   factions: FactionPresentation[];
   territories: TerritoryPresentation[];
+  /** Spec 050 FR-901: absent on a flagless map. */
+  flags?: FlagsDescriptor;
 }
 
 /** FR-106: the three 8-bit channels of a pixel value. */

@@ -19,7 +19,11 @@ export type PresentationError =
   | { kind: 'unknown-presentation-id'; list: PresentationList; id: number }
   | { kind: 'missing-presentation'; list: PresentationList; id: number }
   | { kind: 'duplicate-faction-name'; name: string; factions: number[] }
-  | { kind: 'duplicate-color'; color: string; factions: number[] };
+  | { kind: 'duplicate-color'; color: string; factions: number[] }
+  // Spec 050 FR-905, FR-906: the flags descriptor is out of bounds; a faction `flag` is not a slot; a `flag` with no descriptor.
+  | { kind: 'invalid-flags' }
+  | { kind: 'invalid-flag'; list: 'factions'; position: number; id?: number }
+  | { kind: 'flag-without-atlas'; list: 'factions'; position: number; id?: number };
 
 /** FR-92, FR-94: error kinds in the order of the FR-92 table. */
 export const PRESENTATION_KIND_ORDER: readonly PresentationError['kind'][] = [
@@ -35,6 +39,9 @@ export const PRESENTATION_KIND_ORDER: readonly PresentationError['kind'][] = [
   'missing-presentation',
   'duplicate-faction-name',
   'duplicate-color',
+  'invalid-flags',
+  'invalid-flag',
+  'flag-without-atlas',
 ];
 
 /** FR-106, FR-108, FR-110: input outside the domain of the id image contract. */

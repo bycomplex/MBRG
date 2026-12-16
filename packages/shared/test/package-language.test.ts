@@ -24,6 +24,9 @@ const PRESENTATION_KINDS = [
   'missing-presentation',
   'duplicate-faction-name',
   'duplicate-color',
+  'invalid-flags',
+  'invalid-flag',
+  'flag-without-atlas',
 ];
 const IMAGE_KINDS = [
   'invalid-image',
@@ -75,6 +78,14 @@ function presentationErrors(): Err[] {
       territories: [{ id: 1, name: 'Uno' }, { id: 77, name: 'Otro' }],
     }),
   );
+  // Spec 050 kinds: a bad descriptor, a slot out of range, a slot without a descriptor.
+  const sha = 'a'.repeat(64);
+  const flags = { file: 'flags.png', width: 64, height: 42, columns: 1, count: 1, sha256: sha };
+  add(checkPresentation(map, { ...twoLandPresentation(), flags: { ...flags, count: 0 } }));
+  const base = twoLandPresentation();
+  const withFlag = (flag: number) => ({ ...base, factions: [{ ...(base.factions[0] as object), flag }, base.factions[1]] });
+  add(checkPresentation(map, { ...withFlag(1), flags }));
+  add(checkPresentation(map, withFlag(0)));
   return out;
 }
 
