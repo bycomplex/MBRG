@@ -1,6 +1,6 @@
 # Spec 049 — Discord Avatars and Player Profile
 
-Status: draft
+Status: approved 2026-12-16 (user answered OQ1–OQ3 with all recommendations: "ok", "ok", "ok lo que dices tu")
 Tier: Full SDD (amends spec 048 FR-842 public match read exposure, adds authenticated server-side profile statistics, and updates protocol and web viewer)
 Ids: FR-844..FR-864, NFR-238..NFR-244 (highest in use on main: FR-843, NFR-237)
 
@@ -70,7 +70,7 @@ Approved visual direction (2026-12-16): Discord avatars with initial fallback in
 
 ### Profile UI (Variant A)
 
-- FR-859: WHILE signed in, THE account menu SHALL include a `Mi perfil` item above `Cerrar sesión` and `Borrar cuenta`; activating `Mi perfil` SHALL open the profile panel over the current view without navigating away from or interrupting the active screen or live match stream.
+- FR-859: WHILE signed in, THE account menu SHALL include a `Mi perfil` item above `Cerrar sesión` and `Borrar cuenta`, and the signed-in player's top bar badge during a lobby or active match SHALL also provide access to `Mi perfil`; activating `Mi perfil` SHALL open the profile panel over the current view without navigating away from or interrupting the active screen or live match stream.
 - FR-860: ON desktop viewports, THE profile panel SHALL render as a centred modal dialog over a dimmed backdrop; ON mobile viewports, it SHALL render as a bottom sheet; it SHALL close via its close button, pressing `Escape`, or clicking the backdrop, and SHALL restore focus to the control that opened it.
 - FR-861: THE profile panel SHALL display:
   - Header: Discord avatar (or initial fallback), display name, and account member-since date.
@@ -120,9 +120,6 @@ Approved visual direction (2026-12-16): Discord avatars with initial fallback in
 
 ## Open questions
 
-- [NEEDS CLARIFICATION] **OQ1 — Profile visibility**: Should profiles be strictly **self-only** (a signed-in user can only view their own profile via `Mi perfil`), or should players also be able to view another `discord:` player's profile from the lobby/ranking?
-  - *Recommendation*: **Self-only** in 049. Keeps cross-match activity private without needing opt-in controls, matches the approved `Mi perfil` flow, and limits public exposure strictly to the avatar hash.
-- [NEEDS CLARIFICATION] **OQ2 — Opening `Mi perfil` during an active match or lobby**: Should clicking the signed-in player's top bar badge during a live match (and lobby) also provide access to `Mi perfil` (without leaving the match), in addition to the account menu on Landing and Create Match?
-  - *Recommendation*: **Yes** — allow opening `Mi perfil` from the in-match top bar badge / account menu as well, keeping the live stream running behind the modal.
-- [NEEDS CLARIFICATION] **OQ3 — Counted matches definition**: Should `Partidas` count **only finished matches with at least one scored prediction** (matching Discord ranking/history in specs 024–025), or also show a secondary count of all joined matches (including abandoned/halted ones)?
-  - *Recommendation*: **Finished matches with at least one scored prediction only**. Keeps stats 100% anti-spoiler by construction, avoids inflating counts with expired lobbies or halted matches, and keeps `Partidas`, `Mejor puesto`, `victorias`, and `Partidas recientes` mutually consistent.
+- OQ1 ANSWERED (2026-12-16, user: "ok"): **Self-only** in 049 (FR-853 as written).
+- OQ2 ANSWERED (2026-12-16, user: "ok"): **Yes** — allow opening `Mi perfil` from the signed-in player's top bar badge during a lobby or active match without interrupting the stream (FR-859 updated).
+- OQ3 ANSWERED (2026-12-16, user: "ok lo que dices tu"): **Finished matches with at least one scored prediction only** (Definitions "Counted match" and FR-854 as written).
