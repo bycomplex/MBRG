@@ -64,3 +64,10 @@
 - `ui/live-panel.ts` + `ui/live-panel-style.ts`: added a 20 px `createAvatarNode` / `patchAvatarNode` slot (`.hud-chip-avatar`) inside `.hud-playerchip` on desktop and mobile; idempotent patching avoids `<img>` churn on 1 s HUD ticks, and error falls back to the initial.
 - Tests: `avatar-chip.test.ts` (9 tests covering `playHud`, `createPlaySession`, and desktop + mobile `createLivePanel` DOM/error/no-churn/anonymous behavior). `npm run typecheck` clean; 10 affected web test files (218 tests) green.
 - **Branch**: `feat/049-avatars-profile-impl`. **State**: T7 done (all M2 tasks T5–T7 implemented). **Next step**: capture desktop + mobile before/after screenshots under `.claude/review/049-m2/`, post slider widgets, run full `npm test` + `npm run typecheck`, and stop for `strong` review.
+
+## 2026-12-16 — M3 T8 profile view model, Spanish strings, and `PlayNet.profile()` (implementer)
+- `ui/live-net.ts`: added `PlayNet.profile()` (`GET /account/profile`, `credentials: 'include'`, decoded via `readProfile`).
+- `core/profile-view.ts` (new, pure, ASCII-only): `profileViewOf`, `profileLoadingState`, `profileErrorState`, `profileReadyState` formatting 128 px avatar, member-since date, 4 metric cards (matches, accuracy % + hits, best rank + wins, total points + average), empty state, and recent-match rows with Spanish map display name fallback (`mapDisplayName`).
+- `core/strings.ts`: added Spanish profile strings using allowlisted placeholders only.
+- Tests: `profile-view.test.ts` (4), `profile-net.test.ts` (2); `strings-language.test.ts` (10) and `npm run typecheck` green.
+- **Branch**: `feat/049-avatars-profile-impl`. **State**: T8 done. **Next step**: T9 (Profile Variant A modal / mobile bottom sheet, `Mi perfil` entry points, and M2 review findings).

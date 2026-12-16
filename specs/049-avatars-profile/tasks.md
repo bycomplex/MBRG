@@ -43,7 +43,7 @@ Rules: tests first (red), then code; `npm test` + `npm run typecheck` green befo
 
 ## Milestone 3 — Web Profile Variant A and visual verification (`medium-ui`, reviewed by `strong`)
 
-- [ ] **T8. Profile view model, Spanish strings, and `PlayNet.profile()` transport.** FR-852, FR-861..FR-863
+- [x] **T8. Profile view model, Spanish strings, and `PlayNet.profile()` transport.** FR-852, FR-861..FR-863
   - Add `PlayNet.profile()` (`GET /account/profile`, `credentials: 'include'`) in `apps/web/src/ui/live-net.ts`.
   - Create pure `apps/web/src/core/profile-view.ts` (accuracy %, member-since date, match finish date, average points, empty/loading/error view states) and add all new Spanish UI strings to `apps/web/src/core/strings.ts`.
   - Done when: unit tests cover `profile-view.ts` (0 matches, populated matches, 0-point matches, missing map fallback) and `PlayNet.profile()` decode/error handling; language/strings scans pass.

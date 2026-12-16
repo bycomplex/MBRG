@@ -99,6 +99,7 @@ function fakeNet(script: { me?: PlayRead<Me>; rows?: LeaderboardRow[]; name?: st
     joinAsAccount: no,
     signOut: no,
     deleteAccount: no,
+    profile: no,
     start: no,
     async players() {
       return no();
