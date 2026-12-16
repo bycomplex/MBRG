@@ -87,6 +87,7 @@ export const PANEL_CSS = `${pageCss()}
 /* start screen */
 .hud-form { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .hud-input { flex: 1; box-sizing: border-box; min-width: 200px; min-height: 40px; padding: 0 10px; background: var(--hud-umber); color: var(--hud-text); border: 0; box-shadow: inset 0 0 0 1px var(--hud-gilt-dim); font: 14px var(--hud-body, Spectral, Georgia, serif); }
+.hud-input-readonly { display: flex; align-items: center; padding: 8px 12px; background: var(--hud-wood2); color: var(--hud-text); box-shadow: none; cursor: default; overflow-wrap: anywhere; }
 .hud-tools { margin-top: 14px; display: flex; gap: 14px; font-size: 12px; }
 .hud-tools a { display: inline-flex; align-items: center; min-height: 32px; color: var(--hud-muted); }
 .hud[data-layout="phone"] .hud-tools a { min-height: 44px; min-width: 44px; }
