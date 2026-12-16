@@ -1,6 +1,6 @@
 {
- "note": "SHA-256 of every file under the protected paths of spec 011 as they are at spec 050 M1, shared re-pinned (5c299dd751a40aad960d000af1ae108f5af464b6); text files with LF line endings. Written by generate-protected-files.ts.",
- "commit": "5c299dd751a40aad960d000af1ae108f5af464b6",
+ "note": "SHA-256 of every file under the protected paths of spec 011 as they are at spec 050 M1, shared re-pinned (079384c61ecf321f542e9aceed266344204064f5); text files with LF line endings. Written by generate-protected-files.ts.",
+ "commit": "079384c61ecf321f542e9aceed266344204064f5",
  "roots": [
   "packages/sim/src",
   "packages/shared/src",
@@ -23,7 +23,7 @@
   "packages/shared/src/contact.ts": "d7c42be45770f3fcb4eb36a4f5a3f4bccde8dbaf6e3069fb81cb4a69720eeec5",
   "packages/shared/src/errors.ts": "5aea00e204224c562b3b4e64d98f04ef070b85d0882b2b0685c438a55a22ea45",
   "packages/shared/src/faction-order.ts": "3474a5fa573d99ee799bbe8313e1ee0311e995666486d2a9e94e03e0145cc19e",
-  "packages/shared/src/flag-atlas.ts": "878c8f8df213388b3a9a34e46c085512c132569d81a96da3d7d8f246f3bac1c2",
+  "packages/shared/src/flag-atlas.ts": "e92937ef0a6042dd338dcf4c66ebc98ac256b8763dc0f208d627fa12ecc78f53",
   "packages/shared/src/id-image.ts": "3c736ea2e4af2cc92b6fefce3e9e543c292649b852dff03f164cda2a309c2020",
   "packages/shared/src/ids.ts": "1109c47edbf6310c7ba26d0bc50ef836639172a674ce43c481a8bb391e2cb881",
   "packages/shared/src/image-input.ts": "9b2e7f20f6d267c042ac39fc2110daa44cad976e53e3b3a33126829704ac2696",
