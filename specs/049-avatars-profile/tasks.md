@@ -4,30 +4,30 @@ Rules: tests first (red), then code; `npm test` + `npm run typecheck` green befo
 
 ## Milestone 1 — Protocol and server (`medium-core`, reviewed by `strong`)
 
-- [ ] **T1. Protocol wire types, encoders, and readers for avatars and profile.** FR-844, FR-845, FR-852..FR-857
+- [x] **T1. Protocol wire types, encoders, and readers for avatars and profile.** FR-844, FR-845, FR-852..FR-857
   - Add optional validated `avatar` (`isAvatarRef`, omitted when absent) to `PlayerListItem`, `PlayerJoinedEvent`, and `LeaderboardRow` in `packages/protocol`.
   - Add `ProfileReply`, `ProfileStats`, `ProfileRecentMatch`, `encodeProfile`, and `readProfile` with exact key lists.
   - Done when: protocol unit tests cover valid/missing/malformed `avatar` and empty/populated `ProfileReply`; existing protocol tests remain green with byte-identical output when `avatar` is absent.
 
-- [ ] **T2. Store schema v7 index, batched avatar lookup, and pure profile aggregation.** FR-844, FR-846, FR-854..FR-857, NFR-238, NFR-239
+- [x] **T2. Store schema v7 index, batched avatar lookup, and pure profile aggregation.** FR-844, FR-846, FR-854..FR-857, NFR-238, NFR-239
   - Add schema v7 additive index `results_by_player (player_id, match_id)` in `apps/server/src/store/schema.ts`.
   - Add `accountAvatars(discordIds)` (one batched query) and `playerProfileData(playerId)` (at most 2 indexed reads over `stage = 'finished'` matches and `results` only) in `store.ts` / `sqlite.ts`.
   - Implement pure `apps/server/src/core/profile.ts` (`profileOf`: competition rank, wins, 0-point matches, top-5 history order).
   - Done when: store upgrade (v6 -> v7), query-plan (`results_by_player` used), statement-count, and `core/profile` unit tests pass.
 
-- [ ] **T3. Expose live Discord avatars on public match reads and SSE replay.** FR-844..FR-846, FR-858, NFR-239
+- [x] **T3. Expose live Discord avatars on public match reads and SSE replay.** FR-844..FR-846, FR-858, NFR-239
   - Enrich `listPlayers` and `readLeaderboard` in `apps/server/src/service/matches.ts` with one batched `accountAvatars` call per page for `discord:` ids.
   - Enrich `player-joined` events with live `avatar` at live emit and SSE replay time without persisting `avatar` in `events.payload_json` (PD1).
   - Done when: HTTP + SSE tests prove active `discord:` accounts include `avatar`, anonymous/bot-only/null-avatar players omit it, updated avatars reflect immediately, deleted accounts omit `avatar` immediately (including on SSE replay), and only 1 avatar query runs per page.
 
-- [ ] **T4. `GET /account/profile` route with privacy, anti-spoiler, and deletion guarantees.** FR-852..FR-858, FR-864, NFR-238, NFR-239, NFR-242
+- [x] **T4. `GET /account/profile` route with privacy, anti-spoiler, and deletion guarantees.** FR-852..FR-858, FR-864, NFR-238, NFR-239, NFR-242
   - Add `AccountService.profile(session)` and route `GET /account/profile` (`session: true`, `signIn: true`, read rate-limited).
   - Return `404 sign-in-disabled` when sign-in is off, `401 unauthorized` when signed out, and `200 ProfileReply` for the session's own `discord:<id>` only.
   - Done when: HTTP tests prove self-only access, unauthenticated refusal, anti-spoiler exclusion of lobby/running/halted matches, immediate 401 after account deletion, and captured logs contain no Discord ids, avatar hashes, tokens, or profile payloads.
 
 ## Milestone 2 — Web avatars (`medium-ui`, reviewed by `strong`)
 
-- [ ] **T5. Pure avatar URL helper and reusable lazy DOM avatar component.** FR-847..FR-851, NFR-240, NFR-244
+- [x] **T5. Pure avatar URL helper and reusable lazy DOM avatar component.** FR-847..FR-851, NFR-240, NFR-244
   - Add `discordIdOf`, `playerAvatarUrl(playerId, avatar, size)` (`cdn.discordapp.com`, `size=64|128`, strict id + hash validation), and exported `initialOf` in `apps/web/src/core/account.ts`.
   - Create `apps/web/src/ui/avatar.ts` (`createAvatarNode`, `patchAvatarNode`) with `referrerpolicy="no-referrer"`, `loading="lazy"`, `decoding="async"`, `alt=""`, explicit `width`/`height`, error fallback to initial, and no DOM churn when `src`/`initial` are unchanged.
   - Done when: unit tests verify URL validation/rejection, `no-referrer`, `loading="lazy"`, error fallback, and idempotent DOM patching.
