@@ -10,7 +10,7 @@ Spec: `spec.md`. Plan: `plan.md`. Index: `tasks.md`.
   - Maps without a flag mapping produce byte-identical 3-file packages (no `flags.png`, no `flags` field).
   - Done when: builder and importer round-trip tests pass for flagged and flagless maps, and `dev` + `spain-provinces` rebuild byte-identically.
 
-- [ ] **T11. Curate public-domain flag catalogue + provenance and rebuild `world-countries` & `world-1815` data.** FR-911, FR-924, FR-925, NFR-263
+- [x] **T11. Curate public-domain flag catalogue + provenance and rebuild `world-countries` & `world-1815` data.** FR-911, FR-924, FR-925, NFR-263 *(world-countries and the shared catalogue/provenance done; `world-1815` mapping pending by user decision 2026-12-16: no map/curation in the repo)*
   - Populate `tools/build-map/data/flags/` with preprocessed 64×42 public-domain PNGs (Wikimedia Commons PD/CC0) and `PROVENANCE.md` + `manifest.json` (key, source URL, licence, attribution, SHA-256) covering all 193 `world-countries` factions and verifiable ~1815 sovereign states/empires of `world-1815`.
   - Add `tools/build-map/data/world-countries/flags.json` and rebuild `maps/world-countries/` (`presentation.json` + `flags.png` <= 512 KiB); add `world-1815` flag mapping for the importer curation.
   - Done when: automated provenance test verifies every manifest entry exists, matches its SHA-256, and has a valid PD/CC0 licence; `world-map.test.ts` passes byte-identical rebuild; `world-countries` has 193/193 flagged factions and atlas <= 512 KiB.
