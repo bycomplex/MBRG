@@ -26,6 +26,9 @@ const ADDED_BY_003A = [
   'checkIdImage',
 ];
 
+// Runtime exports added by spec 050 (additive only, pinned).
+const ADDED_BY_050 = ['FLAG_ATLAS_MAX_BYTES', 'checkFlagAtlasHeader'];
+
 describe('no regression', () => {
   it('NFR-22 the sim package exports exactly its pre-003a public surface plus the three of spec 008', () => {
     expect(Object.keys(sim).sort()).toStrictEqual(
@@ -42,9 +45,9 @@ describe('no regression', () => {
     );
   });
 
-  it('NFR-22 the shared package keeps every pre-003a export and adds exactly the 003a ones', () => {
+  it('NFR-22 the shared package keeps every pre-003a export and adds exactly the 003a and 050 ones', () => {
     const exported = Object.keys(shared);
     for (const name of PRE_003A_SHARED) expect(exported).toContain(name);
-    expect(exported.sort()).toStrictEqual([...PRE_003A_SHARED, ...ADDED_BY_003A].sort());
+    expect(exported.sort()).toStrictEqual([...PRE_003A_SHARED, ...ADDED_BY_003A, ...ADDED_BY_050].sort());
   });
 });
