@@ -228,6 +228,9 @@ export const PANEL_CSS = `${pageCss()}
 .hud-player-card { display: flex; align-items: center; gap: 10px; padding: 9px 10px; background: var(--hud-umber); border: 1px solid var(--hud-wood2); }
 .hud-player-card.me { border-color: var(--hud-gilt-dim); background: var(--hud-wood2); }
 .hud-player-initial { width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--hud-wood); border: 1px solid var(--hud-gilt-dim); color: var(--hud-gilt); font: 700 13px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); }
+.hud-avatar { position: relative; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; background: var(--hud-wood); border: 1px solid var(--hud-gilt-dim); color: var(--hud-gilt); font: 700 13px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); }
+.hud-avatar-initial { line-height: 1; }
+.hud-avatar-img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .hud-player-info { flex: 1 1 auto; min-width: 0; }
 .hud-player-name { display: block; font-size: 13.5px; font-weight: 600; color: var(--hud-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-player-badge { flex: none; padding: 2px 7px; font: 600 10px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.1em; }
@@ -341,7 +344,7 @@ a.hud-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .hud-boardscroll:focus-visible { outline: 2px solid var(--hud-gilt); outline-offset: -2px; }
 .hud-boardspacer { position: relative; width: 100%; }
 .hud-boardlayer { position: absolute; inset: 0; }
-.hud-boardrow { box-sizing: border-box; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 44px; padding: 0 4px; font-size: 13px; border-bottom: 1px solid var(--hud-wood2); }
+.hud-boardrow { box-sizing: border-box; display: grid; grid-template-columns: 34px 28px minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 44px; padding: 0 4px; font-size: 13px; border-bottom: 1px solid var(--hud-wood2); }
 .hud-boardlayer .hud-boardrow { position: absolute; left: 0; right: 0; top: 0; }
 .hud-boardrow:focus-visible { outline: 2px solid var(--hud-gilt); outline-offset: -2px; }
 .hud-boardrow.me { color: var(--hud-gilt); font-weight: 600; background: var(--hud-wood); }

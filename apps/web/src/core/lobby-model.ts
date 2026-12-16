@@ -40,7 +40,7 @@ export function lobbyAfterFrame(model: LobbyModel, data: unknown): { readonly mo
   const e = read.event;
   switch (e.type) {
     case 'player-joined': {
-      const next = withPlayer(seen, { playerId: e.playerId, name: e.name, joinedSeq: e.seq });
+      const next = withPlayer(seen, { playerId: e.playerId, name: e.name, joinedSeq: e.seq, ...(e.avatar === undefined ? {} : { avatar: e.avatar }) });
       return { model: next, outcome: next === seen ? 'ignored' : 'joined' };
     }
     case 'schedule':

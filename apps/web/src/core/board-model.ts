@@ -4,6 +4,8 @@
 // does not list (0 points, FR-432) once the scored rows are all read; it is never sorted on the client (FR-514).
 import { nameKey } from '@mbrg/protocol';
 import type { LeaderboardRow, Page, PlayerListItem } from '@mbrg/protocol';
+import { avatarSpecOf } from './account';
+import type { AvatarSpec } from './account';
 import { STRINGS, fillTemplate } from './strings';
 
 /** The `limit` of every page read (the server maximum). */
@@ -19,6 +21,8 @@ const STALE_TRIES = 3;
 interface TailRow {
   readonly playerId: string;
   readonly name: string;
+  /** The avatar reference the server sent for the player (spec 049), when it sent one. */
+  readonly avatar?: string;
 }
 
 /** What was read: the rows themselves. `version` changes whenever any of it changes. */
@@ -78,7 +82,7 @@ const localName = (playerId: string): string => playerId.slice(playerId.indexOf(
 
 function derive(base: Omit<BoardData, 'tail' | 'index' | 'version'>, version: number): BoardData {
   const listed = new Set(base.scored.map((row) => row.playerId));
-  const tail: TailRow[] = base.scoredDone ? base.roster.filter((p) => !listed.has(p.playerId)).map((p) => ({ playerId: p.playerId, name: p.name })) : [];
+  const tail: TailRow[] = base.scoredDone ? base.roster.filter((p) => !listed.has(p.playerId)).map((p): TailRow => ({ playerId: p.playerId, name: p.name, ...(p.avatar === undefined ? {} : { avatar: p.avatar }) })) : [];
   const index = new Map<string, number>();
   base.scored.forEach((row, i) => index.set(row.playerId, i));
   tail.forEach((row, i) => index.set(row.playerId, base.scored.length + i));
@@ -291,6 +295,8 @@ export interface BoardRowView {
   readonly name: string;
   readonly total: number;
   readonly me: boolean;
+  /** Spec 049 FR-847: the avatar slot of the row (the image address when valid, always the initial). */
+  readonly avatar: AvatarSpec;
 }
 
 export interface BoardView {
@@ -319,16 +325,19 @@ export interface BoardView {
 }
 
 /** The view of the board; `own` is what the player read says of the viewer (name and points) for a row not listed yet. */
-export function boardView(state: BoardState, own?: { readonly name: string; readonly total: number }): BoardView {
+export function boardView(state: BoardState, own?: { readonly name: string; readonly total: number; readonly avatar?: string }): BoardView {
   const { data, ui } = state;
   const searching = ui.query.trim() !== '';
   const matches = searching ? searched(data, ui.query) : undefined;
   const rank = tailRank(data);
   const rowAt = (i: number): BoardRowView => {
     const scored = data.scored[i];
-    if (scored !== undefined) return { key: scored.playerId, rank: scored.rank, name: scored.name ?? localName(scored.playerId), total: scored.total, me: scored.playerId === ui.me };
+    if (scored !== undefined) {
+      const name = scored.name ?? localName(scored.playerId);
+      return { key: scored.playerId, rank: scored.rank, name, total: scored.total, me: scored.playerId === ui.me, avatar: avatarSpecOf(scored.playerId, scored.avatar, name) };
+    }
     const tail = data.tail[i - data.scored.length] as TailRow;
-    return { key: tail.playerId, rank, name: tail.name, total: 0, me: tail.playerId === ui.me };
+    return { key: tail.playerId, rank, name: tail.name, total: 0, me: tail.playerId === ui.me, avatar: avatarSpecOf(tail.playerId, tail.avatar, tail.name) };
   };
   const count = matches === undefined ? loadedCount(data) : matches.length;
   const more = !allLoaded(data) || ui.refresh !== undefined;
@@ -345,9 +354,9 @@ export function boardView(state: BoardState, own?: { readonly name: string; read
   const at = ui.me === '' ? undefined : data.index.get(ui.me);
   const listed = at === undefined ? undefined : rowAt(at);
   const mineRow: BoardRowView | undefined =
-    ui.me === '' ? undefined : listed ?? (own === undefined ? undefined : { key: ui.me, rank: undefined, name: own.name, total: own.total, me: true });
+    ui.me === '' ? undefined : listed ?? (own === undefined ? undefined : { key: ui.me, rank: undefined, name: own.name, total: own.total, me: true, avatar: avatarSpecOf(ui.me, own.avatar, own.name) });
   const mineIndex = at === undefined ? undefined : matches === undefined ? at : undefined;
-  const version = [data.version, ui.failed, ui.busy, reading, ui.query, ui.seek?.what, ui.seek?.pages, ui.jump, ui.missing, note, mineRow?.name, mineRow?.total, mineRow?.rank, mineIndex, ui.refresh === undefined].join('|');
+  const version = [data.version, ui.failed, ui.busy, reading, ui.query, ui.seek?.what, ui.seek?.pages, ui.jump, ui.missing, note, mineRow?.name, mineRow?.total, mineRow?.rank, mineRow?.avatar.url, mineIndex, ui.refresh === undefined].join('|');
   return {
     version,
     count,

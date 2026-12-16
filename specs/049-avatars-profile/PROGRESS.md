@@ -48,3 +48,11 @@
 - `ui/avatar.ts`: `createAvatarNode(doc, spec, {px, className})` / `patchAvatarNode(node, spec)`: a fixed-size box that always holds the initial and, with an address, one `<img>` (`referrerpolicy=no-referrer`, `loading=lazy`, `decoding=async`, `alt=""`, `width`/`height`); an `error` removes the image (initial stays) and that address is not requested again; a patch with the same address and initial writes nothing; a new address reuses the same `<img>` and writes only `src`.
 - Tests: `avatar.test.ts` (13) with a small fake DOM in `test/helpers/fake-dom.ts` (the web workspace has no DOM library and 049 adds no dependency). Web typecheck clean; account/scan tests green.
 - **Branch**: `feat/049-avatars-profile-impl`. **State**: T5 done. **Next step**: T6 (lobby roster + ranking rows use the slot; CSS for `.hud-avatar`).
+
+## 2026-12-16 — M2 T6 lobby player list and virtualised ranking avatars (implementer)
+- `core/lobby-model.ts`: threads optional `avatar` from `player-joined` frames and `players` pages.
+- `ui/lobby-roster.ts` + `ui/play-lobby.ts`: keyed lobby roster patching with `createAvatarNode` / `patchAvatarNode` (28 px) so joins add one card without recreating existing `<img>` nodes.
+- `core/board-model.ts` + `ui/board-panel.ts`: threads `AvatarSpec` into scored rows, tail rows, and the pinned own row (`version` includes `mineRow?.avatar.url`); `board-panel.ts` patches avatar slots in place on virtual scroll and per-second refreshes without recreating unchanged `<img>` nodes.
+- `ui/live-panel-style.ts`: `.hud-avatar`, `.hud-avatar-initial`, `.hud-avatar-img`, and 4-column `.hud-boardrow` grid.
+- Tests: `avatar-lists.test.ts` (14, including 600-row virtualised ranking, zero `<img>` churn on 20 refreshes, scroll windowing, error fallback, pinned own row); updated 2 `toStrictEqual` expectations in `play-view.test.ts` for `BoardRowView.avatar`. Typecheck clean; all 155 web test files (2,395 tests) green.
+- **Branch**: `feat/049-avatars-profile-impl`. **State**: T6 done. **Next step**: T7 (in-match top bar player badge avatar).

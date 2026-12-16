@@ -9,6 +9,7 @@ import { matchLink } from '../core/play-token';
 import type { PlayerCredentials } from '../core/play-token';
 import { STRINGS, fillTemplate } from '../core/strings';
 import type { LiveNet, PlayNet } from './live-net';
+import { createRoster } from './lobby-roster';
 import { personalBlock } from './play-join';
 import { button, h, linkRow, openCard } from './play-dom';
 import type { After } from './live-timer';
@@ -74,6 +75,7 @@ export function showLobby(deps: LobbyDeps): void {
   const count = h('span', 'hud-count hud-num', sideHead);
   const list = h('ul', 'hud-players', side);
   list.setAttribute('aria-label', STRINGS.lobbyTitle);
+  const roster = createRoster(document, list);
 
   const link = h('div', 'hud-share', main);
   const inviteHead = h('div', 'hud-lobby-colhead', link);
@@ -107,19 +109,7 @@ export function showLobby(deps: LobbyDeps): void {
   const render = (): void => {
     const view = lobbyView(model, { host, publicCount });
     count.textContent = view.count === 1 ? STRINGS.lobbyCountOne : fillTemplate(STRINGS.lobbyCount, { count: view.count });
-    list.replaceChildren();
-    if (view.names.length === 0) h('li', 'hud-note', list).textContent = STRINGS.lobbyNobody;
-    for (const player of model.players) {
-      const isMe = player.playerId === deps.player.playerId;
-      const item = h('li', isMe ? 'hud-player-card me' : 'hud-player-card', list);
-      const initial = h('span', 'hud-player-initial', item);
-      initial.textContent = (player.name.trim()[0] ?? '?').toUpperCase();
-      initial.setAttribute('aria-hidden', 'true');
-      const info = h('div', 'hud-player-info', item);
-      h('span', 'hud-player-name', info).textContent = isMe ? fillTemplate(STRINGS.lobbyYou, { name: player.name }) : player.name;
-      const badge = h('span', isMe && host ? 'hud-player-badge host' : 'hud-player-badge ready', item);
-      badge.textContent = isMe && host ? STRINGS.lobbyHostBadge : STRINGS.lobbyReadyBadge;
-    }
+    roster.paint(model.players, { me: deps.player.playerId, host });
     action.replaceChildren();
     if (view.start === 'waiting') {
       h('span', 'hud-note', action).textContent = STRINGS.lobbyWaiting;

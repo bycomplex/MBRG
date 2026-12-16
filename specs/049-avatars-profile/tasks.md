@@ -32,7 +32,7 @@ Rules: tests first (red), then code; `npm test` + `npm run typecheck` green befo
   - Create `apps/web/src/ui/avatar.ts` (`createAvatarNode`, `patchAvatarNode`) with `referrerpolicy="no-referrer"`, `loading="lazy"`, `decoding="async"`, `alt=""`, explicit `width`/`height`, error fallback to initial, and no DOM churn when `src`/`initial` are unchanged.
   - Done when: unit tests verify URL validation/rejection, `no-referrer`, `loading="lazy"`, error fallback, and idempotent DOM patching.
 
-- [ ] **T6. Render avatars in lobby player list and virtualised ranking panel.** FR-847..FR-851, NFR-240
+- [x] **T6. Render avatars in lobby player list and virtualised ranking panel.** FR-847..FR-851, NFR-240
   - Thread optional `avatar` through `core/lobby-model.ts`, `ui/play-lobby.ts`, `core/board-model.ts`, and `ui/board-panel.ts` (including pinned own row).
   - Ensure `board-panel.ts` patches avatar slots in place on virtual scroll and per-second updates without recreating unchanged `<img>` nodes.
   - Done when: unit tests cover lobby + ranking rendering with mixed Discord avatars and anonymous initial fallbacks, including a 500+ row ranking test verifying virtualisation and zero `<img>` churn on refresh.
