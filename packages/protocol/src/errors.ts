@@ -12,6 +12,7 @@ export const ERROR_ORDER = [
   'too-large',
   'invalid-request',
   'invalid-player-id',
+  'unauthorized',
   'forbidden',
   'forbidden-origin',
   'request-id-reused',

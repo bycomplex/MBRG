@@ -8,8 +8,8 @@
 // - The log gets closed events only (FR-840): no id, token, code or secret.
 
 import { createHash } from 'node:crypto';
-import { errorReply } from '@mbrg/protocol';
-import type { ErrorReply, SignInCode } from '@mbrg/protocol';
+import { DISCORD_NAMESPACE, errorReply, playerIdOf } from '@mbrg/protocol';
+import type { ErrorReply, ProfileReply, SignInCode } from '@mbrg/protocol';
 import {
   PENDING_COOKIE,
   PENDING_MS,
@@ -31,6 +31,7 @@ import {
   viewerTarget,
 } from '../core/auth';
 import type { CookieScope } from '../core/auth';
+import { profileOf } from '../core/profile';
 import type { Clock } from '../clock';
 import type { LogSink } from '../http/log';
 import { drawBytes } from '../secret';
@@ -85,6 +86,11 @@ export interface AccountService {
   signOut(cookies: string | undefined): FlowOutcome<readonly string[]>;
   /** `POST /account/delete` (FR-827): deletes the account and every one of its sessions, and clears the cookie. */
   deleteAccount(session: Session): FlowOutcome<readonly string[]>;
+  /**
+   * `GET /account/profile` (spec 049 FR-852..FR-857): the profile of the account of `session` and of no other, from its finished
+   * matches. `unauthorized` when the account is gone (deleted since the session was read); a failing store is `unavailable`.
+   */
+  profile(session: Session): FlowOutcome<ProfileReply>;
   /** Arms the purge of expired sessions and pending sign-ins (NFR-233); `close` disarms it. */
   startPurge(): void;
   /** Runs one purge now; returns how many rows went. */
@@ -233,6 +239,20 @@ export function createAccountService(options: AccountOptions): AccountService {
     return { ok: true, reply: [clearCookie(SESSION_COOKIE, scope)] };
   };
 
+  const profile = (session: Session): FlowOutcome<ProfileReply> => {
+    if (signIn === undefined) return { ok: false, error: errorReply('sign-in-disabled') };
+    // The account row is read again (not the session's copy): a deleted account is `unauthorized` and the name and avatar are the
+    // ones it has now. The player id is built from the session's own Discord id: no request value reaches the store (FR-853).
+    const read = guarded(() => {
+      const account = store.getAccount(session.discordId);
+      if (account === undefined) return undefined;
+      const data = store.playerProfileData(playerIdOf(DISCORD_NAMESPACE, account.discordId));
+      return profileOf(account, data.matches, data.totals);
+    });
+    if (!read.ok) return read;
+    return read.reply === undefined ? { ok: false, error: errorReply('unauthorized') } : { ok: true, reply: read.reply };
+  };
+
   const purge = (): { readonly sessions: number; readonly pendings: number } => store.transaction(() => store.purgeAuth(wholeMs(clock.now())));
 
   const timer: { handle?: SchedulerHandle } = {};
@@ -259,6 +279,7 @@ export function createAccountService(options: AccountOptions): AccountService {
     callback,
     signOut,
     deleteAccount,
+    profile,
     startPurge() {
       if (signIn !== undefined) run();
     },
@@ -280,6 +301,7 @@ export const DISABLED_ACCOUNTS: AccountService = Object.freeze({
   callback: () => Promise.resolve(refusedFlow),
   signOut: () => refusedFlow,
   deleteAccount: () => refusedFlow,
+  profile: () => refusedFlow,
   startPurge: () => undefined,
   purge: () => ({ sessions: 0, pendings: 0 }),
   close: () => undefined,
