@@ -1,13 +1,17 @@
 # Spec 050 — Faction Flags
 Status: draft
 Tier: Full SDD (extends the map package presentation format and validation, map build/import tooling, server map-asset delivery and caching, and web viewer UI).
-Ids: FR-901..FR-925, NFR-260..NFR-269.
+Ids: FR-901..FR-927, NFR-260..NFR-269.
 
-User decisions (from mockups, prior to this spec):
-- **D1 (Visual style — Option 3)**: Faction flags are displayed as a compact rectangular icon framed by a 2 px border in the faction's map colour, in both the faction legend and the prediction choice chips. Eliminated factions show a desaturated flag. Factions or maps without a flag fall back to the faction colour swatch with no layout gap.
+User decisions:
+- **D1 (Visual style — Option 3)**: Faction flags are displayed as a compact rectangular icon framed by a 2 px border in the faction's map colour, in the faction legend, the prediction choice chips, and the reveal duel callout. Eliminated factions in the legend show a desaturated flag. Factions or maps without a flag fall back to the faction colour swatch with no layout gap.
 - **D2 (Real flags, preprocessed)**: Use real public-domain flags (e.g. Wikimedia Commons, with licence and attribution recorded), preprocessed offline at build/import time into small raster images (~64×42 px for 2× displays). Never serve raw third-party SVGs to clients.
 - **D3 (Optional per-faction data)**: Flags are optional per faction in the map package, designed so a future in-page map importer/editor can assign flags from a built-in catalogue or user uploads without changing the package format (the editor itself is out of scope here).
 - **D4 (Initial map coverage)**: Ship flags for `world-countries` and `world-1815` first. `spain-provinces` is deferred to a later content update; `spain-municipios` and `dev` stay without flags.
+- **D5 (Discord round captures — OQ1)**: On flagged maps, round captures (`round >= 1`) show the Option 3 flag for **both** the absorber and the annexed faction in the bottom caption bar (`[flag] <absorber> anexa [flag] <annexed>`), falling back to a colour swatch for an unflagged faction on mixed maps. Flagless maps, round 0, and full-map captures stay unchanged (byte-identical).
+- **D6 (Reveal duel callout — OQ2)**: The live viewer's reveal duel callout (`<victim> → <absorber>`) uses the same Option 3 flag icon (with colour-swatch fallback).
+- **D7 (Atlas format — OQ3)**: Format, validation, server, and viewer support both `flags.png` and `flags.webp`; spec 050 generates `flags.png` with zero new dependencies.
+- **D8 (`world-1815` coverage — OQ4)**: Assign flags only to sovereign states and major empires with verifiable public-domain circa-1815 flags; all other polities omit `flag` and use the aligned colour-swatch fallback.
 
 ## Context and goal
 Today every faction in the viewer is identified only by its name and a small colour square. On maps with many real-world or historical states (`world-countries` with 193 factions, `world-1815` with 301), players scan long lists of names and prediction chips where colour squares repeat across the 20-colour palette and carry no immediate identity.
@@ -77,6 +81,8 @@ Goal: allow any map package to optionally attach preprocessed raster flags to so
 - FR-921: WHILE displaying a faction that has no `flag` on a map that has flags for other factions (mixed map, e.g. `world-1815`), THE viewer SHALL render a solid colour swatch in the faction's map colour sized to match the icon slot width so that faction names remain vertically aligned with flagged rows and chips.
 - FR-922: WHILE displaying a flagless map (`dev`, `spain-provinces`, `spain-municipios`), THE viewer SHALL render the exact existing colour square with no layout change and make zero flag network requests.
 - FR-923: THE viewer SHALL expose no new text that bypasses the single UI strings module; flag icons are decorative alongside the faction's visible text name (`aria-hidden="true"`).
+- FR-926: WHILE displaying the live viewer's reveal duel callout (`<victim> → <absorber>`) on a flagged map, THE viewer SHALL render the same Option 3 flag icon for each side that has a flag (and its colour swatch otherwise).
+- FR-927: WHILE rendering a round capture (`round >= 1`, `frame = round`) of a flagged map, THE capture mode SHALL fetch and SHA-256-verify the flag atlas once and display the Option 3 flag icon for **both** the absorber and the annexed faction in the bottom caption bar (`[flag] <absorber> anexa [flag] <annexed>`), falling back to a colour swatch for either side if unflagged or if the atlas fails to load; full-map captures, round 0 captures, and all captures of flagless maps SHALL make zero flag network requests and produce byte-identical images to today.
 
 ### Initial map content
 - FR-924: `world-countries` SHALL ship with verified public-domain flags for all 193 sovereign factions in the map.
@@ -88,7 +94,7 @@ Goal: allow any map package to optionally attach preprocessed raster flags to so
 - NFR-262: **Anti-spoiler unchanged**: flag loading reads only public map package data; future rounds never reach the client.
 - NFR-263: **Performance on large maps**: on `world-countries` (193 flags) and `world-1815` (<= 301 flags), the packed flag atlas is `<= 512 KiB` (PNG) and loads in 1 HTTP request; filtering or expanding the faction list or prediction chips triggers zero additional network requests and causes no visible frame drops.
 - NFR-264: **Zero overhead on flagless maps**: maps without flags (`dev`, `spain-provinces`, `spain-municipios`) add 0 bytes to `presentation.json`, 0 network requests, and 0 ms to load or capture time.
-- NFR-265: **Capture performance**: Discord capture mode (`?capture=1`) does not regress in median capture time on `dev`, `world-countries`, `world-1815`, or `spain-municipios`.
+- NFR-265: **Capture performance**: Discord capture mode (`?capture=1`) adds zero requests and remains byte-identical on flagless maps (`dev`, `spain-provinces`, `spain-municipios`) and full-map/round-0 captures; on flagged round captures (`world-countries`, `world-1815`), fetching the single local atlas adds <= 100 ms to median capture time.
 - NFR-266: **Security**: no raw SVG is ever accepted into a map package or served by the server; atlas filenames are checked against a strict fixed allowlist; `X-Content-Type-Options: nosniff` is always sent.
 - NFR-267: **Visual verification**: desktop (1280 px) and mobile (390 px) screenshots of the viewer with `world-countries` (all flagged), `world-1815` (mixed flagged/unflagged + eliminated), and `dev` (flagless fallback), plus before/after comparison, are reviewed before completion.
 - NFR-268: **Test coverage**: every FR and NFR has automated unit/integration tests using the existing Vitest runner; `npm run typecheck` and `npm test` pass green.
@@ -112,18 +118,11 @@ Goal: allow any map package to optionally attach preprocessed raster flags to so
 - Animated flags or user-supplied raw SVGs.
 
 ## Done criteria
-- All FRs (FR-901..FR-925) and NFRs (NFR-260..NFR-269) implemented and verified by passing tests.
+- All FRs (FR-901..FR-927) and NFRs (NFR-260..NFR-269) implemented and verified by passing tests.
 - Provenance manifest complete for every flag shipped in `world-countries` and `world-1815`.
 - `world-countries` and `world-1815` rebuilt deterministically and verified; `dev` and `spain-provinces` remain byte-identical.
-- Desktop and mobile visual checks reviewed (including before/after comparison).
+- Desktop and mobile visual checks reviewed (including before/after comparison), plus round capture caption screenshots for `world-countries` and `world-1815`.
 - `npm run typecheck` and `npm test` pass green.
 
 ## Open questions
-- [NEEDS CLARIFICATION] **OQ1 — Discord round captures (`?capture=1`)**: Today, round captures show a 68 px bottom caption bar (`[colour swatch] <absorber> anexa <annexed>`). Should round captures stay unchanged (colour swatch only, zero extra network request, byte-identical capture tests), or should the caption bar show the absorber's flag (Option 3) when the map has flags?
-  - **Recommendation**: Keep captures unchanged in 050 (colour swatch only). It guarantees zero capture-time regression and preserves byte-identical capture pins; adding the flag to the caption bar is a tiny, isolated follow-up if desired later.
-- [NEEDS CLARIFICATION] **OQ2 — Reveal duel callout in the live viewer**: Besides the faction legend and prediction chips, the live viewer shows a reveal duel callout (`[swatch] <victim> → [swatch] <absorber>`). Should the duel callout also use the Option 3 flag icon when available, or keep colour swatches?
-  - **Recommendation**: Use the same Option 3 flag icon in the reveal duel callout (reusing the exact same icon component as the legend and chips) so the entire live match HUD is visually consistent.
-- [NEEDS CLARIFICATION] **OQ3 — Atlas image format (PNG vs WebP)**: PNG uses the existing PNG library in `tools/build-map` with zero new dependencies, deterministic byte-identical builds, and crisp lossless edges (~150–350 KiB for 193–301 flags at 64×42). WebP would be ~2× smaller (~80–180 KiB) but requires adding a new encoding dependency (or native binary) to `tools/build-map`. Which should we generate in 050?
-  - **Recommendation**: Support both `flags.png` and `flags.webp` in the format/validation/server/viewer, and generate `flags.png` in 050 with zero new dependencies (constitution rule 1). If atlas size ever becomes an issue later, switching the encoder to WebP is a one-module change with no format break.
-- [NEEDS CLARIFICATION] **OQ4 — `world-1815` flag coverage threshold**: `world-1815` has 301 factions, combining sovereign states/empires (Europe, Asia, Americas, North Africa) with many regional/indigenous polities that had no historical flag. Should we curate flags for all sovereign states and major empires with verifiable public-domain circa-1815 flags (roughly ~80–120 factions) and let the rest use the colour-swatch fallback?
-  - **Recommendation**: Yes — only assign flags that are historically accurate for ~1815 and verifiably public domain; never invent or force modern flags onto 1815 polities, and let the rest cleanly use the aligned colour-swatch fallback.
+- None (OQ1–OQ4 resolved by the user on 2026-12-16: D5–D8).
