@@ -2,7 +2,7 @@
 // camera given by the address, no animation and no stream. It reads through `loadCapture` (which refuses a round that is not applied),
 // draws the state after round k and then tells the page's state to the capturing browser: `data-capture` on the document element is
 // "ready" once the frame is complete (map, labels, marks) or "error" when the match or the round cannot be shown.
-import type { MapData, PresentationData } from '@mbrg/shared';
+import type { MapData, PresentationData, Rgb } from '@mbrg/shared';
 import { captionOf, captureCamera, captureMarks, roundFrame } from '../core/capture';
 import type { CaptureRequest } from '../core/capture';
 import { checkCapabilities, checkCounts } from '../core/capabilities';
@@ -16,7 +16,8 @@ import type { PieceIndex } from '../core/regions';
 import type { Box } from '../core/tour-camera';
 import { THEME } from '../core/theme';
 import { probeCapabilities } from '../render/renderer';
-import { loadCapture } from './capture-load';
+import { buildCaption } from './capture-caption';
+import { loadCapture, readCaptureAtlas } from './capture-load';
 import { pageServerOrigin } from './live-config';
 import { createLiveNet } from './live-net';
 import { createFrameLoop } from './frame-loop';
@@ -45,7 +46,8 @@ const painted = (): Promise<void> =>
 async function draw(request: CaptureRequest): Promise<boolean> {
   const canvas = document.getElementById('map') as HTMLCanvasElement;
   const labelCanvas = document.getElementById('labels') as HTMLCanvasElement;
-  const data = await loadCapture(createLiveNet({ base: pageServerOrigin(), fetch: fetch.bind(globalThis) }), request);
+  const net = createLiveNet({ base: pageServerOrigin(), fetch: fetch.bind(globalThis) });
+  const data = await loadCapture(net, request);
   if (!data.ok) return false;
   const decoder = new TextDecoder('utf-8');
   const font = ensureMapFont();
@@ -60,6 +62,13 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   await font;
   const colors = assignFactionColors(map, presentation, THEME);
   if (!colors.ok) return false;
+  // Spec 050 FR-927: the flag atlas once, only for a round capture of round >= 1 of a flagged map; a failure draws without it.
+  const atlas = await readCaptureAtlas(net, request, data.match.mapId, presentation);
+  let atlasUrl: string | undefined;
+  if (atlas !== undefined) {
+    const mime = atlas.descriptor.file === 'flags.webp' ? 'image/webp' : 'image/png';
+    atlasUrl = URL.createObjectURL(new Blob([atlas.bytes as BlobPart], { type: mime }));
+  }
   const owners = ownersOf(data.state.owners);
   const absorber = data.record === undefined ? undefined : factionIndexOf(map).get(data.record.absorber);
   const marks = captureMarks(request.round, absorber);
@@ -108,29 +117,29 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   view.paint(0);
   if (round !== undefined) {
     const nameOf = (id: number): string => presentation.factions.find((f) => f.id === id)?.name ?? '';
-    addCaption(captionOf(nameOf(round.absorber), nameOf(round.eliminated)), colors.value.get(round.absorber) ?? [255, 255, 255]);
+    addCaption(captionOf(nameOf(round.absorber), nameOf(round.eliminated)), round, colors.value, atlasUrl, presentation);
   }
   await painted();
   return true;
 }
 
-/** Spec 042 FR-765: the caption bar over the foot of the image: the absorber's colour, who annexed, the verb, who was annexed. */
-function addCaption(parts: ReturnType<typeof captionOf>, lit: readonly number[]): void {
-  const bar = document.createElement('div');
-  bar.style.cssText =
-    'position:absolute;left:0;right:0;bottom:0;height:68px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 32px;background:rgba(12,9,6,0.86);color:#fff;font:600 30px "Noto Sans",sans-serif;white-space:nowrap;overflow:hidden;';
-  const swatch = document.createElement('span');
-  swatch.style.cssText = `flex:none;width:26px;height:26px;border-radius:5px;border:3px solid #fff;background:rgb(${lit.join(',')});`;
-  const name = (text: string): HTMLSpanElement => {
-    const el = document.createElement('span');
-    el.textContent = text;
-    el.style.cssText = 'min-width:0;overflow:hidden;text-overflow:ellipsis;';
-    return el;
-  };
-  const verb = document.createElement('span');
-  verb.textContent = parts.verb;
-  verb.style.cssText = 'flex:none;font-weight:400;opacity:0.75;';
-  bar.append(swatch, name(parts.absorber), verb, name(parts.annexed));
+/** Spec 042 FR-765, spec 050 FR-927: the caption bar over the foot of the image, with the flags of both factions on flagged maps. */
+function addCaption(
+  parts: ReturnType<typeof captionOf>,
+  round: { readonly absorber: number; readonly eliminated: number },
+  colors: ReadonlyMap<number, Rgb>,
+  atlasUrl: string | undefined,
+  presentation: PresentationData,
+): void {
+  const descriptor = presentation.flags;
+  const bar = buildCaption({
+    parts,
+    absorberId: round.absorber,
+    annexedId: round.eliminated,
+    absorberRgb: colors.get(round.absorber) ?? [255, 255, 255],
+    annexedRgb: colors.get(round.eliminated) ?? [255, 255, 255],
+    flags: descriptor === undefined ? undefined : { presentation, descriptor, atlasUrl },
+  });
   document.body.appendChild(bar);
 }
 

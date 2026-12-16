@@ -2,8 +2,11 @@
 // round k >= 1, its record. It asks for nothing the live viewer may not ask for: a round above the applied rounds of the match is refused
 // BEFORE any request for it (the same gate as `canRequest`), so capture mode adds no way to read a later round.
 import type { PublicMatch, RecordReply, StateReply } from '@mbrg/protocol';
+import type { PresentationData } from '@mbrg/shared';
 import type { CaptureRequest } from '../core/capture';
+import { hasFlags } from '../core/flags';
 import { canRequest } from '../core/live-rounds';
+import { loadFlagAtlas, type FlagAtlasData } from './flag-atlas';
 import type { LiveNet, MapFiles } from './live-net';
 
 export type CaptureData =
@@ -34,4 +37,13 @@ export async function loadCapture(net: LiveNet, request: CaptureRequest): Promis
   const record = await net.readRecord(request.matchId, request.round);
   if (!record.ok || record.value.round !== request.round) return FAILED;
   return { ok: true, match, files: files.value, state: state.value, record: record.value };
+}
+
+/**
+ * Spec 050 FR-927, NFR-264: the verified flag atlas of a round capture of round >= 1, read once, and only when the validated
+ * presentation declares flags. Full-map captures, round 0 and flagless maps return undefined and make zero flag requests.
+ */
+export async function readCaptureAtlas(net: LiveNet, request: CaptureRequest, mapId: string, presentation: PresentationData): Promise<FlagAtlasData | undefined> {
+  if (request.frame !== 'round' || request.round < 1 || !hasFlags(presentation)) return undefined;
+  return loadFlagAtlas(net, mapId, presentation);
 }

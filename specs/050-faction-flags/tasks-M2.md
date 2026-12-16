@@ -16,7 +16,7 @@ Spec: `spec.md`. Plan: `plan.md`. Index: `tasks.md`.
   - Render via shared icon builder (`aria-hidden="true"`) in `renderFactions`, `predictRenderer`, and the reveal duel callout (`duelLeftSwatch` / `duelRightSwatch`).
   - Done when: `apps/web/test/live-panel-flags.test.ts` covers flagged legend rows, eliminated desaturation, prediction chips (desktop + mobile classes), duel callout, mixed-map alignment, and flagless unchanged DOM; language/panel scans pass.
 
-- [ ] **T8. Render absorber and annexed flags in round capture caption (`apps/web`).** FR-927, NFR-264, NFR-265
+- [x] **T8. Render absorber and annexed flags in round capture caption (`apps/web`).** FR-927, NFR-264, NFR-265
   - Update `apps/web/src/ui/capture-load.ts` and `apps/web/src/ui/capture-main.ts`: only when `request.frame === 'round' && request.round >= 1` and `presentation.flags` is present, fetch and verify the atlas once via `readFlagAtlas` and render `[flag] <absorber> anexa [flag] <annexed>` in `addCaption` (with Option 3 2 px faction-colour border, or colour-swatch fallback per side if unflagged / atlas unavailable).
   - Full-map captures, round 0, and flagless maps make zero flag requests and keep the exact existing caption/DOM.
   - Done when: `apps/web/test/capture-flags.test.ts` verifies both-flags caption, mixed-map fallback, atlas-failure fallback, and zero requests for flagless/round-0/full-map; `npm run typecheck` and `npm test` pass green for M2.
