@@ -44,3 +44,8 @@
 - **Changed**: `apps/web/src/core/flags.ts` (pure): `hasFlags`, `flagSlotMap` / `flagSlotOf` (a `flag` counts only when it is an integer slot of the descriptor), `flagSlotBox(descriptor, slot, w, h)` (background size/position strings, never `-0px`), `flagIconMode` (`flag` | `aligned-swatch` | `legacy-swatch`; a flagless map or an atlas that did not load is `legacy-swatch` for every faction, FR-917/FR-922), `FLAG_CELL_ASPECT`. Test: `apps/web/test/flags.test.ts` (18).
 - **Tests run**: `flags` + `purity` green; 12 mutants killed (one boundary test added); web typecheck green.
 - **Handover**: next T6 `readFlagAtlas` in `live-net.ts`.
+
+## 2026-12-16 — M2 T6: verified single-request atlas loader
+- **Changed**: `LiveNet.readFlagAtlas(mapId, descriptor)` in `apps/web/src/ui/live-net.ts` (still the only module with `fetch` besides `load.ts`): one `GET /maps/<id>/<file>?v=<sha256>`, credential-free, status must be 200, a declared `Content-Length` over 2 MiB is refused before reading, then `checkFlagAtlasHeader` (size, magic, dimensions) and the Web Crypto SHA-256 against the descriptor; `undefined` on any failure, and no request at all without a digest function. `apps/web/src/ui/flag-atlas.ts`: `loadFlagAtlas(net, mapId, presentation)` returns `{ descriptor, bytes }` or `undefined`, and does not touch the network when the presentation has no `flags` (FR-922, NFR-264). The hand-written `LiveNet` of `capture-load.test.ts` got the new method. Tests: `live-net-flags.test.ts` (15).
+- **Tests run**: new file, `live-scans`, `live-net`, `capture-load`, `live-runner`, strings-language green; web typechecks green; mutants killed (one test added for status and declared length).
+- **Handover**: next T7 (legend, chips, duel callout), the biggest task.

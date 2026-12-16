@@ -27,6 +27,10 @@ function fakeNet(applied: number): { net: LiveNet; calls: string[] } {
       calls.push(`record:${round}`);
       return { ok: true, value: { round, eliminated: 2, absorber: 1, transferred: [3] } };
     },
+    async readFlagAtlas() {
+      calls.push('flags');
+      return undefined;
+    },
     async openStream() {
       calls.push('stream');
       return { type: 'aborted' };
