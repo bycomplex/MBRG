@@ -17,5 +17,5 @@ Spec: `spec.md`. Plan: `plan.md`. Index: `tasks.md`.
 
 - [x] **T12. Visual verification, capture check, and closing docs.** NFR-263, NFR-265, NFR-267, NFR-268 *(world-countries, dev, duel banner and capture checks done; **`world-1815` visual checks DEFERRED** by user decision 2026-12-17 ("vale") to the same follow-up task, with the real `world-1815` map/curation)*
   - Capture desktop (1280 px) and mobile (390 px) screenshots of `world-countries` (all flagged), `world-1815` (mixed + eliminated), and `dev` (flagless), plus round capture caption screenshots (`world-countries`, `world-1815`), under `.claude/review/050-faction-flags/` with before/after slider widget; measure capture latency delta (<= 100 ms on flagged round captures).
-  - Update `MEMORY.md`, `docs/board.md`, and `specs/050-faction-flags/PROGRESS.md`; run full `npm run typecheck` and `npm test`.
+  - Update `MEMORY.md`, `docs/board.md`, and `specs/archive/050-faction-flags/PROGRESS.md`; run full `npm run typecheck` and `npm test`.
   - Done when: all visual checks pass review, capture timing meets NFR-265, `npm run typecheck` and `npm test` are green, and the branch is ready for PR.

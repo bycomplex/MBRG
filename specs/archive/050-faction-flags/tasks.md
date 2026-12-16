@@ -18,6 +18,6 @@ One file per milestone; each task is at most 20–30 minutes and ends with tests
 - Zero new runtime or build dependencies (NFR-260).
 - Protected, byte-identical across all tasks: `packages/sim`, `packages/protocol`, `maps/dev`, `maps/spain-provinces`, `apps/bot`.
 - Pure modules (`packages/shared/src/**`, `apps/web/src/core/**`, `tools/build-map/src/core/**`, `tools/build-map/src/importer/**`): no I/O, no DOM, no `Math.random()`, no `Date.now()`.
-- Append a concise handover entry to `specs/050-faction-flags/PROGRESS.md` after each task (what changed, tests run/result, untested items, branch/state/next step).
+- Append a concise handover entry to `specs/archive/050-faction-flags/PROGRESS.md` after each task (what changed, tests run/result, untested items, branch/state/next step).
 - One implementer session per milestone; one `strong` reviewer session per milestone.
 - Visual tasks (M2/M3): save desktop (1280 px), mobile (390 px), and round-capture screenshots under `.claude/review/050-faction-flags/` (gitignored) and post them with a before/after slider widget.

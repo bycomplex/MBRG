@@ -1,5 +1,5 @@
 # Plan 050 — Faction Flags
-Spec: `specs/050-faction-flags/spec.md` (approved 2026-12-16). Tier: Full SDD (3 milestones).
+Spec: `specs/archive/050-faction-flags/spec.md` (approved 2026-12-16). Tier: Full SDD (3 milestones).
 
 ## Milestones
 - **M1 (`packages/shared`, `apps/server`)**: Optional `flags` descriptor + `flag` slot validation, atlas header/digest check, server delivery & versioned caching (FR-901..908, FR-913..915, NFR-260..262, NFR-266).

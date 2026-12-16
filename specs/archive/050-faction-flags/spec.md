@@ -1,5 +1,5 @@
 # Spec 050 — Faction Flags
-Status: implemented 2026-12-16 (user: "si, apruebo") with `world-countries`; the `world-1815` flags and visual checks are deferred by user decision 2026-12-17 ("vale") to a small follow-up task that will bring the `world-1815` curation from production into this repository (FR-925 and the `world-1815` parts of NFR-267/done criteria belong to that follow-up)
+Status: implemented 2026-12-16 (user: "si, apruebo") with `world-countries`; `world-1815` flags/visual checks (FR-925) are deferred to the follow-up task on `docs/board.md` (user decision 2026-12-17: "vale")
 Tier: Full SDD (extends the map package presentation format and validation, map build/import tooling, server map-asset delivery and caching, and web viewer UI).
 Ids: FR-901..FR-927, NFR-260..NFR-269.
 
