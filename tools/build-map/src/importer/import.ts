@@ -5,7 +5,8 @@ import type { CleanupError, Reassignment } from '../core/pieces';
 import { toRgb } from '../core/png-check';
 import type { EnclosedSet } from '../core/sea';
 import { selfCheck } from '../core/self-check';
-import type { Artifact, BuildError, BuiltPresentation, PngCodec } from '../core/types';
+import type { BuildError, BuildFiles, BuiltPresentation, PngCodec } from '../core/types';
+import { packFlagAtlas, FLAG_SOURCE_MAX_BYTES, type FlagAtlas, type FlagSource } from '../core/flag-atlas';
 import { checkCuration, type CurationPlan, type CurationStageError } from './check-curation';
 import { usedProperties, type Curation } from './curation';
 import { WATER } from '../core/rasterize';
@@ -37,6 +38,8 @@ export interface ImportInput {
   context: readonly SourceInput[];
   /** FR-694: the names file of the tiling, when `params.tiling.names` is given. */
   names?: SourceInput;
+  /** Spec 050 FR-909: PNG bytes of every flag key of the curation's `flags.mapping` (read by the command). */
+  flagSources?: readonly FlagSource[];
   codec: PngCodec;
 }
 
@@ -71,7 +74,7 @@ export type ImportOutcome =
       presentation: BuiltPresentation;
       pixels: Uint32Array;
       width: number;
-      files: Record<Artifact, Uint8Array>;
+      files: BuildFiles;
       details: ImportDetails;
       /** FR-610: the preview of the final assignment. */
       preview: PreviewSource;
@@ -112,6 +115,50 @@ export function buildPackage(input: ImportInput): ImportOutcome {
   if (tilingOn !== undefined) {
     const unknown = unknownSeas(tilingOn, [...curation.seas.map((s) => s.name), ...plan.territories.filter((t) => t.kind === 'sea').map((t) => t.name ?? '')]);
     if (unknown.length > 0) return fail('curation', unknown);
+  }
+
+  // Spec 050 FR-909, FR-912: optional curated flag mapping, packed before any projection or pixel work.
+  const curatedFlags = curation.flags;
+  let flagAtlas: FlagAtlas | undefined;
+  const flagSlots = new Map<string, number>();
+  if (curatedFlags !== undefined && curatedFlags.mapping.size > 0) {
+    const factionKeys = new Set(plan.factions.map((f) => f.key));
+    for (const key of [...curatedFlags.mapping.keys()].sort()) {
+      if (!factionKeys.has(key)) return fail('curation', [{ kind: 'invalid-curation', path: `flags.mapping.${key}` }]);
+    }
+    if (codec.rgba === undefined) return fail('sources', [{ kind: 'invalid-source', file: 'flags.png', reason: 'unreadable' }]);
+    const bytesOf = new Map<string, Uint8Array>();
+    for (const source of input.flagSources ?? []) if (!bytesOf.has(source.key)) bytesOf.set(source.key, source.bytes);
+    const sources: FlagSource[] = [];
+    const seen = new Set<string>();
+    for (const faction of plan.factions) {
+      const flagKey = curatedFlags.mapping.get(faction.key);
+      if (flagKey === undefined || seen.has(flagKey)) continue;
+      seen.add(flagKey);
+      const bytes = bytesOf.get(flagKey);
+      if (bytes === undefined) return fail('sources', [{ kind: 'invalid-source', file: `${flagKey}.png`, reason: 'unreadable' }]);
+      sources.push({ key: flagKey, bytes });
+    }
+    if (sources.length > 0) {
+      const packed = packFlagAtlas(sources, codec.rgba);
+      if (!packed.ok) {
+        const error = packed.errors[0]!;
+        if (error.kind === 'flag-too-large') {
+          return fail('sources', [{ kind: 'source-too-large', file: `${error.flag}.png`, what: 'bytes', cap: FLAG_SOURCE_MAX_BYTES, found: error.bytes }]);
+        }
+        if (error.kind === 'flag-bad-format') return fail('sources', [{ kind: 'invalid-source', file: `${error.flag}.png`, reason: 'not-png' }]);
+        if (error.kind === 'flag-invalid-png') return fail('sources', [{ kind: 'invalid-source', file: `${error.flag}.png`, reason: 'invalid-png' }]);
+        if (error.kind === 'flag-atlas-too-large') {
+          return fail('sources', [{ kind: 'source-too-large', file: 'flags.png', what: 'bytes', cap: FLAG_SOURCE_MAX_BYTES, found: error.bytes }]);
+        }
+        return fail('curation', [{ kind: 'invalid-curation', path: 'flags.mapping' }]);
+      }
+      flagAtlas = packed.value;
+      for (const faction of plan.factions) {
+        const flagKey = curatedFlags.mapping.get(faction.key);
+        if (flagKey !== undefined) flagSlots.set(faction.key, flagAtlas.slots.get(flagKey)!);
+      }
+    }
   }
 
   // Projection and insets: other land is every context feature and every excluded or unselected primary unit.
@@ -228,16 +275,33 @@ export function buildPackage(input: ImportInput): ImportOutcome {
   // FR-606: the package gate of 003b on the final map.
   const map = buildMapData(params.side, pixels, numbering.plan);
   const png = codec.encode(params.side, params.side, toRgb(pixels));
-  const errors = selfCheck(map, numbering.presentation, params.side, pixels, png, codec);
+  const presentation: BuiltPresentation =
+    flagAtlas === undefined
+      ? numbering.presentation
+      : {
+          ...numbering.presentation,
+          factions: numbering.presentation.factions.map((entry) => {
+            const faction = numbering.factions.find((f) => f.id === entry.id);
+            const flag = faction === undefined ? undefined : flagSlots.get(faction.key);
+            return flag === undefined ? entry : { ...entry, flag };
+          }),
+          flags: flagAtlas.descriptor,
+        };
+  const errors = selfCheck(map, presentation, params.side, pixels, png, codec);
   if (errors.length > 0) return { ok: false, stage: 'self-check', errors, preview: previewOf(pixels) };
 
   return {
     ok: true,
     map,
-    presentation: numbering.presentation,
+    presentation,
     pixels,
     width: params.side,
-    files: { map: formatJson(map), presentation: formatJson(numbering.presentation), image: png },
+    files: {
+      map: formatJson(map),
+      presentation: formatJson(presentation),
+      image: png,
+      ...(flagAtlas === undefined ? {} : { flags: flagAtlas.bytes }),
+    },
     details: {
       sources,
       curation: plan,

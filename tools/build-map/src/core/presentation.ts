@@ -1,5 +1,12 @@
+import type { FlagsDescriptor } from '@mbrg/shared';
 import { own, presentText } from './errors';
 import type { BuiltPresentation, CountryRecord, NumberedPlan, SourceFeature } from './types';
+
+/** Spec 050 FR-909, FR-912: the flag slots of the factions (by country key) and the descriptor of the packed atlas. */
+export interface PresentationFlags {
+  readonly factionSlots: ReadonlyMap<string, number>;
+  readonly descriptor: FlagsDescriptor;
+}
 
 /** First present name among the given fields of a record, taken exactly as given (FR-121). */
 function firstPresent(record: object | undefined, fields: readonly string[]): string | undefined {
@@ -20,6 +27,7 @@ export function buildPresentation(
   plan: NumberedPlan,
   countries: readonly CountryRecord[],
   provinces: readonly SourceFeature[],
+  flags?: PresentationFlags,
 ): BuiltPresentation {
   const records = new Map<string, CountryRecord>();
   for (const record of countries) {
@@ -37,6 +45,8 @@ export function buildPresentation(
     const name = firstPresent(records.get(f.country), ['name_es', 'name']);
     if (name !== undefined) out.name = name;
     if (f.color !== undefined) out.color = f.color;
+    const flag = flags?.factionSlots.get(f.country);
+    if (flag !== undefined) out.flag = flag;
     return out;
   });
 
@@ -55,5 +65,5 @@ export function buildPresentation(
     if (s.name !== '') out.name = s.name;
     territories.push(out);
   }
-  return { factions, territories };
+  return { factions, territories, ...(flags === undefined ? {} : { flags: flags.descriptor }) };
 }

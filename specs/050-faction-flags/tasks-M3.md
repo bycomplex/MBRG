@@ -5,7 +5,7 @@ Spec: `spec.md`. Plan: `plan.md`. Index: `tasks.md`.
   - Add `tools/build-map/src/core/flag-atlas.ts`: aspect-preserving `fitFlagRgba` (transparent padding, no distortion, rejects >2 MiB and non-PNG/SVG inputs) and `packFlagAtlas` producing deterministic RGBA grid PNG bytes (via existing `pngjs` codec) + `FlagsDescriptor` (`sha256` computed cleanly).
   - Done when: `tools/build-map/test/flag-atlas.test.ts` proves byte-identical packing, aspect preservation for 3:2 / 2:1 / 1:1 / pennant shapes, shared-slot deduplication, SVG/size rejection, and `checkFlagAtlasHeader` compliance.
 
-- [ ] **T10. Wire optional flag packing into map builder and vector importer (`tools/build-map`).** FR-909, FR-912, NFR-264, NFR-269
+- [x] **T10. Wire optional flag packing into map builder and vector importer (`tools/build-map`).** FR-909, FR-912, NFR-264, NFR-269
   - Extend `build-map` (`core/build.ts`, `core/presentation.ts`, `io/write-package.ts`, `cli/build.ts`) and vector importer (`importer/curation.ts`, `importer/import.ts`, `cli/import.ts`) to accept an optional flag mapping (`factionKey -> flagKey`), pack `flags.png` atomically alongside the 3 core files, and emit `flags` + per-faction `flag` slots.
   - Maps without a flag mapping produce byte-identical 3-file packages (no `flags.png`, no `flags` field).
   - Done when: builder and importer round-trip tests pass for flagged and flagless maps, and `dev` + `spain-provinces` rebuild byte-identically.

@@ -60,3 +60,5 @@ export const pngRgbaCodec: RgbaCodec = {
     }
   },
 };
+
+pngCodec.rgba = pngRgbaCodec;
