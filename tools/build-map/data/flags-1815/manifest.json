@@ -1,0 +1,308 @@
+{
+  "generated": "2026-12-17",
+  "source": "Wikimedia Commons (https://commons.wikimedia.org/); licence metadata from the Commons API",
+  "raster": {
+    "width": 64,
+    "height": 42,
+    "fit": "contain, transparent padding, aspect preserved"
+  },
+  "count": 14,
+  "flags": [
+    {
+      "key": "aut",
+      "factions": [
+        "Austrian Empire"
+      ],
+      "name": "Austrian Empire",
+      "file": "aut.png",
+      "period": "1804-1867",
+      "evidence": "Black over yellow: the flag of the Austrian Empire (1804-1867), as stated in the Commons file description.",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_Habsburg_Monarchy.svg",
+      "sourceFile": "File:Flag of the Habsburg Monarchy.svg",
+      "sourceSha1": "fd234d9f9091a4e1ee357a8deebf3b406f24e8c9",
+      "sourceTimestamp": "2024-07-16T11:12:43Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "ThrashedParanoid and Peregrine981.",
+      "sha256": "8cbcfd9499e6951f8f7babfcbe7e87929e03f0ce2197427ba2f2fa5602590eac",
+      "bytes": 151,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "dnk",
+      "factions": [
+        "Denmark"
+      ],
+      "name": "Denmark",
+      "file": "dnk.png",
+      "period": "medieval-present",
+      "evidence": "The Dannebrog, the Danish national flag in continuous use (document of 1219 onward); unchanged c. 1815.",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Denmark.svg",
+      "sourceFile": "File:Flag of Denmark.svg",
+      "sourceSha1": "f22f7a2eb507e529f963ad514a03e0ca1bfd6cc6",
+      "sourceTimestamp": "2023-02-20T19:07:47Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Madden and others",
+      "sha256": "875e4fa2bb133896a2aaff843ab3d0cdeb1d1a309a2697f91cff470c2834d694",
+      "bytes": 294,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "fra",
+      "factions": [
+        "France"
+      ],
+      "name": "France (Bourbon Restoration)",
+      "file": "fra.png",
+      "period": "1814-1830",
+      "evidence": "Plain white flag of the Restored Kingdom of France, 1814-1830 (the tricolour returned only for the Hundred Days).",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_Kingdom_of_France_(1814-1830).svg",
+      "sourceFile": "File:Flag of the Kingdom of France (1814-1830).svg",
+      "sourceSha1": "53c242500ed251f98aed5f0b3c060bcbb1eb4232",
+      "sourceTimestamp": "2024-03-18T00:24:11Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "-Strogoff-",
+      "sha256": "15ac493d514ffb11cf196073697bc178456b1d1b0815bb9c53d968130dfc0735",
+      "bytes": 144,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "sax",
+      "factions": [
+        "Saxony"
+      ],
+      "name": "Kingdom of Saxony",
+      "file": "sax.png",
+      "period": "1815-1918",
+      "evidence": "White over green, in use from 1815 (Commons file description: ratio 2:3, 1815-1935).",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_Kingdom_of_Saxony_(1815-1918).svg",
+      "sourceFile": "File:Flag of the Kingdom of Saxony (1815-1918).svg",
+      "sourceSha1": "61d2a8b64d24ba18d465b88b2d96c55de6f24273",
+      "sourceTimestamp": "2026-12-09T14:05:33Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "David Liuzzo",
+      "sha256": "5bda032169f7d1cbaa58247b01a6b569e5b03d083096ff5acd181f7f15fa7b62",
+      "bytes": 152,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "pap",
+      "factions": [
+        "Papal States"
+      ],
+      "name": "Papal States",
+      "file": "pap.png",
+      "period": "1808-1870",
+      "evidence": "Yellow and white flag of the Papal States, 1808-1870 (Commons file description).",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_Papal_States_(1808-1870).svg",
+      "sourceFile": "File:Flag of the Papal States (1808-1870).svg",
+      "sourceSha1": "069ee1e1e3b09a6317c045b31ffb63baa06c5192",
+      "sourceTimestamp": "2009-10-03T20:16:02Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Thommy",
+      "sha256": "b161adbf485284a867937f3b559e97964c3bcfe9f739a6a510b7cb27e781f5d4",
+      "bytes": 157,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "rus",
+      "factions": [
+        "Russian Empire"
+      ],
+      "name": "Russian Empire (St Andrew ensign)",
+      "file": "rus.png",
+      "period": "1712-1917",
+      "evidence": "St Andrew blue saltire on white, the Russian naval ensign from 1712 until 1917 (same design in the file).",
+      "source": "https://commons.wikimedia.org/wiki/File:Naval_ensign_of_Russia.svg",
+      "sourceFile": "File:Naval ensign of Russia.svg",
+      "sourceSha1": "4cd81acdc42341c1262674443d1287ef0ed3dbca",
+      "sourceTimestamp": "2019-11-07T14:24:45Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Zscout370, SeNeKa",
+      "sha256": "aa7d4157f7f6878144a1b4d1390695996fc217c2ad3d2099c90e5c0c2bcf8e50",
+      "bytes": 2095,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "ott",
+      "factions": [
+        "Ottoman Empire"
+      ],
+      "name": "Ottoman Empire",
+      "file": "ott.png",
+      "period": "1793-1844",
+      "evidence": "Red flag with white crescent and eight-pointed star decreed in 1793 under Selim III; the five-pointed star dates from 1844.",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_Ottoman_Empire_(eight_pointed_star).svg",
+      "sourceFile": "File:Flag of the Ottoman Empire (eight pointed star).svg",
+      "sourceSha1": "d9bc75842d660908139233edc72df038cb67a5d8",
+      "sourceTimestamp": "2025-11-28T12:42:32Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Dbl2010",
+      "sha256": "55f2fb1d73ffbfc14cd25761f892715fde49f53268b277de41b70cb2ab662fe2",
+      "bytes": 967,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "gbr",
+      "factions": [
+        "United Kingdom",
+        "United Kingdom of Great Britain and Ireland"
+      ],
+      "name": "United Kingdom (Union Flag)",
+      "file": "gbr.png",
+      "period": "1801-present",
+      "evidence": "The Union Flag in use since 1 January 1801 (Acts of Union 1800).",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_United_Kingdom.svg",
+      "sourceFile": "File:Flag of the United Kingdom.svg",
+      "sourceSha1": "18b6a6db1e9d736dbf26182edbe63b299134fd7c",
+      "sourceTimestamp": "2025-07-26T14:38:17Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Original: Acts of Union 1800 Vector: Yaddah",
+      "sha256": "0264d34b99ab0f295876aef1c3da735013f0b0c715d3f9ce81af14ab04c6a84f",
+      "bytes": 2988,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "nld",
+      "factions": [
+        "Netherlands",
+        "United Kingdom of Netherlands"
+      ],
+      "name": "Netherlands",
+      "file": "nld.png",
+      "period": "1572-present",
+      "evidence": "Red, white and blue tricolour, the Dutch flag since the 16th century and that of the United Kingdom of the Netherlands (1815). Commons uses the modern colour shades.",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_Netherlands.svg",
+      "sourceFile": "File:Flag of the Netherlands.svg",
+      "sourceSha1": "e9d6d9f2ffe57c6a8109651ecccb442e14e9a2fd",
+      "sourceTimestamp": "2010-04-06T17:19:59Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Zscout370",
+      "sha256": "51997216a79dd28ce69c656d81a6fc492a89df30505a65e3e74b7109fd8b9057",
+      "bytes": 181,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "usa",
+      "factions": [
+        "United States"
+      ],
+      "name": "United States",
+      "file": "usa.png",
+      "period": "1795-1818",
+      "evidence": "Fifteen stars and fifteen stripes, in use from 1 May 1795 to 3 July 1818 (Commons file description).",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_United_States_(1795-1818).svg",
+      "sourceFile": "File:Flag of the United States (1795-1818).svg",
+      "sourceSha1": "32f9d51600f91db456a7a04873a3cafe4b758a8a",
+      "sourceTimestamp": "2026-07-01T01:46:33Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Created by jacobolus.",
+      "sha256": "b54b7f3d80c945f292f5f1b460da234295c509262987ff2487080000484c0638",
+      "bytes": 913,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "eic",
+      "factions": [
+        "British East India Company"
+      ],
+      "name": "British East India Company",
+      "file": "eic.png",
+      "period": "1801-1858",
+      "evidence": "Striped flag with the 1801 Union canton, the Company flag from 1801 to 1858 (Commons file description).",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_British_East_India_Company_(1801).svg",
+      "sourceFile": "File:Flag of the British East India Company (1801).svg",
+      "sourceSha1": "2ad0dcb817a04c06526c05f575f19fe0f19ead05",
+      "sourceTimestamp": "2025-03-20T13:17:25Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "No machine-readable author provided. Yaddah assumed (based on copyright claims).",
+      "sha256": "316c2cf9b5352365e962ce9dcbefde30c2dc8fe3c5671ccdb7411d4f3f4f6e05",
+      "bytes": 1369,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "mar",
+      "factions": [
+        "Morocco"
+      ],
+      "name": "Morocco",
+      "file": "mar.png",
+      "period": "1666-1915",
+      "evidence": "Plain red flag of Morocco under the Alaouite dynasty, 1666-1915.",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Morocco_(1666%E2%80%931915).svg",
+      "sourceFile": "File:Flag of Morocco (1666–1915).svg",
+      "sourceSha1": "d2d19146823f7aad34582263ff66de50cd8c3e96",
+      "sourceTimestamp": "2011-12-04T05:36:17Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Flad",
+      "sha256": "fd2b9f44d88442e1a40c9f53a9dce998f9cdc718205834cbc86fdf1a02f6441c",
+      "bytes": 155,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "mrt",
+      "factions": [
+        "Maratha Confederacy"
+      ],
+      "name": "Maratha Confederacy",
+      "file": "mrt.png",
+      "period": "18th-19th century",
+      "evidence": "Saffron swallow-tailed bhagwa jhenda, the Maratha flag.",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_Maratha_Empire.svg",
+      "sourceFile": "File:Flag of the Maratha Empire.svg",
+      "sourceSha1": "4e319030a8207a84dbf853c76ceeedcd8659417d",
+      "sourceTimestamp": "2015-10-29T01:58:33Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "DarkEvil",
+      "sha256": "22b233991becf281ea4aad9ce09624aa98acc398581e0b0db7b6c4bed82591e8",
+      "bytes": 516,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "prt",
+      "factions": [
+        "Portugal"
+      ],
+      "name": "Portugal",
+      "file": "prt.png",
+      "period": "1750-1816",
+      "evidence": "White flag with the royal arms of the Kingdom of Portugal, 1750-1816; replaced in 1816 by the United Kingdom flag.",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Portugal_(1750).svg",
+      "sourceFile": "File:Flag of Portugal (1750).svg",
+      "sourceSha1": "46f91ba7475b34fe76fe11a6a4cff52c7063ad28",
+      "sourceTimestamp": "2022-11-11T15:43:32Z",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Sodacan This W3C-unspecified vector image was created with Inkscape .",
+      "sha256": "5060af3862fb7b1d5450eeec51202406ae6536e1d212f89402ad5764b6c41a04",
+      "bytes": 1712,
+      "width": 64,
+      "height": 42
+    }
+  ]
+}

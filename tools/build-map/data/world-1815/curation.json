@@ -1,0 +1,180 @@
+{
+  "primary": "source/world_1815.keyed.geojson",
+  "columns": {
+    "key": "fid",
+    "name": [
+      "NAME",
+      "ABBREVN",
+      "SUBJECTO"
+    ]
+  },
+  "exclude": [
+    "f020",
+    "f087",
+    "f088",
+    "f198",
+    "f290",
+    "f334",
+    "f336",
+    "f337",
+    "f339",
+    "f342",
+    "f343",
+    "f350",
+    "f365",
+    "f371",
+    "f374",
+    "f378",
+    "f379",
+    "f380",
+    "f385",
+    "f387",
+    "f390",
+    "f394",
+    "f395",
+    "f404",
+    "f407",
+    "f418"
+  ],
+  "params": {
+    "side": 4096,
+    "margin": 0.02,
+    "minPieceSize": 1,
+    "projection": "equal-earth",
+    "exclaveReach": 160,
+    "tiling": {
+      "names": {
+        "file": "../marine-ne/ne_10m_geography_marine_polys.geojson",
+        "nameProperty": [
+          "name_es",
+          "name"
+        ]
+      }
+    }
+  },
+  "units": {
+    "f366": {
+      "name": "Netherlands"
+    }
+  },
+  "factionBy": {
+    "property": "SUBJECTO",
+    "nameProperty": "SUBJECTO",
+    "noOwner": [
+      null
+    ]
+  },
+  "seas": [
+    {
+      "name": "Atlántico Norte",
+      "lon": -40,
+      "lat": 35
+    },
+    {
+      "name": "Atlántico Sur",
+      "lon": -15,
+      "lat": -25
+    },
+    {
+      "name": "Pacífico Norte Este",
+      "lon": -140,
+      "lat": 25
+    },
+    {
+      "name": "Pacífico Norte Oeste",
+      "lon": 160,
+      "lat": 25
+    },
+    {
+      "name": "Pacífico Sur Este",
+      "lon": -120,
+      "lat": -30
+    },
+    {
+      "name": "Pacífico Sur Oeste",
+      "lon": 170,
+      "lat": -30
+    },
+    {
+      "name": "Océano Índico",
+      "lon": 80,
+      "lat": -20
+    },
+    {
+      "name": "Océano Glacial Ártico",
+      "lon": 0,
+      "lat": 82
+    },
+    {
+      "name": "Océano Austral",
+      "lon": 20,
+      "lat": -62
+    },
+    {
+      "name": "Mar Mediterráneo",
+      "lon": 18,
+      "lat": 34.5
+    },
+    {
+      "name": "Mar Caribe",
+      "lon": -75,
+      "lat": 15
+    },
+    {
+      "name": "Golfo de México",
+      "lon": -90,
+      "lat": 25
+    },
+    {
+      "name": "Mar del Norte",
+      "lon": 3,
+      "lat": 56
+    },
+    {
+      "name": "Mar de la China Meridional",
+      "lon": 114,
+      "lat": 14
+    },
+    {
+      "name": "Mar Negro",
+      "lon": 34,
+      "lat": 43
+    },
+    {
+      "name": "Mar Caspio",
+      "lon": 51,
+      "lat": 41.5
+    },
+    {
+      "name": "Mar de Aral",
+      "lon": 59.5,
+      "lat": 45
+    },
+    {
+      "name": "Mar Báltico",
+      "lon": 19,
+      "lat": 58
+    }
+  ],
+  "flags": {
+    "catalogue": "../flags-1815",
+    "mapping": {
+      "Austrian Empire": "aut",
+      "British East India Company": "eic",
+      "Denmark": "dnk",
+      "France": "fra",
+      "Maratha Confederacy": "mrt",
+      "Morocco": "mar",
+      "Netherlands": "nld",
+      "Ottoman Empire": "ott",
+      "Papal States": "pap",
+      "Portugal": "prt",
+      "Russian Empire": "rus",
+      "Saxony": "sax",
+      "United Kingdom": "gbr",
+      "United Kingdom of Great Britain and Ireland": "gbr",
+      "United Kingdom of Netherlands": "nld",
+      "United States": "usa"
+    }
+  }
+}

@@ -14,3 +14,5 @@ tools/build-map/out/
 .taste-skill/
 .agents/
 .vitest/
+
+tools/build-map/data/world-1815/source/
