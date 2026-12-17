@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import type { ResultRow } from '../src/core/scoring';
-import { READ_SQL, accountAvatarsSql, openStore } from '../src/store/sqlite';
+import { READ_SQL, accountAvatarsSql, accountNamesSql, openStore } from '../src/store/sqlite';
 import type { Store } from '../src/store/store';
 import { id, put, T0 } from './helpers/history-rows';
 
@@ -229,5 +229,34 @@ describe('FR-854 FR-855 FR-856 the profile data of a player', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('048 follow-up: the display names of a page of accounts', () => {
+  it('gives the name of each account that exists, keyed by Discord id, live (a rename shows, a deleted account gives none)', () => {
+    withStore((store) => {
+      account(store, ANA, null, 'Ana');
+      account(store, BEN, AVATAR_A, 'Ben');
+      expect([...store.accountNames([ANA, BEN, CAL]).entries()].sort()).toStrictEqual([[ANA, 'Ana'], [BEN, 'Ben']]);
+      account(store, ANA, null, 'Ana Nueva');
+      expect(store.accountNames([ANA]).get(ANA)).toBe('Ana Nueva');
+      store.transaction(() => store.deleteAccount(ANA));
+      expect(store.accountNames([ANA]).size).toBe(0);
+    });
+  });
+
+  it('is one statement for a page (repeated ids counted once), none for no ids, groups of 1,000, and refuses a bad id', () => {
+    withStore((store) => {
+      account(store, ANA, null, 'Ana');
+      const many = Array.from({ length: 500 }, (_, i) => `1${String(i).padStart(17, '0')}`);
+      expect(countPrepares(() => store.accountNames([ANA, ...many, ANA]))).toBe(1);
+      expect(countPrepares(() => expect(store.accountNames([]).size).toBe(0))).toBe(0);
+      const long = Array.from({ length: 1500 }, (_, i) => `5${String(i).padStart(17, '0')}`);
+      expect(countPrepares(() => void store.accountNames([ANA, ...long]))).toBe(2);
+      for (const bad of ['12', 'discord:123456789012345678', '12345678901234567a', '']) expect(() => store.accountNames([bad]), bad).toThrow(RangeError);
+      const sql = accountNamesSql(3);
+      expect(sql).toMatch(/FROM accounts\b/);
+      expect(sql).not.toMatch(/\b(sessions|pending_signins|results|matches|records|predictions|states|events|client_names|players)\b/);
+    });
   });
 });
