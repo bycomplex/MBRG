@@ -1,8 +1,10 @@
+import { errorReply } from '@mbrg/protocol';
 import { describe, expect, it } from 'vitest';
 import type { PublicState } from '@mbrg/protocol';
 import type { CoreMatch } from '../src/core/view';
 import type { ResultRow } from '../src/core/scoring';
 import { openStore } from '../src/store/sqlite';
+import { StoreError } from '../src/store/store';
 import type { Store } from '../src/store/store';
 import { serviceHarness } from './helpers/service-harness';
 import type { Harness } from './helpers/service-harness';
@@ -162,6 +164,19 @@ describe('048 follow-up: the community ranking names a web-signed-in player from
     const first = read(h, 'discord', { limit: 2 });
     expect(namesOf(first)).toStrictEqual({ [player(ANA)]: 'Ana Bot', [player(BEN)]: 'Ben Web' });
     expect(rec.accountCalls).toStrictEqual([[BEN]]);
+    h.close();
+    store.close();
+  });
+
+  it('a storage failure of the account lookup is unavailable, never a page without the names', () => {
+    const store = openStore(':memory:');
+    put(store, id('a'), 'discord', T0 + 1000);
+    results(store, id('a'), [victim(player(ANA), 3)]);
+    account(store, ANA, 'Ana Web');
+    const h = serviceHarness({
+      store: { ...store, accountNames: () => { throw new StoreError('store-failure', 'injected'); } } as Store,
+    });
+    expect(read(h, 'discord')).toStrictEqual({ ok: false, error: errorReply('unavailable') });
     h.close();
     store.close();
   });
