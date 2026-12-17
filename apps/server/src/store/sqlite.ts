@@ -324,6 +324,9 @@ const AVATAR_IDS_PER_QUERY = 1000;
 /** The statement of one group of `accountAvatars`: `count` marks, one per id; only an account with an avatar answers. Exported for the plan test. */
 export const accountAvatarsSql = (count: number): string =>
   `SELECT discord_id, avatar FROM accounts WHERE discord_id IN (${Array.from({ length: count }, () => '?').join(', ')}) AND avatar IS NOT NULL`;
+/** The statement of one group of `accountNames`: `count` marks, one per id. Exported for the plan test. */
+export const accountNamesSql = (count: number): string =>
+  `SELECT discord_id, name FROM accounts WHERE discord_id IN (${Array.from({ length: count }, () => '?').join(', ')})`;
 /** The message SQLite gives when the unique index on (match, name key) refuses a row. */
 const NAME_KEY_CONFLICT = /UNIQUE constraint failed: players\.match_id, players\.name_key/;
 
@@ -636,6 +639,16 @@ export const openStore = (path: string): Store => {
         for (const row of all(accountAvatarsSql(group.length), ...group)) avatars.set(str(row, 'discord_id'), str(row, 'avatar'));
       }
       return avatars;
+    },
+    accountNames(discordIds: readonly string[]): ReadonlyMap<string, string> {
+      for (const discordId of discordIds) if (typeof discordId !== 'string' || !SNOWFLAKE.test(discordId)) throw new RangeError('a Discord id is 17 to 20 digits');
+      const names = new Map<string, string>();
+      const wanted = [...new Set(discordIds)];
+      for (let from = 0; from < wanted.length; from += AVATAR_IDS_PER_QUERY) {
+        const group = wanted.slice(from, from + AVATAR_IDS_PER_QUERY);
+        for (const row of all(accountNamesSql(group.length), ...group)) names.set(str(row, 'discord_id'), str(row, 'name'));
+      }
+      return names;
     },
     playerProfileData(playerId: string): ProfileSource {
       if (!isDiscordPlayerId(playerId)) throw new RangeError('a profile belongs to a Discord player id (discord:<17 to 20 digits>)');

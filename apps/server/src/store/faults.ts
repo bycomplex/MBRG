@@ -80,6 +80,7 @@ export const withFaults = (store: Store, plan: FaultPlan): Store => {
     putAccount: (profile, nowMs) => (write(), store.putAccount(profile, nowMs)),
     getAccount: (discordId) => store.getAccount(discordId),
     accountAvatars: (discordIds) => store.accountAvatars(discordIds),
+    accountNames: (discordIds) => store.accountNames(discordIds),
     playerProfileData: (playerId) => store.playerProfileData(playerId),
     deleteAccount: (discordId) => (write(), store.deleteAccount(discordId)),
     insertSession: (tokenDigest, discordId, expiresMs) => (write(), store.insertSession(tokenDigest, discordId, expiresMs)),

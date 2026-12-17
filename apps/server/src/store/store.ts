@@ -282,6 +282,12 @@ export interface Store {
    */
   accountAvatars(discordIds: readonly string[]): ReadonlyMap<string, string>;
   /**
+   * The display names of the accounts among `discordIds` (17 to 20 digits each, else a RangeError) that exist, by Discord id: the
+   * community ranking's fallback name for a web-signed-in player a bot match has no client name for. Same shape as `accountAvatars`: ONE
+   * statement for up to 1,000 distinct ids, reads `accounts` only, nothing cached, so a renamed or deleted account shows at once.
+   */
+  accountNames(discordIds: readonly string[]): ReadonlyMap<string, string>;
+  /**
    * The profile data of one player id (`discord:<snowflake>`, else a RangeError; spec 049 FR-854, NFR-238, NFR-239): TWO statements
    * through `results_by_player`, over matches whose stage is `finished` only. Reads match id, map id, finish instant and result rows,
    * never records, predictions, states, events or the secret.

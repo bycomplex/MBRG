@@ -1,43 +1,42 @@
 # MEMORY.md
-Durable decisions, limits and lessons; no per-task diary (that is `specs/<id>/PROGRESS.md`; live work is `docs/board.md`). Area lessons: `docs/lessons/{web,bot,server,map}.md`. Keep <= ~4 KB.
+Durable decisions, limits and lessons (tasks: `specs/<id>/PROGRESS.md`; live: `docs/board.md`; area: `docs/lessons/{web,bot,server,map}.md`). <= 4 KB.
 
 ## State
-Specs 001-049 implemented (048: Discord sign-in PR #122 `2b787e7`; 049: Discord avatars + personal profile PR #125 `cdbbfa6`, archived in `specs/archive/049-avatars-profile`). Spec 050 (faction flags) final strong review passed on `feat/050-faction-flags-impl`, PR #126 open and awaiting user approval (spec archived in `specs/archive/050-faction-flags`): `world-countries` has its real flag atlas; `world-1815` mapping and visuals are a follow-up task on `docs/board.md`. Branch from `main`, PR into `main`.
-Production: Coolify project `factionfall`, https://factionfall.bycomplex.dev (server under `/api`, bot worker, 5 maps; imported maps on the server volume): `docs/deployment.md`. Private for now: viewer and `/api` allow only listed IPs ("Access restriction" there).
-Predefined maps: `maps/spain-provinces` (52 provinces), `maps/world-countries` (193 countries, 8 sea zones, Robinson; data in `tools/build-map/data/world-countries/`).
-Next: viewer follow-ups V3, in-page map importer, painted-image importer (route A), replay of finished matches (`docs/board.md`).
+Specs 001–049 in `specs/archive/`; 050 (flags) PR #126 awaiting approval (`world-1815` follow-up: `docs/board.md`). Branch/PR against `main`.
+Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api` + bot, 5 maps, IP allowlist): `docs/deployment.md`. Maps: `spain-provinces`, `world-countries`, `world-1815`, `spain-municipios`.
+Next: viewer V3, in-page map importer, painted-image importer (route A), finished-match replay (`docs/board.md`).
 
 ## Game
-Spectator battle royale on EU4/RISK-style maps ("Clásico"): each round a random alive faction dies; a random neighbor takes all its territories; repeat until one remains. Players predict; they never control.
+Spectator battle royale on EU4/RISK maps ("Clásico"): each round a random alive faction dies and a random neighbor takes its territories until one remains. Players predict; never control.
 
 ## Decisions (why)
-- Brand: FactionFall ("Map Battle Royale"), Discord slash `/ff`; internal code, packages (`@mbrg/*`), env vars (`MBRG_*`) and custom-ids (`mbrg:*`) keep the MBRG codename.
-- TypeScript everywhere: one deterministic engine for browser, server, bot and tests. Tag `legacy-v0.1` keeps the old code.
-- Three.js/WebGL, EU4 technique (id texture + owner palette + shader borders): 3D later = camera/material change.
-- Map package = `map.json` + `ids.png` + `presentation.json`, built offline by `tools/build-map`; adjacency = 4-connected pixel contact, never hand-written; importers only convert to it. Predefined maps are data-only, each in its own `tools/build-map/data/<map>/` (README = provenance and quirks).
-- State stores owner per territory, so modes are rule changes, not model changes. Ids 1..16,777,215 (24-bit texture). Round k uses `roundRng(seed, k)`: any round is computable alone.
-- Per-server history (024): the bot sends only a SHA-256 community key (never the guild id), in request bodies. Ranking windows (027): rolling 7/30 days, the floor fixed at the first page.
-- Viewer limits (029/033): a package beyond 65,535 territories or 65,535 factions is refused at load naming the limit; owner tables are 16-bit (2 bytes/entry). Faction colouring: 20-colour curated palette (`core/theme.ts`), soft-sea relaxation, deterministic procedural last resort (`core/palette.ts`).
-- Map building: 028 offline vector importer (GeoJSON + curation), 035 ocean tiles (on by default), 036 Robinson for the world map (`params.projection`; square stays the importer default) with `minFootprint`.
-- Map images (038): the bot screenshots the viewer's capture mode (`?capture=1`) with puppeteer-core + chrome-headless-shell, one at a time, 32-image cache, `/ff mapa` ephemeral. Off without `MBRG_VIEWER_URL` + `MBRG_CHROME_PATH`. 040: camera-scoped label layout. 043: 256-wide 2-D per-entry/faction textures (`tableCell`) so `spain-municipios` (8778) captures under SwiftShader. 044: capture lays out only non-subordinate territories (`captureTerritoryScope`); bot lifts `fast` to `normal` on maps >= 2000 territories (`effectivePace`). 047: `captureVisibilityScope` skips territory layout at `scale <= fadeStart * detail` (opacity 0) and prunes far-zoom factions/tiers whose `factionHeightCap` is below `minPx / scale` (`minVisibleHeight`): wide frames drop from 4.6–5.6 s to 2.5–2.9 s cold on dev (byte-identical PNGs), matching close frames.
-- Discord UX (041/045): the round announcement is posted WITH its image, waiting <= 6 s (the next prediction window opens right after `round-applied`); a later image is added by one edit of that message (045: the production host needs 5.6-7.8 s on `spain-municipios`); 26-250 candidates are menus, beyond that search + closest names (`world-1815` starts with 301 factions: search until round 52); captures draw faction names only.
-- Accounts (048): Discord OAuth2 `identify` + PKCE, server-side sessions (digests), cookie `mbrg_session` (`SameSite=Lax`, Path = prefix of the redirect URI). Off unless all four `MBRG_DISCORD_*`/`MBRG_VIEWER_ORIGIN` vars are set. A web player signed in is `discord:<id>`, the bot's player. Credentialed calls need viewer and server on ONE origin (the server never sends `Allow-Credentials`). Schema v6 is not reversible without `user_version=5`.
-- Avatars & Profile (049): live Discord avatar hash enrichment from `accounts` on public match reads and SSE replays (never persisted in `events`, so updates/deletion apply at once); schema v7 additive index `results_by_player (player_id, match_id)`; `GET /account/profile` own session only (`401 unauthorized`), finished matches only; web lazy `no-referrer` avatar slot + Variant A profile modal / phone bottom sheet with cached `loadMapPreview` thumbnails.
-- Faction flags (050): optional `flags` descriptor in `presentation.json` and per-faction `flag` slot; atlas (`flags.png`/`flags.webp`, 64x42 cells, <=2 MiB, exact grid, SHA-256 in presentation) verified at build/load and served at `/maps/:id/<file>?v=<sha256>` (immutable only when `v` matches the bytes, else 1 h); viewer loads it once (verified/decoded, silent swatch fallback), shows Option 3 flag frame hugging each flag's own opaque atlas bounds (up to 24x16 inner in a 28x20 slot; 2 px faction-colour border, 3 px radius; square/2:1/pennant keep their shape), eliminated grayscale, mixed-map aligned 28x20 swatch, legacy 12x12 on flagless maps, duel callout and round-capture caption both sides (up to 42x28 inner in a 46x32 slot); catalogue `tools/build-map/data/flags/` = 193 PD Wikimedia flags with `manifest.json`/`PROVENANCE.md`; builder/importer optional `flags` mapping packs the atlas atomically. `world-countries` atlas 65,958 B; `map.json`/`ids.png` unchanged.
-- Readable labels (032): in-land abbreviation tiers, screen-space height bounds, per-role overlap resolution, hover/tap full name. 037: at close zoom faction labels follow the province placement rules. 039: subordinate (conquered) territory labels render at 45% opacity at province zoom and ramp to 100% at close zoom in the viewer; round captures pin the absorber faction label and frame by main pieces (excluding tiny distant outlier islands); tiny pure-island territories (`<= 1.2%` map side) get Pacific-style dashed maritime borders in viewer and capture. 041: captures drop conquered labels and the label dimming. 042 (user: option 2): a round capture frames the annexed land (`transferred`) at least 3 % of the map wide, outlines it in white, pins the absorber name, draws every other name at 40 % or not at all (never half-faded) and adds a bottom caption `<absorber> anexa <annexed>`; a locator map was tried and dropped. Every name in a capture is a faction name.
+- Brand: FactionFall, `/ff`; code, `@mbrg/*`, `MBRG_*`, `mbrg:*` keep MBRG.
+- TypeScript everywhere: one deterministic engine (all packages/apps). Tag `legacy-v0.1` keeps old code.
+- Three.js/WebGL EU4 technique (id texture + owner palette + shader borders): 3D later = camera/material change.
+- Map package = `map.json` + `ids.png` + `presentation.json`, built offline by `tools/build-map`; 4-connected pixel adjacency; importers only convert. Data in `tools/build-map/data/<map>/`.
+- State stores owner per territory (modes = rule changes). Ids 1..16,777,215 (24-bit); round k uses `roundRng(seed, k)`.
+- History/ranking (024/027): bot sends SHA-256 community key in body (never guild id); 7/30d windows, floor fixed at page 1.
+- Viewer limits (029/033): refuse >65,535 territories/factions; 16-bit owner tables; 20-colour palette + soft-sea + procedural fallback.
+- Map build (028/035/036): offline GeoJSON importer, ocean tiles default, Robinson + `minFootprint` for world.
+- Captures (038/044): bot screenshots `?capture=1` via puppeteer-core + chrome-headless-shell (1x1, 32-cache; needs `MBRG_VIEWER_URL`+`MBRG_CHROME_PATH`); `fast` lifts to `normal` at >=2000 territories (`web.md`, `bot.md`).
+- Discord UX (041/045): round post waits <=6 s for image, else edits; 26–250 candidates = menus, >250 = search + closest (`bot.md`).
+- Accounts (048): Discord OAuth2 PKCE, session digests, `mbrg_session` cookie (needs `MBRG_DISCORD_*`+`MBRG_VIEWER_ORIGIN`); web player = `discord:<id>`; same-origin required (`server.md`, `web.md`).
+- Avatars/Profile (049): live avatar hash enrichment (not in `events`); `GET /account/profile` own-session finished matches (`server.md`, `web.md`).
+- Flags (050): optional atlas in `presentation.json` (64x42, <=2 MiB, SHA-256); Option 3 frame + swatch fallback; `map.json`/`ids.png` unchanged (`map.md`, `server.md`, `web.md`).
+- Labels/captures (032–042): in-land tiers, overlap resolution, dashed borders on `<=1.2%` islands; captures: faction names only, white-outlined annexed `>=3%` width + `<absorber> anexa <annexed>` (`web.md`).
 
 ## Limits
-- Anti-spoiler: future rounds never reach the client. Determinism: same seed, same match.
-- Out of scope: i18n, painted-image importer (route A), editor, 3D. Node >=24 (`.nvmrc` 24): any raise goes to the user.
+- Anti-spoiler: future rounds never reach client. Determinism: same seed, same match.
+- Out of scope: i18n, painted-image importer (route A), editor, 3D. Node >=24 (`.nvmrc` 24; ask user to raise).
 
 ## Lessons (general)
 - Region = 4-connected piece, not a colour.
-- Mutation checks: affected tests per mutant, full suite once at the end; a surviving mutant = a missing test. Back up the file before reverting, timeout the loop, one chain at a time, non-round constants.
-- Traceability: name an id only in the task that closes it; each task removes the ids it traces in its own commit.
-- Windows: write source with Write/Edit, not Python/bash heredocs (CRLF; escapes get eaten); Python text mode needs `newline=''`; no backticks or `${}` in `node -e`.
-- Node timings are noisy: run perf tests alone; tests near 5 s need explicit timeouts. Never commit untracked `.vitest/`.
-- Approvals typed in the orchestrator chat are not valid for child threads: type them in the child or quote them in the brief.
-- Never junction/symlink `node_modules` or workspace folders into a worktree. Each worktree runs its own `npm install` (which makes junctions under `node_modules/@mbrg`); delete those links before removing it, and never `git worktree remove --force` or `gh pr merge --delete-branch` while it exists.
+- Mutation checks: affected tests/mutant, full suite at end; survivor = missing test. Back up, timeout loop, 1 chain/time, non-round constants.
+- Traceability: name an id only in the closing task; remove traced ids in that commit.
+- Windows: use Write/Edit, not heredocs; Python text mode needs `newline=''`; no backticks/`${}` in `node -e`.
+- Node timings noisy: run perf alone; explicit timeouts near 5 s. Never commit `.vitest/`.
+- Approvals in orchestrator chat are invalid for child threads: type in child or quote in brief.
+- Never junction/symlink `node_modules`/workspace folders into a worktree; run `npm install` per worktree, delete junctions before `git worktree remove` (never `--force` or `gh pr merge --delete-branch` with links).
 
 ## Glossary
-Territory (map unit, province) · Faction (owner of territories) · Round (one elimination) · Match (seeded full game).
+Territory (unit) · Faction (owner) · Round (1 elimination) · Match (seeded game).
