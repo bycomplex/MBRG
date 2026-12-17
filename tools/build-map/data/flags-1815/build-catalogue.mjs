@@ -2,7 +2,9 @@
 // it documents how `*.png` and `manifest.json` in this folder were produced (run from the repository root with
 // `node tools/build-map/data/flags-1815/build-catalogue.mjs`; needs network access to Wikimedia Commons).
 //
-// For every entry: read the file metadata from the Commons API, REFUSE anything that is not Public domain or CC0, download
+// For every entry: read the file metadata from the Commons API, REFUSE anything that is not Public domain or CC0 AND any file
+// whose categories or templates carry a CC BY(-SA), GFDL, GPL, OGL or similar licence (a vector can be CC BY-SA while the
+// API summary says "Public domain" because of an additional PD-old template on the old original), download
 // a raster of the SVG, fit it into a 64 x 42 RGBA cell (contain, aspect preserved, transparent padding, area-averaged
 // downscale) and record the SHA-256 of the committed PNG.
 import { createHash } from 'node:crypto';
@@ -17,6 +19,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const UA = 'mbrg-flag-catalogue/1.0 (historical flag catalogue build)';
 const CELL_W = 64;
 const CELL_H = 42;
+/** Categories and templates of a Commons file that mean a licence other than Public domain / CC0. */
+const NOT_FREE = /cc[- ]?by|cc[- ]?sa|gfdl|\bgpl\b|ogl|attribution|share ?alike|free art|copyrighted|fair use|non-?free/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** key -> Commons file, faction keys of world-1815 (SUBJECTO) and the documented c. 1815 use. */
@@ -34,7 +38,6 @@ const ENTRIES = [
   { key: 'eic', file: 'Flag of the British East India Company (1801).svg', name: 'British East India Company', factions: ['British East India Company'], period: '1801-1858', evidence: 'Striped flag with the 1801 Union canton, the Company flag from 1801 to 1858 (Commons file description).' },
   { key: 'mar', file: 'Flag of Morocco (1666–1915).svg', name: 'Morocco', factions: ['Morocco'], period: '1666-1915', evidence: 'Plain red flag of Morocco under the Alaouite dynasty, 1666-1915.' },
   { key: 'mrt', file: 'Flag of the Maratha Empire.svg', name: 'Maratha Confederacy', factions: ['Maratha Confederacy'], period: '18th-19th century', evidence: 'Saffron swallow-tailed bhagwa jhenda, the Maratha flag.' },
-  { key: 'prt', file: 'Flag of Portugal (1750).svg', name: 'Portugal', factions: ['Portugal'], period: '1750-1816', evidence: 'White flag with the royal arms of the Kingdom of Portugal, 1750-1816; replaced in 1816 by the United Kingdom flag.' },
 ];
 
 async function api(params) {
@@ -99,12 +102,15 @@ function downscale(png, w, h) {
 const manifest = [];
 for (const entry of ENTRIES) {
   const title = 'File:' + entry.file;
-  const info = await api({ action: 'query', prop: 'imageinfo', iiprop: 'url|size|sha1|timestamp|extmetadata', titles: title });
-  const ii = Object.values(info.query.pages)[0]?.imageinfo?.[0];
+  const info = await api({ action: 'query', prop: 'imageinfo|categories|templates', iiprop: 'url|size|sha1|timestamp|extmetadata', cllimit: 'max', tllimit: 'max', titles: title });
+  const page = Object.values(info.query.pages)[0];
+  const ii = page?.imageinfo?.[0];
   if (ii === undefined) throw new Error('missing on Commons: ' + title);
   const meta = ii.extmetadata ?? {};
   const licence = meta.LicenseShortName?.value ?? '';
   if (!/^(Public domain|CC0)/.test(licence)) throw new Error(`${title}: licence "${licence}" is not Public domain or CC0`);
+  const tags = [...(page.categories ?? []).map((c) => c.title), ...(page.templates ?? []).map((c) => c.title)].filter((x) => NOT_FREE.test(x));
+  if (tags.length > 0) throw new Error(`${title}: also carries a non-PD/CC0 licence (${tags.join(', ')})`);
   await sleep(1200);
   const res = await fetch('https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(entry.file.replace(/ /g, '_')) + '?width=640', { headers: { 'User-Agent': UA } });
   if (res.status !== 200) throw new Error(`${title}: raster download ${res.status}`);
@@ -150,6 +156,7 @@ writeFileSync(
       generated: new Date().toISOString().slice(0, 10),
       source: 'Wikimedia Commons (https://commons.wikimedia.org/); licence metadata from the Commons API',
       raster: { width: CELL_W, height: CELL_H, fit: 'contain, transparent padding, aspect preserved' },
+      licenceAudit: 'licence summary Public domain/CC0 AND no CC BY(-SA), GFDL, GPL or OGL category or template on any file (Commons API categories and templates)',
       count: manifest.length,
       flags: manifest,
     },

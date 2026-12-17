@@ -6,7 +6,8 @@
     "height": 42,
     "fit": "contain, transparent padding, aspect preserved"
   },
-  "count": 14,
+  "licenceAudit": "licence summary Public domain/CC0 AND no CC BY(-SA), GFDL, GPL or OGL category or template on any file (Commons API categories and templates)",
+  "count": 13,
   "flags": [
     {
       "key": "aut",
@@ -280,27 +281,6 @@
       "attribution": "DarkEvil",
       "sha256": "22b233991becf281ea4aad9ce09624aa98acc398581e0b0db7b6c4bed82591e8",
       "bytes": 516,
-      "width": 64,
-      "height": 42
-    },
-    {
-      "key": "prt",
-      "factions": [
-        "Portugal"
-      ],
-      "name": "Portugal",
-      "file": "prt.png",
-      "period": "1750-1816",
-      "evidence": "White flag with the royal arms of the Kingdom of Portugal, 1750-1816; replaced in 1816 by the United Kingdom flag.",
-      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Portugal_(1750).svg",
-      "sourceFile": "File:Flag of Portugal (1750).svg",
-      "sourceSha1": "46f91ba7475b34fe76fe11a6a4cff52c7063ad28",
-      "sourceTimestamp": "2022-11-11T15:43:32Z",
-      "licence": "Public domain",
-      "licenceUrl": "",
-      "attribution": "Sodacan This W3C-unspecified vector image was created with Inkscape .",
-      "sha256": "5060af3862fb7b1d5450eeec51202406ae6536e1d212f89402ad5764b6c41a04",
-      "bytes": 1712,
       "width": 64,
       "height": 42
     }

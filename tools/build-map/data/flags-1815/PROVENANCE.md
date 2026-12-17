@@ -18,6 +18,8 @@ country.
     1816, Prussia 1892 with the eagle) or carry no date and no documentation (Bavaria, Tuscany, Siam).
   - **Two Sicilies, Persia, Egypt, Haiti, Paraguay**: not pursued; their flag c. 1815 is ambiguous (the Two Sicilies were
     only united in 1816, Haiti was split into two states, the others have no clear national flag of the period).
+  - **Portugal**: the Public domain tag of `Flag of Portugal (1750).svg` covers only the old original; the vector itself is
+    CC BY-SA 4.0 (Commons categories `CC-BY-SA-4.0`), which the API summary hides. Rejected by the licence audit below.
   - **Switzerland**: the white cross on red became the federal flag only in 1841-1848.
   - **Japan, Manchu Empire, Korea, Nepal and other Asian/African polities**: no national flag in the modern sense c. 1815.
 
@@ -26,6 +28,9 @@ country.
 - Source: Wikimedia Commons (`https://commons.wikimedia.org/`), file metadata read from the Commons API
   (`LicenseShortName`, author) on the date in `manifest.json`; `build-catalogue.mjs` refuses any file whose licence is
   not Public domain or CC0.
+- Licence audit: the API summary alone is not enough (a file can show "Public domain" for an old original while the vector
+  is CC BY-SA). The builder also reads the Commons categories and templates of every file and refuses any carrying CC BY(-SA),
+  GFDL, GPL, OGL or a similar licence (`manifest.json` `licenceAudit`).
 - Each SVG is rasterised by Commons at 640 px wide (`Special:FilePath?width=640`) and fitted into a `64 x 42` RGBA PNG:
   contain fit, aspect preserved, transparent padding (the Papal square flag and the Maratha swallow-tail keep their
   shape), area-averaged downscale. The committed PNGs are the catalogue files (`<key>.png`).
@@ -39,7 +44,7 @@ country.
 
 ## Mapping
 
-`../world-1815/curation.json` (`flags.mapping`) maps 16 faction keys to these 14 flags. Factions sharing a flag share an
+`../world-1815/curation.json` (`flags.mapping`) maps 15 faction keys to these 13 flags. Factions sharing a flag share an
 atlas slot: `United Kingdom` and `United Kingdom of Great Britain and Ireland` (`gbr`), `Netherlands` and
 `United Kingdom of Netherlands` (`nld`).
 

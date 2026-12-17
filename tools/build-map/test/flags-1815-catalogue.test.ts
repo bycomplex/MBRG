@@ -38,6 +38,7 @@ interface Entry {
 }
 interface Manifest {
   generated: string;
+  licenceAudit: string;
   source: string;
   raster: { width: number; height: number; fit: string };
   count: number;
@@ -52,8 +53,9 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 describe('rule D8 the c. 1815 flag catalogue and its provenance', () => {
   it('every entry is a Public domain or CC0 Commons file with source, period, documented use and SHA-256', () => {
-    expect(manifest.count).toBe(14);
-    expect(manifest.flags).toHaveLength(14);
+    expect(manifest.count).toBe(13);
+    expect(manifest.flags).toHaveLength(13);
+    expect(manifest.licenceAudit).toContain('no CC BY(-SA), GFDL, GPL or OGL category or template');
     expect(manifest.source).toContain('Wikimedia Commons');
     expect(manifest.raster).toStrictEqual({ width: 64, height: 42, fit: 'contain, transparent padding, aspect preserved' });
     for (const entry of manifest.flags) {
@@ -71,10 +73,10 @@ describe('rule D8 the c. 1815 flag catalogue and its provenance', () => {
       expect(entry.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect([entry.width, entry.height]).toStrictEqual([64, 42]);
     }
-    expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(14);
+    expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(13);
   });
 
-  it('the folder holds exactly the manifest, the provenance note, the builder script and the 14 rasters', () => {
+  it('the folder holds exactly the manifest, the provenance note, the builder script and the 13 rasters', () => {
     expect(readdirSync(catalogueDir).sort()).toStrictEqual(['PROVENANCE.md', 'build-catalogue.mjs', 'manifest.json', ...manifest.flags.map((e) => e.file)].sort());
   });
 
@@ -91,7 +93,7 @@ describe('rule D8 the c. 1815 flag catalogue and its provenance', () => {
 
   it('PROVENANCE.md records the source, the licence policy, the omitted factions and the manifest', () => {
     const note = readFileSync(join(catalogueDir, 'PROVENANCE.md'), 'utf8');
-    for (const text of ['Wikimedia Commons', 'Public domain', 'manifest.json', '64 x 42', 'world-1815', 'D8', 'Spain', 'Prussia', 'Switzerland']) {
+    for (const text of ['Wikimedia Commons', 'Public domain', 'manifest.json', '64 x 42', 'world-1815', 'D8', 'Spain', 'Portugal', 'Prussia', 'Switzerland', 'CC-BY-SA']) {
       expect(note, text).toContain(text);
     }
   });
@@ -112,14 +114,14 @@ describe('the world-1815 curation in the repository', () => {
     const expected = new Map<string, string>();
     for (const entry of manifest.flags) for (const faction of entry.factions) expected.set(faction, entry.key);
     expect(new Map(mapping)).toStrictEqual(expected);
-    expect(mapping.size).toBe(16);
+    expect(mapping.size).toBe(15);
     // Sovereign states and empires only (D8): colonies, princely states and the Aboriginal groups stay flagless.
-    for (const flagless of ['Spain', 'Prussia', 'Switzerland', 'Japan', 'Goa', 'Cape Colony', 'Warlpiri', 'Dutch East Indies']) {
+    for (const flagless of ['Spain', 'Portugal', 'Prussia', 'Switzerland', 'Japan', 'Goa', 'Cape Colony', 'Warlpiri', 'Dutch East Indies']) {
       expect(mapping.has(flagless), flagless).toBe(false);
     }
   });
 
-  it('packs deterministically into the 14-slot atlas that production receives (SHA-256 of flags.png)', () => {
+  it('packs deterministically into the 13-slot atlas that production receives (SHA-256 of flags.png)', () => {
     if (!parsed.ok || parsed.value.flags === undefined) throw new Error('curation flags missing');
     const mapping = parsed.value.flags.mapping;
     const seen = new Set<string>();
@@ -130,11 +132,11 @@ describe('the world-1815 curation in the repository', () => {
       .map((key) => ({ key, bytes: new Uint8Array(readFileSync(join(catalogueDir, `${key}.png`))) }));
     const packed = packFlagAtlas(sources, pngRgbaCodec);
     if (!packed.ok) throw new Error(JSON.stringify(packed.errors));
-    expect(packed.value.descriptor).toStrictEqual({ file: 'flags.png', width: 64, height: 42, columns: 14, count: 14, sha256: sha256(packed.value.bytes) });
-    expect(packed.value.descriptor.sha256).toBe('a191521fe6805e7aed675db193ea7f980326837134802e76a79403592de73b33');
+    expect(packed.value.descriptor).toStrictEqual({ file: 'flags.png', width: 64, height: 42, columns: 13, count: 13, sha256: sha256(packed.value.bytes) });
+    expect(packed.value.descriptor.sha256).toBe('3f02d930f6cd1849d13522960f4a4e14179934a2dac7b2e40f69832201b96130');
     // First use in faction-key order: "Austrian Empire" first, "United States" last; the shared keys use one slot.
     expect(packed.value.slots.get('aut')).toBe(0);
-    expect(packed.value.slots.get('usa')).toBe(13);
-    expect(packed.value.slots.size).toBe(14);
+    expect(packed.value.slots.get('usa')).toBe(12);
+    expect(packed.value.slots.size).toBe(13);
   });
 });

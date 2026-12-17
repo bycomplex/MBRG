@@ -27,18 +27,18 @@ About 70 s on the development machine. Expected digests (SHA-256):
 |---|---|
 | `map.json` | `b656e4781457a4c43a3d17b6e34a55bf4fe2e5c8131aedfffaedd42cf62645ee` |
 | `ids.png` | `be3927a68ab75d9f2e8c89c995e4c2bbea8b6949f53d8378eb191594dc10971c` |
-| `flags.png` | `a191521fe6805e7aed675db193ea7f980326837134802e76a79403592de73b33` |
-| `presentation.json` | `bb6f16f3147c8806bafd5744561c03c55dadc75da811f1228da52e5c735f7766` (production: `b602d000272ec090b90df96e222fe419292110ecfd288f631a48c319725f65a4`) |
+| `flags.png` | `3f02d930f6cd1849d13522960f4a4e14179934a2dac7b2e40f69832201b96130` |
+| `presentation.json` | `4bcf130563ab276ae1be0029fe2c95503b2036ba5d968cf30f21f5db15307b4f` (production: `b602d000272ec090b90df96e222fe419292110ecfd288f631a48c319725f65a4`) |
 
 `map.json` and `ids.png` are the ones production already serves (checked 2026-12-17 against
 `https://factionfall.bycomplex.dev/api/maps/world-1815/`): the geometry, ids and adjacency do not change. Only
-`presentation.json` (adds `flags` and 16 per-faction `flag` slots) changes and `flags.png` is new; that still changes the
+`presentation.json` (adds `flags` and 15 per-faction `flag` slots) changes and `flags.png` is new; that still changes the
 map digest (see "Deploying the flags").
 
 ## Curation
 
 `curation.json` is the production curation `curation.world-1815-7.json` (spec 028/035 hand runs) with two changes of
-text only: repo-relative source paths and the new `flags` block (catalogue `../flags-1815`, 16 factions, 14 flags;
+text only: repo-relative source paths and the new `flags` block (catalogue `../flags-1815`, 15 factions, 13 flags;
 rule D8 in `../flags-1815/PROVENANCE.md`). Spec 028 PROGRESS records the decisions behind it (unowned land, own
 seas for the Caspian, Aral, Black and Baltic seas, exclave bridges, ocean tiles).
 
@@ -49,7 +49,7 @@ The map digest (`mapDigestBytes`) covers all three package files, so the flags c
 | Package | Map digest |
 |---|---|
 | in production today (no flags) | `d651c49b304c7b8dd0e543bb16d65f0ca2b022d99a4c03e4522c2edd5b557bec` |
-| rebuilt with flags | `23f479795cab8faf879089ef90a245ae9af5c35e6c9e67e6388eaa771375a739` |
+| rebuilt with flags | `4591e9eb2bbd8406704f059820785ab53e6f9558bddab33da48a28ecb69a1a92` |
 
 A match stores the digest of the map it was created with. After `presentation.json` is replaced in place, every
 stored `world-1815` match fails the map check: running ones halt with `map-changed` at their next step and the viewer
