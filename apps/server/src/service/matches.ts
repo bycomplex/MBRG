@@ -85,6 +85,7 @@ import type {
   PublicConfig,
   PublicMatch,
   RankingPage,
+  RankingRow,
   RankingOrder,
   RankingPeriod,
   RecordReply,
@@ -1077,6 +1078,18 @@ export function createMatchService(options: ServiceOptions): MatchService {
     for (const [discordId, hash] of found) byPlayer.set(playerIdOf(DISCORD_NAMESPACE, discordId), hash);
     return byPlayer;
   };
+  /**
+   * The live account display name of each Discord player in `ids`, keyed by player id: the community ranking's fallback for a player
+   * (typically one who signed in on the web and joined a bot match) that no counted match holds a client name for. Read from `accounts`
+   * every time and never stored, so a rename or a deleted account shows at once (as the avatars do); one batched lookup, none for no ids.
+   */
+  const accountNamesOf = (ids: readonly string[]): ReadonlyMap<string, string> => {
+    const discordIds = ids.filter(isDiscordPlayerId).map(localPartOf);
+    if (discordIds.length === 0) return new Map();
+    const byPlayer = new Map<string, string>();
+    for (const [discordId, name] of store.accountNames(discordIds)) byPlayer.set(playerIdOf(DISCORD_NAMESPACE, discordId), name);
+    return byPlayer;
+  };
   /** The `avatar` member of a player with a live avatar, or nothing: a response without one is the one of before spec 049. */
   const avatarOf = (avatars: ReadonlyMap<string, string>, playerId: string): { avatar?: string } => {
     const avatar = avatars.get(playerId);
@@ -1840,7 +1853,12 @@ export function createMatchService(options: ServiceOptions): MatchService {
         if (after !== undefined && !rows.some((row) => row.playerId === playerIdOf(namespace, after[3]))) {
           return { ok: true, reply: { items: [], total: 0 } };
         }
-        const page = rankingOf(statsOf(rows), shownNameOf(store.rankingNames(community, namespace, head, floor)), order, namespace, after === undefined ? undefined : after[3], limit, askerId === undefined ? undefined : playerId);
+        const rankingPage = rankingOf(statsOf(rows), shownNameOf(store.rankingNames(community, namespace, head, floor)), order, namespace, after === undefined ? undefined : after[3], limit, askerId === undefined ? undefined : playerId);
+        // A Discord player of the page with no client name (a web sign-in joined a bot match) is named by the live account: one lookup for
+        // the page's unnamed rows, none when every row is named or none is a Discord player. The client name stays first.
+        const unnamed = rankingPage.rows.filter((row) => row.name === undefined).map((row) => row.playerId);
+        const accountNames = accountNamesOf(unnamed);
+        const page = accountNames.size === 0 ? rankingPage : { ...rankingPage, rows: rankingPage.rows.map((row): RankingRow => (row.name === undefined && accountNames.has(row.playerId) ? { ...row, name: accountNames.get(row.playerId)! } : row)) };
         // A windowed `next` is the 6-part key with the period index and the floor of the walk (as read above); an all-time one is
         // the 025 4-part key, byte for byte.
         const key = [RANKING_ORDERS.indexOf(order), head.finishedAt, head.matchId] as const;

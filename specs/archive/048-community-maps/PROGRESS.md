@@ -104,6 +104,7 @@
 - Finding 1: a join whose session read failed in storage is now `503 unavailable` (shape stage of `POST /matches/:id/players`), with or without `name`; it no longer turns into a 400 or an anonymous join. Test added (red without the line).
 - Finding 2: the test about a match owned by another client now says what it covers (the discord client credential, and a `discord:` token held there by hand: both `403 forbidden`); new HTTP test: the previous token of a rejoined player gets `403` on `POST /predictions`, the new one `200`.
 - Finding 3 (out of scope, info): `rankingNames` (`store/sqlite.ts`) reads `client_names` only, so a web-only player in a bot match (a `players` row, no client name) shows without a name in the community ranking. Candidate for a follow-up spec (the ranking should fall back to `players.name`).
+- Finding 3 resolved (branch `fix/ranking-names-accounts`): the community ranking now falls back to the live account display name (`store.accountNames`, one lookup per page, only for the page's Discord rows with no client name; client name still wins; nothing stored, so a deleted account leaves the player unnamed at once). No wire or schema change.
 - Next: M3.
 
 ## 2026-12-14 - T11 account module, web side (implementer, `medium-core`)
