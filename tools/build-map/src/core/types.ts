@@ -1,4 +1,5 @@
-import type { IdImageError, MapData, PresentationData, PresentationError, Result, ValidationError } from '@mbrg/shared';
+import type { FlagsDescriptor, IdImageError, MapData, PresentationData, PresentationError, Result, ValidationError } from '@mbrg/shared';
+import type { FlagSource, RgbaCodec } from './flag-atlas';
 
 /** FR-105: a PNG file that fails the id image file rules. Carries no data. */
 export type PngError = { kind: 'invalid-png' };
@@ -7,6 +8,8 @@ export type PngError = { kind: 'invalid-png' };
 export interface PngCodec {
   encode(width: number, height: number, rgb: Uint8Array): Uint8Array;
   decode(bytes: Uint8Array): Result<{ width: number; height: number; rgb: Uint8Array }, PngError>;
+  /** Spec 050: RGBA PNG seam for the flag atlas packer; present on the real codec. */
+  rgba?: RgbaCodec;
 }
 
 /** The seven builder inputs, in the order FR-112 lists them. */
@@ -78,6 +81,12 @@ export interface BuildParams {
   minFootprint?: number;
 }
 
+/** Spec 050 FR-909: optional flag mapping (faction key -> flag key) and the PNG bytes of every referenced flag key. */
+export interface BuildFlagInput {
+  readonly mapping: Readonly<Record<string, string>>;
+  readonly sources: readonly FlagSource[];
+}
+
 /** FR-112: exactly these inputs fully determine the output; no seed, round or match state. */
 export interface BuildInputs {
   provinces: SourceFeature[];
@@ -87,6 +96,8 @@ export interface BuildInputs {
   seeds: SeaSeed[];
   meta: { version: string };
   params: BuildParams;
+  /** Spec 050: absent or empty means a flagless build (three files, byte-identical to before). */
+  flags?: BuildFlagInput;
 }
 
 /** FR-112: a malformed input; `reason` is English text naming the input and the problem. */
@@ -152,12 +163,17 @@ export interface NumberedPlan {
 
 /** FR-121: presentation entries; `name` is absent when no name is present (the self-check then fails). */
 export interface BuiltPresentation {
-  factions: { id: number; name?: string; color?: string }[];
+  factions: { id: number; name?: string; color?: string; flag?: number }[];
   territories: { id: number; name?: string }[];
+  /** Spec 050 FR-901: present only when the build packed a flag atlas. */
+  flags?: FlagsDescriptor;
 }
 
-/** FR-123: the three package artifacts, in the order they are written. */
+/** FR-123: the three package artifacts, in the order they are written; spec 050 adds the optional flag atlas last. */
 export type Artifact = 'map' | 'presentation' | 'image';
+export type PackageArtifact = Artifact | 'flags';
+/** The bytes the package writers take: the three core files and, for a flagged map, `flags.png`. */
+export type BuildFiles = Record<Artifact, Uint8Array> & { readonly flags?: Uint8Array };
 
 /** An entry of the map as the preview needs it: a land territory with its faction, or a sea zone. */
 export type PreviewEntry = { id: number; kind: 'land'; owner: number } | { id: number; kind: 'sea' };
@@ -199,7 +215,7 @@ export type BuildOutcome =
       width: number;
       /** FR-706: the image height (W for every build but a Robinson one). */
       height: number;
-      files: Record<Artifact, Uint8Array>;
+      files: BuildFiles;
       report: string;
       preview: PreviewSource;
     }

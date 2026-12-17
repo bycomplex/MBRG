@@ -3,7 +3,7 @@
 // desktop zones and the phone dock, and writes. It shows the round, the phase, the factions alive, the countdown, the victim, the
 // winner, the halt reason, the state card, the controls, the chronicle, the factions, the replay band, the track of rounds and the
 // minimap. No seed, no pointer readout, no timings, no results.
-import type { Rgb } from '@mbrg/shared';
+import type { PresentationData, Rgb } from '@mbrg/shared';
 import { wheelSteps, type ScreenPoint } from '../core/camera';
 import type { MapReadout } from '../core/map-readout';
 import { pinchDistance } from '../core/pinch';
@@ -28,6 +28,7 @@ import {
 } from '../core/live-track';
 import { liveTitle, skipLabel } from '../core/live-text';
 import { filterChoices } from '../core/map-catalog';
+import type { FlagBounds } from '../core/flags';
 import type { LivePanelView } from '../core/live-view';
 import type { UnitRect } from '../core/minimap';
 import type { NavAction } from '../core/navigation';
@@ -39,7 +40,8 @@ import { createAvatarNode, patchAvatarNode } from './avatar';
 import { createBoardPanel, type BoardPanel } from './board-panel';
 import { buildBrandLogo } from './brand-logo-svg';
 import { STRINGS, fillTemplate } from '../core/strings';
-import type { BannerView } from '../core/round-banner';
+import type { BannerDuel, BannerView } from '../core/round-banner';
+import { flagIcon, flagRender } from './flag-icon';
 import { PANEL_CSS } from './live-panel-style';
 
 /** How many factions the list shows before "ver todas" (FR-361). */
@@ -134,6 +136,10 @@ export interface LivePanel {
   mapAreaRect(): ScreenRect;
   /** Spec 032 FR-625: floating full-name readout on map hover/tap, or undefined to hide. */
   showReadout(info: MapReadout | undefined, point?: ScreenPoint): void;
+  /** Spec 050 FR-916: the verified atlas object URL and its opaque per-slot bounds; the panel owns the URL (replacement or `destroy` revokes it). */
+  setFlagAtlas(url: string | undefined, bounds?: readonly FlagBounds[]): void;
+  /** Revokes the atlas object URL and drops the window listeners. */
+  destroy(): void;
 }
 
 function el(tag: string, className = '', parent?: HTMLElement): HTMLElement {
@@ -191,12 +197,22 @@ export function showCard(container: HTMLElement, card: StateCard, working: boole
   return box;
 }
 
-export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<number, Rgb>, handlers: LivePanelHandlers): LivePanel {
+export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<number, Rgb>, handlers: LivePanelHandlers, presentation?: PresentationData): LivePanel {
   installStyle();
   container.replaceChildren();
   const root = el('div', 'hud', container);
   let layout: Layout = layoutFor(window.innerWidth);
   root.dataset.layout = layout;
+  // Spec 050: the verified flag atlas URL (object URL owned by this panel). Without it, or on a flagless map, every faction keeps
+  // the legacy 12 x 12 swatch and the root carries no `data-flags` (the default 12 px legend column is untouched).
+  let atlasUrl: string | undefined;
+  let atlasBounds: readonly FlagBounds[] | undefined;
+  let flagVersion = 0;
+  const flagsNow = () => flagRender(presentation, atlasUrl, atlasBounds);
+  const paintFlagRoot = (): void => {
+    if (flagsNow().loaded) root.dataset.flags = 'on';
+    else delete root.dataset.flags;
+  };
   // FR-445: the height of the open dock follows the screen; the custom properties are the figures of dockHeight/dockPaneHeight.
   const sizeDock = (): void => {
     root.style.setProperty('--hud-pane-h', `${dockPaneHeight(window.innerHeight)}px`);
@@ -564,12 +580,14 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   const bannerTitle = el('span', 'hud-title hud-duel-eyebrow', bannerButton);
   const duelSides = el('span', 'hud-duel-sides', bannerButton);
   const duelLeft = el('span', 'hud-duel-side hud-duel-fallen', duelSides);
-  const duelLeftSwatch = el('span', 'hud-swatch', duelLeft);
+  let duelLeftSwatch = el('span', 'hud-swatch', duelLeft);
+  let duelLeftKey = '';
   const duelLeftName = el('span', 'hud-duel-name', duelLeft);
   const duelArrow = el('span', 'hud-duel-arrow', duelSides);
   duelArrow.textContent = STRINGS.bannerDuelArrow;
   const duelRight = el('span', 'hud-duel-side hud-duel-taker', duelSides);
-  const duelRightSwatch = el('span', 'hud-swatch', duelRight);
+  let duelRightSwatch = el('span', 'hud-swatch', duelRight);
+  let duelRightKey = '';
   const duelRightName = el('span', 'hud-duel-name', duelRight);
   const bannerLine = el('span', 'hud-banner-line', bannerButton);
   // FR-409: the overlay between the close of the predictions and the reveal.
@@ -645,7 +663,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
     paintDock();
   };
   place();
-  window.addEventListener('resize', () => {
+  const onResize = (): void => {
     sizeDock();
     const now = layoutFor(window.innerWidth);
     if (now !== layout) {
@@ -654,7 +672,8 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
       place();
     }
     refreshTrackOnResize();
-  });
+  };
+  window.addEventListener('resize', onResize);
 
   const write = (node: HTMLElement, text: string | undefined): void => {
     node.textContent = text ?? '';
@@ -711,6 +730,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
     const matched = sortRows(searchRows(rows, query), sortKey);
     const { shown, hidden } = visibleRows(matched, LIST_LIMIT, showAll);
     const totalOwned = totalTerritories(rows);
+    const flags = flagsNow();
     legend.replaceChildren(
       ...shown.map((row) => {
         const item = el('li', row.alive ? 'hud-row' : 'hud-row out');
@@ -721,8 +741,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
           bar.style.width = `${(share * 100).toFixed(1)}%`;
           bar.style.background = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
         }
-        const swatch = el('span', 'hud-swatch', item);
-        if (rgb !== undefined) swatch.style.background = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+        item.append(flagIcon(flags, row.id, rgb).node);
         const name = el('span', 'hud-name', item);
         el('span', 'hud-n', name).textContent = row.name;
         if (!row.alive) el('small', '', name).textContent = row.fell === undefined ? STRINGS.hudFellUnknown : fillTemplate(STRINGS.hudFell, { round: row.fell });
@@ -755,8 +774,9 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
       predictSig = '';
       return;
     }
-    // The choices are rebuilt only when they change: a rebuild every second would drop the keyboard focus.
-    const sig = JSON.stringify({ ...view, countdown: undefined });
+    // The choices are rebuilt only when they change: a rebuild every second would drop the keyboard focus. The atlas version keeps
+    // the icons current when a verified atlas arrives after the first paint.
+    const sig = JSON.stringify({ ...view, countdown: undefined, flags: flagVersion });
     if (sig !== predictSig) {
       predictSig = sig;
       predictBox.replaceChildren();
@@ -783,14 +803,11 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
         picks.setAttribute('aria-label', STRINGS.predictTitle);
         const renderPickButtons = (queryText: string): void => {
           picks.replaceChildren();
+          const flags = flagsNow();
           for (const choice of filterChoices(view.choices, queryText)) {
             const pick = button(picks, choice.name, () => handlers.play?.onPick(choice.faction), 'hud-btn hud-pick');
             pick.setAttribute('aria-pressed', String(choice.selected));
-            const swatch = document.createElement('span');
-            swatch.className = 'hud-swatch';
-            const rgb = colors.get(choice.faction);
-            if (rgb !== undefined) swatch.style.background = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-            pick.prepend(swatch);
+            pick.prepend(flagIcon(flags, choice.faction, colors.get(choice.faction)).node);
           }
         };
         if (view.choices.length > 12) {
@@ -813,6 +830,24 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   };
   };
   const renderPredict = predictRenderer(predictBox);
+
+  /** The two sides of the reveal duel callout: the Option 3 flag (or aligned swatch) when the icons change, the swatch otherwise. */
+  const paintDuel = (duel: BannerDuel | undefined): void => {
+    if (duel === undefined) return;
+    const flags = flagsNow();
+    const left = flagIcon(flags, duel.victimId, colors.get(duel.victimId));
+    if (left.key !== duelLeftKey) {
+      duelLeftSwatch.replaceWith(left.node);
+      duelLeftSwatch = left.node;
+      duelLeftKey = left.key;
+    }
+    const right = flagIcon(flags, duel.absorberId, colors.get(duel.absorberId));
+    if (right.key !== duelRightKey) {
+      duelRightSwatch.replaceWith(right.node);
+      duelRightSwatch = right.node;
+      duelRightKey = right.key;
+    }
+  };
 
   let resultSig = '';
   const renderResult = (outcome: ResultView | undefined): void => {
@@ -904,6 +939,14 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
     drawTrack(track, follow);
   };
 
+  /** Spec 050: the atlas arrived (or was cleared): repaint the three places that show faction icons from the last view. */
+  const repaintFlags = (): void => {
+    if (last === undefined) return;
+    renderFactions();
+    renderPredict(last.hud.play?.predict);
+    paintDuel(last.hud.banner?.duel);
+  };
+
   return {
     update(view: LivePanelView, hud: HudView): void {
       last = { view, hud };
@@ -943,14 +986,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
       bannerTitle.textContent = duel?.eyebrow ?? hud.banner?.title ?? '';
       duelLeftName.textContent = duel?.victimName ?? '';
       duelRightName.textContent = duel?.absorberName ?? '';
-      const vRgb = duel === undefined ? undefined : colors.get(duel.victimId);
-      const aRgb = duel === undefined ? undefined : colors.get(duel.absorberId);
-      if (vRgb !== undefined) {
-        duelLeftSwatch.style.background = `rgb(${vRgb[0]},${vRgb[1]},${vRgb[2]})`;
-      }
-      if (aRgb !== undefined) {
-        duelRightSwatch.style.background = `rgb(${aRgb[0]},${aRgb[1]},${aRgb[2]})`;
-      }
+      paintDuel(duel);
       bannerLine.textContent = duel?.detail ?? hud.banner?.line ?? '';
       overlayBox.hidden = hud.overlay === undefined;
       overlayBox.textContent = hud.overlay ?? '';
@@ -1038,6 +1074,23 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
       maptip.style.left = `${leftPx}px`;
       maptip.style.top = `${topPx}px`;
       maptip.hidden = false;
+    },
+    setFlagAtlas(url: string | undefined, bounds?: readonly FlagBounds[]): void {
+      if (url === atlasUrl && bounds === atlasBounds) return;
+      if (url !== atlasUrl && atlasUrl !== undefined) URL.revokeObjectURL(atlasUrl);
+      atlasUrl = url;
+      atlasBounds = bounds;
+      flagVersion += 1;
+      paintFlagRoot();
+      repaintFlags();
+    },
+    destroy(): void {
+      if (atlasUrl !== undefined) {
+        URL.revokeObjectURL(atlasUrl);
+        atlasUrl = undefined;
+        atlasBounds = undefined;
+      }
+      window.removeEventListener('resize', onResize);
     },
   };
 }

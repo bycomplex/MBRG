@@ -350,6 +350,7 @@ describe('FR-859 FR-851 Mi perfil entry points, uninterrupted stream, and M2 rev
         readState: async () => ({ ok: false, outcome: 'retry' }),
         readRecord: async () => ({ ok: false, outcome: 'retry' }),
         readMapFiles: async () => ({ ok: false, outcome: 'retry' }),
+        readFlagAtlas: async () => undefined,
         openStream: (_matchId, _start, _handlers, signal) => new Promise(() => {
           signal.addEventListener('abort', () => { streamAborted = true; });
         }),

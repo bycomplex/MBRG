@@ -6,7 +6,6 @@ import { formatJson } from './json';
 import { numberEntries } from './numbering';
 import { cleanupPieces, labelPieces } from './pieces';
 import { toRgb } from './png-check';
-import { buildPresentation } from './presentation';
 import { growFootprints, type Grown } from './footprint';
 import { frameFor, planeFor, projectionCenter, robinsonFrame, toPixel } from './projection';
 import { rasterize, type RasterLayer } from './rasterize';
@@ -14,6 +13,8 @@ import { toPixelPolygons } from './rings';
 import { formatReport, summariseEnclosed } from './report';
 import { assignSeaZonesDetailed, seedPixels } from './sea';
 import { selfCheck } from './self-check';
+import { packFlagAtlas, type FlagAtlas, type FlagPackerError } from './flag-atlas';
+import { buildPresentation, type PresentationFlags } from './presentation';
 import type {
   BuildInputs,
   BuildOutcome,
@@ -36,6 +37,42 @@ export function buildInMemory(inputs: BuildInputs, codec: PngCodec): BuildOutcom
 
   const plan = numberEntries(inputs.grouping, inputs.seeds);
   const { width, margin, minPieceSize } = inputs.params;
+
+  // Spec 050 FR-909, FR-912: optional flag atlas (packed before any pixel work; flags errors are an invalid input).
+  const flagError = (reason: string): BuildOutcome => ({ ok: false, errors: [{ kind: 'invalid-input', reason }] });
+  const packerReason = (error: FlagPackerError): string => `flags: ${error.kind}${'flag' in error ? ' ' + error.flag : ''}`;
+  let flagAtlas: FlagAtlas | undefined;
+  let presentationFlags: PresentationFlags | undefined;
+  const mapping = inputs.flags?.mapping;
+  if (mapping !== undefined) {
+    const factionKeys = new Set(plan.factions.map((f) => f.country));
+    for (const key of Object.keys(mapping).sort()) {
+      if (!factionKeys.has(key)) return flagError(`flags: unknown faction ${key}`);
+      const flagKey = mapping[key];
+      if (typeof flagKey !== 'string' || flagKey === '') return flagError(`flags: invalid flag for ${key}`);
+    }
+    const used = plan.factions.filter((f) => Object.hasOwn(mapping, f.country)).map((f) => [f.country, mapping[f.country]!] as const);
+    if (used.length > 0) {
+      if (codec.rgba === undefined) return flagError('flags: codec has no rgba support');
+      const bytesOf = new Map<string, Uint8Array>();
+      for (const source of inputs.flags?.sources ?? []) if (!bytesOf.has(source.key)) bytesOf.set(source.key, source.bytes);
+      const sources: { key: string; bytes: Uint8Array }[] = [];
+      const seen = new Set<string>();
+      for (const [, flagKey] of used) {
+        if (seen.has(flagKey)) continue;
+        seen.add(flagKey);
+        const bytes = bytesOf.get(flagKey);
+        if (bytes === undefined) return flagError(`flags: missing source ${flagKey}`);
+        sources.push({ key: flagKey, bytes });
+      }
+      const packed = packFlagAtlas(sources, codec.rgba);
+      if (!packed.ok) return flagError(packerReason(packed.errors[0]!));
+      flagAtlas = packed.value;
+      const slots = new Map<string, number>();
+      for (const [factionKey, flagKey] of used) slots.set(factionKey, flagAtlas.slots.get(flagKey)!);
+      presentationFlags = { factionSlots: slots, descriptor: flagAtlas.descriptor };
+    }
+  }
 
   // Source provinces by province code (the first feature of a code, as the presentation uses).
   const byCode = new Map<string, SourceFeature>();
@@ -132,7 +169,7 @@ export function buildInMemory(inputs: BuildInputs, codec: PngCodec): BuildOutcom
 
   // FR-118, FR-121, FR-105, FR-122.
   const map = buildMapData(width, pixels, plan);
-  const presentation = buildPresentation(plan, inputs.countries, inputs.provinces);
+  const presentation = buildPresentation(plan, inputs.countries, inputs.provinces, presentationFlags);
   const png = codec.encode(width, height, toRgb(pixels));
   const errors = selfCheck(map, presentation, width, pixels, png, codec, height);
   if (errors.length > 0) return { ok: false, errors, preview: previewOf(pixels) };
@@ -173,7 +210,12 @@ export function buildInMemory(inputs: BuildInputs, codec: PngCodec): BuildOutcom
     pixels,
     width,
     height,
-    files: { map: formatJson(map), presentation: formatJson(presentation), image: png },
+    files: {
+      map: formatJson(map),
+      presentation: formatJson(presentation),
+      image: png,
+      ...(flagAtlas === undefined ? {} : { flags: flagAtlas.bytes }),
+    },
     report,
     preview: previewOf(pixels),
   };

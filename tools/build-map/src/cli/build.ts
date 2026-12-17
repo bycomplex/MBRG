@@ -1,9 +1,10 @@
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildInMemory } from '../core/build';
+import { FLAG_SOURCE_MAX_BYTES } from '../core/flag-atlas';
 import { parseBuildInputs } from '../core/parse-inputs';
 import { previewRgb } from '../core/preview';
-import type { InputName, PngCodec, PreviewSource } from '../core/types';
+import type { BuildFlagInput, InputName, PngCodec, PreviewSource } from '../core/types';
 import { realFs, type FsOps } from '../io/fs-ops';
 import { pngCodec } from '../io/png-codec';
 import { readInputTexts } from '../io/read-inputs';
@@ -44,6 +45,53 @@ function parseArgs(args: string[], root: string): Options | string {
     else return `unknown option: ${arg}`;
   }
   return options;
+}
+
+const FLAG_KEY = /^[a-z0-9][a-z0-9_-]*$/;
+
+/**
+ * Spec 050 FR-909, FR-912: optional `flags.json` in the map data folder (faction key -> flag key) and the PNGs of the
+ * shared catalogue at `../flags/<flag key>.png`. Absent means a flagless build; an empty mapping too.
+ */
+function readFlagInput(
+  dataDir: string,
+  fs: FsOps,
+): { ok: true; value: BuildFlagInput | undefined } | { ok: false; errors: { kind: 'invalid-input'; reason: string }[] } {
+  const fail = (reason: string) => ({ ok: false as const, errors: [{ kind: 'invalid-input' as const, reason }] });
+  let bytes: Uint8Array;
+  try {
+    bytes = fs.readFile(join(dataDir, 'flags.json'));
+  } catch (error) {
+    if ((error as { code?: string }).code === 'ENOENT') return { ok: true, value: undefined };
+    return fail('flags: unreadable flags.json');
+  }
+  let root: unknown;
+  try {
+    root = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    return fail('flags: flags.json is not valid JSON');
+  }
+  if (typeof root !== 'object' || root === null || Array.isArray(root)) return fail('flags: flags.json must be an object');
+  const mapping: Record<string, string> = {};
+  for (const key of Object.keys(root)) {
+    const value = (root as Record<string, unknown>)[key];
+    if (typeof value !== 'string' || !FLAG_KEY.test(value)) return fail(`flags: invalid flag key for ${key}`);
+    mapping[key] = value;
+  }
+  if (Object.keys(mapping).length === 0) return { ok: true, value: undefined };
+  const catalogue = join(dirname(dataDir), 'flags');
+  const sources: { key: string; bytes: Uint8Array }[] = [];
+  for (const key of [...new Set(Object.values(mapping))].sort()) {
+    let image: Uint8Array;
+    try {
+      image = fs.readFile(join(catalogue, key + '.png'));
+    } catch {
+      return fail(`flags: missing source ${key}`);
+    }
+    if (image.length > FLAG_SOURCE_MAX_BYTES) return fail(`flags: source too large ${key}`);
+    sources.push({ key, bytes: image });
+  }
+  return { ok: true, value: { mapping, sources } };
 }
 
 /** True when `file` is the package directory or lies inside it, after normalisation (case-blind on Windows). */
@@ -100,7 +148,13 @@ export function runBuild(args: string[], deps: BuildDeps): number {
     return 1;
   }
 
-  const outcome = buildInMemory(parsed.value, deps.codec);
+  const flags = readFlagInput(options.data, deps.fs);
+  if (!flags.ok) {
+    printErrors(flags.errors);
+    return 1;
+  }
+  const inputs = flags.value === undefined ? parsed.value : { ...parsed.value, flags: flags.value };
+  const outcome = buildInMemory(inputs, deps.codec);
   if (!outcome.ok) {
     printErrors(outcome.errors);
     if (options.preview !== undefined && outcome.preview !== undefined) {

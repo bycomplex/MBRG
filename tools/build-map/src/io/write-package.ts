@@ -1,12 +1,12 @@
 import { join } from 'node:path';
 import type { Result } from '@mbrg/shared';
-import type { Artifact } from '../core/types';
+import type { Artifact, BuildFiles, PackageArtifact } from '../core/types';
 import type { FsOps } from './fs-ops';
 
-/** FR-123: write errors; `replaced` and `notReplaced` are in the order map, presentation, image. */
+/** FR-123, spec 050: write errors; `replaced` and `notReplaced` follow the written order, with `flags` last when present. */
 export type WriteError =
-  | { kind: 'write-failed'; artifact: Artifact }
-  | { kind: 'partial-write'; replaced: Artifact[]; notReplaced: Artifact[] };
+  | { kind: 'write-failed'; artifact: PackageArtifact }
+  | { kind: 'partial-write'; replaced: PackageArtifact[]; notReplaced: PackageArtifact[] };
 
 /** The artifacts in the order they are written and renamed, with their file names. */
 export const PACKAGE_FILES: readonly { artifact: Artifact; name: string }[] = [
@@ -25,11 +25,17 @@ const TEMP_SUFFIX = '.tmp';
  */
 export function writePackage(
   outDir: string,
-  files: Record<Artifact, Uint8Array>,
+  files: BuildFiles,
   fs: FsOps,
 ): Result<void, WriteError> {
-  const entries = PACKAGE_FILES.map(({ artifact, name }) => ({
+  const flags = files.flags;
+  const listed: { artifact: PackageArtifact; name: string; bytes: Uint8Array }[] = [
+    ...PACKAGE_FILES.map((file) => ({ ...file, bytes: files[file.artifact] })),
+    ...(flags === undefined ? [] : [{ artifact: 'flags' as const, name: 'flags.png', bytes: flags }]),
+  ];
+  const entries = listed.map(({ artifact, name, bytes }) => ({
     artifact,
+    bytes,
     target: join(outDir, name),
     temp: join(outDir, name + TEMP_SUFFIX),
   }));
@@ -53,7 +59,7 @@ export function writePackage(
   for (const entry of entries) {
     try {
       attempted.push(entry.temp);
-      fs.writeFile(entry.temp, files[entry.artifact]);
+      fs.writeFile(entry.temp, entry.bytes);
     } catch {
       // the failing file may be half written: it is removed with the others this run wrote, not stale ones
       remove(attempted);

@@ -3,13 +3,17 @@
 // The shell reads the three files, hashes `mapDigestBytes(files)` with SHA-256 and parses map.json; the protocol and the
 // core stay pure (PD8). A listed folder that cannot be read gives `map: null` and an empty digest, which the core
 // reports as map validation errors (a missing or unreadable package is never a match).
+// Spec 050: a presentation.json that declares a `flags` descriptor also names an atlas file (flags.png or flags.webp). The
+// digest stays the three-file digest (the atlas is bound through the sha256 inside presentation.json); the package is
+// refused like a missing core file unless the atlas exists, passes the header checks and has the declared sha256.
 
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { MAP_FILE_NAMES, mapDigestBytes } from '@mbrg/protocol';
 import type { MapFileName } from '@mbrg/protocol';
-import { validateMap } from '@mbrg/shared';
+import { FLAG_ATLAS_MAX_BYTES, FLAG_FILE_NAMES, checkFlagAtlasHeader, isFlagsDescriptor, validateMap } from '@mbrg/shared';
+import type { FlagFileName, FlagsDescriptor } from '@mbrg/shared';
 import { sha256Bytes } from './ids';
 
 /** A listed map as read from its folder: the parsed map.json (unknown: validated by the core) and the package digest. */
@@ -27,6 +31,13 @@ export interface MapFile {
   open(): Readable;
 }
 
+/** A verified flag atlas, read once: its bytes, and the sha256 the package's presentation data declares for exactly these bytes. */
+export interface FlagAtlas {
+  readonly name: FlagFileName;
+  readonly sha256: string;
+  readonly bytes: Uint8Array;
+}
+
 export interface MapCatalog {
   /** The listed map ids in the order of the settings. */
   ids(): readonly string[];
@@ -39,9 +50,53 @@ export interface MapCatalog {
    * the earlier tests stays valid: a catalog without it serves no file (`unknown-map`); `createMapCatalog` always has it.
    */
   file?(mapId: string, name: MapFileName): MapFile | null | undefined;
+  /**
+   * Spec 050 FR-913: the flag atlas of a listed package. undefined: the map id is not listed; `'absent'`: the package declares
+   * no atlas of this name (a file lying in the folder is never served); `'unreadable'`: it declares one that cannot be read
+   * or fails the checks of FR-907 (the package is refused, FR-908); otherwise the verified bytes. The name is compared with
+   * the two fixed names (never joined as given). Optional like `file`: a catalog without it serves no atlas.
+   */
+  flagAtlas?(mapId: string, name: FlagFileName): FlagAtlas | 'absent' | 'unreadable' | undefined;
 }
 
 const hasOwn = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
+
+/** Whether `name` is exactly one of the two flag atlas file names (spec 050 FR-913). */
+export const isFlagFileName = (name: unknown): name is FlagFileName => typeof name === 'string' && (FLAG_FILE_NAMES as readonly string[]).includes(name);
+
+/**
+ * The atlas a presentation.json declares, verified (spec 050 FR-907, FR-908). `none`: no `flags` member (a text that is not a
+ * JSON object counts as none: the core validates the presentation, not the catalog); `invalid`: a descriptor out of its bounds,
+ * or an atlas that is missing, over 2 MiB, of the wrong type or size, or with another sha256.
+ */
+type Declared = { readonly kind: 'none' } | { readonly kind: 'invalid' } | { readonly kind: 'ok'; readonly descriptor: FlagsDescriptor; readonly bytes: Uint8Array };
+
+function declaredAtlas(folder: string, presentation: Uint8Array): Declared {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(presentation).toString('utf8'));
+  } catch {
+    return { kind: 'none' };
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || !hasOwn(parsed, 'flags')) return { kind: 'none' };
+  const descriptor: unknown = (parsed as Record<string, unknown>).flags;
+  if (!isFlagsDescriptor(descriptor)) return { kind: 'invalid' };
+  // The joined name is one of the two fixed constants (the descriptor passed the allowlist), never the package's own text.
+  const fixed = FLAG_FILE_NAMES.find((n) => n === descriptor.file);
+  if (fixed === undefined) return { kind: 'invalid' };
+  let bytes: Uint8Array;
+  try {
+    // Look before reading: a directory or a file past the limit is refused without being read into memory (FR-907).
+    const path = join(folder, fixed);
+    const stat = statSync(path);
+    if (!stat.isFile() || stat.size > FLAG_ATLAS_MAX_BYTES) return { kind: 'invalid' };
+    bytes = Uint8Array.from(readFileSync(path));
+  } catch {
+    return { kind: 'invalid' };
+  }
+  if (!checkFlagAtlasHeader(bytes, descriptor).ok || sha256Bytes(bytes) !== descriptor.sha256) return { kind: 'invalid' };
+  return { kind: 'ok', descriptor, bytes };
+}
 
 /** Whether `name` is exactly one of the three file names of a package (FR-281 (j)). */
 export const isMapFileName = (name: unknown): name is MapFileName => typeof name === 'string' && (MAP_FILE_NAMES as readonly string[]).includes(name);
@@ -75,6 +130,8 @@ export const createMapCatalog = (folders: Readonly<Record<string, string>>): Map
     } catch {
       map = null;
     }
+    // Spec 050 FR-908: a declared atlas that fails its checks refuses the package like a missing core file.
+    if (declaredAtlas(folder, files['presentation.json']).kind === 'invalid') return { map: null, digest: '' };
     return { map, digest: sha256Bytes(mapDigestBytes(files)) };
   },
   file(mapId: string, name: MapFileName): MapFile | null | undefined {
@@ -92,5 +149,23 @@ export const createMapCatalog = (folders: Readonly<Record<string, string>>): Map
       return null;
     }
     return { name: fixed, size, open: () => createReadStream(path) };
+  },
+  flagAtlas(mapId: string, name: FlagFileName): FlagAtlas | 'absent' | 'unreadable' | undefined {
+    if (typeof mapId !== 'string' || !hasOwn(folders, mapId)) return undefined;
+    const fixed = FLAG_FILE_NAMES.find((n) => n === name);
+    if (fixed === undefined) throw new RangeError('not a flag atlas file name');
+    const folder = folders[mapId] as string;
+    let presentation: Uint8Array;
+    try {
+      presentation = Uint8Array.from(readFileSync(join(folder, 'presentation.json')));
+    } catch {
+      return 'unreadable';
+    }
+    const declared = declaredAtlas(folder, presentation);
+    if (declared.kind === 'none') return 'absent';
+    if (declared.kind === 'invalid') return 'unreadable';
+    // A valid package that declares the other format has no atlas of this name.
+    if (declared.descriptor.file !== fixed) return 'absent';
+    return { name: fixed, sha256: declared.descriptor.sha256, bytes: declared.bytes };
   },
 });

@@ -7,7 +7,7 @@
 //   the methods the path offers plus `OPTIONS`, sorted. `OPTIONS` on a known path is the preflight; on an unknown one,
 //   `unknown-path`.
 // - A `:param` segment takes any non-empty text. The checks of the value belong to the decision: a malformed match id is
-//   `unknown-match`, a malformed map id `unknown-map`. Only `:file` is checked here (one of the three map files, else
+//   `unknown-match`, a malformed map id `unknown-map`. Only `:file` is checked here (one of the three map files or, spec 050, one of the two flag atlas names, else
 //   `unknown-path`), and `parseRoundSegment` is the one reading of a `:round` segment.
 // - Round segment (decided here, stated in the PR): `0` or a decimal number without leading zero is a round; digits past the
 //   safe-integer range (a value above 2^53 - 1, so 16 or more digits at most) are `beyond` (the read route answers `round-not-applied`);
@@ -15,6 +15,7 @@
 
 import { MAP_FILE_NAMES } from '@mbrg/protocol';
 import type { ErrorReply } from '@mbrg/protocol';
+import { FLAG_FILE_NAMES } from '@mbrg/shared';
 import type { Session } from '../service/accounts';
 import type { Identity } from './identity';
 import type { LimitKey } from './limits';
@@ -57,7 +58,8 @@ export type Reply =
   // A 302 to `location` (spec 048: to Discord, or back to the viewer), with the cookies to write.
   | { readonly kind: 'redirect'; readonly location: string; readonly cookies: readonly string[] }
   // The bytes of a map file, read once for this request: the length sent is the length of these bytes (never a size read earlier).
-  | { readonly kind: 'file'; readonly contentType: string; readonly body: Uint8Array }
+  // Spec 050: a flag atlas names its own `Cache-Control` (the map files keep `no-store`).
+  | { readonly kind: 'file'; readonly contentType: string; readonly body: Uint8Array; readonly cacheControl?: string }
   // An event stream (FR-289): the pipeline opens it on the hub with the response; `after` is the last number the client has
   // (undefined: only events committed after the open). A hub refusal is an ordinary error reply, written before any stream byte.
   | { readonly kind: 'stream'; readonly matchId: string; readonly after: number | undefined }
@@ -154,7 +156,7 @@ export function createRouter<R extends Route>(routes: readonly R[]): Router<R> {
           const got = parts[i] as string;
           if (want.startsWith(':')) {
             const name = want.slice(1);
-            if (name === FILE_PARAM && !(MAP_FILE_NAMES as readonly string[]).includes(got)) same = false;
+            if (name === FILE_PARAM && !(MAP_FILE_NAMES as readonly string[]).includes(got) && !(FLAG_FILE_NAMES as readonly string[]).includes(got)) same = false;
             else params[name] = got;
           } else same = want === got;
         }

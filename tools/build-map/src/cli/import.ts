@@ -11,6 +11,7 @@ import { buildPackage } from '../importer/import';
 import { formatImportReport } from '../importer/report';
 import { sha256Hex } from '../importer/sha256';
 import { CURATION_MAX_BYTES, parseCuration } from '../importer/curation';
+import { FLAG_SOURCE_MAX_BYTES, type FlagSource } from '../core/flag-atlas';
 import type { PngCodec, PreviewSource } from '../core/types';
 import { previewRgb } from '../core/preview';
 import { realFs, type FsOps } from '../io/fs-ops';
@@ -420,7 +421,29 @@ export function runImportMode(args: string[], deps: ImportDeps): number {
   const inputs = namesLabel === undefined ? all : all.slice(0, -1);
   const namesInput = namesLabel === undefined ? undefined : all[all.length - 1]!;
 
-  const outcome = buildPackage({ curation: curation.value, primary: inputs[0]!, context: inputs.slice(1), ...(namesInput === undefined ? {} : { names: namesInput }), codec: deps.codec ?? pngCodec });
+  // Spec 050 FR-909: read the curated flag PNGs (each capped before reading) when the curation declares a non-empty mapping.
+  const curatedFlags = curation.value.flags;
+  let flagSources: FlagSource[] | undefined;
+  if (curatedFlags !== undefined && curatedFlags.mapping.size > 0) {
+    const catalogue = resolve(folder, curatedFlags.catalogue);
+    const keys = [...new Set(curatedFlags.mapping.values())].sort();
+    const reads = keys.map((key) => {
+      const label = `${curatedFlags.catalogue.replace(/\/+$/, '')}/${key}.png`;
+      return { key, read: readBounded(deps.fs, resolve(catalogue, key + '.png'), label, FLAG_SOURCE_MAX_BYTES) };
+    });
+    const failedFlags = reads.flatMap((entry) => (entry.read.ok ? [] : entry.read.errors));
+    if (failedFlags.length > 0) return printErrors(failedFlags);
+    flagSources = reads.map((entry) => ({ key: entry.key, bytes: (entry.read as { ok: true; value: Uint8Array }).value }));
+  }
+
+  const outcome = buildPackage({
+    curation: curation.value,
+    primary: inputs[0]!,
+    context: inputs.slice(1),
+    ...(namesInput === undefined ? {} : { names: namesInput }),
+    ...(flagSources === undefined ? {} : { flagSources }),
+    codec: deps.codec ?? pngCodec,
+  });
   if (!outcome.ok) {
     printErrors(outcome.errors);
     // FR-610: a failure at or after the pixel steps still previews the last assignment it computed

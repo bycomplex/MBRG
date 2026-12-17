@@ -93,6 +93,12 @@ export interface InsetEntry {
   sea?: string;
 }
 
+/** Spec 050 FR-909: optional curated flag mapping (faction key -> flag key) and its catalogue folder relative to the curation. */
+export interface FlagsCuration {
+  readonly catalogue: string;
+  readonly mapping: ReadonlyMap<string, string>;
+}
+
 /** FR-592: a checked curation; optional members are given empty when absent. Paths are the text as written. */
 export interface Curation {
   primary: string;
@@ -108,6 +114,8 @@ export interface Curation {
   factionBy?: GroupBy;
   seas: SeaEntry[];
   insets: InsetEntry[];
+  /** Spec 050: present only when the curation declares a `flags` member. */
+  flags?: FlagsCuration;
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -350,6 +358,32 @@ function readParams(value: unknown, problems: Problems): Params | undefined {
   };
 }
 
+const FLAG_KEY = /^[a-z0-9][a-z0-9_-]*$/;
+
+/** Spec 050 FR-909: the optional `flags` object of a curation (`catalogue` folder and `mapping`). */
+function readFlagsCuration(value: unknown, problems: Problems): FlagsCuration | undefined {
+  const path = 'flags';
+  if (!isObject(value)) {
+    problems.add(path);
+    return undefined;
+  }
+  const before = problems.paths.length;
+  noUnknown(value, ['catalogue', 'mapping'], path, problems);
+  const catalogue = text(value, 'catalogue', path, problems);
+  if (catalogue === '') problems.add(at(path, 'catalogue'));
+  const raw = own(value, 'mapping');
+  const mapping = new Map<string, string>();
+  if (!isObject(raw)) problems.add(at(path, 'mapping'));
+  else {
+    for (const key of Object.keys(raw)) {
+      const flagKey = raw[key];
+      if (key === '' || typeof flagKey !== 'string' || !FLAG_KEY.test(flagKey)) problems.add(at(at(path, 'mapping'), key));
+      else mapping.set(key, flagKey);
+    }
+  }
+  return problems.paths.length === before && catalogue !== undefined ? { catalogue, mapping } : undefined;
+}
+
 /**
  * FR-592: reads and checks a curation file. The size is checked first, before any decoding or parsing (NFR-135); then
  * every schema problem of the file is reported together as `invalid-curation` with the member path (the empty text
@@ -370,7 +404,7 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
   if (!isObject(root)) return whole;
 
   const problems = new Problems();
-  noUnknown(root, ['primary', 'context', 'columns', 'select', 'exclude', 'params', 'units', 'territoryBy', 'territoryNames', 'factions', 'factionBy', 'seas', 'insets'], '', problems);
+  noUnknown(root, ['primary', 'context', 'columns', 'select', 'exclude', 'params', 'units', 'territoryBy', 'territoryNames', 'factions', 'factionBy', 'seas', 'insets', 'flags'], '', problems);
   const primary = text(root, 'primary', '', problems);
   const context = Object.hasOwn(root, 'context') ? textList(own(root, 'context'), 'context', problems, 0, 8) : [];
 
@@ -509,12 +543,14 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
     }
   }
 
+  const flagsCuration = Object.hasOwn(root, 'flags') ? readFlagsCuration(own(root, 'flags'), problems) : undefined;
   if (problems.paths.length > 0 || primary === undefined || context === undefined || columns === undefined || exclude === undefined || params === undefined) {
     return { ok: false, errors: problems.paths.map((path) => ({ kind: 'invalid-curation' as const, path })) };
   }
   const curation: Curation = { primary, context, columns, select, exclude, params, units, territoryNames, factions, seas, insets };
   if (territoryBy !== undefined) curation.territoryBy = territoryBy;
   if (factionBy !== undefined) curation.factionBy = factionBy;
+  if (flagsCuration !== undefined) curation.flags = flagsCuration;
   return { ok: true, value: curation };
 }
 

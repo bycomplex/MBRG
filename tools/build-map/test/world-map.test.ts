@@ -242,7 +242,7 @@ describe('the committed world map package: planet shape', () => {
 
 describe('the world map rebuild is deterministic', () => {
   it(
-    'succeeds twice from the committed inputs and writes the three artifacts each time',
+    'succeeds twice from the committed inputs and writes the four package artifacts each time (spec 050 adds flags.png)',
     { timeout: TEST_TIMEOUT_MS },
     () => {
       const a = rebuild(tempA);
@@ -251,8 +251,8 @@ describe('the world map rebuild is deterministic', () => {
       expect(b.stderr).toBe('');
       expect(a.status).toBe(0);
       expect(b.status).toBe(0);
-      expect(readdirSync(tempA).sort()).toStrictEqual(['ids.png', 'map.json', 'presentation.json']);
-      expect(readdirSync(tempB).sort()).toStrictEqual(['ids.png', 'map.json', 'presentation.json']);
+      expect(readdirSync(tempA).sort()).toStrictEqual(['flags.png', 'ids.png', 'map.json', 'presentation.json']);
+      expect(readdirSync(tempB).sort()).toStrictEqual(['flags.png', 'ids.png', 'map.json', 'presentation.json']);
       expect(a.buildMs).toBeLessThan(BUILD_LIMIT_MS);
     },
   );
@@ -263,7 +263,7 @@ describe('the world map rebuild is deterministic', () => {
     () => {
       expect(rebuild(tempA).status).toBe(0);
       expect(rebuild(tempB).status).toBe(0);
-      for (const name of ['map.json', 'presentation.json', 'ids.png']) {
+      for (const name of ['map.json', 'presentation.json', 'ids.png', 'flags.png']) {
         expect(readFileSync(join(tempA, name)).equals(readFileSync(join(tempB, name)))).toBe(true);
       }
     },
@@ -274,7 +274,7 @@ describe('the world map rebuild is deterministic', () => {
     { timeout: TEST_TIMEOUT_MS },
     () => {
       expect(rebuild(tempA).status).toBe(0);
-      for (const name of ['map.json', 'presentation.json']) {
+      for (const name of ['map.json', 'presentation.json', 'flags.png']) {
         expect(readFileSync(join(tempA, name)).equals(read(name))).toBe(true);
       }
     },
@@ -343,8 +343,9 @@ describe('the world map files stay within the size limits', () => {
     expect(total).toBeLessThanOrEqual(10 * 1000 * 1000);
   });
 
-  it('holds exactly the three package files (no preview)', () => {
-    expect(readdirSync(committed).sort()).toStrictEqual(['ids.png', 'map.json', 'presentation.json']);
+  it('holds exactly the four package files (no preview): the three core files and flags.png', () => {
+    expect(readdirSync(committed).sort()).toStrictEqual(['flags.png', 'ids.png', 'map.json', 'presentation.json']);
+    expect(size(join(committed, 'flags.png'))).toBeLessThanOrEqual(512 * 1024);
   });
 
   it('documents source, version, licence and the micro-country decisions next to the data', () => {

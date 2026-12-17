@@ -2,6 +2,7 @@ import type { ValidationError } from './errors';
 import { factionOrder } from './faction-order';
 import { isValidId } from './ids';
 import { isValidColor, isValidName } from './names';
+import { isFlagsDescriptor } from './flag-atlas';
 import { PRESENTATION_KIND_ORDER } from './package-errors';
 import type { PresentationError, PresentationLocation } from './package-errors';
 import type { PresentationData, PresentationList } from './package-types';
@@ -12,8 +13,11 @@ import { validateMap } from './validate';
 const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 
+/** Spec 050 FR-905: a faction `flag` is an integer slot in [0, count - 1]. */
+const isSlot = (v: unknown, count: number): boolean => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < count;
+
 const ENTRY_FIELDS: Record<PresentationList, readonly string[]> = {
-  factions: ['id', 'name', 'color'],
+  factions: ['id', 'name', 'color', 'flag'],
   territories: ['id', 'name'],
 };
 
@@ -31,9 +35,19 @@ function structuralErrors(data: Record<string, unknown>): {
 
   // FR-89, FR-99: own keys in code-unit order.
   for (const field of Object.keys(data).sort()) {
-    if (field !== 'factions' && field !== 'territories') {
+    if (field !== 'factions' && field !== 'territories' && field !== 'flags') {
       errors.push({ kind: 'presentation-unknown-field', location: { at: 'presentation' }, field });
     }
+  }
+
+  // Spec 050 FR-906: `count` is the slot bound of the factions below; undefined when absent or invalid.
+  let flagCount: number | undefined;
+  let hasFlags = false;
+  if (Object.hasOwn(data, 'flags')) {
+    hasFlags = true;
+    const flags: unknown = data.flags;
+    if (isFlagsDescriptor(flags)) flagCount = flags.count;
+    else errors.push({ kind: 'invalid-flags' });
   }
 
   for (const list of ['factions', 'territories'] as const) {
@@ -64,6 +78,13 @@ function structuralErrors(data: Record<string, unknown>): {
       }
       if (list === 'factions' && Object.hasOwn(e, 'color') && !isValidColor(e.color)) {
         errors.push({ kind: 'invalid-color', list, position, ...idData });
+      }
+      if (list === 'factions' && Object.hasOwn(e, 'flag')) {
+        // FR-905: no descriptor -> flag-without-atlas; an invalid descriptor is reported once above, slots are not judged.
+        if (!hasFlags) errors.push({ kind: 'flag-without-atlas', list, position, ...idData });
+        else if (flagCount !== undefined && !isSlot(e.flag, flagCount)) {
+          errors.push({ kind: 'invalid-flag', list, position, ...idData });
+        }
       }
       const allowed = ENTRY_FIELDS[list];
       for (const field of Object.keys(e).sort()) {

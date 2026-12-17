@@ -75,10 +75,10 @@ export function streamHeaders(target: ReplyTarget): Record<string, string> {
   return { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...corsHeaders(target.cors, target.allowedOrigins) };
 }
 
-/** A map file: 200 with its bytes exactly as read, `Content-Length` their count, the content type of the file (the other headers as every reply). */
-export function sendFile(target: ReplyTarget, contentType: string, body: Uint8Array): void {
+/** A map file (or, spec 050, a flag atlas with its own `Cache-Control`): 200 with its bytes exactly as read, `Content-Length` their count, the content type of the file (the other headers as every reply). */
+export function sendFile(target: ReplyTarget, contentType: string, body: Uint8Array, cacheControl = 'no-store'): void {
   const headers: Record<string, string | number> = {
-    'cache-control': 'no-store',
+    'cache-control': cacheControl,
     'x-content-type-options': 'nosniff',
     'content-type': contentType,
     'content-length': body.length,

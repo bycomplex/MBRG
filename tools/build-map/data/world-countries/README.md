@@ -115,6 +115,14 @@ npx tsx tools/build-map/src/cli/build.ts --data=tools/build-map/data/world-count
 (or `npm run build-map -w @mbrg/build-map -- -- --data=... --out=...`). The committed package must
 stay byte-identical; the rebuild test in `tools/build-map/test/world-map.test.ts` proves it.
 
+## Faction flags (spec 050)
+
+`flags.json` maps every one of the 193 faction codes to a key of the shared public-domain flag catalogue in
+`tools/build-map/data/flags/`; the build packs the 64 x 42 cells into `maps/world-countries/flags.png` and
+`presentation.json` gains the `flags` descriptor and one `flag` slot per faction. The catalogue, its licences and
+the manifest are documented in `../flags/PROVENANCE.md`; `flag-catalogue.test.ts` verifies them. `map.json` and
+`ids.png` stay byte-identical.
+
 ## Spec 036: what changed against the Lambert package (measured 2026-11-24)
 
 Same 193 factions and 193 land territories (ids, owners, order), same 7 original sea ids; the presentation

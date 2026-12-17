@@ -2,775 +2,968 @@
   "factions": [
     {
       "id": 1,
-      "name": "Afganistán"
+      "name": "Afganistán",
+      "flag": 0
     },
     {
       "id": 2,
-      "name": "Angola"
+      "name": "Angola",
+      "flag": 1
     },
     {
       "id": 3,
-      "name": "Albania"
+      "name": "Albania",
+      "flag": 2
     },
     {
       "id": 4,
-      "name": "Andorra"
+      "name": "Andorra",
+      "flag": 3
     },
     {
       "id": 5,
-      "name": "Emiratos Árabes Unidos"
+      "name": "Emiratos Árabes Unidos",
+      "flag": 4
     },
     {
       "id": 6,
-      "name": "Argentina"
+      "name": "Argentina",
+      "flag": 5
     },
     {
       "id": 7,
-      "name": "Armenia"
+      "name": "Armenia",
+      "flag": 6
     },
     {
       "id": 8,
-      "name": "Antigua y Barbuda"
+      "name": "Antigua y Barbuda",
+      "flag": 7
     },
     {
       "id": 9,
-      "name": "Australia"
+      "name": "Australia",
+      "flag": 8
     },
     {
       "id": 10,
-      "name": "Austria"
+      "name": "Austria",
+      "flag": 9
     },
     {
       "id": 11,
-      "name": "Azerbaiyán"
+      "name": "Azerbaiyán",
+      "flag": 10
     },
     {
       "id": 12,
-      "name": "Burundi"
+      "name": "Burundi",
+      "flag": 11
     },
     {
       "id": 13,
-      "name": "Bélgica"
+      "name": "Bélgica",
+      "flag": 12
     },
     {
       "id": 14,
-      "name": "Benín"
+      "name": "Benín",
+      "flag": 13
     },
     {
       "id": 15,
-      "name": "Burkina Faso"
+      "name": "Burkina Faso",
+      "flag": 14
     },
     {
       "id": 16,
-      "name": "Bangladés"
+      "name": "Bangladés",
+      "flag": 15
     },
     {
       "id": 17,
-      "name": "Bulgaria"
+      "name": "Bulgaria",
+      "flag": 16
     },
     {
       "id": 18,
-      "name": "Baréin"
+      "name": "Baréin",
+      "flag": 17
     },
     {
       "id": 19,
-      "name": "Bahamas"
+      "name": "Bahamas",
+      "flag": 18
     },
     {
       "id": 20,
-      "name": "Bosnia y Herzegovina"
+      "name": "Bosnia y Herzegovina",
+      "flag": 19
     },
     {
       "id": 21,
-      "name": "Bielorrusia"
+      "name": "Bielorrusia",
+      "flag": 20
     },
     {
       "id": 22,
-      "name": "Belice"
+      "name": "Belice",
+      "flag": 21
     },
     {
       "id": 23,
-      "name": "Bolivia"
+      "name": "Bolivia",
+      "flag": 22
     },
     {
       "id": 24,
-      "name": "Brasil"
+      "name": "Brasil",
+      "flag": 23
     },
     {
       "id": 25,
-      "name": "Barbados"
+      "name": "Barbados",
+      "flag": 24
     },
     {
       "id": 26,
-      "name": "Brunéi"
+      "name": "Brunéi",
+      "flag": 25
     },
     {
       "id": 27,
-      "name": "Bután"
+      "name": "Bután",
+      "flag": 26
     },
     {
       "id": 28,
-      "name": "Botsuana"
+      "name": "Botsuana",
+      "flag": 27
     },
     {
       "id": 29,
-      "name": "República Centroafricana"
+      "name": "República Centroafricana",
+      "flag": 28
     },
     {
       "id": 30,
-      "name": "Canadá"
+      "name": "Canadá",
+      "flag": 29
     },
     {
       "id": 31,
-      "name": "Suiza"
+      "name": "Suiza",
+      "flag": 30
     },
     {
       "id": 32,
-      "name": "Chile"
+      "name": "Chile",
+      "flag": 31
     },
     {
       "id": 33,
-      "name": "China"
+      "name": "China",
+      "flag": 32
     },
     {
       "id": 34,
-      "name": "Costa de Marfil"
+      "name": "Costa de Marfil",
+      "flag": 33
     },
     {
       "id": 35,
-      "name": "Camerún"
+      "name": "Camerún",
+      "flag": 34
     },
     {
       "id": 36,
-      "name": "República Democrática del Congo"
+      "name": "República Democrática del Congo",
+      "flag": 35
     },
     {
       "id": 37,
-      "name": "República del Congo"
+      "name": "República del Congo",
+      "flag": 36
     },
     {
       "id": 38,
-      "name": "Colombia"
+      "name": "Colombia",
+      "flag": 37
     },
     {
       "id": 39,
-      "name": "Comoras"
+      "name": "Comoras",
+      "flag": 38
     },
     {
       "id": 40,
-      "name": "Cabo Verde"
+      "name": "Cabo Verde",
+      "flag": 39
     },
     {
       "id": 41,
-      "name": "Costa Rica"
+      "name": "Costa Rica",
+      "flag": 40
     },
     {
       "id": 42,
-      "name": "Cuba"
+      "name": "Cuba",
+      "flag": 41
     },
     {
       "id": 43,
-      "name": "Chipre"
+      "name": "Chipre",
+      "flag": 42
     },
     {
       "id": 44,
-      "name": "República Checa"
+      "name": "República Checa",
+      "flag": 43
     },
     {
       "id": 45,
-      "name": "Alemania"
+      "name": "Alemania",
+      "flag": 44
     },
     {
       "id": 46,
-      "name": "Yibuti"
+      "name": "Yibuti",
+      "flag": 45
     },
     {
       "id": 47,
-      "name": "Dominica"
+      "name": "Dominica",
+      "flag": 46
     },
     {
       "id": 48,
-      "name": "Dinamarca"
+      "name": "Dinamarca",
+      "flag": 47
     },
     {
       "id": 49,
-      "name": "República Dominicana"
+      "name": "República Dominicana",
+      "flag": 48
     },
     {
       "id": 50,
-      "name": "Argelia"
+      "name": "Argelia",
+      "flag": 49
     },
     {
       "id": 51,
-      "name": "Ecuador"
+      "name": "Ecuador",
+      "flag": 50
     },
     {
       "id": 52,
-      "name": "Egipto"
+      "name": "Egipto",
+      "flag": 51
     },
     {
       "id": 53,
-      "name": "Eritrea"
+      "name": "Eritrea",
+      "flag": 52
     },
     {
       "id": 54,
-      "name": "España"
+      "name": "España",
+      "flag": 53
     },
     {
       "id": 55,
-      "name": "Estonia"
+      "name": "Estonia",
+      "flag": 54
     },
     {
       "id": 56,
-      "name": "Etiopía"
+      "name": "Etiopía",
+      "flag": 55
     },
     {
       "id": 57,
-      "name": "Finlandia"
+      "name": "Finlandia",
+      "flag": 56
     },
     {
       "id": 58,
-      "name": "Fiyi"
+      "name": "Fiyi",
+      "flag": 57
     },
     {
       "id": 59,
-      "name": "Francia"
+      "name": "Francia",
+      "flag": 58
     },
     {
       "id": 60,
-      "name": "Estados Federados de Micronesia"
+      "name": "Estados Federados de Micronesia",
+      "flag": 59
     },
     {
       "id": 61,
-      "name": "Gabón"
+      "name": "Gabón",
+      "flag": 60
     },
     {
       "id": 62,
-      "name": "Reino Unido"
+      "name": "Reino Unido",
+      "flag": 61
     },
     {
       "id": 63,
-      "name": "Georgia"
+      "name": "Georgia",
+      "flag": 62
     },
     {
       "id": 64,
-      "name": "Ghana"
+      "name": "Ghana",
+      "flag": 63
     },
     {
       "id": 65,
-      "name": "Guinea"
+      "name": "Guinea",
+      "flag": 64
     },
     {
       "id": 66,
-      "name": "Gambia"
+      "name": "Gambia",
+      "flag": 65
     },
     {
       "id": 67,
-      "name": "Guinea-Bisáu"
+      "name": "Guinea-Bisáu",
+      "flag": 66
     },
     {
       "id": 68,
-      "name": "Guinea Ecuatorial"
+      "name": "Guinea Ecuatorial",
+      "flag": 67
     },
     {
       "id": 69,
-      "name": "Grecia"
+      "name": "Grecia",
+      "flag": 68
     },
     {
       "id": 70,
-      "name": "Granada"
+      "name": "Granada",
+      "flag": 69
     },
     {
       "id": 71,
-      "name": "Guatemala"
+      "name": "Guatemala",
+      "flag": 70
     },
     {
       "id": 72,
-      "name": "Guyana"
+      "name": "Guyana",
+      "flag": 71
     },
     {
       "id": 73,
-      "name": "Honduras"
+      "name": "Honduras",
+      "flag": 72
     },
     {
       "id": 74,
-      "name": "Croacia"
+      "name": "Croacia",
+      "flag": 73
     },
     {
       "id": 75,
-      "name": "Haití"
+      "name": "Haití",
+      "flag": 74
     },
     {
       "id": 76,
-      "name": "Hungría"
+      "name": "Hungría",
+      "flag": 75
     },
     {
       "id": 77,
-      "name": "Indonesia"
+      "name": "Indonesia",
+      "flag": 76
     },
     {
       "id": 78,
-      "name": "India"
+      "name": "India",
+      "flag": 77
     },
     {
       "id": 79,
-      "name": "Irlanda"
+      "name": "Irlanda",
+      "flag": 78
     },
     {
       "id": 80,
-      "name": "Irán"
+      "name": "Irán",
+      "flag": 79
     },
     {
       "id": 81,
-      "name": "Irak"
+      "name": "Irak",
+      "flag": 80
     },
     {
       "id": 82,
-      "name": "Islandia"
+      "name": "Islandia",
+      "flag": 81
     },
     {
       "id": 83,
-      "name": "Israel"
+      "name": "Israel",
+      "flag": 82
     },
     {
       "id": 84,
-      "name": "Italia"
+      "name": "Italia",
+      "flag": 83
     },
     {
       "id": 85,
-      "name": "Jamaica"
+      "name": "Jamaica",
+      "flag": 84
     },
     {
       "id": 86,
-      "name": "Jordania"
+      "name": "Jordania",
+      "flag": 85
     },
     {
       "id": 87,
-      "name": "Japón"
+      "name": "Japón",
+      "flag": 86
     },
     {
       "id": 88,
-      "name": "Kazajistán"
+      "name": "Kazajistán",
+      "flag": 87
     },
     {
       "id": 89,
-      "name": "Kenia"
+      "name": "Kenia",
+      "flag": 88
     },
     {
       "id": 90,
-      "name": "Kirguistán"
+      "name": "Kirguistán",
+      "flag": 89
     },
     {
       "id": 91,
-      "name": "Camboya"
+      "name": "Camboya",
+      "flag": 90
     },
     {
       "id": 92,
-      "name": "Kiribati"
+      "name": "Kiribati",
+      "flag": 91
     },
     {
       "id": 93,
-      "name": "San Cristóbal y Nieves"
+      "name": "San Cristóbal y Nieves",
+      "flag": 92
     },
     {
       "id": 94,
-      "name": "Corea del Sur"
+      "name": "Corea del Sur",
+      "flag": 93
     },
     {
       "id": 95,
-      "name": "Kosovo"
+      "name": "Kosovo",
+      "flag": 94
     },
     {
       "id": 96,
-      "name": "Kuwait"
+      "name": "Kuwait",
+      "flag": 95
     },
     {
       "id": 97,
-      "name": "Laos"
+      "name": "Laos",
+      "flag": 96
     },
     {
       "id": 98,
-      "name": "Líbano"
+      "name": "Líbano",
+      "flag": 97
     },
     {
       "id": 99,
-      "name": "Liberia"
+      "name": "Liberia",
+      "flag": 98
     },
     {
       "id": 100,
-      "name": "Libia"
+      "name": "Libia",
+      "flag": 99
     },
     {
       "id": 101,
-      "name": "Santa Lucía"
+      "name": "Santa Lucía",
+      "flag": 100
     },
     {
       "id": 102,
-      "name": "Liechtenstein"
+      "name": "Liechtenstein",
+      "flag": 101
     },
     {
       "id": 103,
-      "name": "Sri Lanka"
+      "name": "Sri Lanka",
+      "flag": 102
     },
     {
       "id": 104,
-      "name": "Lesoto"
+      "name": "Lesoto",
+      "flag": 103
     },
     {
       "id": 105,
-      "name": "Lituania"
+      "name": "Lituania",
+      "flag": 104
     },
     {
       "id": 106,
-      "name": "Luxemburgo"
+      "name": "Luxemburgo",
+      "flag": 105
     },
     {
       "id": 107,
-      "name": "Letonia"
+      "name": "Letonia",
+      "flag": 106
     },
     {
       "id": 108,
-      "name": "Marruecos"
+      "name": "Marruecos",
+      "flag": 107
     },
     {
       "id": 109,
-      "name": "Moldavia"
+      "name": "Moldavia",
+      "flag": 108
     },
     {
       "id": 110,
-      "name": "Madagascar"
+      "name": "Madagascar",
+      "flag": 109
     },
     {
       "id": 111,
-      "name": "Maldivas"
+      "name": "Maldivas",
+      "flag": 110
     },
     {
       "id": 112,
-      "name": "México"
+      "name": "México",
+      "flag": 111
     },
     {
       "id": 113,
-      "name": "Islas Marshall"
+      "name": "Islas Marshall",
+      "flag": 112
     },
     {
       "id": 114,
-      "name": "Macedonia del Norte"
+      "name": "Macedonia del Norte",
+      "flag": 113
     },
     {
       "id": 115,
-      "name": "Malí"
+      "name": "Malí",
+      "flag": 114
     },
     {
       "id": 116,
-      "name": "Malta"
+      "name": "Malta",
+      "flag": 115
     },
     {
       "id": 117,
-      "name": "Birmania"
+      "name": "Birmania",
+      "flag": 116
     },
     {
       "id": 118,
-      "name": "Montenegro"
+      "name": "Montenegro",
+      "flag": 117
     },
     {
       "id": 119,
-      "name": "Mongolia"
+      "name": "Mongolia",
+      "flag": 118
     },
     {
       "id": 120,
-      "name": "Mozambique"
+      "name": "Mozambique",
+      "flag": 119
     },
     {
       "id": 121,
-      "name": "Mauritania"
+      "name": "Mauritania",
+      "flag": 120
     },
     {
       "id": 122,
-      "name": "Mauricio"
+      "name": "Mauricio",
+      "flag": 121
     },
     {
       "id": 123,
-      "name": "Malaui"
+      "name": "Malaui",
+      "flag": 122
     },
     {
       "id": 124,
-      "name": "Malasia"
+      "name": "Malasia",
+      "flag": 123
     },
     {
       "id": 125,
-      "name": "Namibia"
+      "name": "Namibia",
+      "flag": 124
     },
     {
       "id": 126,
-      "name": "Níger"
+      "name": "Níger",
+      "flag": 125
     },
     {
       "id": 127,
-      "name": "Nigeria"
+      "name": "Nigeria",
+      "flag": 126
     },
     {
       "id": 128,
-      "name": "Nicaragua"
+      "name": "Nicaragua",
+      "flag": 127
     },
     {
       "id": 129,
-      "name": "Países Bajos"
+      "name": "Países Bajos",
+      "flag": 128
     },
     {
       "id": 130,
-      "name": "Noruega"
+      "name": "Noruega",
+      "flag": 129
     },
     {
       "id": 131,
-      "name": "Nepal"
+      "name": "Nepal",
+      "flag": 130
     },
     {
       "id": 132,
-      "name": "Nueva Zelanda"
+      "name": "Nueva Zelanda",
+      "flag": 131
     },
     {
       "id": 133,
-      "name": "Omán"
+      "name": "Omán",
+      "flag": 132
     },
     {
       "id": 134,
-      "name": "Pakistán"
+      "name": "Pakistán",
+      "flag": 133
     },
     {
       "id": 135,
-      "name": "Panamá"
+      "name": "Panamá",
+      "flag": 134
     },
     {
       "id": 136,
-      "name": "Perú"
+      "name": "Perú",
+      "flag": 135
     },
     {
       "id": 137,
-      "name": "Filipinas"
+      "name": "Filipinas",
+      "flag": 136
     },
     {
       "id": 138,
-      "name": "Palaos"
+      "name": "Palaos",
+      "flag": 137
     },
     {
       "id": 139,
-      "name": "Papúa Nueva Guinea"
+      "name": "Papúa Nueva Guinea",
+      "flag": 138
     },
     {
       "id": 140,
-      "name": "Polonia"
+      "name": "Polonia",
+      "flag": 139
     },
     {
       "id": 141,
-      "name": "Corea del Norte"
+      "name": "Corea del Norte",
+      "flag": 140
     },
     {
       "id": 142,
-      "name": "Portugal"
+      "name": "Portugal",
+      "flag": 141
     },
     {
       "id": 143,
-      "name": "Paraguay"
+      "name": "Paraguay",
+      "flag": 142
     },
     {
       "id": 144,
-      "name": "Palestina"
+      "name": "Palestina",
+      "flag": 143
     },
     {
       "id": 145,
-      "name": "Catar"
+      "name": "Catar",
+      "flag": 144
     },
     {
       "id": 146,
-      "name": "Rumania"
+      "name": "Rumania",
+      "flag": 145
     },
     {
       "id": 147,
-      "name": "Rusia"
+      "name": "Rusia",
+      "flag": 146
     },
     {
       "id": 148,
-      "name": "Ruanda"
+      "name": "Ruanda",
+      "flag": 147
     },
     {
       "id": 149,
-      "name": "Arabia Saudita"
+      "name": "Arabia Saudita",
+      "flag": 148
     },
     {
       "id": 150,
-      "name": "Sudán"
+      "name": "Sudán",
+      "flag": 149
     },
     {
       "id": 151,
-      "name": "Sudán del Sur"
+      "name": "Sudán del Sur",
+      "flag": 150
     },
     {
       "id": 152,
-      "name": "Senegal"
+      "name": "Senegal",
+      "flag": 151
     },
     {
       "id": 153,
-      "name": "Singapur"
+      "name": "Singapur",
+      "flag": 152
     },
     {
       "id": 154,
-      "name": "Islas Salomón"
+      "name": "Islas Salomón",
+      "flag": 153
     },
     {
       "id": 155,
-      "name": "Sierra Leona"
+      "name": "Sierra Leona",
+      "flag": 154
     },
     {
       "id": 156,
-      "name": "El Salvador"
+      "name": "El Salvador",
+      "flag": 155
     },
     {
       "id": 157,
-      "name": "San Marino"
+      "name": "San Marino",
+      "flag": 156
     },
     {
       "id": 158,
-      "name": "Somalia"
+      "name": "Somalia",
+      "flag": 157
     },
     {
       "id": 159,
-      "name": "Serbia"
+      "name": "Serbia",
+      "flag": 158
     },
     {
       "id": 160,
-      "name": "Santo Tomé y Príncipe"
+      "name": "Santo Tomé y Príncipe",
+      "flag": 159
     },
     {
       "id": 161,
-      "name": "Surinam"
+      "name": "Surinam",
+      "flag": 160
     },
     {
       "id": 162,
-      "name": "Eslovaquia"
+      "name": "Eslovaquia",
+      "flag": 161
     },
     {
       "id": 163,
-      "name": "Eslovenia"
+      "name": "Eslovenia",
+      "flag": 162
     },
     {
       "id": 164,
-      "name": "Suecia"
+      "name": "Suecia",
+      "flag": 163
     },
     {
       "id": 165,
-      "name": "Suazilandia"
+      "name": "Suazilandia",
+      "flag": 164
     },
     {
       "id": 166,
-      "name": "Seychelles"
+      "name": "Seychelles",
+      "flag": 165
     },
     {
       "id": 167,
-      "name": "Siria"
+      "name": "Siria",
+      "flag": 166
     },
     {
       "id": 168,
-      "name": "Chad"
+      "name": "Chad",
+      "flag": 167
     },
     {
       "id": 169,
-      "name": "Togo"
+      "name": "Togo",
+      "flag": 168
     },
     {
       "id": 170,
-      "name": "Tailandia"
+      "name": "Tailandia",
+      "flag": 169
     },
     {
       "id": 171,
-      "name": "Tayikistán"
+      "name": "Tayikistán",
+      "flag": 170
     },
     {
       "id": 172,
-      "name": "Turkmenistán"
+      "name": "Turkmenistán",
+      "flag": 171
     },
     {
       "id": 173,
-      "name": "Timor Oriental"
+      "name": "Timor Oriental",
+      "flag": 172
     },
     {
       "id": 174,
-      "name": "Tonga"
+      "name": "Tonga",
+      "flag": 173
     },
     {
       "id": 175,
-      "name": "Trinidad y Tobago"
+      "name": "Trinidad y Tobago",
+      "flag": 174
     },
     {
       "id": 176,
-      "name": "Túnez"
+      "name": "Túnez",
+      "flag": 175
     },
     {
       "id": 177,
-      "name": "Turquía"
+      "name": "Turquía",
+      "flag": 176
     },
     {
       "id": 178,
-      "name": "República de China"
+      "name": "República de China",
+      "flag": 177
     },
     {
       "id": 179,
-      "name": "Tanzania"
+      "name": "Tanzania",
+      "flag": 178
     },
     {
       "id": 180,
-      "name": "Uganda"
+      "name": "Uganda",
+      "flag": 179
     },
     {
       "id": 181,
-      "name": "Ucrania"
+      "name": "Ucrania",
+      "flag": 180
     },
     {
       "id": 182,
-      "name": "Uruguay"
+      "name": "Uruguay",
+      "flag": 181
     },
     {
       "id": 183,
-      "name": "Estados Unidos"
+      "name": "Estados Unidos",
+      "flag": 182
     },
     {
       "id": 184,
-      "name": "Uzbekistán"
+      "name": "Uzbekistán",
+      "flag": 183
     },
     {
       "id": 185,
-      "name": "San Vicente y las Granadinas"
+      "name": "San Vicente y las Granadinas",
+      "flag": 184
     },
     {
       "id": 186,
-      "name": "Venezuela"
+      "name": "Venezuela",
+      "flag": 185
     },
     {
       "id": 187,
-      "name": "Vietnam"
+      "name": "Vietnam",
+      "flag": 186
     },
     {
       "id": 188,
-      "name": "Vanuatu"
+      "name": "Vanuatu",
+      "flag": 187
     },
     {
       "id": 189,
-      "name": "Samoa"
+      "name": "Samoa",
+      "flag": 188
     },
     {
       "id": 190,
-      "name": "Yemen"
+      "name": "Yemen",
+      "flag": 189
     },
     {
       "id": 191,
-      "name": "Sudáfrica"
+      "name": "Sudáfrica",
+      "flag": 190
     },
     {
       "id": 192,
-      "name": "Zambia"
+      "name": "Zambia",
+      "flag": 191
     },
     {
       "id": 193,
-      "name": "Zimbabue"
+      "name": "Zimbabue",
+      "flag": 192
     }
   ],
   "territories": [
@@ -1578,5 +1771,13 @@
       "id": 201,
       "name": "Océano Pacífico Occidental"
     }
-  ]
+  ],
+  "flags": {
+    "file": "flags.png",
+    "width": 64,
+    "height": 42,
+    "columns": 16,
+    "count": 193,
+    "sha256": "bd20e04a6eba41fc8e457d494653e45c674c270e245c3861c6c30bbd95cc509d"
+  }
 }

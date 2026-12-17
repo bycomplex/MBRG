@@ -47,6 +47,7 @@ import {
   type StateReply,
   type SubmissionBody,
 } from '@mbrg/protocol';
+import { FLAG_ATLAS_MAX_BYTES, checkFlagAtlasHeader, type FlagsDescriptor } from '@mbrg/shared';
 import { parseMapCounts, type MapCounts } from '../core/map-catalog';
 import { readCreation } from '../core/play-forms';
 import { classifyReply, retryAfterMs } from '../core/live-retry';
@@ -104,6 +105,11 @@ export interface LiveNet {
   readRecord(matchId: string, round: number): Promise<NetRead<RecordReply>>;
   /** The three files as bytes, checked against the announced digest; nothing is returned on a mismatch. */
   readMapFiles(mapId: string, mapDigest: string): Promise<NetRead<MapFiles> | NetFatal>;
+  /**
+   * Spec 050 FR-915..FR-917: the flag atlas of a map, one `GET /maps/<id>/<file>?v=<sha256>`, checked against the descriptor (size, header,
+   * dimensions and SHA-256). `undefined` on any failure, never an error: the viewer shows colour swatches. No request without a digest function.
+   */
+  readFlagAtlas(mapId: string, descriptor: FlagsDescriptor): Promise<Uint8Array | undefined>;
   /** First connection: the `lastEventId` parameter; later ones: the `Last-Event-ID` header (FR-289 (d)). */
   openStream(matchId: string, start: { readonly after: number; readonly via: 'parameter' | 'header' }, handlers: StreamHandlers, signal: AbortSignal): Promise<StreamEnd>;
 }
@@ -171,6 +177,21 @@ export function createLiveNet(deps: LiveNetDeps): LiveNet {
       // The digest is over the raw bytes of the three files, never over decoded text.
       if ((await digest.sha256Hex(mapDigestBytes(all))) !== mapDigest) return { ok: false, outcome: 'fatal', fatal: 'digest-mismatch' };
       return { ok: true, value: all };
+    },
+
+    async readFlagAtlas(mapId, descriptor) {
+      if (!digest.available()) return undefined;
+      try {
+        const response = await get(`/maps/${mapId}/${descriptor.file}?v=${descriptor.sha256}`);
+        if (response.status !== 200) return undefined;
+        const declared = Number(response.headers.get('content-length'));
+        if (Number.isFinite(declared) && declared > FLAG_ATLAS_MAX_BYTES) return undefined;
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (!checkFlagAtlasHeader(bytes, descriptor).ok) return undefined;
+        return (await digest.sha256Hex(bytes)) === descriptor.sha256 ? bytes : undefined;
+      } catch {
+        return undefined;
+      }
     },
 
     async openStream(matchId, start, handlers, signal) {
