@@ -10,16 +10,17 @@ country.
   Public domain or CC0 on Wikimedia Commons. The manifest entry records the period and the evidence for each one.
 - Only sovereign states and major empires/confederacies. Colonies, princely states, German micro-states and the
   Aboriginal/hunter-gatherer groups stay flagless (aligned swatch in the viewer).
+- Portugal uses `Flag of Portugal 1707.svg` (CC0). `Flag of Portugal (1750).svg` and its variant, although tagged Public
+  domain by the API, are CC BY-SA 4.0 vectors (Commons category `CC-BY-SA-4.0`) and were rejected by the licence audit.
 - A candidate is left out when its c. 1815 flag cannot be verified or has no Public domain / CC0 Commons file:
   - **Spain**: the 1785 naval ensign (red-yellow-red with arms) exists on Commons only as CC BY-SA; the Public domain
-    five-stripe file is the merchant ensign, whose date is disputed.
+    five-stripe file (`Flag of Spain 1785.svg`) is the 1785 merchant ensign, whose adoption date is disputed (1785 or 1927), and
+    the CC0 `Naval Ensign of Spain.png` shows the modern coat of arms. Every other 1785-1873 file is CC BY or CC BY-SA.
   - **Prussia, Bavaria, Württemberg, Hanover, Baden, Tuscany, Sardinia, Hawaii, Siam**: checked on Commons; the 1815 files
     are CC BY-SA, or the Public domain ones are dated outside 1815 (Baden 1891, Hanover 1837, Sardinia 1783-1802, Hawaii
     1816, Prussia 1892 with the eagle) or carry no date and no documentation (Bavaria, Tuscany, Siam).
   - **Two Sicilies, Persia, Egypt, Haiti, Paraguay**: not pursued; their flag c. 1815 is ambiguous (the Two Sicilies were
     only united in 1816, Haiti was split into two states, the others have no clear national flag of the period).
-  - **Portugal**: the Public domain tag of `Flag of Portugal (1750).svg` covers only the old original; the vector itself is
-    CC BY-SA 4.0 (Commons categories `CC-BY-SA-4.0`), which the API summary hides. Rejected by the licence audit below.
   - **Switzerland**: the white cross on red became the federal flag only in 1841-1848.
   - **Japan, Manchu Empire, Korea, Nepal and other Asian/African polities**: no national flag in the modern sense c. 1815.
 
@@ -44,7 +45,7 @@ country.
 
 ## Mapping
 
-`../world-1815/curation.json` (`flags.mapping`) maps 15 faction keys to these 13 flags. Factions sharing a flag share an
+`../world-1815/curation.json` (`flags.mapping`) maps 16 faction keys to these 14 flags. Factions sharing a flag share an
 atlas slot: `United Kingdom` and `United Kingdom of Great Britain and Ireland` (`gbr`), `Netherlands` and
 `United Kingdom of Netherlands` (`nld`).
 

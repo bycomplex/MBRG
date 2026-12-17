@@ -7,7 +7,7 @@
     "fit": "contain, transparent padding, aspect preserved"
   },
   "licenceAudit": "licence summary Public domain/CC0 AND no CC BY(-SA), GFDL, GPL or OGL category or template on any file (Commons API categories and templates)",
-  "count": 13,
+  "count": 14,
   "flags": [
     {
       "key": "aut",
@@ -197,6 +197,27 @@
       "attribution": "Zscout370",
       "sha256": "51997216a79dd28ce69c656d81a6fc492a89df30505a65e3e74b7109fd8b9057",
       "bytes": 181,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "prt",
+      "factions": [
+        "Portugal"
+      ],
+      "name": "Portugal",
+      "file": "prt.png",
+      "period": "1707-1816",
+      "evidence": "White flag with the crowned royal arms of the Kingdom of Portugal, used from 1707 until the 1816 flag of the United Kingdom of Portugal, Brazil and the Algarves (Commons file description: reigns of Pedro II to Maria I); CC0 vector.",
+      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Portugal_1707.svg",
+      "sourceFile": "File:Flag of Portugal 1707.svg",
+      "sourceSha1": "b1bb93c62325073622378ee7f715cd4d8e75e152",
+      "sourceTimestamp": "2025-11-10T17:18:28Z",
+      "licence": "CC0",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "attribution": "UVA Cads",
+      "sha256": "70f36cffdc03982bc6fd94ca8ecfcdb30ddf052dced2b4cef8e2db026f853444",
+      "bytes": 1847,
       "width": 64,
       "height": 42
     },

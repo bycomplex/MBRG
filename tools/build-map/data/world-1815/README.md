@@ -27,18 +27,18 @@ About 70 s on the development machine. Expected digests (SHA-256):
 |---|---|
 | `map.json` | `b656e4781457a4c43a3d17b6e34a55bf4fe2e5c8131aedfffaedd42cf62645ee` |
 | `ids.png` | `be3927a68ab75d9f2e8c89c995e4c2bbea8b6949f53d8378eb191594dc10971c` |
-| `flags.png` | `3f02d930f6cd1849d13522960f4a4e14179934a2dac7b2e40f69832201b96130` |
-| `presentation.json` | `4bcf130563ab276ae1be0029fe2c95503b2036ba5d968cf30f21f5db15307b4f` (production: `b602d000272ec090b90df96e222fe419292110ecfd288f631a48c319725f65a4`) |
+| `flags.png` | `7694fabe36a8605d74325e527217cde77aefa7a6e946e3c80be752b691305e9a` |
+| `presentation.json` | `928b4431f733849f63df2cc645926418658c176ae2c130556d0e667dd2e8f6a7` (production: `b602d000272ec090b90df96e222fe419292110ecfd288f631a48c319725f65a4`) |
 
 `map.json` and `ids.png` are the ones production already serves (checked 2026-12-17 against
 `https://factionfall.bycomplex.dev/api/maps/world-1815/`): the geometry, ids and adjacency do not change. Only
-`presentation.json` (adds `flags` and 15 per-faction `flag` slots) changes and `flags.png` is new; that still changes the
+`presentation.json` (adds `flags` and 16 per-faction `flag` slots) changes and `flags.png` is new; that still changes the
 map digest (see "Deploying the flags").
 
 ## Curation
 
 `curation.json` is the production curation `curation.world-1815-7.json` (spec 028/035 hand runs) with two changes of
-text only: repo-relative source paths and the new `flags` block (catalogue `../flags-1815`, 15 factions, 13 flags;
+text only: repo-relative source paths and the new `flags` block (catalogue `../flags-1815`, 16 factions, 14 flags;
 rule D8 in `../flags-1815/PROVENANCE.md`). Spec 028 PROGRESS records the decisions behind it (unowned land, own
 seas for the Caspian, Aral, Black and Baltic seas, exclave bridges, ocean tiles).
 
@@ -49,14 +49,25 @@ The map digest (`mapDigestBytes`) covers all three package files, so the flags c
 | Package | Map digest |
 |---|---|
 | in production today (no flags) | `d651c49b304c7b8dd0e543bb16d65f0ca2b022d99a4c03e4522c2edd5b557bec` |
-| rebuilt with flags | `4591e9eb2bbd8406704f059820785ab53e6f9558bddab33da48a28ecb69a1a92` |
+| rebuilt with flags | `edcb114b8b6f811ef64e049025dc8f6fc91b09f65d0002c36963214d0bf0d7c7` |
 
 A match stores the digest of the map it was created with. After `presentation.json` is replaced in place, every
 stored `world-1815` match fails the map check: running ones halt with `map-changed` at their next step and the viewer
 refuses all of them ("Los archivos del mapa no coinciden con la huella de la partida"), finished ones included.
-Matches created afterwards are fine. Options:
+Matches created afterwards are fine. **Decision (user, 2026-12-17): replace in place under the same id; the old matches
+may stop opening (testing phase).**
 
-1. Replace in place when no `world-1815` match is running and the old finished ones may stop opening (copy
-   `presentation.json` and `flags.png` into `/data/maps/world-1815/`, restart the server app).
-2. Keep the old package and add the rebuilt one under a new id (for example `world-1815-banderas`) in
-   `MBRG_MAPS`/`MBRG_PUBLIC_MAPS`, plus its entry in `apps/web/src/core/map-catalog.ts`; old matches keep opening.
+Steps (done by the owner; nothing here touches Coolify from the repo):
+
+1. Rebuild (above) or take the folder from `C:/Users/agarc/mbrg-import-data/out/world-1815-<n>`; only two files change:
+   `presentation.json` and the new `flags.png` (`map.json` and `ids.png` stay byte-identical).
+2. Copy them into the server volume `factionfall-server-data`, folder `maps/world-1815/` (on the host
+   `/var/lib/docker/volumes/<volume>/_data/maps/world-1815/`, owned by uid 1000; `docs/deployment.md`, "Volumes").
+3. Restart the `factionfall-server` app in Coolify. Nothing else changes: `MBRG_MAPS` and `MBRG_PUBLIC_MAPS` already list
+   `world-1815`, the viewer and the bot are untouched (the viewer reads `flags.png` from `/api/maps/world-1815/`), and no
+   redeploy of the viewer is needed.
+4. Check: `GET /api/maps/world-1815/presentation.json` has `flags`; `GET /api/maps/world-1815/flags.png?v=<sha256 of flags.png>`
+   answers 200 with `immutable`; a new match shows the flags.
+
+Without access to the volume: commit the package under `maps/world-1815/` and point `MBRG_MAPS` at `/app/maps/world-1815`
+(Coolify env) so the image carries it. Not done here: it puts GPL-3.0-derived data in the repository.
