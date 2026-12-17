@@ -29,8 +29,8 @@ shipped in a map package.
 
 - `world-countries`: `tools/build-map/data/world-countries/flags.json` maps all 193 faction codes to the catalogue keys
   in this folder; the packed atlas is `maps/world-countries/flags.png` (193 slots, 16 columns, 1024 x 546).
-- `world-1815`: historical c. 1815 flags (14 flags, 16 factions; sovereign states and empires with a documented, Public domain
-  or CC0 flag) live in their own catalogue `tools/build-map/data/flags-1815/` (see its `PROVENANCE.md`); the mapping is
+- `world-1815`: historical c. 1815 flags (15 flags, 17 factions; sovereign states and empires with a documented, Public domain
+  or CC0 flag, or a CC0 drawing of our own) live in their own catalogue `tools/build-map/data/flags-1815/` (see its `PROVENANCE.md`); the mapping is
   `flags.mapping` of `tools/build-map/data/world-1815/curation.json`. The map package itself is built on demand and
   served from the production volume.
 - `dev`, `spain-provinces` and `spain-municipios` remain flagless (no atlas, unchanged packages).

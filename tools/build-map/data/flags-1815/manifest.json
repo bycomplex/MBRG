@@ -6,8 +6,8 @@
     "height": 42,
     "fit": "contain, transparent padding, aspect preserved"
   },
-  "licenceAudit": "licence summary Public domain/CC0 AND no CC BY(-SA), GFDL, GPL or OGL category or template on any file (Commons API categories and templates)",
-  "count": 14,
+  "licenceAudit": "licence summary Public domain/CC0 AND no CC BY(-SA), GFDL, GPL or OGL category or template on any file (Commons API categories and templates); own-work flags (origin own-work) are drawn by build-catalogue.mjs and dedicated to CC0",
+  "count": 15,
   "flags": [
     {
       "key": "aut",
@@ -302,6 +302,26 @@
       "attribution": "DarkEvil",
       "sha256": "22b233991becf281ea4aad9ce09624aa98acc398581e0b0db7b6c4bed82591e8",
       "bytes": 516,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "esp",
+      "factions": [
+        "Spain"
+      ],
+      "name": "Spain (naval ensign of 1785)",
+      "file": "esp.png",
+      "period": "1785-1873",
+      "evidence": "Naval ensign created by the Real Decreto of 28 May 1785 (Carlos III): red-yellow-red horizontal bands in the proportion 1:2:1. Drawn without the arms, which only the Commons CC BY-SA file reproduces.",
+      "origin": "own-work",
+      "source": "own work",
+      "sourceFile": "build-catalogue.mjs (drawSpain1785)",
+      "licence": "CC0 (own work)",
+      "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "Own work (geometric drawing from the 1785 decree)",
+      "sha256": "c7c8a731074ee55bb9131616f34e743262d37183eb8885b2d68f80a61696a99e",
+      "bytes": 181,
       "width": 64,
       "height": 42
     }

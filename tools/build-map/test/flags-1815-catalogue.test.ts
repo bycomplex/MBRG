@@ -24,10 +24,11 @@ interface Entry {
   file: string;
   period: string;
   evidence: string;
+  origin?: 'own-work';
   source: string;
   sourceFile: string;
-  sourceSha1: string;
-  sourceTimestamp: string;
+  sourceSha1?: string;
+  sourceTimestamp?: string;
   licence: string;
   licenceUrl: string;
   attribution: string;
@@ -52,19 +53,27 @@ const parsed = parseCuration(curationBytes, 'curation.json');
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 describe('rule D8 the c. 1815 flag catalogue and its provenance', () => {
-  it('every entry is a Public domain or CC0 Commons file with source, period, documented use and SHA-256', () => {
-    expect(manifest.count).toBe(14);
-    expect(manifest.flags).toHaveLength(14);
+  it('every entry is a Public domain or CC0 Commons file (or CC0 own work) with source, period, documented use and SHA-256', () => {
+    expect(manifest.count).toBe(15);
+    expect(manifest.flags).toHaveLength(15);
     expect(manifest.licenceAudit).toContain('no CC BY(-SA), GFDL, GPL or OGL category or template');
     expect(manifest.source).toContain('Wikimedia Commons');
     expect(manifest.raster).toStrictEqual({ width: 64, height: 42, fit: 'contain, transparent padding, aspect preserved' });
     for (const entry of manifest.flags) {
       expect(entry.key, entry.name).toMatch(/^[a-z0-9][a-z0-9_-]*$/);
       expect(entry.file).toBe(`${entry.key}.png`);
-      expect(entry.source).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
-      expect(entry.sourceFile).toMatch(/^File:/);
-      expect(entry.sourceSha1, entry.key).toMatch(/^[0-9a-f]{40}$/);
-      expect(entry.licence, entry.key).toMatch(/^(Public domain|CC0)/);
+      if (entry.origin === 'own-work') {
+        // Drawn by build-catalogue.mjs from a documented decree: no third-party image, so no Commons source or attribution duty.
+        expect(entry.source, entry.key).toBe('own work');
+        expect(entry.sourceFile, entry.key).toContain('build-catalogue.mjs');
+        expect(entry.licence, entry.key).toBe('CC0 (own work)');
+        expect(entry.sourceSha1, entry.key).toBeUndefined();
+      } else {
+        expect(entry.source).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+        expect(entry.sourceFile).toMatch(/^File:/);
+        expect(entry.sourceSha1, entry.key).toMatch(/^[0-9a-f]{40}$/);
+        expect(entry.licence, entry.key).toMatch(/^(Public domain|CC0)/);
+      }
       expect(entry.licence).not.toMatch(/CC BY|OGL|GFDL|GPL/i);
       expect(entry.attribution.length, entry.key).toBeGreaterThan(0);
       expect(entry.period.length, entry.key).toBeGreaterThan(0);
@@ -73,10 +82,11 @@ describe('rule D8 the c. 1815 flag catalogue and its provenance', () => {
       expect(entry.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect([entry.width, entry.height]).toStrictEqual([64, 42]);
     }
-    expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(14);
+    expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(15);
+    expect(manifest.flags.filter((e) => e.origin === 'own-work').map((e) => e.key)).toStrictEqual(['esp']);
   });
 
-  it('the folder holds exactly the manifest, the provenance note, the builder script and the 14 rasters', () => {
+  it('the folder holds exactly the manifest, the provenance note, the builder script and the 15 rasters', () => {
     expect(readdirSync(catalogueDir).sort()).toStrictEqual(['PROVENANCE.md', 'build-catalogue.mjs', 'manifest.json', ...manifest.flags.map((e) => e.file)].sort());
   });
 
@@ -114,14 +124,14 @@ describe('the world-1815 curation in the repository', () => {
     const expected = new Map<string, string>();
     for (const entry of manifest.flags) for (const faction of entry.factions) expected.set(faction, entry.key);
     expect(new Map(mapping)).toStrictEqual(expected);
-    expect(mapping.size).toBe(16);
+    expect(mapping.size).toBe(17);
     // Sovereign states and empires only (D8): colonies, princely states and the Aboriginal groups stay flagless.
-    for (const flagless of ['Spain', 'Prussia', 'Switzerland', 'Japan', 'Goa', 'Cape Colony', 'Warlpiri', 'Dutch East Indies']) {
+    for (const flagless of ['Prussia', 'Switzerland', 'Japan', 'Goa', 'Cape Colony', 'Warlpiri', 'Dutch East Indies']) {
       expect(mapping.has(flagless), flagless).toBe(false);
     }
   });
 
-  it('packs deterministically into the 14-slot atlas that production receives (SHA-256 of flags.png)', () => {
+  it('packs deterministically into the 15-slot atlas that production receives (SHA-256 of flags.png)', () => {
     if (!parsed.ok || parsed.value.flags === undefined) throw new Error('curation flags missing');
     const mapping = parsed.value.flags.mapping;
     const seen = new Set<string>();
@@ -132,11 +142,11 @@ describe('the world-1815 curation in the repository', () => {
       .map((key) => ({ key, bytes: new Uint8Array(readFileSync(join(catalogueDir, `${key}.png`))) }));
     const packed = packFlagAtlas(sources, pngRgbaCodec);
     if (!packed.ok) throw new Error(JSON.stringify(packed.errors));
-    expect(packed.value.descriptor).toStrictEqual({ file: 'flags.png', width: 64, height: 42, columns: 14, count: 14, sha256: sha256(packed.value.bytes) });
-    expect(packed.value.descriptor.sha256).toBe('7694fabe36a8605d74325e527217cde77aefa7a6e946e3c80be752b691305e9a');
+    expect(packed.value.descriptor).toStrictEqual({ file: 'flags.png', width: 64, height: 42, columns: 15, count: 15, sha256: sha256(packed.value.bytes) });
+    expect(packed.value.descriptor.sha256).toBe('46592dc13a9f85f0c5a387d9560864edbd8f0fafcf33a725803133f1739dc24e');
     // First use in faction-key order: "Austrian Empire" first, "United States" last; the shared keys use one slot.
     expect(packed.value.slots.get('aut')).toBe(0);
-    expect(packed.value.slots.get('usa')).toBe(13);
-    expect(packed.value.slots.size).toBe(14);
+    expect(packed.value.slots.get('usa')).toBe(14);
+    expect(packed.value.slots.size).toBe(15);
   });
 });

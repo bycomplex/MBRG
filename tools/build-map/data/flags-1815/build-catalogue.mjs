@@ -7,8 +7,13 @@
 // API summary says "Public domain" because of an additional PD-old template on the old original), download
 // a raster of the SVG, fit it into a 64 x 42 RGBA cell (contain, aspect preserved, transparent padding, area-averaged
 // downscale) and record the SHA-256 of the committed PNG.
+//
+// OWN_ENTRIES are flags with no Public domain / CC0 file on Commons that are simple enough to draw ourselves (plain
+// geometry from a documented decree, no third-party image or artwork). They are drawn here and dedicated to CC0, so the
+// catalogue never needs an attribution or a share-alike licence. `--own-only` redraws just those and merges them into the
+// existing manifest without touching the network.
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -21,6 +26,7 @@ const CELL_W = 64;
 const CELL_H = 42;
 /** Categories and templates of a Commons file that mean a licence other than Public domain / CC0. */
 const NOT_FREE = /cc[- ]?by|cc[- ]?sa|gfdl|\bgpl\b|ogl|attribution|share ?alike|free art|copyrighted|fair use|non-?free/i;
+const OWN_ONLY = process.argv.includes('--own-only');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** key -> Commons file, faction keys of world-1815 (SUBJECTO) and the documented c. 1815 use. */
@@ -40,6 +46,47 @@ const ENTRIES = [
   { key: 'mar', file: 'Flag of Morocco (1666–1915).svg', name: 'Morocco', factions: ['Morocco'], period: '1666-1915', evidence: 'Plain red flag of Morocco under the Alaouite dynasty, 1666-1915.' },
   { key: 'mrt', file: 'Flag of the Maratha Empire.svg', name: 'Maratha Confederacy', factions: ['Maratha Confederacy'], period: '18th-19th century', evidence: 'Saffron swallow-tailed bhagwa jhenda, the Maratha flag.' },
 ];
+
+/** Flags drawn here (CC0 own work). `draw` returns the 64 x 42 RGBA cell. */
+const OWN_ENTRIES = [
+  {
+    key: 'esp',
+    name: 'Spain (naval ensign of 1785)',
+    factions: ['Spain'],
+    period: '1785-1873',
+    evidence:
+      'Naval ensign created by the Real Decreto of 28 May 1785 (Carlos III): red-yellow-red horizontal bands in the proportion 1:2:1. Drawn without the arms, which only the Commons CC BY-SA file reproduces.',
+    source: 'own work',
+    sourceFile: 'build-catalogue.mjs (drawSpain1785)',
+    licence: 'CC0 (own work)',
+    licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+    attribution: 'Own work (geometric drawing from the 1785 decree)',
+    draw: () => drawSpain1785(),
+  },
+];
+
+/** Red-yellow-red 1:2:1 bands, 63 x 42 inside the 64 x 42 cell (3:2 contain fit, one transparent column), anti-aliased band edges. */
+function drawSpain1785() {
+  const RED = [198, 11, 30];
+  const YEL = [255, 196, 0];
+  const flagW = 63;
+  const cell = new PNG({ width: CELL_W, height: CELL_H });
+  cell.data.fill(0);
+  const top = CELL_H / 4;
+  const bottom = (CELL_H * 3) / 4;
+  for (let y = 0; y < CELL_H; y++) {
+    const yellow = Math.max(0, Math.min(y + 1, bottom) - Math.max(y, top));
+    const colour = RED.map((red, i) => Math.round(red * (1 - yellow) + YEL[i] * yellow));
+    for (let x = 0; x < flagW; x++) {
+      const at = (y * CELL_W + x) * 4;
+      cell.data[at] = colour[0];
+      cell.data[at + 1] = colour[1];
+      cell.data[at + 2] = colour[2];
+      cell.data[at + 3] = 255;
+    }
+  }
+  return PNG.sync.write(cell);
+}
 
 async function api(params) {
   const url = 'https://commons.wikimedia.org/w/api.php?format=json&' + new URLSearchParams(params);
@@ -100,8 +147,9 @@ function downscale(png, w, h) {
   return out;
 }
 
-const manifest = [];
-for (const entry of ENTRIES) {
+const previous = OWN_ONLY ? JSON.parse(readFileSync(join(here, 'manifest.json'), 'utf8')) : undefined;
+const manifest = previous === undefined ? [] : previous.flags.filter((flag) => flag.origin !== 'own-work');
+for (const entry of OWN_ONLY ? [] : ENTRIES) {
   const title = 'File:' + entry.file;
   const info = await api({ action: 'query', prop: 'imageinfo|categories|templates', iiprop: 'url|size|sha1|timestamp|extmetadata', cllimit: 'max', tllimit: 'max', titles: title });
   const page = Object.values(info.query.pages)[0];
@@ -150,14 +198,37 @@ for (const entry of ENTRIES) {
   console.log(entry.key, licence, bytes.length);
   await sleep(1500);
 }
+for (const entry of OWN_ENTRIES) {
+  const bytes = entry.draw();
+  writeFileSync(join(here, entry.key + '.png'), bytes);
+  manifest.push({
+    key: entry.key,
+    factions: entry.factions,
+    name: entry.name,
+    file: entry.key + '.png',
+    period: entry.period,
+    evidence: entry.evidence,
+    origin: 'own-work',
+    source: entry.source,
+    sourceFile: entry.sourceFile,
+    licence: entry.licence,
+    licenceUrl: entry.licenceUrl,
+    attribution: entry.attribution,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    bytes: bytes.length,
+    width: CELL_W,
+    height: CELL_H,
+  });
+  console.log(entry.key, entry.licence, bytes.length);
+}
 writeFileSync(
   join(here, 'manifest.json'),
   JSON.stringify(
     {
-      generated: new Date().toISOString().slice(0, 10),
+      generated: previous?.generated ?? new Date().toISOString().slice(0, 10),
       source: 'Wikimedia Commons (https://commons.wikimedia.org/); licence metadata from the Commons API',
       raster: { width: CELL_W, height: CELL_H, fit: 'contain, transparent padding, aspect preserved' },
-      licenceAudit: 'licence summary Public domain/CC0 AND no CC BY(-SA), GFDL, GPL or OGL category or template on any file (Commons API categories and templates)',
+      licenceAudit: 'licence summary Public domain/CC0 AND no CC BY(-SA), GFDL, GPL or OGL category or template on any file (Commons API categories and templates); own-work flags (origin own-work) are drawn by build-catalogue.mjs and dedicated to CC0',
       count: manifest.length,
       flags: manifest,
     },
