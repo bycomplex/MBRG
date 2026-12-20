@@ -1,5 +1,5 @@
 # Spec 051 — Flag Licences and Credits for Public Community Maps
-Status: draft (open decisions D1–D5 answered by the user on 2026-12-20; awaiting final spec approval)
+Status: approved (2026-12-20, user: "aprueba"; decisions D1–D5 answered 2026-12-20)
 Tier: Full SDD (touches shared provenance validation, server publication gates, persistence, admin moderation/takedown, and the viewer credits UI).
 Ids: FR-928..FR-951, NFR-270..NFR-278.
 
