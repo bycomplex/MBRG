@@ -168,3 +168,30 @@ export function loadMapPreview(source: MapSource, net: PlayNet, priority = false
   cache.set(key, promise);
   return promise;
 }
+
+const ownCache = new Map<string, Promise<MapPreviewResult>>();
+
+/** Loads and caches the thumbnail of an owner's private map (`GET /account/maps/:id/files/...`). */
+export function loadOwnMapPreview(mapId: string, version: number, net: PlayNet): Promise<MapPreviewResult> {
+  const key = `own:${mapId}:${version}`;
+  const existing = ownCache.get(key);
+  if (existing !== undefined) return existing;
+  const promise = (async (): Promise<MapPreviewResult> => {
+    const data = await net.ownMapPreviewData(mapId);
+    if (data === undefined) return { url: undefined, counts: undefined };
+    const parsed = parseThumbnailMap(data.mapJson);
+    if (parsed === undefined) return { url: undefined, counts: undefined };
+    await yieldMain();
+    const lookup = buildThumbnailColors(parsed);
+    await yieldMain();
+    const sampled = await decodeIdsToRgba(data.idsBlob);
+    if (sampled === undefined) return { url: undefined, counts: parsed.counts };
+    await yieldMain();
+    const raster = rasterizeThumbnail(sampled.rgba, sampled.width, sampled.height, lookup);
+    if (raster === undefined) return { url: undefined, counts: parsed.counts };
+    const url = await encodeRgbaToUrl(raster.width, raster.height, raster.rgba);
+    return { url, counts: parsed.counts };
+  })().catch((): MapPreviewResult => ({ url: undefined, counts: undefined }));
+  ownCache.set(key, promise);
+  return promise;
+}

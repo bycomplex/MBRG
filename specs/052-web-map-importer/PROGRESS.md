@@ -202,3 +202,10 @@
 - Tests: new `web/import-errors` (4, walking every error kind of importer, protocol `ERROR_ORDER`, browser-prepare, package check `VALIDATION_KIND_ORDER`/`PRESENTATION_KIND_ORDER`/`ID_IMAGE_KIND_ORDER`, `UPLOAD_FRAME_ITEMS`, `JobFailure`, and `ViewerWarning`, plus regression asserting existing `live-text` viewer error strings are unchanged); ran `npm run typecheck` and `web/{play-net,package,strings-language,build-output,import-errors,importer-bundle}`, `map/importer-errors` (7 files, 80 tests): green.
 - Untested: real browser upload and screenshots (T3.10); "Mis mapas" & Create Match UI (T3.8).
 - Next: T3.8 "Mis mapas" (list, delete with confirmation, pending edit + discard, empty state) & Create Match (own maps above predefined atlas, private lobby `Solo con enlace`).
+
+## 2026-12-22 — M3 T3.8 "Mis mapas" and Create Match
+- Branch `feat/052-m3-ui`. Added `?maps` route in `core/live-address.ts` and `ui/enter.ts` (lazy-loaded `ui/my-maps.ts` from `ui/entry.ts`), `ui/my-maps.ts`, `ui/my-maps-style.ts`, `loadOwnMapPreview` in `ui/map-thumbnails.ts`, "Mis mapas" item in `ui/account-control.ts` (only when `config.userMaps === true`), own-maps section above predefined atlas in `ui/play-create.ts` (with disabled pending-edit cards + `Descartar`, `createOnOwnMap`, and `?create=1&map=<id>` preselection), and `Solo con enlace` private lobby state in `ui/play-lobby.ts` + `ui/live-panel-style.ts`.
+- Delete confirmation in "Mis mapas" explains that running and finished matches keep working while new matches are blocked. When `userMaps` is absent/off or signed out, Start, Create Match and the account menu stay unchanged.
+- Tests: new `web/my-maps-ui` (5); ran `npm run typecheck` and `web/{start-screen,play-entry,play-session,map-thumbnail,account-ui,spec-046-ui,landing,strings-language,play-shell,my-maps-ui,importer-bundle}` (11 files, 155 tests): green.
+- Untested: browser rendering and screenshots (T3.10); browser perf benchmark (T3.9).
+- Next: T3.9 `apps/web/scripts/import-perf.ts` using bot's `puppeteer-core` + Chrome on production build (5 runs of 1,000-unit 2,048 px reference import).

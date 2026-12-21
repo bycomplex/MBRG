@@ -20,6 +20,8 @@ export type SceneChoice =
   | { kind: 'create' }
   /** Browser map importer wizard (spec 052 FR-957): `?import=1` or `?import=<userMapId>` for re-import. */
   | { kind: 'import'; mapId?: string }
+  /** Owner's private maps screen ("Mis mapas", spec 052 FR-975): `?maps=1` or `?maps`. */
+  | { kind: 'maps' }
   /** Spec 038: the screenshot mode of the bot; `request` is absent when the address is not a valid capture address. */
   | { kind: 'capture'; request: CaptureRequest | undefined }
   | { kind: 'message'; error: SceneMessage };
@@ -52,6 +54,7 @@ export function chooseScene(search: string, dev: boolean): SceneChoice {
     const raw = params.get('import') ?? '';
     return isUserMapId(raw) ? { kind: 'import', mapId: raw } : { kind: 'import' };
   }
+  if (params.has('maps') && !params.has('seed')) return { kind: 'maps' };
   if (params.has('start') && !params.has('seed')) return { kind: 'start' };
   if (params.has('seed')) return dev ? { kind: 'debug' } : { kind: 'message', error: 'need-match' };
   return { kind: 'start' };

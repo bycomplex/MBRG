@@ -12,6 +12,7 @@ void enter(window.location.search, import.meta.env.DEV, {
   start: showStart,
   create: showCreate,
   importMap: (mapId) => import('./import-main').then((m) => m.showImport(mapId)),
+  maps: () => import('./my-maps').then((m) => m.showMyMaps()),
   message: showMessage,
   capture: startCapture,
 });

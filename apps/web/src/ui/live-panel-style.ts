@@ -232,6 +232,7 @@ export const PANEL_CSS = `${pageCss()}
 .hud-lobby-colhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .hud-lobby-coltitle { font: 600 12px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.14em; color: var(--hud-gilt); }
 .hud-lobby-colhint { font: italic 12px/1.2 var(--hud-body, Spectral, Georgia, serif); color: var(--hud-muted); }
+.hud-lobby-colhint.private { font-style: normal; font-weight: 600; color: var(--hud-gilt); padding: 2px 8px; background: var(--hud-umber); border: 1px solid var(--hud-gilt-dim); }
 .hud-lobby-players { padding-right: 16px; border-right: 1px solid var(--hud-wood2); }
 .hud-lobby-share { display: flex; flex-direction: column; gap: 10px; }
 .hud-lobby-share .hud-share,

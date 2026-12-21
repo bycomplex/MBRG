@@ -36,7 +36,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
 - [x] **T3.7 Conversion, preview, errors, upload.** `medium-ui`. FR-961, FR-962, FR-966
   - Done when: a test walks every error kind of importer, protocol and package check and finds a Spanish text; notices show before upload.
   - Run: `web/{play-net,package}`, **[hand]** `web/{strings-language,build-output}`, `map/importer-errors`. Regression: texts of the existing viewer errors are unchanged.
-- [ ] **T3.8 "Mis mapas" and Create Match.** `medium-ui`. FR-954, FR-973, FR-975
+- [x] **T3.8 "Mis mapas" and Create Match.** `medium-ui`. FR-954, FR-973, FR-975
   - List, delete, pending notice with discard, creation, shareable link.
   - Run: `web/{start-screen,play-entry,play-session,map-thumbnail,account-ui,spec-046-ui}`, **[hand]** `web/{landing,strings-language}`. Regression: with `userMaps` absent, or signed out, the screens are the ones of today.
 - [ ] **T3.9 Measure NFR-285 (browser).** `medium-general`

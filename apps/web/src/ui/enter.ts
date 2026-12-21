@@ -15,6 +15,8 @@ export interface EnterActions {
   create(): void;
   /** The browser map importer wizard (spec 052 FR-957), lazy-loaded so first load stays free of the importer. */
   importMap?: (mapId?: string) => void | Promise<void>;
+  /** The owner's private maps list ("Mis mapas", spec 052 FR-975). */
+  maps?: () => void | Promise<void>;
   message(text: string): void;
   /** Spec 038: the bot's screenshot mode; no request: the address is not a valid capture address. */
   capture(request: CaptureRequest | undefined): void;
@@ -27,6 +29,10 @@ export async function enter(search: string, dev: boolean, actions: EnterActions)
   if (choice.kind === 'create') return actions.create();
   if (choice.kind === 'import') {
     await actions.importMap?.(choice.mapId);
+    return;
+  }
+  if (choice.kind === 'maps') {
+    await actions.maps?.();
     return;
   }
   if (choice.kind === 'start') return actions.start();

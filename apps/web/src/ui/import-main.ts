@@ -71,7 +71,7 @@ export function showImport(reimportMapId?: string): void {
   const topbar = h('header', 'create-topbar', page);
   const topLeft = h('div', 'create-topbar-left', topbar);
   const backLink = h('a', 'create-back', topLeft) as HTMLAnchorElement;
-  backLink.setAttribute('href', '?start=1');
+  backLink.setAttribute('href', '?maps=1');
   backLink.textContent = STRINGS.importBackMaps;
   h('h1', 'create-heading', topLeft).textContent = titleText;
 
