@@ -75,3 +75,10 @@
 - Untested: the host figures (4 cores, 7.7 GB, ~60 MB server container) are taken after the deploy, with the same script and its free memory; the Coolify limits are not known from here.
 - Tests: `server/hand-run-script` and the scans (`http-purity`, `server-log-scan`, `service-seam`, `service-steps`, `core-purity`, `token-scan`; 7 files, 75 tests) green; `tsc` of the server projects green (the script is in the server `include`).
 - Next: T1.9 runbook, lessons, handover.
+
+## 2026-12-21 — M1 T1.9 Runbook, lessons, handover
+- Branch `feat/052-m1-storage`. `docs/deployment.md` gains "Private maps: users' own maps (spec 052)" (before "The Discord bot", so the "Adding a map" tail the importer tests read is untouched): the switch and its needs, the 14 variables with defaults, the volume layout, disk (5 GiB cap, 1x the database free for the `.pre-v8` copy) and memory (validator heap 384 MB), the measured times, the deploy check, deletion of `<db>.pre-v8` after 7 days, the three-step rollback (switch off, fix forward, `user_version = 7` only before the switch was ever on), upload time versus Traefik's 60 s, and the closed log events. `docs/lessons/server.md` gets a section for M1; `MEMORY.md` (4.2 KB) and `docs/board.md` updated.
+- Tests: [hand] `map/importer-docs`, `map/importer-tiling-proofs` (2 files, 19 tests) green.
+- Not claimed in the runbook because not measured: the validator's resident memory on the host (only the heap cap is known) and the time of `VACUUM INTO` on the production file.
+- M1 state: T1.1-T1.9 done, branch pushed, PR open against `main`, NOT merged (the merge deploys and migrates production). `MBRG_USER_MAPS` stays off. Next: review by another model family; after approval, the user decides the merge and runs the deploy check; then M2 (matches on private maps).
+- Handover: branch `feat/052-m1-storage`; last task commit is T1.9; nothing pending in this branch except review findings.

@@ -56,7 +56,7 @@ Measured here (Ryzen 3 3100, Node 24, repo decoder and checks), one child proces
   - `apps/server/scripts/validator-perf.ts`: 20 uploads in sequence, 1,000 territories.
   - Done when: median <= 2 s and p95 <= 5 s here; the listing p95 <= 200 ms with 10 maps. The host figure and its free memory are taken after the deploy.
   - Run: **[hand]** `server/hand-run-script`. Regression: none (no product code).
-- [ ] **T1.9 Runbook, lessons, handover.** `medium-general`
+- [x] **T1.9 Runbook, lessons, handover.** `medium-general`
   - `docs/deployment.md`: variables, volume, rollback, deletion of the copy, needed disk (5 GiB) and memory.
   - Run: **[hand]** `map/{importer-docs,importer-tiling-proofs}` (they read `docs/`).
 
