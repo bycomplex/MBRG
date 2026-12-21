@@ -15,8 +15,11 @@ import type { ErrorReply } from '@mbrg/protocol';
 export const MAX_BODY_BYTES = 4096;
 
 export type BodyParse = { readonly kind: 'body'; readonly value: Record<string, unknown> } | { readonly kind: 'error'; readonly error: ErrorReply };
-/** The result of reading a request body; `aborted` means the client went away (nothing can be answered). */
-export type BodyRead = BodyParse | { readonly kind: 'aborted' };
+/**
+ * The result of reading a request body; `aborted` means the client went away (nothing can be answered); `timeout` (spec 052:
+ * the reader has its own timer now, the listener's is longer) means the body did not arrive in time: the pipeline answers 408.
+ */
+export type BodyRead = BodyParse | { readonly kind: 'aborted' } | { readonly kind: 'timeout' };
 
 const invalidBody = (): BodyParse => ({ kind: 'error', error: errorReply('invalid-request', ['body']) });
 
@@ -105,17 +108,23 @@ export function unreadLargeBody(req: IncomingMessage): boolean {
   return declared === undefined ? req.headers['transfer-encoding'] !== undefined : declared > MAX_BODY_BYTES;
 }
 
-type BytesRead = { readonly kind: 'bytes'; readonly bytes: Buffer } | { readonly kind: 'too-large' } | { readonly kind: 'aborted' };
+type BytesRead = { readonly kind: 'bytes'; readonly bytes: Buffer } | { readonly kind: 'too-large' } | { readonly kind: 'aborted' } | { readonly kind: 'timeout' };
 
-/** Counts the bytes as they arrive; resolves once, at the end, at the limit (the rest is not buffered), or when the client leaves. */
-function readBytes(req: IncomingMessage): Promise<BytesRead> {
+/**
+ * Counts the bytes as they arrive; resolves once, at the end, at the limit (the rest is not buffered), when the client leaves,
+ * or, when `timeoutMs` is given, when that long has passed without the end (spec 052: the listener's own request timeout is 65 s
+ * for the uploads, so the 30 s of a normal body is kept here).
+ */
+function readBytes(req: IncomingMessage, timeoutMs?: number): Promise<BytesRead> {
   return new Promise<BytesRead>((resolve) => {
     const chunks: Buffer[] = [];
     let total = 0;
     let done = false;
+    const timer = timeoutMs === undefined ? undefined : setTimeout(() => finish({ kind: 'timeout' }), timeoutMs);
     const finish = (result: BytesRead): void => {
       if (done) return;
       done = true;
+      if (timer !== undefined) clearTimeout(timer);
       chunks.length = 0;
       resolve(result);
     };
@@ -135,8 +144,8 @@ function readBytes(req: IncomingMessage): Promise<BytesRead> {
 }
 
 /** Reads the body of a route that takes one: at most 4,096 bytes, then UTF-8, JSON, an object. */
-export async function readBody(req: IncomingMessage): Promise<BodyRead> {
-  const read = await readBytes(req);
+export async function readBody(req: IncomingMessage, timeoutMs?: number): Promise<BodyRead> {
+  const read = await readBytes(req, timeoutMs);
   if (read.kind === 'bytes') return parseBodyBytes(read.bytes);
   return read.kind === 'too-large' ? { kind: 'error', error: errorReply('too-large') } : read;
 }
@@ -145,9 +154,81 @@ export async function readBody(req: IncomingMessage): Promise<BodyRead> {
  * A route that takes no body: a body over 4,096 bytes is `too-large` all the same (counted, never kept); a small one is read and
  * ignored (the request is answered as if it had none). Only the client leaving is `aborted`.
  */
-export async function discardBody(req: IncomingMessage): Promise<{ readonly kind: 'ignored' } | { readonly kind: 'error'; readonly error: ErrorReply } | { readonly kind: 'aborted' }> {
+export async function discardBody(req: IncomingMessage, timeoutMs?: number): Promise<{ readonly kind: 'ignored' } | { readonly kind: 'error'; readonly error: ErrorReply } | { readonly kind: 'aborted' } | { readonly kind: 'timeout' }> {
   if (!carriesBody(req)) return { kind: 'ignored' };
-  const read = await readBytes(req);
+  const read = await readBytes(req, timeoutMs);
   if (read.kind === 'bytes') return { kind: 'ignored' };
   return read.kind === 'too-large' ? { kind: 'error', error: errorReply('too-large') } : read;
+}
+
+// Spec 052 FR-963, FR-967: the body of an upload is not parsed here. It goes, chunk by chunk, to a sink the route opened after
+// every refusal that needs no body byte; the reader counts, waits for the sink (the request is paused meanwhile, so a slow
+// disk slows the client instead of filling memory), and gives up at the total time.
+
+/** Where an upload's bytes go (the service's staging file). The pipeline calls `abort` when the request ends in any way. */
+export interface UploadSink {
+  /** One chunk, in order. An error reply refuses the upload now (for example a bad frame or a full disk); a throw is a 500. */
+  write(chunk: Uint8Array): Promise<ErrorReply | undefined>;
+  /** Every byte arrived. An error reply refuses the upload. */
+  end(): Promise<ErrorReply | undefined>;
+  /**
+   * The request is over, whatever happened: remove what was staged and give back what was reserved. Idempotent, and called
+   * even after a success (a sink that handed its file over makes it a no-op). May run while a `write` is still pending.
+   */
+  abort(): void;
+}
+
+export type UploadRead = { readonly kind: 'done' } | { readonly kind: 'error'; readonly error: ErrorReply } | { readonly kind: 'aborted' } | { readonly kind: 'timeout' };
+
+/**
+ * Streams the body of an upload to `sink`. `declared` is the `Content-Length` the pipeline already checked against the cap; more
+ * bytes than that are `too-large` (the parser of Node does not deliver them, this is the second guard). `timeoutMs` is the total
+ * time for the whole body.
+ */
+export function readUpload(req: IncomingMessage, sink: UploadSink, declared: number, timeoutMs: number): Promise<UploadRead> {
+  return new Promise<UploadRead>((resolve, reject) => {
+    let done = false;
+    const finish = (result: UploadRead): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    // The sink threw: that is not the client's doing, so it reaches the pipeline as an exception (a 500, logged closed).
+    const fail = (error: unknown): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      reject(error instanceof Error ? error : new Error('upload sink failed'));
+    };
+    const timer = setTimeout(() => finish({ kind: 'timeout' }), timeoutMs);
+    const pump = async (): Promise<void> => {
+      let total = 0;
+      let reading = true;
+      try {
+        for await (const chunk of req as AsyncIterable<Buffer>) {
+          if (done) return;
+          total += chunk.length;
+          if (total > declared) return finish({ kind: 'error', error: errorReply('too-large') });
+          reading = false;
+          const refusal = await sink.write(chunk);
+          reading = true;
+          if (refusal !== undefined) return finish({ kind: 'error', error: refusal });
+        }
+      } catch (error) {
+        // A failure while the sink was working is the sink's; one while the request was read is the client leaving.
+        return reading ? finish({ kind: 'aborted' }) : fail(error);
+      }
+      if (done) return;
+      // The iterator also ends when the client left half way: a body shorter than declared never completed.
+      if (total !== declared) return finish({ kind: 'aborted' });
+      try {
+        const refusal = await sink.end();
+        finish(refusal === undefined ? { kind: 'done' } : { kind: 'error', error: refusal });
+      } catch (error) {
+        fail(error);
+      }
+    };
+    void pump();
+  });
 }

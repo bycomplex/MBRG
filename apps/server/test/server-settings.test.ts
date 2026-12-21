@@ -116,7 +116,7 @@ describe('server settings: variables and defaults', () => {
   });
 
   it('server settings (C4): the connection options and the shutdown grace period are fixed values', () => {
-    expect(CONNECTION_OPTIONS).toStrictEqual({ maxHeaderSize: 8192, headersTimeout: 10_000, requestTimeout: 30_000, keepAliveTimeout: 5_000 });
+    expect(CONNECTION_OPTIONS).toStrictEqual({ maxHeaderSize: 8192, headersTimeout: 10_000, requestTimeout: 65_000, keepAliveTimeout: 5_000 });
     expect(SHUTDOWN_GRACE_MS).toBe(5_000);
     expect(Object.isFrozen(CONNECTION_OPTIONS)).toBe(true);
     expect(Object.isFrozen(DEFAULT_LIMITS)).toBe(true);

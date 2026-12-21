@@ -200,11 +200,16 @@ export const DEFAULT_USER_MAPS: Omit<UserMapsSettings, 'directory'> = Object.fre
 export const USER_MAPS_FOLDER = 'user-maps';
 /** An upload has this long in total (FR-967); the listener's request timeout is this plus 5 s. A fixed value, not a setting. */
 export const UPLOAD_TIMEOUT_MS = 60_000;
+/** A normal body (at most 4,096 bytes) has this long: the reader's own timer, since the listener's is longer for uploads (spec 052). */
+export const BODY_TIMEOUT_MS = 30_000;
 /** Staging files older than this are swept (FR-967); also fixed. */
 export const STAGING_MAX_AGE_MS = 3_600_000;
 
-/** Connection hardening of the listener (plan PD21, C4): fixed values, not settings. */
-export const CONNECTION_OPTIONS = Object.freeze({ maxHeaderSize: 8192, headersTimeout: 10_000, requestTimeout: 30_000, keepAliveTimeout: 5_000 });
+/**
+ * Connection hardening of the listener (plan PD21, C4): fixed values, not settings. Spec 052: `requestTimeout` is 65 s so an upload can
+ * last 60 s; a normal body keeps its 30 s with the reader's own timer (`BODY_TIMEOUT_MS`), and the headers keep their 10 s.
+ */
+export const CONNECTION_OPTIONS = Object.freeze({ maxHeaderSize: 8192, headersTimeout: 10_000, requestTimeout: UPLOAD_TIMEOUT_MS + 5_000, keepAliveTimeout: 5_000 });
 /** How long a shutdown waits for requests in flight (plan 18.8, C4). */
 export const SHUTDOWN_GRACE_MS = 5_000;
 

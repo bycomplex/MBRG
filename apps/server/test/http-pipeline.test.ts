@@ -459,9 +459,9 @@ describe('http pipeline: failures, headers and options', () => {
 
   it('NFR-52 (network) the server options read back as in the plan, and a header block over 8,192 bytes is refused', async () => {
     const h = await startServer();
-    expect(CONNECTION_OPTIONS).toStrictEqual({ maxHeaderSize: 8192, headersTimeout: 10_000, requestTimeout: 30_000, keepAliveTimeout: 5_000 });
+    expect(CONNECTION_OPTIONS).toStrictEqual({ maxHeaderSize: 8192, headersTimeout: 10_000, requestTimeout: 65_000, keepAliveTimeout: 5_000 });
     expect(h.server.headersTimeout).toBe(10_000);
-    expect(h.server.requestTimeout).toBe(30_000);
+    expect(h.server.requestTimeout).toBe(65_000);
     expect(h.server.keepAliveTimeout).toBe(5_000);
     const under = await raw(h.port, [head('GET', '/ping', { 'x-fill': 'a'.repeat(7000), connection: 'close' })]);
     expect(under.status).toBe(200);
@@ -470,7 +470,7 @@ describe('http pipeline: failures, headers and options', () => {
   });
 
   it('FR-260 (option keys) the option keys of createServer are pinned and name no seed source', () => {
-    expect([...SERVER_OPTION_KEYS].sort()).toStrictEqual(['accounts', 'clock', 'log', 'routes', 'service', 'settings', 'streams']);
+    expect([...SERVER_OPTION_KEYS].sort()).toStrictEqual(['accounts', 'clock', 'log', 'routes', 'service', 'settings', 'streams', 'timeouts']);
     for (const key of SERVER_OPTION_KEYS) expect(key).not.toMatch(/seed|random|secret/i);
   });
 });

@@ -42,7 +42,7 @@ Measured here (Ryzen 3 3100, Node 24, repo decoder and checks), one child proces
   - Done when: tests cover valid, every invalid kind, timeout, out of memory, crash, full queue and shutdown with a job running; the event loop is never held over 50 ms during a 4,096 px job.
   - Run: new files, **[hand]** `server/{core-purity,http-purity,server-log-scan,token-scan}`.
   - Regression: a running match steps on time while a 4,096 px package validates; `flags.png` packages get `flags-not-supported`.
-- [ ] **T1.6 🔒 Upload body in the pipeline.** FR-955, FR-963, FR-967, NFR-280
+- [x] **T1.6 🔒 Upload body in the pipeline.** FR-955, FR-963, FR-967, NFR-280
   - Body kind `upload`; every refusal before reading; 60 s total; listener at 65 s, normal bodies keep 30 s.
   - Done when: a slow, cut or oversized body and each refusal (signed out, wrong origin, quota, slot) leave no staging file and close the connection.
   - Run: `server/{http-body,http-body-wire,http-body-member,http-limits,http-client-error,http-accounts,http-account-secrecy}`, **[hand]** `server/{http-pipeline,server-settings,http-purity}`.

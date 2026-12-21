@@ -60,6 +60,8 @@ export interface ServerHarnessOptions {
   readonly trustedProxyHops?: number;
   /** Called after each logged event is recorded (it may throw: a failing sink). */
   readonly onLog?: (event: LogEvent) => void;
+  /** Spec 052: the body and upload timers of the pipeline (default 30 s and 60 s); a test of a timer shortens them. */
+  readonly timeouts?: { readonly body?: number; readonly upload?: number };
 }
 
 export interface ServerHarness {
@@ -208,7 +210,7 @@ export async function startServer(options: ServerHarnessOptions = {}): Promise<S
   const routes = (options.routes ?? testRoutes)(service, settings, accounts);
   const scheduler = fakeScheduler(base.clock);
   const streams = createStreamHub({ service, scheduler, clock: base.clock });
-  const server = createServer({ service, settings, clock: base.clock, streams, accounts, log, routes });
+  const server = createServer({ service, settings, clock: base.clock, streams, accounts, log, routes, ...(options.timeouts === undefined ? {} : { timeouts: options.timeouts }) });
   const sockets = new Set<Socket>();
   server.on('connection', (socket: Socket) => {
     sockets.add(socket);

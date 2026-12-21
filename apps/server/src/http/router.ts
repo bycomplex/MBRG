@@ -17,6 +17,7 @@ import { MAP_FILE_NAMES } from '@mbrg/protocol';
 import type { ErrorReply } from '@mbrg/protocol';
 import { FLAG_FILE_NAMES } from '@mbrg/shared';
 import type { Session } from '../service/accounts';
+import type { UploadSink } from './body';
 import type { Identity } from './identity';
 import type { LimitKey } from './limits';
 
@@ -49,7 +50,12 @@ export interface RouteContext {
   readonly sessionFailed: boolean;
   /** The raw `Cookie` header (the account routes read the pending and session cookies from it). */
   readonly cookies: string | undefined;
+  /** Spec 052: the sink of an `upload` route once its whole body arrived (what `openUpload` returned); undefined before that and elsewhere. */
+  readonly upload?: UploadSink;
 }
+
+/** What a route's `openUpload` answers: where the body goes, or the refusal (given before any body byte is read). */
+export type UploadOpening = { readonly kind: 'sink'; readonly sink: UploadSink } | { readonly kind: 'error'; readonly error: ErrorReply };
 
 /** What a route decides: an encoded success, or an error reply (status by `status.ts`, body by the protocol encoder). */
 export type Reply =
@@ -74,8 +80,17 @@ export interface Route {
   readonly method: RouteMethod;
   /** Literal segments and `:name` parameters, for example `/matches/:id/advance`. */
   readonly path: string;
-  /** `object`: the body is read (at most 4,096 bytes) and must be a JSON object; `none`: it is not read. */
-  readonly body: 'none' | 'object';
+  /**
+   * `object`: the body is read (at most 4,096 bytes) and must be a JSON object; `none`: it is not read; `upload` (spec 052): a
+   * binary body of a declared length up to `maxUploadBytes`, streamed to the sink `openUpload` returns, after `checkQuery`,
+   * `shape`, the origin rule, `authorize` and `playerLimit` have all answered (every refusal before a body byte is read, and
+   * the connection is closed when one is given).
+   */
+  readonly body: 'none' | 'object' | 'upload';
+  /** An `upload` route: the longest body it takes, in bytes. `Content-Length` is required; a longer one is `too-large`. */
+  readonly maxUploadBytes?: number;
+  /** An `upload` route: opens the sink after the checks above (a refusal here is also before any body byte). */
+  openUpload?(ctx: RouteContext, declared: number): UploadOpening | Promise<UploadOpening>;
   /** An event-stream route: the pipeline takes an open-stream place at stage 1 and hands it to the hub (FR-299 (b)). */
   readonly stream?: true;
   /** Names the path parameter holding the match id when the token may be that match's host token (advance only, PD16). Same as `matchParam` with `holders: ['host']`. */
@@ -128,6 +143,9 @@ const segmentsOf = (path: string): string[] => path.slice(1).split('/');
 export function createRouter<R extends Route>(routes: readonly R[]): Router<R> {
   const compiled = routes.map((route) => {
     if (!route.path.startsWith('/')) throw new RangeError('a route path starts with /');
+    if (route.body === 'upload' && (route.maxUploadBytes === undefined || route.openUpload === undefined || route.method !== 'POST')) {
+      throw new RangeError('an upload route is a POST with a size cap and a sink');
+    }
     return { route, segments: segmentsOf(route.path) };
   });
   const seen = new Set<string>();
