@@ -17,7 +17,7 @@ Measured here (Ryzen 3 3100, Node 24, repo decoder and checks), one child proces
 - `MBRG_LIMIT_UPLOAD` **6** per minute per account and per source: rejected uploads use no daily quota, so this bounds abuse.
 
 ## Tasks
-- [ ] **T1.1 🔒 Move the PNG decoder and package check to `shared`.** FR-964, NFR-283
+- [x] **T1.1 🔒 Move the PNG decoder and package check to `shared`.** FR-964, NFR-283
   - Decoder for RGB (ids) and RGBA (flags), bounded inflate, maximum side checked before inflating. Re-exports in `apps/web`.
   - Done when: a 1 KB file that declares 30,000 px or inflates past its size is refused before any large allocation.
   - Run: `web/{png,package,capture-load,live-runner,label-input,regions,scene}`, `shared/{id-image,flag-atlas}`, **[hand]** `shared/{package-purity,package-language,no-regression}`, `web/{purity,libraries,no-regression}`, `map/{builder-purity,libraries}`.

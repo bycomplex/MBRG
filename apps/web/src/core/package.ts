@@ -1,6 +1,6 @@
 // Map package reading and checks (FR-132, FR-133). Pure: texts and bytes come in, the inflate step is injected.
-import { checkIdImage, checkPresentation, validateMap } from '@mbrg/shared';
-import type { IdImageError, PresentationError, Result, ValidationError } from '@mbrg/shared';
+import { checkPackage } from '@mbrg/shared';
+import type { PackageError, Result } from '@mbrg/shared';
 import { decodeIdPng } from './png';
 import type { Inflate, InvalidPng } from './png';
 import { fillTemplate, STRINGS } from './strings';
@@ -15,7 +15,7 @@ export type ReadError =
   | { kind: 'read-failed'; artifact: Artifact };
 
 /** Any error that stops the viewer before drawing (FR-133). */
-export type PackageError = ValidationError | PresentationError | IdImageError;
+export type { PackageError };
 
 export interface PackageData {
   /** Parsed JSON, still unchecked: `checkPackage` must pass before it is used. */
@@ -54,27 +54,8 @@ export async function parsePackage(files: PackageFiles, inflate: Inflate): Promi
   };
 }
 
-/**
- * Map validation, then the presentation check, then the id image check (FR-133).
- * An invalid map is reported alone (the other two checks start from a valid map);
- * otherwise the presentation errors come first and the image errors after them.
- */
-export function checkPackage(
-  map: unknown,
-  presentation: unknown,
-  width: number,
-  height: number,
-  values: ArrayLike<number>,
-): PackageError[] {
-  const m = validateMap(map);
-  if (!m.ok) return m.errors;
-  const errors: PackageError[] = [];
-  const p = checkPresentation(map, presentation);
-  if (!p.ok) errors.push(...p.errors);
-  const i = checkIdImage(map, width, height, values);
-  if (!i.ok) errors.push(...i.errors);
-  return errors;
-}
+/** Map validation, presentation check, id image check (FR-133): moved to `@mbrg/shared` (spec 052 T1.1). */
+export { checkPackage };
 
 /** The Spanish message of FR-133: how many errors and the kind of the first one. */
 export function packageErrorMessage(errors: readonly { kind: string }[]): string {

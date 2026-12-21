@@ -15,10 +15,33 @@ export type FetchLike = (url: string) => Promise<{
   arrayBuffer(): Promise<ArrayBuffer>;
 }>;
 
-/** Inflates a zlib stream with the platform decompressor (browsers and Node 24 have it). */
-export async function inflateStream(zlib: Uint8Array): Promise<Uint8Array> {
+/**
+ * Inflates a zlib stream with the platform decompressor (browsers and Node 24 have it). `maxOutput` bounds the result: the
+ * stream is cancelled and the call rejects as soon as it would produce more (spec 052 T1.1), so a small hostile file never
+ * allocates a large one.
+ */
+export async function inflateStream(zlib: Uint8Array, maxOutput = Infinity): Promise<Uint8Array> {
   const stream = new Blob([zlib as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = stream.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > maxOutput) {
+      await reader.cancel();
+      throw new RangeError('inflated data exceeds the bound');
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
 }
 
 async function readText(fetchImpl: FetchLike, url: string, artifact: Artifact): Promise<Result<string, ReadError>> {
