@@ -1,5 +1,5 @@
 # Tasks 052 — Web Map Importer
-Plan: `plan.md`. Spec: `spec.md` (approved). Status: draft 2026-12-21, awaiting approval. 35 tasks; read only the active milestone's file.
+Plan: `plan.md`. Spec: `spec.md` (approved). Status: approved 2026-12-21. 35 tasks; read only the active milestone's file.
 
 | Milestone | File | Tasks | Implementer | Reviewer |
 |---|---|---|---|---|
