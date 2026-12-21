@@ -22,7 +22,7 @@ import {
   PREDICTION_KINDS,
   PREDICTION_REPLY_KEYS,
   PROFILE_KEYS,
-  PROFILE_RECENT_KEYS,
+  MATCH_MAP_KEYS, PROFILE_RECENT_KEYS,
   PROFILE_RECENT_MAX,
   PROFILE_STATS_KEYS,
   ME_KEYS,
@@ -56,6 +56,7 @@ import {
   type PlayerResult,
   type PlayerResultsPage,
   type PredictionReply,
+  type MatchMap,
   type ProfileReply,
   type ProfileRecentMatch,
   type ProfileStats,
@@ -664,6 +665,11 @@ const ownMap: Reader<OwnMap> = (v, f) =>
     flags: m.get('flags', bool),
     updatedAt: m.get('updatedAt', int(0)),
   }));
+
+/** The name of the private map of a match (spec 052 FR-977). */
+export function readMatchMap(input: unknown): Decoded<MatchMap> {
+  return run(() => object(input, '', MATCH_MAP_KEYS, (m) => ({ name: m.get('name', textWhere((t) => readUserMapName(t) === t)) })));
+}
 
 /** One private map of the owner (spec 052 FR-975). */
 export function readOwnMap(input: unknown): Decoded<OwnMap> {

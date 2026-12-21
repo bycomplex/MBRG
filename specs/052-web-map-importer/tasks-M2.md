@@ -28,7 +28,7 @@ One store function, `settleUserMap(mapId)`, promotes when no bound match is in l
   - Done when: with a private match in every stage, no public reply contains its match id, map id or name; paging has no gaps; owner and guest see it in their own profile, a non-participant does not.
   - Run: `server/{store-client-list,store-profile,http-profile,http-reads,core-profile,history-isolation,history-secrecy,history-bounds,ranking-bounds}`, **[hand]** `server/history-source-scan`.
   - Regression: lists, history, ranking and profile of a database without private matches are byte-identical; query plans still use their indexes.
-- [ ] **T2.4 🔒 Match-scoped files and name.** `medium-core`. FR-977, NFR-281
+- [x] **T2.4 🔒 Match-scoped files and name.** `medium-core`. FR-977, NFR-281
   - Done when: the bound bytes are served after an edit and after deletion; a public match on these routes is `unknown-map`; every reply, errors included, has the private cache header.
   - Run: `server/{http-reads,http-cors-wire}`, **[hand]** `server/{http-maps,maps-flags,http-purity}`.
   - Regression: `/maps/*` keeps its headers, including one year `immutable` with the right `?v=` (FR-986).

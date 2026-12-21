@@ -28,6 +28,7 @@ import {
   encodeMe,
   encodeProfile,
   encodeLeaderboardRow,
+  encodeMatchMap,
   encodeMatchSummary,
   encodeOwnPrediction,
   encodePage,
@@ -167,6 +168,10 @@ const resultsShape = (ctx: RouteContext): ErrorReply | undefined => {
 const MAP_FILE_TYPES = Object.freeze({ 'map.json': 'application/json', 'presentation.json': 'application/json', 'ids.png': 'image/png' } as const);
 
 /** The bytes of a map file read once for this request: a file replaced since its size was read still gets a matching `Content-Length`. */
+/** The match-scoped files of a private map (spec 052 FR-977): whatever answers on these paths is never cached anywhere. */
+const PRIVATE_MATCH_PATH = /^\/matches\/[^/?]+\/map(?:[/?]|$)/;
+const PRIVATE_CACHE = 'private, no-store';
+
 async function readFileBytes(stream: Readable): Promise<Uint8Array> {
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(chunk as Buffer);
@@ -449,6 +454,25 @@ export const productionRoutes = (service: MatchService, settings: ServerSettings
     body: 'none',
     checkQuery: noQuery,
     decide: (ctx) => replyOf(service.readPublicMatch(ctx.params.id as string), 200, encodePublicMatch),
+  },
+  {
+    // Spec 052 FR-977: the name of the private map of a match, for whoever holds its link; credential-free like the match.
+    method: 'GET',
+    path: '/matches/:id/map',
+    body: 'none',
+    checkQuery: noQuery,
+    decide: (ctx) => replyOf(service.matchMap(ctx.params.id as string), 200, encodeMatchMap),
+  },
+  {
+    // The files of the version the match is bound to: the match id is the capability, so the map cannot be listed or reused.
+    method: 'GET',
+    path: '/matches/:id/map/:file',
+    body: 'none',
+    checkQuery: (ctx) => (isFlagFileName(ctx.params.file) ? flagQuery(ctx) : noQuery(ctx)),
+    decide: async (ctx) => {
+      const found = service.matchMapFile(ctx.params.id as string, ctx.params.file as string);
+      return found.ok ? fileReply(found.reply) : { kind: 'error', error: found.error };
+    },
   },
   {
     method: 'GET',
@@ -1001,7 +1025,7 @@ export function createServer(options: ServerOptions): Server {
     const at: RequestState = { stage: 'admit', lease: undefined, uploading: false, sink: undefined };
     // Any reply sent while a body over the limit is unread closes the connection (FR-298): nothing is drained. Spec 052: so does
     // any reply to an upload before its body was read to the end, whatever its declared length.
-    const target: ReplyTarget = { res, cors: corsRequestOf(req), allowedOrigins: settings.allowedOrigins, closeAfter: () => unreadLargeBody(req) || (at.uploading && !req.readableEnded) };
+    const target: ReplyTarget = { res, cors: corsRequestOf(req), allowedOrigins: settings.allowedOrigins, closeAfter: () => unreadLargeBody(req) || (at.uploading && !req.readableEnded), ...(PRIVATE_MATCH_PATH.test(req.url ?? '') ? { cacheControl: PRIVATE_CACHE } : {}) };
     try {
       await run(req, target, at);
     } catch (error) {

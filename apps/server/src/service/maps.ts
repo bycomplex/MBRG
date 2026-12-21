@@ -123,11 +123,16 @@ export const BOUND_MAP_CACHE = 4;
  */
 export interface BoundMaps {
   load(version: { readonly id: string; readonly mapId: string }, storedDigest: string): unknown;
+  /** One of the three files of a version as stored (FR-977), or null when it cannot be read. */
+  file(version: { readonly id: string; readonly mapId: string }, name: MapFileName): MapFile | null;
 }
 
 export function createBoundMaps(folderOf: (mapId: string, versionId: string) => string, capacity: number = BOUND_MAP_CACHE): BoundMaps {
   const verified = new Map<string, { readonly digest: string; readonly map: unknown }>();
   return {
+    file(version, name) {
+      return createMapCatalog({ [version.mapId]: folderOf(version.mapId, version.id) }).file!(version.mapId, name) ?? null;
+    },
     load(version, storedDigest) {
       const cached = verified.get(version.id);
       if (cached !== undefined) {

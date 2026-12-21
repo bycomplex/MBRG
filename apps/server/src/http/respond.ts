@@ -18,6 +18,8 @@ export interface ReplyTarget {
   readonly allowedOrigins: readonly string[];
   /** True when the connection must close after this reply (a request body over the limit is still unread). */
   readonly closeAfter?: () => boolean;
+  /** Spec 052 FR-977: the `Cache-Control` of EVERY reply to this request, errors included, in place of the usual one. */
+  readonly cacheControl?: string;
 }
 
 const closeHeader = (target: ReplyTarget): Readonly<Record<string, string>> => (target.closeAfter?.() === true ? { connection: 'close' } : {});
@@ -52,6 +54,7 @@ function write(target: ReplyTarget, status: number, body: string | undefined, ex
     headers['content-length'] = Buffer.byteLength(body, 'utf8');
   }
   Object.assign(headers, closeHeader(target), extra, corsHeaders(target.cors, target.allowedOrigins));
+  if (target.cacheControl !== undefined) headers['cache-control'] = target.cacheControl;
   if (cookies.length > 0) headers['set-cookie'] = [...cookies];
   res.writeHead(status, headers);
   res.end(body);
@@ -78,7 +81,7 @@ export function streamHeaders(target: ReplyTarget): Record<string, string> {
 /** A map file (or, spec 050, a flag atlas with its own `Cache-Control`): 200 with its bytes exactly as read, `Content-Length` their count, the content type of the file (the other headers as every reply). */
 export function sendFile(target: ReplyTarget, contentType: string, body: Uint8Array, cacheControl = 'no-store'): void {
   const headers: Record<string, string | number> = {
-    'cache-control': cacheControl,
+    'cache-control': target.cacheControl ?? cacheControl,
     'x-content-type-options': 'nosniff',
     'content-type': contentType,
     'content-length': body.length,

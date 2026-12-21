@@ -28,7 +28,7 @@ import {
   PREDICTION_KINDS,
   PREDICTION_REPLY_KEYS,
   PROFILE_KEYS,
-  PROFILE_RECENT_KEYS,
+  MATCH_MAP_KEYS, PROFILE_RECENT_KEYS,
   PROFILE_RECENT_MAX,
   PROFILE_STATS_KEYS,
   ME_KEYS,
@@ -62,6 +62,7 @@ import {
   type PlayerListItem,
   type PlayerResultsPage,
   type PredictionReply,
+  type MatchMap,
   type ProfileReply,
   type OwnMap,
   type OwnMapList,
@@ -723,6 +724,13 @@ export function encodeEvent(event: MatchEvent): string {
     kind === 'schedule' ? ['schedule'] : kind === 'victim-revealed' ? ['forced'] : kind === 'player-joined' ? ['avatar'] : [],
     kind === 'victim-revealed' ? ['c2', 'a'] : [],
   );
+}
+
+/** The name of the private map of a match (spec 052 FR-977). */
+export function encodeMatchMap(reply: MatchMap): string {
+  const o = objectOf(reply, 'match map', MATCH_MAP_KEYS);
+  noInherited(o, 'match map', MATCH_MAP_KEYS);
+  return write(o, 'match map', MATCH_MAP_KEYS, { name: text('match map.name', (name) => readUserMapName(name) === name) });
 }
 
 /** One recent counted match of a profile (spec 049 FR-856): a rank within its players, hits within its scored predictions, one scored prediction at least. */

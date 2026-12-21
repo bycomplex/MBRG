@@ -622,6 +622,12 @@ export interface ProfileReply {
   readonly recentMatches: readonly ProfileRecentMatch[];
 }
 
+/** The reply of `GET /matches/:id/map` (spec 052 FR-977): the name of the private map of the match. */
+export interface MatchMap {
+  readonly name: string;
+}
+export const MATCH_MAP_KEYS = ['name'] as const;
+
 export const PROFILE_KEYS = ['discordId', 'name', 'avatar', 'createdAt', 'stats', 'recentMatches'] as const;
 export const PROFILE_STATS_KEYS = ['matchesPlayed', 'correctPredictions', 'scoredPredictions', 'bestRank', 'wins', 'totalPoints'] as const;
 export const PROFILE_RECENT_KEYS = ['matchId', 'mapId', 'mapName', 'finishedAt', 'playerCount', 'rank', 'points', 'correct', 'scored'] as const;

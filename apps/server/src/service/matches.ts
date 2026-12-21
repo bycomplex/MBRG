@@ -76,6 +76,7 @@ import type {
   JoinReply,
   LeaderboardRow,
   MatchEvent,
+  MatchMap,
   MatchSummary,
   OwnPrediction,
   Page,
@@ -117,7 +118,7 @@ import { DERIVATION_RULE, commitment as commitmentOf, newSecret, secretHex } fro
 import type { RandomBytes } from '../secret';
 import { seedOfSecret } from '../seeds';
 import { LOBBY_RETENTION_MS, NameTakenError, StoreError } from '../store/store';
-import type { Store, StoredMatch, StoredRecord, StoredStep } from '../store/store';
+import type { Store, StoredMapVersion, StoredMatch, StoredRecord, StoredStep } from '../store/store';
 import { credentialDigest, newHostToken, newMatchId, newPlayerLocalId, newPlayerToken, sameDigest, sha256Ascii } from './ids';
 import { isFlagFileName, isMapFileName, mapForStep } from './maps';
 import type { BoundMaps, FlagAtlas, MapCatalog, MapFile } from './maps';
@@ -536,6 +537,16 @@ export interface MatchService {
    * names, or the package declares no atlas of that name), `unavailable` (declared but unreadable or failing its checks).
    */
   flagAtlas(mapId: string, name: string): ReadOutcome<FlagAtlas>;
+  /**
+   * Spec 052 FR-977: the name of the private map a match plays (the version it is bound to): `unknown-match`, or `unknown-map`
+   * for a match on a predefined map.
+   */
+  matchMap(matchId: string): ReadOutcome<MatchMap>;
+  /**
+   * One file of that version: as `matchMap`, and `unknown-path` for any other name than the three (a flag atlas too: a
+   * version holds none yet), `unavailable` when it cannot be read.
+   */
+  matchMapFile(matchId: string, name: string): ReadOutcome<MapFile>;
   /** Registers a subscriber of every event stored after this call (FR-290); returns the function that removes it. */
   subscribe(listener: MatchListener): () => void;
   /** Deletes the memo entries past the 24 h retention, host tokens in plain form included (FR-238); returns how many. */
@@ -1055,6 +1066,14 @@ export function createMatchService(options: ServiceOptions): MatchService {
   const invalidRound = (): { ok: false; error: ErrorReply } => ({ ok: false, error: errorReply('invalid-request', ['round']) });
   const isRound = (round: unknown, min: number): boolean => typeof round === 'number' && Number.isSafeInteger(round) && round >= min;
   /** The stored match of an id; a match id that is not a text is no match (`unknown-match`). */
+  /** The version a stored match is bound to: `unknown-match`, or `unknown-map` when it plays a predefined map. */
+  const boundVersionOf = (matchId: string): ReadOutcome<StoredMapVersion> => {
+    const stored = storedMatch(matchId);
+    if (stored === undefined) return unknownMatch();
+    const version = isUserMapId(stored.match.mapId) ? store.matchVersion(matchId) : undefined;
+    return version === undefined ? { ok: false, error: errorReply('unknown-map') } : { ok: true, reply: version };
+  };
+
   const storedMatch = (matchId: unknown): StoredMatch | undefined => (typeof matchId === 'string' ? store.getMatch(matchId) : undefined);
   /** Whether a stored match is client-only (spec 018): a row of the owning namespace exists. The namespace itself never leaves the policy checks. */
   const flagOf = (matchId: string): boolean => store.getClientNamespace(matchId) !== undefined;
@@ -2045,6 +2064,23 @@ export function createMatchService(options: ServiceOptions): MatchService {
       if (atlas === 'absent') return { ok: false, error: errorReply('unknown-path') };
       if (atlas === 'unreadable') return { ok: false, error: errorReply('unavailable') };
       return { ok: true, reply: atlas };
+    },
+
+    matchMap(matchId: string): ReadOutcome<MatchMap> {
+      return read(() => {
+        const found = boundVersionOf(matchId);
+        return found.ok ? { ok: true, reply: { name: found.reply.name } } : found;
+      });
+    },
+
+    matchMapFile(matchId: string, name: string): ReadOutcome<MapFile> {
+      if (!isMapFileName(name)) return { ok: false, error: errorReply('unknown-path') };
+      return read(() => {
+        const found = boundVersionOf(matchId);
+        if (!found.ok) return found;
+        const file = boundMaps?.file(found.reply, name) ?? null;
+        return file === null ? { ok: false, error: errorReply('unavailable') } : { ok: true, reply: file };
+      });
     },
 
     subscribe(listener: MatchListener): () => void {

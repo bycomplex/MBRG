@@ -109,3 +109,9 @@
 - Tests: new `server/private-match-exclusions` (2: five stages over the wire, pages of 1, 2 and 500, config, history, ranking, profile of owner, guest and a stranger; the binding excludes even a match with a community row), helpers `private-server-kit`. Ran the task's list, `store-{history,ranking,ranking-period}`, `history-compat`, `ranking-period-{bounds,compat}`, the profile tests of web, all `protocol` tests, the scans and typecheck: green (two key-list pins updated for `mapName`).
 - Untested: query plans on a production-size database.
 - Next: T2.4 match-scoped files and name.
+
+## 2026-12-21 — M2 T2.4 Match-scoped files and name
+- Branch `feat/052-m2-private-matches`. `GET /matches/:id/map` (`{name}`, new wire type `MatchMap`) and `GET /matches/:id/map/:file`, credential-free, from the bound version; registered whatever the switch says. Public match: `unknown-map`; no match: `unknown-match`; other names (a flag atlas too: no version holds one before M4): `unknown-path`. Every reply on these paths, errors included, is `private, no-store` (by path, in the pipeline).
+- Tests: new `server/http-match-map` (4). Ran the task's list, `http-{pipeline,cors,cors-public,status,user-maps}`, the scans, all `protocol` tests and typecheck: green (pins of the route table and the service methods updated).
+- Untested: behind Coolify's proxy (no proxy cache is configured).
+- Next: T2.5 re-import and pending edits.
