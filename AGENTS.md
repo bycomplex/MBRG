@@ -30,10 +30,10 @@ Flow, templates, plan/tasks rules: `.claude/skills/sdd/SKILL.md`.
 Rules name a tier, never a model. One table maps tiers to models.
 | Tier | Use | Primary | Fallbacks in order |
 |---|---|---|---|
-| `strong` | Full-SDD coordination; planner/reviewer touching secrecy, determinism, persistence, milestone sign-off | `claude-opus-5-5` | `antigravity/gemini-4-neon` (thought `medium`; `high` only for high-risk plans/reviews) → `opencode-go/glm-5.3` (orchestrate & review only, never implement; Opus/Neon review before merge) |
-| `medium-core` | Implementer on core/protected paths (`packages/sim`, `shared`, `protocol`, secrecy in `apps/server`) | `claude-sonnet-5-5` | `antigravity/gemini-4-neon` (`medium`); DeepSeek barred here, GLM emergency only |
-| `medium-general` | Implementer outside core (`tools/`, `apps/bot`, non-secret `apps/server`, Light SDD, docs/tests) | `claude-sonnet-5-5` | `opencode-go/deepseek-v4.1-flash` (reviewed by `strong`) → `antigravity/gemini-4-argon` (`medium`) |
-| `medium-ui` | UI, visual design, CSS/WebGL (`apps/web`) | `antigravity/gemini-4-neon` (`medium`; `gemini-4-argon` for scoped tweaks) | `claude-sonnet-5-5` → `opencode-go/deepseek-v4.1-flash` (scoped tweaks) |
+| `strong` | Full-SDD coordination; planner/reviewer touching secrecy, determinism, persistence, milestone sign-off | `claude-opus-5-6` | `antigravity/gemini-4-neon` (thought `medium`; `high` only for high-risk plans/reviews) → `opencode-go/glm-5.3` (orchestrate & review only, never implement; Opus/Neon review before merge) |
+| `medium-core` | Implementer on core/protected paths (`packages/sim`, `shared`, `protocol`, secrecy in `apps/server`) | `claude-sonnet-5-6` | `antigravity/gemini-4-neon` (`medium`); DeepSeek barred here, GLM emergency only |
+| `medium-general` | Implementer outside core (`tools/`, `apps/bot`, non-secret `apps/server`, Light SDD, docs/tests) | `claude-sonnet-5-6` | `opencode-go/deepseek-v4.1-flash` (reviewed by `strong`) → `antigravity/gemini-4-argon` (`medium`) |
+| `medium-ui` | UI, visual design, CSS/WebGL (`apps/web`) | `antigravity/gemini-4-neon` (`medium`; `gemini-4-argon` for scoped tweaks) | `claude-sonnet-5-6` → `opencode-go/deepseek-v4.1-flash` (scoped tweaks) |
 | `mechanical` | status marks, renames, copy, file moves, run tests and summarize, code search; Small changes (single-file fixes, docs, config) | `antigravity/gemini-4-hydrogen` (`low`; `medium` for Small changes) | `opencode-go/deepseek-v4.1-flash` → `claude-haiku-5-5` |
 | `image` | Visual exploration and art mockups | `antigravity` (Gemini image generation) | HTML + headless Chrome, for pixel-faithful Discord mocks |
 - Default Antigravity `thought_level` is `medium` (`low` for `mechanical`; reserve `high` for high-risk `strong` plans/reviews). Prefer Gemini models on Antigravity (its Claude models drain quota quickly); its quota is separate from Claude and OpenCode.
@@ -52,11 +52,12 @@ Rules name a tier, never a model. One table maps tiers to models.
 
 ## Cost discipline
 - One session per spec or milestone; a new session starts from a short handover (state, branch, next step), not from a long history.
-- Mutation proofs: only the affected tests per mutant; the full suite once at the end. Reviewers do not rerun the full suite when the implementer's report and CI show it green; they rerun only what they doubt and the protected-path checks.
+- Mutation proofs: only the affected tests per mutant. The full suite runs in CI, on the PR. Reviewers do not rerun it; they rerun only what they doubt and the protected-path checks.
 - Do not re-read what is already known: pass file paths and line ranges in briefs.
 
 ## Testing & verification
-- Run `npm test` and `npm run typecheck` before every commit.
+- Before every commit: `npm run typecheck` and the affected tests (unit, integration and end to end): those of the changed code and of the code that depends on it, plus the tests that read files or pin hashes of the paths you touched (search for the path; `vitest --changed` misses them). Add regression tests for earlier behaviour the change could break.
+- The full suite (`npm test`) runs in CI on every PR, not locally. Never merge without CI green: a merge deploys.
 - Visual tasks are not done without reviewed screenshots of the debug scene (fixed seed + round).
 - Future rounds must never reach the client.
 - Visual checks (viewer, embed previews, mobile view): save a small set of screenshots (desktop + mobile of the affected area) under `.claude/review/<task>/` (gitignored) and post them in your own thread chat as Markdown images with the absolute path, one short caption each: `![caption](C:/abs/path.png)`. Posting a path costs no tokens: do not Read images back unless you need to check them yourself. VISUAL tasks only: also post in your chat a before/after widget (T3 `html_preview` then `html_render`, inline HTML, theme CSS variables): a draggable slider over the before and after screenshots of the same view, one per viewport (desktop, mobile). Non-visual tasks make no widget.

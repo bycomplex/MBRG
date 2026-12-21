@@ -31,7 +31,7 @@ Spectator battle royale on EU4/RISK maps ("Clásico"): each round a random alive
 
 ## Lessons (general)
 - Region = 4-connected piece, not a colour.
-- Mutation checks: affected tests/mutant, full suite at end; survivor = missing test. Back up, timeout loop, 1 chain/time, non-round constants.
+- Mutation checks: affected tests/mutant, full suite in CI; survivor = missing test. Back up, timeout loop, 1 chain/time, non-round constants.
 - Traceability: name an id only in the closing task; remove traced ids in that commit.
 - Windows: use Write/Edit, not heredocs; Python text mode needs `newline=''`; no backticks/`${}` in `node -e`.
 - Node timings noisy: run perf alone; explicit timeouts near 5 s. Never commit `.vitest/`.

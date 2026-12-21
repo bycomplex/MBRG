@@ -51,4 +51,4 @@ Files and responsibilities · Pure functions (seed and round as parameters, neve
 ```
 At most 20-30 min per task, in dependency order.
 ## Implementation
-Tests first (red), then the code, `npm test` green, tick the task, append to `PROGRESS.md`. Within a milestone, tasks run in order; stop at the end of the milestone.
+Tests first (red), then the code, the affected tests (AGENTS.md, Testing) green, tick the task, append to `PROGRESS.md`. Within a milestone, tasks run in order; stop at the end of the milestone.
