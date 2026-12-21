@@ -37,7 +37,7 @@ Measured here (Ryzen 3 3100, Node 24, repo decoder and checks), one child proces
   - Done when: all defaults equal FR-965; on without sign-in, or with `:memory:` and no folder, is refused.
   - Run: `server/{server-settings-accounts,service-settings}`, **[hand]** `server/{server-settings,server-main}`.
   - Regression: today's production variables give the same settings plus "off"; a predefined id shaped `u-…` is refused.
-- [ ] **T1.5 🔒 Validator child process and queue.** FR-964, FR-965, NFR-279
+- [x] **T1.5 🔒 Validator child process and queue.** FR-964, FR-965, NFR-279
   - The child validates and writes; the parent owns queue, timeout, kill and exit codes. Empty environment.
   - Done when: tests cover valid, every invalid kind, timeout, out of memory, crash, full queue and shutdown with a job running; the event loop is never held over 50 ms during a 4,096 px job.
   - Run: new files, **[hand]** `server/{core-purity,http-purity,server-log-scan,token-scan}`.
