@@ -13,7 +13,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - Done when: a bundle test finds no `pngjs`, `shapefile` or `node:` in the web output, and the sample gives equal JSON and equal pixels by both paths (DU2).
   - Run: `map/{png,build,import-cli,flags-import,importer-errors}`, **[hand]** `map/{import-command,sample,importer-purity,importer-libraries,importer-language,libraries,rebuild}`, `web/{libraries,build-output}`.
   - Regression: the CLI writes byte-identical files for `sample`, the dev map and the Spain and world maps already covered.
-- [ ] **T3.2 Make `assignWater` faster.** `medium-general`. NFR-285
+- [x] **T3.2 Make `assignWater` faster.** `medium-general`. NFR-285
   - Done when: the reference import takes <= 6 s in Node here, or the task stops with a profile and asks.
   - Run: `map/{importer-sea,sea,sea-enclosed,importer-tiling,importer-exclave,importer-pixels}`, **[hand]** `map/{importer-scale,importer-tiling-proofs,importer-tiling-step}`.
   - Regression: SHA-256 of the output pixels pinned **before** the change on the scale fixtures and `sample`.

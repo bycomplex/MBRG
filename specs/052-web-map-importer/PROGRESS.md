@@ -155,3 +155,10 @@
 - Tests: new `map/importer-async` (DU2 on the sample), `web/importer-bundle`. Task list plus `importer-docs`, `builder-{purity,language}`, `spain-map`, `world-map`, `web/{shaped-deps,labels-render,purity}`, `server/manifest`, `protocol/manifest` and typecheck: green.
 - Untested: the async path in a real browser (T3.9).
 - Next: T3.2 faster `assignWater`.
+
+## 2026-12-22 — M3 T3.2 Faster `assignWater`
+- Branch `feat/052-m3-importer`. The cost was the ring search from every rim pixel of an enclosed water set (quadratic in the distance to the zone). Replaced by one exact Euclidean distance transform over the zone-labelled pixels (`nearestZones`: columns, then lower envelope along the rows with set pixels): same distance, ties to the first zone, same reach. Output unchanged.
+- Measured in Node 24 on the development machine, alone. Reference used: `generateScaleFixture` with 1,000 units (12 islands), 40 columns, 52 factions, 59 seas, 154 vertices per side, 2,048 px, tiling off (the plan did not fix the other options; this one reproduces its 7.5-11 s). `assignWater` (`assignSea`): 5.5 / 5.8 / 6.3 s before, 0.36 / 0.36 / 0.36 s after. Whole import, median of 5: 8.6 s before, 2.3 s after. 8,132 units at 4,096 px: 19.1 s to 14.2 s; tiling on 43.1 s to 24.6 s (one run each).
+- Tests: new `map/importer-pixel-pins` (SHA-256 of the pixels of `sample` and four scale fixtures, pinned with the old code), `map/importer-sea-nearest` (against a search of every pixel pair; passes on the old code too; mutants of both tie rules, the point tie and the reach killed). The 8,132-unit pixels were compared by hand, tiling off and on: identical. Whole `tools/build-map/test` (72 files, 1,140 passed, 2 skipped) and typecheck: green.
+- Untested: the browser (T3.9).
+- Next: T3.3 worker session.
