@@ -13,6 +13,11 @@ import type { PublicCreation } from './settings';
 export function checkPublicCreation(settings: PublicCreation, mapId: string, timing: Timing): ErrorReply | undefined {
   // An unlisted map answers as a map that does not exist (nothing is disclosed); an empty list means public creation is off.
   if (!settings.maps.includes(mapId)) return errorReply('unknown-map');
+  return checkLobbyTiming(settings, timing);
+}
+
+/** The timing limits of every lobby, on a listed map or on a map of the caller's own (spec 052 FR-976). */
+export function checkLobbyTiming(settings: PublicCreation, timing: Timing): ErrorReply | undefined {
   if (timing === 'manual') return errorReply('invalid-timing', ['manual']);
   const failed: string[] = timingRuleFailures(timing);
   if (timing.i < settings.minInterval) failed.push('e');

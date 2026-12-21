@@ -61,6 +61,7 @@ import {
   readAdvance,
   readCreation,
   readJoin,
+  readOwnCreation,
   readStart,
   readSubmission,
 } from '@mbrg/protocol';
@@ -121,7 +122,7 @@ import { credentialDigest, newHostToken, newMatchId, newPlayerLocalId, newPlayer
 import { isFlagFileName, isMapFileName, mapForStep } from './maps';
 import type { BoundMaps, FlagAtlas, MapCatalog, MapFile } from './maps';
 import { publicConfigOf } from './public-config';
-import { checkPublicCreation } from './publiccreate';
+import { checkLobbyTiming, checkPublicCreation } from './publiccreate';
 import { submissionName, withClientNames } from '../core/client-name';
 import { creationPolicy, joinPolicy, submitPolicy } from '../core/policy';
 import type { CreationPolicyDecision } from '../core/policy';
@@ -154,6 +155,16 @@ export interface PublicCreateRequest {
    */
   readonly client?: { readonly credential: string; readonly namespace: string };
 }
+
+/** A match on a map of the caller's own (spec 052 FR-976): the signed-in account, the map of the path and the parsed body. */
+export interface OwnCreateRequest {
+  readonly discordId: string;
+  readonly mapId: string;
+  readonly body: unknown;
+}
+
+/** The path text of that creation in the canonical content of FR-282. */
+export const ownCreationPath = (mapId: string): string => `/account/maps/${mapId}/matches`;
 
 /** The path text of a start in the canonical content of FR-282 (the HTTP layer of M4 uses the same text). */
 export const startPath = (matchId: string): string => `${CREATION_PATH}/${matchId}/start`;
@@ -410,6 +421,12 @@ export interface MatchService {
    * one storage transaction. A refusal stores and draws nothing; only a creation is memoised, under the source's scope.
    */
   createPublic(request: PublicCreateRequest): CreateOutcome;
+  /**
+   * Spec 052 FR-952, FR-953, FR-976: the owner creates a lobby on the active version of an own map, bound to it in the same
+   * transaction, under the timing limits, caps and memo rules of a public creation. Another account's map, a deleted or an
+   * unknown one are all `unknown-map`; a map with a pending edit is `map-edit-pending`.
+   */
+  createOnOwnMap(request: OwnCreateRequest): CreateOutcome;
   /**
    * FR-374, FR-375: starts a lobby with the host token: stage `phase-1` of round 1, clock anchored at the start instant, one
    * `schedule` event, all in one storage transaction. The same request id and content replays the first reply.
@@ -1183,7 +1200,84 @@ export function createMatchService(options: ServiceOptions): MatchService {
     return { ok: true, reply };
   };
 
+  /**
+   * The creation on an own map after the shape and memo checks, inside the transaction: the map is the caller's and has no
+   * pending edit, then the timing, the bound package and the lobby cap, then the draws and the writes.
+   */
+  const decideOwn = (discordId: string, mapId: string, timing: Timing, now: number, made: (m: Committed & { reported: number }) => void): CreateOutcome => {
+    const map = isUserMapId(mapId) ? store.userMap(mapId) : undefined;
+    if (map === undefined || map.owner !== discordId || map.deletedMs !== null || map.activeVersion === null) return failure(errorReply('unknown-map'));
+    if (map.pendingVersion !== null) return failure(errorReply('map-edit-pending'));
+    const rules = settings.publicCreation;
+    const refused = checkLobbyTiming(rules, timing);
+    if (refused !== undefined) return failure(refused);
+    const version = store.mapVersion(map.activeVersion);
+    const loaded = version === undefined ? null : (boundMaps?.load(version, version.digest) ?? null);
+    // The version was validated when it was stored: a package that no longer reads is the server's fault.
+    if (version === undefined || loaded === null) return failure(errorReply('unavailable'));
+    const created = createLobby({ matchId: '', mapId, mapDigest: version.digest, timing, commitment: '', now }, { map: loaded, sha256: sha256Ascii });
+    if (!created.ok) {
+      const others = created.errors.filter((e) => e.kind !== 'too-few-factions');
+      return failure(others.length === 0 ? errorReply('too-few-factions') : errorReply('map-validation', others.map((e) => e.kind)));
+    }
+    if (store.openLobbyCount() >= rules.maxOpenLobbies) return failure(errorReply('too-many-matches'));
+
+    const secret = newSecret(random);
+    const matchId = newMatchId(random);
+    const hostToken = newHostToken(random);
+    const view = { ...created.view, matchId, commitment: commitmentOf(secret) };
+    const reported = reportedTime(effectiveInstant(now, view.lastStepMs), 0);
+    const first = lobbyEvents(view, reported);
+    const reply: CreationReply = { matchId, match: publicView(first.view, reported, undefined, undefined, false), hostToken };
+    encodePublicMatch(reply.match); // the public data must be encodable before anything is stored
+    store.insertMatch({ match: first.view, secret, hostTokenDigest: credentialDigest(hostToken) });
+    // It counts in the caps of the public lobbies and running matches; what hides it is its binding.
+    store.insertLobby({ matchId, public: true, expiresMs: now + rules.lobbyExpiryHours * HOUR_MS });
+    store.bindMatchVersion(matchId, version.id);
+    store.appendEvents(matchId, first.events);
+    made({ view: first.view, events: first.events, reported });
+    return { ok: true, reply };
+  };
+
   return {
+    createOnOwnMap(request: OwnCreateRequest): CreateOutcome {
+      const read = readOwnCreation(request.body);
+      if (!read.ok && read.error.kind !== 'invalid-timing') return failure(read.error);
+      const body = request.body as Record<string, unknown>;
+      const timing = (read.ok ? read.value.timing : body.timing) as Timing;
+      const requestId = (read.ok ? read.value.requestId : body.requestId) as string;
+      const { discordId, mapId } = request;
+      // The scope is the account: the same id from another account is another creation.
+      const scope: MemoScope = { credentialDigest: credentialDigest(`own:${discordId}`), match: null };
+      const contentDigest = sha256Ascii(canonicalBody('POST', ownCreationPath(mapId), request.body));
+      const now = wholeMs(clock.now());
+      const fresh: { value?: Committed & { reported: number }; memoAt?: number } = {};
+      const unavailable = { ok: false as const, error: errorReply('unavailable') };
+      const outcome = orUnavailable(
+        () =>
+          store.transaction((): CreateOutcome => {
+            const stored = store.memoGet(scope, requestId);
+            const memo = decideMemo<CreateOutcome>(
+              stored === undefined ? undefined : { content: stored.contentDigest, reply: stored.reply as CreateOutcome, createdMs: stored.createdMs },
+              { content: contentDigest, now },
+            );
+            if (memo.decision === 'replay') return memo.reply;
+            if (memo.decision === 'request-id-reused') return failure(memo.error);
+            const result = decideOwn(discordId, mapId, timing, now, (made) => (fresh.value = made));
+            if (result.ok) {
+              store.memoPut(scope, requestId, { contentDigest, reply: result, createdMs: now });
+              fresh.memoAt = now;
+            }
+            return result;
+          }),
+        (): CreateOutcome => unavailable,
+      );
+      if (outcome === unavailable) return outcome;
+      memoStored(fresh.memoAt);
+      if (fresh.value !== undefined && outcome.ok) settle(outcome.reply.matchId, fresh.value.reported, fresh.value);
+      return outcome;
+    },
+
     createPublic(request: PublicCreateRequest): CreateOutcome {
       if (typeof request.source !== 'string' || request.source.length === 0) throw new TypeError('the source of a public creation is a non-empty text');
       const read = readCreation(request.body);

@@ -96,3 +96,10 @@
 - Tests: new `server/service-bound-map` (9: two later versions, missing / altered / no folder, start check, no binding, v7 database with a running match, predefined never asks for a binding, the cache), helper `private-match-kit`. Ran the task's list plus the `src/**` scans, `server-main`, `store-{upgrade-v8,errors,ops}`, `http-user-maps` and typecheck: green (`service-seam` pins the keys `main.ts` gives the service: `boundMaps` added).
 - Untested: a version altered while it sits in the cache is not noticed until restart (versions are immutable; plan).
 - Next: T2.2 create a match on an own map.
+
+## 2026-12-21 — M2 T2.2 Create a match on an own map
+- Branch `feat/052-m2-private-matches`. `POST /account/maps/:mapId/matches` `{timing, requestId}` (only with the switch on): `service.createOnOwnMap` makes a lobby bound to the active version in one transaction. Same timing limits, open-lobby and running caps, create rate limit and memo (scope = account) as a public creation; the lobby is stored as `public` so it counts in those caps. Not the owner, deleted, unknown: `unknown-map`; pending edit: `map-edit-pending`; signed out: `unauthorized`; a bound package that no longer reads: `unavailable`.
+- Decision: an empty `MBRG_PUBLIC_MAPS` (public creation off) does not stop creation on an own map.
+- Tests: new `server/http-own-matches` (6). Ran the task's list, `public-creation`, `http-{user-maps,public-create,commands,start}`, the `src/**` scans, all `protocol` tests and typecheck: green (`service-seam` and `service-create` pin the method list: `createOnOwnMap` added). `POST /matches` wire fixtures unchanged.
+- Untested: nothing new.
+- Next: T2.3 exclusions.

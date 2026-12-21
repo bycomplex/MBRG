@@ -47,7 +47,7 @@ import {
   isLocalId,
   isPlayerId,
   rateLimited,
-  readCreation,
+  readCreation, readOwnCreation,
   readHistoryRequest,
   readJoin,
   readPageQuery,
@@ -248,10 +248,11 @@ const OWN_FILE_TYPES: Readonly<Record<string, string>> = Object.freeze({ 'map.js
  *   POST /account/maps                        upload a package: a new private map (201, the map)
  *   GET  /account/maps                        the owner's maps
  *   GET  /account/maps/:mapId/files/:file     one file of the active version (`Cache-Control: private, no-store`)
+ *   POST /account/maps/:mapId/matches         a lobby on the active version of the map, bound to it (spec 052 M2)
  *   POST /account/maps/:mapId/delete          delete the map
  * Another account's map, a deleted one and an id that never existed all answer `unknown-map` with the same bytes.
  */
-export const userMapRoutes = (settings: ServerSettings, userMaps: UserMapService): readonly Route[] => {
+export const userMapRoutes = (service: MatchService, settings: ServerSettings, userMaps: UserMapService): readonly Route[] => {
   const caps = settings.userMaps;
   if (caps === undefined) return [];
   const signedIn = (ctx: RouteContext): ErrorReply | undefined => (ctx.sessionFailed ? errorReply('unavailable') : ctx.session === undefined ? errorReply('unauthorized') : undefined);
@@ -298,6 +299,24 @@ export const userMapRoutes = (settings: ServerSettings, userMaps: UserMapService
     },
     {
       method: 'POST',
+      path: '/account/maps/:mapId/matches',
+      body: 'object',
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      shape: (ctx) => {
+        const read = readOwnCreation(ctx.body);
+        return read.ok || read.error.kind === 'invalid-timing' ? undefined : read.error;
+      },
+      authorize: signedIn,
+      playerLimit: (ctx) => createKeys(ctx.source, settings.limits),
+      decide: (ctx) =>
+        ctx.session === undefined
+          ? { kind: 'error', error: errorReply('unauthorized') }
+          : replyOf(service.createOnOwnMap({ discordId: ctx.session.discordId, mapId: ctx.params.mapId as string, body: ctx.body }), 201, encodeCreation),
+    },
+    {
+      method: 'POST',
       path: '/account/maps/:mapId/delete',
       body: 'none',
       signIn: true,
@@ -315,7 +334,7 @@ export const userMapRoutes = (settings: ServerSettings, userMaps: UserMapService
 };
 
 export const productionRoutes = (service: MatchService, settings: ServerSettings, accounts: AccountService = DISABLED_ACCOUNTS, userMaps?: UserMapService): readonly Route[] => [
-  ...(userMaps === undefined || settings.userMaps?.enabled !== true ? [] : userMapRoutes(settings, userMaps)),
+  ...(userMaps === undefined || settings.userMaps?.enabled !== true ? [] : userMapRoutes(service, settings, userMaps)),
   {
     // Spec 048 FR-819: start a Discord sign-in. A GET (a link), so the browser is redirected; `return` is a path of the viewer.
     method: 'GET',

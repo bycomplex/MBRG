@@ -17,6 +17,7 @@ import {
   STEP_KINDS,
   SUBMISSION_FIELDS,
   type AdvanceBody,
+  type Timing,
   type CreationBody,
   type JoinBody,
   type JoinPolicy,
@@ -81,6 +82,24 @@ export function readCreation(input: unknown): ReadResult<CreationBody> {
       ...(own(o, 'community') ? { community: o.community as string } : {}),
     },
   };
+}
+
+/**
+ * The body of a match on the caller's own map (spec 052 FR-976), `{ timing, requestId }`: the map is named by the path. The
+ * same order as a creation: shape first, then the timing rules.
+ */
+export function readOwnCreation(input: unknown): ReadResult<{ readonly timing: Timing; readonly requestId: string }> {
+  const o = bodyOf(input);
+  if (o === undefined) return fail('invalid-request', 'body');
+  if (!own(o, 'timing')) return fail('invalid-request', 'timing');
+  const timing = readTimingShape(o.timing);
+  if (!timing.ok) return fail('invalid-request', timing.field);
+  if (requestIdProblem(o, true)) return fail('invalid-request', 'requestId');
+  const extra = firstUnknown(o, ['timing', 'requestId']);
+  if (extra !== undefined) return fail('invalid-request', extra);
+  const failed = timingRuleFailures(timing.value);
+  if (failed.length > 0) return { ok: false, error: errorReply('invalid-timing', failed) };
+  return { ok: true, value: { timing: timing.value, requestId: o.requestId as string } };
 }
 
 /**

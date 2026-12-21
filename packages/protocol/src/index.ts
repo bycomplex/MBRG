@@ -114,7 +114,7 @@ export { NAME_MAX, nameKey, readName } from './names';
 export type { NameResult } from './names';
 export { MAX_INTERVAL_SECONDS, readTiming, readTimingShape, timingRuleFailures } from './timing';
 export type { TimingResult, TimingRule } from './timing';
-export { readAdvance, readCreation, readHistoryRequest, readJoin, readRankingRequest, readStart, readSubmission } from './read';
+export { readAdvance, readCreation, readHistoryRequest, readJoin, readOwnCreation, readRankingRequest, readStart, readSubmission } from './read';
 export type { HistoryRequest, RankingRequest, ReadResult } from './read';
 export { ADVANCE_FIELDS, CREATION_FIELDS, HISTORY_FIELDS, JOIN_FIELDS, JOIN_POLICIES, PREDICTION_KINDS, RANKING_FIELDS, RANKING_ORDERS, RANKING_PERIODS, START_FIELDS, STEP_KINDS, SUBMISSION_FIELDS } from './wire';
 export type { AdvanceBody, CreationBody, JoinBody, JoinPolicy, PredictionKind, RankingOrder, RankingPeriod, StartBody, StepKind, SubmissionBody, Timing } from './wire';

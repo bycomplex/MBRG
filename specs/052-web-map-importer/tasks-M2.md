@@ -18,7 +18,7 @@ One store function, `settleUserMap(mapId)`, promotes when no bound match is in l
   - Done when: a bound match steps after two later versions; a missing or altered file halts it with `map-changed`.
   - Run: `server/{service-steps,service-halting,service-restart,service-create,service-client-view}`, **[hand]** `server/{maps-flags,maps-flags-read,canonical-digests,seed-golden,service-timeline-golden,core-timeline-golden,service-durability,service-faults}`.
   - Regression: predefined maps are still read at every step, with the same digests; a v7 database with a running match continues.
-- [ ] **T2.2 🔒 Create a match on an own map.** `medium-core`. FR-952, FR-953, FR-976
+- [x] **T2.2 🔒 Create a match on an own map.** `medium-core`. FR-952, FR-953, FR-976
   - `POST /account/maps/:mapId/matches`; bound in the same transaction; same timing limits, caps and memo rules.
   - Done when: not the owner, deleted, pending and sign-in off are each refused; a repeated `requestId` returns the same match.
   - Run: `server/{service-create,http-public-limits,http-client-create,core-lobby}`, **[hand]** `server/{config-creation-boundary,protected-files}`.
