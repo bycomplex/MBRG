@@ -5,12 +5,14 @@ import { layoutFor } from '../core/hud-layout';
 import { cssVariables } from '../core/hud-tokens';
 import { curationJson, emptyImportState, type ImportState } from '../core/import-curation';
 import type { PreparedMap } from '../core/import-messages';
+import { jobFailureItems } from '../core/import-errors';
 import { autoAssignColors, prepareState } from '../core/import-prepare';
 import { createImportSession } from '../core/import-session';
 import { STRINGS } from '../core/strings';
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import { mountAccount } from './account-control';
 import { ACCOUNT_CSS } from './account-style';
+import { mountImportConvert } from './import-convert';
 import { mountImportForm } from './import-form';
 import { mountImportPrepare } from './import-prepare';
 import { IMPORT_CSS } from './import-style';
@@ -118,6 +120,27 @@ export function showImport(reimportMapId?: string): void {
     return nav;
   };
 
+  const showStep3 = (): void => {
+    if (file === undefined) {
+      showStep1();
+      return;
+    }
+    content.replaceChildren();
+    renderStepper(3);
+    mountImportConvert(content, {
+      session,
+      net,
+      file,
+      state,
+      reimportMapId,
+      onBackForm: showStep1,
+      onBackPrepare: showStep2,
+      onUploaded: () => {
+        window.location.assign(`${window.location.pathname}?maps=1`);
+      },
+    });
+  };
+
   const showStep2 = (): void => {
     if (prepared === undefined) {
       showStep1();
@@ -134,7 +157,7 @@ export function showImport(reimportMapId?: string): void {
       },
       onConvert: (nextState) => {
         state = nextState;
-        // T3.7 wires Step 3 conversion, preview, errors and upload here.
+        showStep3();
       },
     });
   };
@@ -157,7 +180,8 @@ export function showImport(reimportMapId?: string): void {
           curation: curationJson(data.state),
         });
         if (!result.ok) {
-          return STRINGS.importErrInspect;
+          const items = jobFailureItems(result);
+          return items.map((i) => `${i.title}: ${i.detail}`).join(' ');
         }
         prepared = result.prepared;
         const hydrated = prepareState(state, result.prepared);

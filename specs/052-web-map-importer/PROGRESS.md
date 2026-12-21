@@ -195,3 +195,10 @@
 - Tests: new `web/import-prepare-ui` (3); ran `npm run typecheck` and `web/{board-window,colors,many-factions-palette,strings-language,import-prepare,import-prepare-ui,importer-bundle}` (7 files, 75 tests): green. Predefined map faction colours unchanged (`colors` + `many-factions-palette`).
 - Untested: browser rendering and screenshots (T3.10); Step 3 conversion/upload (T3.7).
 - Next: T3.7 Conversion progress + cancel, preview + notices before upload, complete Spanish error mapping, and upload.
+
+## 2026-12-22 — M3 T3.7 Conversion, preview, errors and upload
+- Branch `feat/052-m3-ui`. Added `core/import-errors.ts` and `ui/import-convert.ts`, extended `ui/import-style.ts`, wired Step 3 in `ui/import-main.ts`, and added plain-Spanish error/notice/progress strings in `core/strings.ts`.
+- Step 3 runs worker `convert` with per-stage progress + cancel (`session.cancel()`, sends no request), renders a local preview of the converted `ids.png` with clickable sea zones showing connected land territories, displays `ViewerWarning` notices before upload, uploads via `PlayNet.uploadOwnMap` / `uploadOwnMapVersion`, and renders plain-Spanish errors (explanation + fix first, technical details at the end).
+- Tests: new `web/import-errors` (4, walking every error kind of importer, protocol `ERROR_ORDER`, browser-prepare, package check `VALIDATION_KIND_ORDER`/`PRESENTATION_KIND_ORDER`/`ID_IMAGE_KIND_ORDER`, `UPLOAD_FRAME_ITEMS`, `JobFailure`, and `ViewerWarning`, plus regression asserting existing `live-text` viewer error strings are unchanged); ran `npm run typecheck` and `web/{play-net,package,strings-language,build-output,import-errors,importer-bundle}`, `map/importer-errors` (7 files, 80 tests): green.
+- Untested: real browser upload and screenshots (T3.10); "Mis mapas" & Create Match UI (T3.8).
+- Next: T3.8 "Mis mapas" (list, delete with confirmation, pending edit + discard, empty state) & Create Match (own maps above predefined atlas, private lobby `Solo con enlace`).
