@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./importer": "./src/importer/index.ts"
+  },
   "scripts": {
     "build-map": "tsx src/cli/build.ts",
     "extract": "tsx src/cli/extract.ts",

@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@mbrg/build-map": "*",
     "@mbrg/protocol": "*",
     "@mbrg/shared": "*",
     "@mbrg/sim": "*",

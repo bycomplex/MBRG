@@ -148,3 +148,10 @@
 - Branch `feat/052-m2-private-matches`. `readUploadHeader` (and `encodeUpload`) return the composed (NFC) map name: a decomposed one was stored raw and every read of it failed (500). No stored data to repair (the switch was never on). CI pins: route count 27 → 29 and the service method list; the pin files are listed in `docs/lessons/server.md`. Two detached doc comments moved; `MEMORY.md` 050 state.
 - Tests: new `server/private-map-name`, a case in `protocol/upload`; typecheck, `protocol`, `server`, `web`, `bot/{bot-flow,bot-scans}` green. In full local server runs a `validator-child` timing test can fail under load; alone it passes.
 - Next: CI green, then the merge decision; then M3.
+
+## 2026-12-21 — M3 T3.1 Split conversion from encoding; browser export
+- Branch `feat/052-m3-importer`. `convertMap` (pixels, map, presentation, flag atlas; no PNG) split out of `buildPackage`, which the CLI keeps using with pngjs (same encoder options). `importer/async-package.ts`: `buildPackageAsync`, `encodePackage`, `encodeIdPng` (`CompressionStream`, read back with the shared decoder). Subpath `@mbrg/build-map/importer` (`importer/index.ts`). `core/rgb.ts` holds `toRgb`/`fromRgb` so no browser import reaches `node:zlib` (`png-check` re-exports them).
+- Decisions: the data part of the self-check (map, presentation, pixels) now runs in `convertMap`, so with bad data no PNG round-trip error is added to the list (never happens with a working codec). `apps/web` declares the workspace dependency `@mbrg/build-map` (lock: one line; the pins in `shaped-deps` and `labels-render` updated). `helpers/scan.ts` no longer reads the end of `'./import'` as a side-effect import.
+- Tests: new `map/importer-async` (DU2 on the sample), `web/importer-bundle`. Task list plus `importer-docs`, `builder-{purity,language}`, `spain-map`, `world-map`, `web/{shaped-deps,labels-render,purity}`, `server/manifest`, `protocol/manifest` and typecheck: green.
+- Untested: the async path in a real browser (T3.9).
+- Next: T3.2 faster `assignWater`.

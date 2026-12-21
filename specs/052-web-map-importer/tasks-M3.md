@@ -8,7 +8,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
 **NFR-285.** Reference: `generateScaleFixture`, 1,000 units, 2,048 px, tiling off. The import takes **7.5–11 s in Node here**, and past work found the browser 1.6–2 times slower, so the 15 s are **not met today**. A profile puts 5.5 of 7.6 s in `assignWater`: M3 optimises it with byte-identical output. Measured on the production build in headless Chrome by script: 5 runs, median from start to package ready <= 15 s, longest main-thread task <= 100 ms. Server: 20 uploads in sequence, median and p95, here and once on the host.
 
 ## Tasks
-- [ ] **T3.1 Split conversion from encoding; browser export.** `medium-general`. FR-956, NFR-283, NFR-284
+- [x] **T3.1 Split conversion from encoding; browser export.** `medium-general`. FR-956, NFR-283, NFR-284
   - `convertMap`, async encoder, `@mbrg/build-map/importer`.
   - Done when: a bundle test finds no `pngjs`, `shapefile` or `node:` in the web output, and the sample gives equal JSON and equal pixels by both paths (DU2).
   - Run: `map/{png,build,import-cli,flags-import,importer-errors}`, **[hand]** `map/{import-command,sample,importer-purity,importer-libraries,importer-language,libraries,rebuild}`, `web/{libraries,build-output}`.

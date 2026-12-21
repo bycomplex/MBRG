@@ -1,6 +1,31 @@
-import { checkIdImage, checkPresentation, validateMap } from '@mbrg/shared';
-import { fromRgb } from './png-check';
+import { checkIdImage, checkPresentation, validateMap, type Result } from '@mbrg/shared';
+import { fromRgb } from './rgb';
 import type { BuildError, PngCodec } from './types';
+
+/** The checks of `selfCheck` that need no encoded image: the map, then the presentation and the id image values. */
+export function checkData(map: unknown, presentation: unknown, width: number, pixels: Uint32Array, height: number = width): BuildError[] {
+  const mapResult = validateMap(map);
+  if (!mapResult.ok) return [...mapResult.errors];
+
+  const errors: BuildError[] = [];
+  const named = checkPresentation(map, presentation);
+  if (!named.ok) errors.push(...named.errors);
+  const image = checkIdImage(map, width, height, pixels);
+  if (!image.ok) errors.push(...image.errors);
+  return errors;
+}
+
+/** The round trip of the encoded image, given what a decoder read back from it. */
+export function checkRoundTrip(
+  decoded: Result<{ width: number; height: number; values: Uint32Array }, BuildError>,
+  width: number,
+  height: number,
+  pixels: Uint32Array,
+): BuildError[] {
+  if (!decoded.ok) return [...decoded.errors];
+  const { value } = decoded;
+  return value.width === width && value.height === height && sameValues(value.values, pixels) ? [] : [{ kind: 'png-round-trip-mismatch' }];
+}
 
 /**
  * FR-122: the checks on the in-memory outputs, in this order. An invalid map reports its errors
@@ -18,26 +43,14 @@ export function selfCheck(
   codec: PngCodec,
   height: number = width,
 ): BuildError[] {
-  const mapResult = validateMap(map);
-  if (!mapResult.ok) return [...mapResult.errors];
-
-  const errors: BuildError[] = [];
-  const named = checkPresentation(map, presentation);
-  if (!named.ok) errors.push(...named.errors);
-  const image = checkIdImage(map, width, height, pixels);
-  if (!image.ok) errors.push(...image.errors);
+  const errors = checkData(map, presentation, width, pixels, height);
+  if (!validateMap(map).ok) return errors;
 
   const decoded = codec.decode(png);
-  if (!decoded.ok) {
-    errors.push(...decoded.errors);
-  } else if (
-    decoded.value.width !== width ||
-    decoded.value.height !== height ||
-    decoded.value.rgb.length !== 3 * pixels.length ||
-    !sameValues(fromRgb(decoded.value.rgb), pixels)
-  ) {
-    errors.push({ kind: 'png-round-trip-mismatch' });
-  }
+  const read: Parameters<typeof checkRoundTrip>[0] = !decoded.ok
+    ? decoded
+    : { ok: true, value: { width: decoded.value.width, height: decoded.value.height, values: fromRgb(decoded.value.rgb) } };
+  errors.push(...checkRoundTrip(read, width, height, pixels));
   return errors;
 }
 
