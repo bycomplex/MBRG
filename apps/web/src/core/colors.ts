@@ -5,7 +5,7 @@ import { entryKind, factionOrder, isValidColor } from '@mbrg/shared';
 import type { FactionId, MapData, MapEntry, PresentationData, Result, Rgb } from '@mbrg/shared';
 import { colorDistance, createProceduralPalette, MIN_LAND_SEPARATION, PRIMARY_PROCEDURAL_LIMIT, rgbKey } from './palette';
 import { fillTemplate, STRINGS } from './strings';
-import type { Theme } from './theme';
+import { THEME, type Theme } from './theme';
 
 /** Viewer-internal error kind (English identifier, listed in the language test). */
 export interface PaletteExhausted {
@@ -15,6 +15,28 @@ export interface PaletteExhausted {
 
 function parseColor(text: string): Rgb {
   return [parseInt(text.slice(1, 3), 16), parseInt(text.slice(3, 5), 16), parseInt(text.slice(5, 7), 16)];
+}
+
+function hexOf(color: Rgb): string {
+  return `#${[color[0], color[1], color[2]].map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Spec 052 FR-959 (4): `count` pairwise distinct `#rrggbb` colours for the prepare step's automatic choice: the curated
+ * viewer palette in assignment order first, then the deterministic procedural palette, never the sea, background or
+ * border colours. Pure and deterministic.
+ */
+export function distinctFactionColors(count: number): string[] {
+  const total = Math.max(0, Math.floor(count));
+  const out: string[] = [];
+  for (const color of THEME.palette) {
+    if (out.length >= total) return out;
+    out.push(hexOf(color));
+  }
+  const excluded = new Set<number>([...THEME.palette, THEME.sea, THEME.background, ...Object.values(THEME.border)].map(rgbKey));
+  const generator = createProceduralPalette(excluded);
+  while (out.length < total) out.push(hexOf(generator.next()));
+  return out;
 }
 
 /** Mutual-link adjacency lookup over map entries: uses Array.includes for small lists, Set for large ones. */

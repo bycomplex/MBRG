@@ -11,7 +11,21 @@ const INTERNAL_KINDS = ['palette-exhausted', 'no-webgl2', 'texture-too-small', '
 const LIVE_KINDS = ['debug', 'live', 'start', 'create', 'capture', 'message', 'unknown-match', 'digest-mismatch', 'insecure-origin', 'both', 'need-match', 'bad-match', 'failure'];
 const ADDRESS_REASONS = ['invalid', 'out-of-range', 'repeated'];
 /** Importer error kinds the browser importer raises itself (spec 052 FR-958): English identifiers. */
-const IMPORT_KINDS = ['invalid-curation'];
+const IMPORT_KINDS = [
+  'invalid-curation',
+  'invalid-name',
+  'invalid-color',
+  'invalid-key',
+  'duplicate-faction-key',
+  'duplicate-faction-name',
+  'duplicate-color',
+  'sea-with-faction',
+  'missing-faction',
+  'split-territory-faction',
+  'faction-without-territory',
+  'too-few-factions',
+  'too-many-factions',
+];
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 const all = import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<

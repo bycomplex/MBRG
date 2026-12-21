@@ -22,7 +22,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - Done when: cancel at each stage ends the worker and sends no request.
   - Run: new files, **[hand]** `web/{anti-spoiler,live-scans,purity,build-output}`.
   - Regression: `anti-spoiler` still bans `Worker` everywhere except this one named file; the first page load does not grow (the importer is a lazy chunk).
-- [ ] **T3.4 Form, prepare and network models.** `medium-general`. FR-958–960, FR-962
+- [x] **T3.4 Form, prepare and network models.** `medium-general`. FR-958–960, FR-962
   - Pure state to curation; checks for `sea-with-faction`, duplicate names and colours, counts; export and load of the curation; `PlayNet` calls for own maps.
   - Done when: every curation it builds passes `checkCuration`, and duplicate territory names are accepted.
   - Run: `web/{play-net,account-net,play-forms,colors}`, `map/{importer-curation,importer-curation-stage,importer-grouping}`.

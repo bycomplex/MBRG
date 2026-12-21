@@ -9,6 +9,7 @@ import {
   createOptions,
   durationText,
   joinFailure,
+  ownCreationBody,
   paceTiming,
   readCreation,
   startFailure,
@@ -71,6 +72,12 @@ describe('FR-393 the create form offers only what the public config allows', () 
     expect(durationText(300)).toBe('5 min');
     expect(durationText(3600)).toBe('1 h');
     expect(durationText(5400)).toBe('1 h 30 min');
+  });
+
+  it('FR-976 the own-map creation body holds timing and request id only, with no map id', () => {
+    const body = ownCreationBody({ pace: 'normal', config: CONFIG, requestId: REQUEST });
+    expect(body).toStrictEqual({ timing: paceTiming('normal', CONFIG), requestId: REQUEST });
+    expect(Object.keys(body).sort()).toStrictEqual(['requestId', 'timing']);
   });
 });
 

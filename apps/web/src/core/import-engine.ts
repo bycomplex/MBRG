@@ -16,9 +16,9 @@ import {
   type ReadSource,
 } from '@mbrg/build-map/importer';
 import { ringsOf, toleranceOf } from './import-geometry';
+import { checkBrowserCuration } from './import-curation';
 import {
   BROWSER_CAPS,
-  SIDE_MAX,
   looksLikeImage,
   refuseFile,
   type ConvertResult,
@@ -47,15 +47,10 @@ async function bytesOf(request: JobRequest): Promise<Uint8Array | JobFailure> {
 function curationOf(text: string): Curation | JobFailure {
   const parsed = parseCuration(new TextEncoder().encode(text), 'curation.json');
   if (!parsed.ok) return failed('curation', parsed.errors);
-  const curation = parsed.value;
-  const outside: string[] = [];
-  if (curation.context.length > 0) outside.push('context');
-  if (curation.insets.length > 0) outside.push('insets');
-  if (curation.flags !== undefined) outside.push('flags');
-  if (curation.params.tiling !== false && curation.params.tiling?.names !== undefined) outside.push('params.tiling.names');
-  if (outside.length > 0) return failed('curation', outside.map((path) => ({ kind: 'invalid-curation' as const, path })));
-  if (curation.params.side > SIDE_MAX) return { ok: false, problem: 'side-too-large', side: curation.params.side, cap: SIDE_MAX };
-  return curation;
+  const check = checkBrowserCuration(parsed.value);
+  if (check.errors.length > 0) return failed('curation', check.errors);
+  if (check.sideTooLarge !== undefined) return { ok: false, problem: 'side-too-large', ...check.sideTooLarge };
+  return parsed.value;
 }
 
 function sourceOf(name: string, bytes: Uint8Array, used: string[]): ReadSource | JobFailure {
