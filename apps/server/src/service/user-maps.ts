@@ -110,6 +110,8 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
   let reserved = 0;
   /** Versions between the move of their folder and the commit: the sweep must not mistake them for strays. */
   const committing = new Set<string>();
+  /** Map ids whose folder is being created: between the `mkdir` and the `rename` the folder is empty and has no row yet. */
+  const committingMaps = new Set<string>();
   let closed = false;
 
   const limits = { uploadBytes: settings.uploadBytes, maxSide: settings.maxSide, maxTerritories: settings.maxTerritories, maxFactions: settings.maxFactions };
@@ -283,6 +285,7 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
     const versionId = `v-${draw(26)}`;
     const now = Math.floor(clock.now());
     committing.add(versionId);
+    committingMaps.add(mapId);
     try {
       try {
         await volume.commit(state.staging, mapId, versionId);
@@ -294,6 +297,8 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
       try {
         refusal = store.transaction(() => {
           // The rules are checked again with what the package really holds: only now is the upload counted (FR-966).
+          // The account may have been deleted while the child validated: nothing is written for it (the folder goes below).
+          if (store.getAccount(owner) === undefined) return errorReply('unauthorized');
           const again = quotaRefusal(owner, outcome.bytes, reserved - state.declared);
           if (again !== undefined) return again;
           store.insertUserMap({ id: mapId, owner, createdMs: now });
@@ -321,10 +326,12 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
       }
       if (refusal !== undefined) {
         await volume.removeMap(mapId).catch(() => undefined);
+        if (refusal.kind === 'unauthorized') return fail(refusal);
         return fail(refused(refusal.kind as (typeof UPLOAD_REFUSALS)[number]));
       }
     } finally {
       committing.delete(versionId);
+      committingMaps.delete(mapId);
     }
     log({ event: 'user-map-saved' });
     return {
@@ -449,7 +456,7 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
       const map = store.userMap(entry.mapId);
       if (map === undefined) {
         // No row names the folder: a package moved in and never committed.
-        if (!entry.versions.some((v) => committing.has(v))) {
+        if (!committingMaps.has(entry.mapId) && !entry.versions.some((v) => committing.has(v))) {
           await volume.removeMap(entry.mapId).catch(() => undefined);
           folders += 1;
         }

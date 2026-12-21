@@ -1,5 +1,5 @@
 {
- "note": "SHA-256 of every file under the protected paths of spec 011 as they are at spec 050 M1, shared re-pinned (079384c61ecf321f542e9aceed266344204064f5); text files with LF line endings. Written by generate-protected-files.ts.",
+ "note": "SHA-256 of every file under the protected paths of spec 011 as they are at spec 050 M1, shared re-pinned, then spec 052 M1 (png.ts, package-check.ts added, index.ts exports) (079384c61ecf321f542e9aceed266344204064f5); text files with LF line endings. Written by generate-protected-files.ts.",
  "commit": "079384c61ecf321f542e9aceed266344204064f5",
  "roots": [
   "packages/sim/src",
@@ -11,7 +11,7 @@
   "apps/web/test/golden/tour-frame-pins.json",
   "apps/web/test/golden/tour-frame-pins-debug.json"
  ],
- "count": 42,
+ "count": 44,
  "files": {
   "apps/server/test/golden/dev-secrets.json": "77727ba2aa271e4e7c62dadec9f6f285629d112427f10494ef1a4995f64513b8",
   "apps/web/test/golden/tour-frame-pins-debug.json": "9c02a74888fcddc19e078d09aee73291aca355a0ff9d95183af09fb78fa33bee",
@@ -30,9 +30,11 @@
   "packages/shared/src/index.ts": "6d5cf8de53a06d8edf3a9c990a63c722d32793fc21208db7e692ce1588c3a4f3",
   "packages/shared/src/kinds.ts": "2279ecde442b5f5d4a43f3fc8acd023d9b06c8b6f88e9d6be4d34fc2801d377a",
   "packages/shared/src/names.ts": "dfa7653dc93abf04e326c49d7c6a90be68cb51d04fabd8a6701695b7cebda663",
+  "packages/shared/src/package-check.ts": "61a909b5fc6e7f5b0a2a68830ad1ba574b20ab0839327dc36709aee296840d9c",
   "packages/shared/src/package-errors.ts": "7cac5f99abcaa02c88f7a34799ef56bea107ccddaea5a74cb8fa0e074113ad37",
   "packages/shared/src/package-types.ts": "eaf3f24db2dadf9884d1482033e7cfd099fb4ef8e09b7e1327b468cd99047107",
   "packages/shared/src/pixel-codec.ts": "cc82f8bb992570e42e4fba19cb862b05aeccc4201dbe3fd04d4abf225a7a5833",
+  "packages/shared/src/png.ts": "8cd947b72b2ed585a3c2e28e08c3a45be47e87e75c2e45cf24934325faf34651",
   "packages/shared/src/presentation.ts": "2aab181a9a3524f7ef41814400194d661fa0edf343be0b8d4d810d9629c1dd6f",
   "packages/shared/src/types.ts": "95bbf1800fd438c5d0e301d9a4aacec80a40df33c7f3e5331a513408fc3541b3",
   "packages/shared/src/validate-relational.ts": "e6badcb729573de574f7abff6688ecd238963472c5bd5128e8c90dbc6eb79e7d",

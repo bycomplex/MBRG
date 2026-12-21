@@ -445,3 +445,57 @@ describe('spec 052 T1.7 the real validator child, end to end', () => {
     }
   }, 60_000);
 });
+
+describe('spec 052 T1.7 races found in review', () => {
+  it('FR-969 an account deleted while its package is validated gets unauthorized, not a 500: no row, no folder, no failure line', async () => {
+    const r = await rig();
+    let open!: () => void;
+    r.validator.gate = new Promise<void>((resolve) => (open = resolve));
+    const pending = upload(r, r.ana);
+    while (r.validator.jobs.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+    const gone = await request(r.a.h.port, { method: 'POST', path: '/account/delete', headers: browser(r.ana), body: { confirm: true } });
+    expect(gone.status, gone.text).toBe(200);
+    open();
+    const reply = await pending;
+    expect([reply.status, reply.text]).toStrictEqual([401, errorBody('unauthorized')]);
+    expect(readdirSync(join(dir, 'maps'))).toStrictEqual([]);
+    expect(await stagingEmpties()).toStrictEqual([]);
+    expect(r.a.h.base.store.userMapCount(ANA.id)).toBe(0);
+    expect(r.a.h.logs.filter((e) => e.event === 'request-failed')).toStrictEqual([]);
+    expect(r.a.h.logs.filter((e) => e.event === 'user-map-saved')).toStrictEqual([]);
+  });
+
+  it('FR-969 a sweep that runs between the creation of the map folder and the move into it leaves the upload valid', async () => {
+    const { rename } = await import('node:fs/promises');
+    let swept: { folders: number } | undefined;
+    let service: { sweep(atStart: boolean): Promise<{ folders: number }> } | undefined;
+    const validator = inProcessValidator();
+    const a = await startWithAccounts({
+      routes: productionRoutes,
+      limits: { anonymous: 10_000, reads: 10_000, commands: 10_000, account: 1000 },
+      userMaps: {
+        directory: dir,
+        validator,
+        caps: { uploadsPerMinute: 1000 },
+        wrapVolume: (volume) => ({
+          ...volume,
+          // The very order of the real commit (mkdir, then rename), with the sweep forced in between.
+          commit: async (staging, mapId, versionId) => {
+            mkdirSync(join(dir, 'maps', mapId), { recursive: true });
+            swept = await (service as NonNullable<typeof service>).sweep(true);
+            await rename(staging.out, volume.versionDir(mapId, versionId));
+          },
+        }),
+      },
+    });
+    service = a.h.userMaps as NonNullable<typeof service>;
+    const session = await signInAs(a.h, a.discord, ANA);
+    const reply = await request(a.h.port, { method: 'POST', path: '/account/maps', headers: { ...browser(session), 'content-type': 'application/octet-stream' }, body: Buffer.from(frame()) });
+    expect(reply.status, reply.text).toBe(201);
+    expect(swept?.folders).toBe(0); // the empty folder of the map being committed was not taken for a stray
+    const map = readOwnMap(reply.json());
+    expect(map.ok && existsSync(join(dir, 'maps', map.value.id))).toBe(true);
+    const file = await request(a.h.port, { path: `/account/maps/${map.ok ? map.value.id : ''}/files/map.json`, headers: browser(session) });
+    expect(file.status).toBe(200);
+  });
+});
