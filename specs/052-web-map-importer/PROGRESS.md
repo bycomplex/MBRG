@@ -15,3 +15,10 @@
 - Tests: new `protocol/{upload,own-maps}`, additions to `public-config` and `errors`; updated counts in `server/{http-status,config-unchanged}`. Ran the task's list (18 files, 458 tests) and `npm run typecheck`: green.
 - Untested: nothing at the wire level; the `provenance.json` name is a placeholder until M4.
 - Next: T1.3 schema v8, pre-migration copy, store methods.
+
+## 2026-12-21 — M1 T1.3 Schema v8, pre-migration copy, store methods
+- Branch `feat/052-m1-storage`. `SCHEMA_V8_ADDITIONS` (4 tables, 4 indexes) as in the plan; `openStore` migrates 1-7 to 8 in the same transaction and, before it, writes `<db>.pre-v8` with `VACUUM INTO` a temporary name then renames (once; an existing copy is kept; a failed copy stops the start with `store-failure`, file untouched, connection closed; none for `:memory:`). Store methods: user maps, versions (monotonic numbers), pointers, soft delete, unreferenced-version sweep reads, quota sums (account = active+pending of live maps, global = every version row), upload count and purge. `main.ts --check` expects 8.
+- Deviation: none in the schema; the secrecy scanner of `helpers/db-scan.ts` now names `user_maps.pending_version` as the one allowed `pending*` column (a map edit, not a game state).
+- Tests: new `server/store-upgrade-v8` (20 tests: v1/v4/v7-fixture upgrades with old rows equal and a valid copy, mid-migration failure leaves v7, failed copy, rollback with the literal v7 purge and account delete, store methods) and a committed `fixtures/v7-database.db` with invented data (ids `100000000000000001`, `FIN0000000000001`). Existing upgrade/open tests now pin 8 (and 9 as the refused version). Ran the task's list (33 files, 351 tests) + typecheck green. Mutants killed: no `ON DELETE CASCADE`, no copy.
+- Untested: `VACUUM INTO` on a multi-GB production file (time and disk: 1x the file size, in the runbook T1.9).
+- Next: T1.4 settings and volume layout.

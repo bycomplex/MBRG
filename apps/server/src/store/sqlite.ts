@@ -1,5 +1,6 @@
 // The SQLite adapter (spec 008 FR-291, FR-292; plan PD9, PD10): the only module that imports `node:sqlite`.
 // It does not depend on the ExperimentalWarning being printed: warnings.ts only hides it where Node prints it.
+import { existsSync, renameSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { isCommunityKey, isDiscordPlayerId, isJoinedPlayerId, isLocalId, isPlayerId, isNamespace, isTokenPlayerId, NAMESPACE_SEPARATOR, PREDICTION_KINDS } from '@mbrg/protocol';
 import type { MatchEvent, MatchSummary, PredictionKind, PublicState, PublicVictim, Timing } from '@mbrg/protocol';
@@ -9,7 +10,7 @@ import type { PlayerTotals, ResultRow, ScorablePrediction } from '../core/scorin
 import type { HistoryKey, HistoryMatch } from '../core/history';
 import type { Anchors } from '../core/time';
 import type { CoreMatch } from '../core/view';
-import { SCHEMA_V1, SCHEMA_V2_ADDITIONS, SCHEMA_V3_ADDITIONS, SCHEMA_V4_ADDITIONS, SCHEMA_V5_ADDITIONS, SCHEMA_V6_ADDITIONS, SCHEMA_V7_ADDITIONS, SCHEMA_VERSION, TABLES } from './schema';
+import { SCHEMA_V1, SCHEMA_V2_ADDITIONS, SCHEMA_V3_ADDITIONS, SCHEMA_V4_ADDITIONS, SCHEMA_V5_ADDITIONS, SCHEMA_V6_ADDITIONS, SCHEMA_V7_ADDITIONS, SCHEMA_V8_ADDITIONS, SCHEMA_VERSION, TABLES } from './schema';
 import {
   LOBBY_RETENTION_MS,
   NameTakenError,
@@ -27,6 +28,8 @@ import {
   type Store,
   type StoredAccount,
   type StoredLobby,
+  type StoredMapVersion,
+  type StoredUserMap,
   type StoredMatch,
   type StoredMemo,
   type StoredPending,
@@ -144,6 +147,8 @@ type Param = string | number | null | Uint8Array;
 const DIGEST = /^[0-9a-f]{64}$/;
 const SECRET_BYTES = 32;
 const SNOWFLAKE = /^[0-9]{17,20}$/;
+const USER_MAP_ID = /^u-[a-z0-9]{26}$/;
+const USER_MAP_VERSION_ID = /^v-[a-z0-9]{26}$/;
 const AVATAR_REF = /^(?:a_)?[0-9a-f]{32}$/;
 const isWholeMs = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 /** A pending sign-in keeps a PKCE verifier (RFC 7636: 43 to 128 characters) and the path it returns to (at most 512). */
@@ -315,6 +320,32 @@ const recordOf = (r: Row): StoredRecord => ({
   transferred: JSON.parse(str(r, 'transferred_json')) as number[],
 });
 
+const VERSION_COLUMNS = 'id, map_id, number, name, digest, bytes, territories, factions, flags_sha256, provenance_json, created_ms';
+
+const userMapOf = (r: Row): StoredUserMap => ({
+  id: str(r, 'id'),
+  owner: r.owner === null ? null : str(r, 'owner'),
+  activeVersion: r.active_version === null ? null : str(r, 'active_version'),
+  pendingVersion: r.pending_version === null ? null : str(r, 'pending_version'),
+  createdMs: num(r, 'created_ms'),
+  updatedMs: num(r, 'updated_ms'),
+  deletedMs: optNum(r, 'deleted_ms'),
+});
+
+const mapVersionOf = (r: Row): StoredMapVersion => ({
+  id: str(r, 'id'),
+  mapId: str(r, 'map_id'),
+  number: num(r, 'number'),
+  name: str(r, 'name'),
+  digest: str(r, 'digest'),
+  bytes: num(r, 'bytes'),
+  territories: num(r, 'territories'),
+  factions: num(r, 'factions'),
+  flagsSha256: r.flags_sha256 === null ? null : str(r, 'flags_sha256'),
+  provenanceJson: r.provenance_json === null ? null : str(r, 'provenance_json'),
+  createdMs: num(r, 'created_ms'),
+});
+
 const playerOf = (r: Row): StoredPlayer => ({ playerId: str(r, 'player_id'), name: str(r, 'name'), joinedSeq: num(r, 'joined_seq'), joinedMs: num(r, 'joined_ms') });
 
 /** The ids of `playerNames` go to SQLite in groups of this many (one `?` each). */
@@ -343,6 +374,33 @@ const sameFixedFields = (a: CoreMatch, b: CoreMatch): boolean =>
   a.mapId === b.mapId && a.mapDigest === b.mapDigest && a.commitment === b.commitment && a.createdAt === b.createdAt && a.totalRounds === b.totalRounds && timingText(a.timing) === timingText(b.timing);
 
 /**
+ * Spec 052 plan "Schema v8 and rollback": before a file of version 1 to 7 is migrated, `<db>.pre-v8` is written with
+ * `VACUUM INTO` (once: an existing copy is kept, never overwritten; the copy is written under a temporary name and renamed, so a
+ * half-written copy never has the final name). Nobody can be relied on to take it by hand, because a merge deploys by itself. If
+ * the copy cannot be written the file is not migrated and the store does not start. Not run for `:memory:`.
+ */
+const copyBeforeV8 = (db: DatabaseSync, path: string): void => {
+  if (path === ':memory:') return;
+  const version = userVersionOf(db);
+  if (version < 1 || version >= SCHEMA_VERSION) return;
+  const copy = `${path}.pre-v8`;
+  if (existsSync(copy)) return;
+  const temporary = `${copy}.tmp`;
+  try {
+    rmSync(temporary, { force: true });
+    db.prepare('VACUUM INTO ?').run(temporary);
+    renameSync(temporary, copy);
+  } catch (error) {
+    try {
+      rmSync(temporary, { force: true });
+    } catch {
+      // A leftover temporary file is replaced by the next attempt.
+    }
+    throw new StoreError('store-failure', 'the copy before the schema migration could not be written', { cause: error });
+  }
+};
+
+/**
  * Opens (and, for a new file, creates) the store. `path` is a file path or `:memory:`.
  * PRAGMAs (PD9): exclusive locking, write-ahead log on a file, synchronous FULL, foreign keys ON. An immediate
  * write transaction at open takes the lock, so a second connection or process fails here with `database-locked`.
@@ -367,6 +425,7 @@ export const openStore = (path: string): Store => {
     }
     db.exec('PRAGMA synchronous = FULL');
     db.exec('PRAGMA foreign_keys = ON');
+    copyBeforeV8(db, path);
     db.exec('BEGIN IMMEDIATE');
     try {
       const version = userVersionOf(db);
@@ -378,16 +437,18 @@ export const openStore = (path: string): Store => {
         for (const statement of SCHEMA_V5_ADDITIONS) db.exec(statement);
         for (const statement of SCHEMA_V6_ADDITIONS) db.exec(statement);
         for (const statement of SCHEMA_V7_ADDITIONS) db.exec(statement);
+        for (const statement of SCHEMA_V8_ADDITIONS) db.exec(statement);
         db.prepare('INSERT INTO meta (schema_version) VALUES (?)').run(SCHEMA_VERSION);
         db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-      } else if (version >= 1 && version <= 6) {
-        // Storage is only added (FR-506, FR-560, specs 048 and 049): no row of an existing table is written, `meta` included (nothing reads it).
+      } else if (version >= 1 && version <= 7) {
+        // Storage is only added (FR-506, FR-560, specs 048, 049 and 052): no row of an existing table is written, `meta` included (nothing reads it).
         if (version === 1) for (const statement of SCHEMA_V2_ADDITIONS) db.exec(statement);
         if (version <= 2) for (const statement of SCHEMA_V3_ADDITIONS) db.exec(statement);
         if (version <= 3) for (const statement of SCHEMA_V4_ADDITIONS) db.exec(statement);
         if (version <= 4) for (const statement of SCHEMA_V5_ADDITIONS) db.exec(statement);
         if (version <= 5) for (const statement of SCHEMA_V6_ADDITIONS) db.exec(statement);
-        for (const statement of SCHEMA_V7_ADDITIONS) db.exec(statement);
+        if (version <= 6) for (const statement of SCHEMA_V7_ADDITIONS) db.exec(statement);
+        for (const statement of SCHEMA_V8_ADDITIONS) db.exec(statement);
         db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       } else if (version !== SCHEMA_VERSION) {
         throw new StoreError('unknown-schema-version', `the database has schema version ${version}; this server supports version ${SCHEMA_VERSION}`);
@@ -671,6 +732,138 @@ export const openStore = (path: string): Store => {
       // The sessions go with the account in this same statement (ON DELETE CASCADE, FR-827); no match table refers to an account.
       const result = guard(() => db.prepare('DELETE FROM accounts WHERE discord_id = ?').run(discordId));
       return Number(result.changes) > 0;
+    },
+    insertUserMap(map: { readonly id: string; readonly owner: string; readonly createdMs: number }): void {
+      requireTransaction();
+      if (!USER_MAP_ID.test(map.id)) throw invalid('a user map id is u- and 26 characters of a-z and 0-9');
+      if (typeof map.owner !== 'string' || !SNOWFLAKE.test(map.owner)) throw invalid('a map owner is a Discord id (17 to 20 digits)');
+      checkInstant(map.createdMs, 'a map creation instant');
+      if (one('SELECT 1 AS found FROM accounts WHERE discord_id = ?', map.owner) === undefined) throw invalid('a map belongs to an existing account');
+      if (one('SELECT 1 AS found FROM user_maps WHERE id = ?', map.id) !== undefined) throw invalid('the map id is already stored');
+      run('INSERT INTO user_maps (id, owner, active_version, pending_version, created_ms, updated_ms, deleted_ms) VALUES (?, ?, NULL, NULL, ?, ?, NULL)', map.id, map.owner, map.createdMs, map.createdMs);
+    },
+    userMap(mapId: string): StoredUserMap | undefined {
+      if (typeof mapId !== 'string' || !USER_MAP_ID.test(mapId)) throw new RangeError('a user map id is u- and 26 characters of a-z and 0-9');
+      const row = one('SELECT id, owner, active_version, pending_version, created_ms, updated_ms, deleted_ms FROM user_maps WHERE id = ?', mapId);
+      return row === undefined ? undefined : userMapOf(row);
+    },
+    userMapsOf(owner: string): StoredUserMap[] {
+      if (typeof owner !== 'string' || !SNOWFLAKE.test(owner)) throw new RangeError('a map owner is a Discord id (17 to 20 digits)');
+      return all('SELECT id, owner, active_version, pending_version, created_ms, updated_ms, deleted_ms FROM user_maps INDEXED BY user_maps_by_owner WHERE owner = ? AND deleted_ms IS NULL ORDER BY updated_ms DESC, id ASC', owner).map(userMapOf);
+    },
+    userMapCount(owner: string): number {
+      if (typeof owner !== 'string' || !SNOWFLAKE.test(owner)) throw new RangeError('a map owner is a Discord id (17 to 20 digits)');
+      const row = one('SELECT COUNT(*) AS n FROM user_maps INDEXED BY user_maps_by_owner WHERE owner = ? AND deleted_ms IS NULL', owner);
+      return row === undefined ? 0 : num(row, 'n');
+    },
+    insertMapVersion(version: StoredMapVersion): void {
+      requireTransaction();
+      if (!USER_MAP_VERSION_ID.test(version.id) || !USER_MAP_ID.test(version.mapId)) throw invalid('a version id is v- and 26 characters, its map id u- and 26');
+      if (one('SELECT 1 AS found FROM user_maps WHERE id = ?', version.mapId) === undefined) throw invalid('a version belongs to an existing map');
+      const last = one('SELECT COALESCE(MAX(number), 0) AS last FROM user_map_versions WHERE map_id = ?', version.mapId);
+      if (version.number !== (last === undefined ? 0 : num(last, 'last')) + 1) throw invalid('a version number is one above the highest of its map');
+      if (typeof version.name !== 'string' || version.name.length === 0) throw invalid('a version has a name');
+      if (!DIGEST.test(version.digest)) throw invalid('a version digest is 64 lowercase hexadecimal characters');
+      for (const [what, value, min] of [['bytes', version.bytes, 1], ['territories', version.territories, 1], ['factions', version.factions, 2]] as const) {
+        if (!Number.isSafeInteger(value) || value < min) throw invalid(`a version has at least ${min} ${what}`);
+      }
+      if (version.flagsSha256 !== null && !DIGEST.test(version.flagsSha256)) throw invalid('a flag atlas digest is 64 lowercase hexadecimal characters');
+      if (version.provenanceJson !== null && typeof version.provenanceJson !== 'string') throw invalid('a provenance manifest is text');
+      checkInstant(version.createdMs, 'a version creation instant');
+      run(
+        'INSERT INTO user_map_versions (id, map_id, number, name, digest, bytes, territories, factions, flags_sha256, provenance_json, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        version.id, version.mapId, version.number, version.name, version.digest, version.bytes, version.territories, version.factions, version.flagsSha256, version.provenanceJson, version.createdMs,
+      );
+    },
+    mapVersion(versionId: string): StoredMapVersion | undefined {
+      if (typeof versionId !== 'string' || !USER_MAP_VERSION_ID.test(versionId)) throw new RangeError('a version id is v- and 26 characters of a-z and 0-9');
+      const row = one(`SELECT ${VERSION_COLUMNS} FROM user_map_versions WHERE id = ?`, versionId);
+      return row === undefined ? undefined : mapVersionOf(row);
+    },
+    mapVersions(mapId: string): StoredMapVersion[] {
+      if (typeof mapId !== 'string' || !USER_MAP_ID.test(mapId)) throw new RangeError('a user map id is u- and 26 characters of a-z and 0-9');
+      return all(`SELECT ${VERSION_COLUMNS} FROM user_map_versions INDEXED BY user_map_versions_by_map WHERE map_id = ? ORDER BY number`, mapId).map(mapVersionOf);
+    },
+    lastVersionNumber(mapId: string): number {
+      if (typeof mapId !== 'string' || !USER_MAP_ID.test(mapId)) throw new RangeError('a user map id is u- and 26 characters of a-z and 0-9');
+      const row = one('SELECT COALESCE(MAX(number), 0) AS last FROM user_map_versions WHERE map_id = ?', mapId);
+      return row === undefined ? 0 : num(row, 'last');
+    },
+    setMapPointers(mapId: string, active: string | null, pending: string | null, updatedMs: number): void {
+      requireTransaction();
+      if (!USER_MAP_ID.test(mapId)) throw invalid('a user map id is u- and 26 characters of a-z and 0-9');
+      if (one('SELECT 1 AS found FROM user_maps WHERE id = ?', mapId) === undefined) throw invalid('the map does not exist');
+      for (const pointer of [active, pending]) {
+        if (pointer === null) continue;
+        if (!USER_MAP_VERSION_ID.test(pointer)) throw invalid('a version pointer is a version id');
+        if (one('SELECT 1 AS found FROM user_map_versions WHERE id = ? AND map_id = ?', pointer, mapId) === undefined) throw invalid('a pointer names a version of the same map');
+      }
+      checkInstant(updatedMs, 'a map change instant');
+      run('UPDATE user_maps SET active_version = ?, pending_version = ?, updated_ms = ? WHERE id = ?', active, pending, updatedMs, mapId);
+    },
+    markMapDeleted(mapId: string, nowMs: number): boolean {
+      requireTransaction();
+      if (!USER_MAP_ID.test(mapId)) throw invalid('a user map id is u- and 26 characters of a-z and 0-9');
+      checkInstant(nowMs, 'a map deletion instant');
+      const result = guard(() => db.prepare('UPDATE user_maps SET deleted_ms = ?, pending_version = NULL, updated_ms = ? WHERE id = ? AND deleted_ms IS NULL').run(nowMs, nowMs, mapId));
+      return Number(result.changes) > 0;
+    },
+    deleteMapVersion(versionId: string): boolean {
+      requireTransaction();
+      if (!USER_MAP_VERSION_ID.test(versionId)) throw invalid('a version id is v- and 26 characters of a-z and 0-9');
+      if (one('SELECT 1 AS found FROM user_maps WHERE active_version = ? OR pending_version = ?', versionId, versionId) !== undefined) throw invalid('the version is still a pointer of its map');
+      if (one('SELECT 1 AS found FROM match_map_versions INDEXED BY match_map_versions_by_version WHERE version_id = ?', versionId) !== undefined) throw invalid('the version is still bound to a match');
+      const result = guard(() => db.prepare('DELETE FROM user_map_versions WHERE id = ?').run(versionId));
+      return Number(result.changes) > 0;
+    },
+    deleteUserMap(mapId: string): boolean {
+      requireTransaction();
+      if (!USER_MAP_ID.test(mapId)) throw invalid('a user map id is u- and 26 characters of a-z and 0-9');
+      if (one('SELECT 1 AS found FROM user_map_versions WHERE map_id = ?', mapId) !== undefined) return false;
+      const result = guard(() => db.prepare('DELETE FROM user_maps WHERE id = ?').run(mapId));
+      return Number(result.changes) > 0;
+    },
+    unreferencedVersions(): StoredMapVersion[] {
+      return all(
+        `SELECT ${VERSION_COLUMNS} FROM user_map_versions v
+         WHERE NOT EXISTS (SELECT 1 FROM user_maps m WHERE m.active_version = v.id OR m.pending_version = v.id)
+           AND NOT EXISTS (SELECT 1 FROM match_map_versions b WHERE b.version_id = v.id)
+         ORDER BY v.created_ms, v.id`,
+      ).map(mapVersionOf);
+    },
+    deletedMapsWithoutVersions(): string[] {
+      return all('SELECT m.id AS id FROM user_maps m WHERE m.deleted_ms IS NOT NULL AND NOT EXISTS (SELECT 1 FROM user_map_versions v WHERE v.map_id = m.id) ORDER BY m.id').map((r) => str(r, 'id'));
+    },
+    ownerVersionBytes(owner: string): number {
+      if (typeof owner !== 'string' || !SNOWFLAKE.test(owner)) throw new RangeError('a map owner is a Discord id (17 to 20 digits)');
+      const row = one(
+        `SELECT COALESCE(SUM(v.bytes), 0) AS total FROM user_maps m JOIN user_map_versions v ON v.id = m.active_version OR v.id = m.pending_version
+         WHERE m.owner = ? AND m.deleted_ms IS NULL`,
+        owner,
+      );
+      return row === undefined ? 0 : num(row, 'total');
+    },
+    allVersionBytes(): number {
+      const row = one('SELECT COALESCE(SUM(bytes), 0) AS total FROM user_map_versions');
+      return row === undefined ? 0 : num(row, 'total');
+    },
+    insertUpload(owner: string, acceptedMs: number): void {
+      requireTransaction();
+      if (typeof owner !== 'string' || !SNOWFLAKE.test(owner)) throw invalid('an upload owner is a Discord id (17 to 20 digits)');
+      checkInstant(acceptedMs, 'an upload instant');
+      if (one('SELECT 1 AS found FROM accounts WHERE discord_id = ?', owner) === undefined) throw invalid('an upload belongs to an existing account');
+      run('INSERT INTO user_map_uploads (owner, accepted_ms) VALUES (?, ?)', owner, acceptedMs);
+    },
+    uploadsSince(owner: string, sinceMs: number): number {
+      if (typeof owner !== 'string' || !SNOWFLAKE.test(owner)) throw new RangeError('an upload owner is a Discord id (17 to 20 digits)');
+      const row = one('SELECT COUNT(*) AS n FROM user_map_uploads INDEXED BY user_map_uploads_by_owner WHERE owner = ? AND accepted_ms >= ?', owner, sinceMs);
+      return row === undefined ? 0 : num(row, 'n');
+    },
+    purgeUploadsBefore(beforeMs: number): number {
+      requireTransaction();
+      checkInstant(beforeMs, 'an upload purge bound');
+      const result = guard(() => db.prepare('DELETE FROM user_map_uploads WHERE accepted_ms < ?').run(beforeMs));
+      return Number(result.changes);
     },
     insertSession(tokenDigest: string, discordId: string, expiresMs: number): void {
       requireTransaction();

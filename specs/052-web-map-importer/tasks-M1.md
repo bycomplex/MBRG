@@ -27,7 +27,7 @@ Measured here (Ryzen 3 3100, Node 24, repo decoder and checks), one child proces
   - Done when: hostile frames (repeated name, path in a name, sizes that do not add up, unknown file, `flags.webp`, SVG) are refused by kind.
   - Run: `protocol/{errors,public-config,ids,encode,decode,read}`, **[hand]** `protocol/{purity,manifest}`, `server/{http-status,config-unchanged,wire-compat-008,core-memo,service-public-config,http-config}`, `web/{play-forms,play-net}`.
   - Regression: a config without `userMaps` encodes to the same bytes and is read by viewer and bot; the order of the existing error kinds is unchanged.
-- [ ] **T1.3 🔒 Schema v8, pre-migration copy, store methods.** FR-970, NFR-290
+- [x] **T1.3 🔒 Schema v8, pre-migration copy, store methods.** FR-970, NFR-290
   - The four tables with their cascades; `<db>.pre-v8` by `VACUUM INTO`; methods for maps, versions and uploads; `main.ts --check` expects 8.
   - Done when: v1, v4 and v7 files reach v8 with every old row equal; a failure in the middle leaves v7; a failed copy leaves the file untouched and the store closed.
   - Run: `server/store-*` that import `schema` or `sqlite`, **[hand]** `server/{store-upgrade-v3,store-upgrade-v4,store-upgrade-v5,store-upgrade-v6,store-upgrade-v7,store-open,store-purity,service-v1-database,platform-runner,platform-sqlite,service-db-secrecy,service-durability}`.

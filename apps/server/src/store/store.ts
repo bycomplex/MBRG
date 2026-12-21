@@ -220,6 +220,36 @@ export interface ProfileSource {
   readonly totals: readonly MatchTotal[];
 }
 
+/** A private map (spec 052 plan "Schema v8"): the owner is null once the account is deleted; a deleted map keeps `deletedMs`. */
+export interface StoredUserMap {
+  /** `u-` and 26 characters of a-z 0-9. */
+  readonly id: string;
+  readonly owner: string | null;
+  readonly activeVersion: string | null;
+  readonly pendingVersion: string | null;
+  readonly createdMs: number;
+  readonly updatedMs: number;
+  readonly deletedMs: number | null;
+}
+
+/** One immutable committed version of a private map. `number` grows by one per map, from 1. */
+export interface StoredMapVersion {
+  /** `v-` and 26 characters of a-z 0-9. */
+  readonly id: string;
+  readonly mapId: string;
+  readonly number: number;
+  readonly name: string;
+  /** The map digest (64 lowercase hexadecimal characters) of the three files. */
+  readonly digest: string;
+  /** Bytes the version holds on the volume. */
+  readonly bytes: number;
+  readonly territories: number;
+  readonly factions: number;
+  readonly flagsSha256: string | null;
+  readonly provenanceJson: string | null;
+  readonly createdMs: number;
+}
+
 /** An expired lobby is kept this long after its expiry, then purged with its match (FR-282 retention, 24 h). */
 export const LOBBY_RETENTION_MS = 24 * 60 * 60 * 1000;
 
@@ -298,6 +328,47 @@ export interface Store {
    * table refers to an account: the matches played as `discord:<id>` stay. A write: inside a transaction.
    */
   deleteAccount(discordId: string): boolean;
+  /** Inserts a private map with no version yet. A write. An existing id, a bad id or a missing owner account is `invalid-write`. */
+  insertUserMap(map: { readonly id: string; readonly owner: string; readonly createdMs: number }): void;
+  /** The private map with this id (deleted ones too), or undefined. */
+  userMap(mapId: string): StoredUserMap | undefined;
+  /** The live (not deleted) maps of an owner, most recently changed first (then by id). One statement, through `user_maps_by_owner`. */
+  userMapsOf(owner: string): StoredUserMap[];
+  /** How many live maps an owner has. */
+  userMapCount(owner: string): number;
+  /**
+   * Inserts a version of a map. Its number must be exactly one above the highest stored for that map (1 for the first): the
+   * versions of a map are monotonic and never rewritten. A write.
+   */
+  insertMapVersion(version: StoredMapVersion): void;
+  /** The version with this id, or undefined. */
+  mapVersion(versionId: string): StoredMapVersion | undefined;
+  /** The versions of a map, by number. */
+  mapVersions(mapId: string): StoredMapVersion[];
+  /** The highest version number stored for a map (0 with none). */
+  lastVersionNumber(mapId: string): number;
+  /** Sets the active and pending version pointers of a map (each null or a version of that map) and its change instant. A write. */
+  setMapPointers(mapId: string, active: string | null, pending: string | null, updatedMs: number): void;
+  /** Marks a map deleted (hidden from its owner, no new match) and clears its pointers' pending side. A write; false when unknown or already deleted. */
+  markMapDeleted(mapId: string, nowMs: number): boolean;
+  /** Deletes a version row nothing refers to (no match, no pointer). A write; a referenced version is `invalid-write`. */
+  deleteMapVersion(versionId: string): boolean;
+  /** Deletes a map row that has no version row left. A write; false when it still has versions or is unknown. */
+  deleteUserMap(mapId: string): boolean;
+  /** Version rows that no map pointer and no match refers to, oldest first: what the sweep may delete (their folders go with them). */
+  unreferencedVersions(): StoredMapVersion[];
+  /** Maps deleted by their owner that have no version row left: the sweep may delete them. */
+  deletedMapsWithoutVersions(): string[];
+  /** Bytes of the active and pending versions of the live maps of an owner (what the account quota counts, FR-965). */
+  ownerVersionBytes(owner: string): number;
+  /** Bytes of every stored version row, referenced by a match or not (what the global cap counts, FR-965). */
+  allVersionBytes(): number;
+  /** Records an accepted upload of an owner (the daily quota counts it, FR-966). A write. */
+  insertUpload(owner: string, acceptedMs: number): void;
+  /** Accepted uploads of an owner at or after `sinceMs`. */
+  uploadsSince(owner: string, sinceMs: number): number;
+  /** Deletes the upload rows older than `beforeMs` and returns how many. A write. */
+  purgeUploadsBefore(beforeMs: number): number;
   /**
    * Stores a session as the digest of its token (NFR-231) for an account that exists. A malformed digest, id or expiry, a missing
    * account, a digest already stored or a call outside a transaction is `invalid-write`.

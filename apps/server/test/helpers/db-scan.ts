@@ -21,7 +21,9 @@ const columnsMatching = (columns: Columns, pattern: RegExp, skipTable: (table: s
 export const absorberColumnsOutsideRecords = (columns: Columns): string[] => columnsMatching(columns, /absorb/i, (t) => t === 'records');
 
 /** A column that could hold a pending or future state or a round seed. */
-export const pendingStateColumns = (columns: Columns): string[] => columnsMatching(columns, /pending|next|future|seed|rng|round_seed/i);
+export const pendingStateColumns = (columns: Columns): string[] =>
+  // `user_maps.pending_version` (spec 052) names a map EDIT waiting for running matches to end: a version id, never a game state.
+  columnsMatching(columns, /pending|next|future|seed|rng|round_seed/i).filter((c) => c !== 'user_maps.pending_version');
 
 /**
  * A credential-like column that is not a digest (the match secret is the one allowed plain column, D14; `players.name_key` is
