@@ -41,7 +41,7 @@ One store function, `settleUserMap(mapId)`, promotes when no bound match is in l
   - Done when: unreferenced versions go, referenced ones stay without an owner, and a purged expired lobby frees its version.
   - Run: `server/{http-accounts,store-accounts,http-profile}`, **[hand]** `server/service-db-secrecy`.
   - Regression: deleting an account without maps does the same writes as today.
-- [ ] **T2.7 Viewer reads by match link.** `medium-general`. FR-977
+- [x] **T2.7 Viewer reads by match link.** `medium-general`. FR-977
   - `MapSource`, names and thumbnails in the files listed above.
   - Done when: a private match opens from its link signed out, in lobby, live, finished and capture mode; no `u-…` id is ever shown.
   - Run: `web/{live-net-flags,live-runner,capture-load,capture-flags,map-thumbnail,profile-view,profile-modal,play-view,spec-046-ui}`, **[hand]** `web/{live-net,anti-spoiler,live-scans,purity,strings-language,build-output}`, `server/{viewer-live,viewer-live-child}`.

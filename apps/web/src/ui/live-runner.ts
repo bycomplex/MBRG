@@ -8,6 +8,7 @@
 //  - One retry timer with replace semantics: an `arm-timer` effect cancels the pending one; a `tick` with nothing due is harmless.
 //  - One stream at a time; a generation counter makes the callbacks of a stale stream ignored.
 import type { PublicMatch } from '@mbrg/protocol';
+import { mapSourceOf } from '../core/map-source';
 import { reduce, startLive, type AbsorberTour, type LiveEffect, type LiveInput, type LiveModel, type LiveRequest } from '../core/live-model';
 import type { Owners } from '../core/live-rounds';
 import { errorText } from '../core/live-text';
@@ -127,7 +128,7 @@ export function startRunner(deps: RunnerDeps): LiveRunner {
     if (!read.ok) return failed({ type: 'public' }, read);
     const match = read.value;
     if (verifiedDigest === undefined) {
-      const files = await deps.net.readMapFiles(match.mapId, match.mapDigest);
+      const files = await deps.net.readMapFiles(mapSourceOf(match), match.mapDigest);
       if (stopped) return;
       if (!files.ok) return failed({ type: 'public' }, files);
       const opened = await deps.port.open(match, files.value);

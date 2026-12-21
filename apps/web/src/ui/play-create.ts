@@ -131,13 +131,13 @@ function form(body: HTMLElement, problem: HTMLElement, config: PublicConfig, dep
   const triggerLoad = (id: string, priority: boolean): void => {
     if (startedLoad.has(id)) {
       if (priority && !previewUrlByMap.has(id)) {
-        void loadMapPreview(id, deps.net, true);
+        void loadMapPreview({ mapId: id }, deps.net, true);
       }
       return;
     }
     startedLoad.add(id);
     applyThumb(id, false);
-    void loadMapPreview(id, deps.net, priority).then((result) => {
+    void loadMapPreview({ mapId: id }, deps.net, priority).then((result) => {
       if (result.url !== undefined) previewUrlByMap.set(id, result.url);
       if (result.counts !== undefined) countsByMap.set(id, result.counts);
       applyThumb(id, true);

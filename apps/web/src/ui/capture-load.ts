@@ -6,6 +6,7 @@ import type { PresentationData } from '@mbrg/shared';
 import type { CaptureRequest } from '../core/capture';
 import { hasFlags } from '../core/flags';
 import { canRequest } from '../core/live-rounds';
+import { mapSourceOf, type MapSource } from '../core/map-source';
 import { loadFlagAtlas, type FlagAtlasData } from './flag-atlas';
 import type { LiveNet, MapFiles } from './live-net';
 
@@ -28,7 +29,7 @@ export async function loadCapture(net: LiveNet, request: CaptureRequest): Promis
   if (!read.ok) return FAILED;
   const match = read.value;
   if (!canRequest(match.appliedRounds, 'state', request.round)) return FAILED;
-  const files = await net.readMapFiles(match.mapId, match.mapDigest);
+  const files = await net.readMapFiles(mapSourceOf(match), match.mapDigest);
   if (!files.ok) return FAILED;
   const state = await net.readState(request.matchId, request.round);
   if (!state.ok || state.value.round !== request.round) return FAILED;
@@ -43,7 +44,7 @@ export async function loadCapture(net: LiveNet, request: CaptureRequest): Promis
  * Spec 050 FR-927, NFR-264: the verified flag atlas of a round capture of round >= 1, read once, and only when the validated
  * presentation declares flags. Full-map captures, round 0 and flagless maps return undefined and make zero flag requests.
  */
-export async function readCaptureAtlas(net: LiveNet, request: CaptureRequest, mapId: string, presentation: PresentationData): Promise<FlagAtlasData | undefined> {
+export async function readCaptureAtlas(net: LiveNet, request: CaptureRequest, source: MapSource, presentation: PresentationData): Promise<FlagAtlasData | undefined> {
   if (request.frame !== 'round' || request.round < 1 || !hasFlags(presentation)) return undefined;
-  return loadFlagAtlas(net, mapId, presentation);
+  return loadFlagAtlas(net, source, presentation);
 }

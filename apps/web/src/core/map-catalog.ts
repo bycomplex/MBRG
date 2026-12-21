@@ -1,5 +1,6 @@
 // Pure map catalog presentation and candidate filter helpers (spec 046 FR-796, FR-807).
 // No DOM, no I/O, no ambient time or randomness.
+import { isUserMapId } from '@mbrg/protocol';
 import { STRINGS, fillTemplate } from './strings';
 
 export interface MapCounts {
@@ -42,9 +43,9 @@ const OFFICIAL_MAPS: Readonly<Record<string, OfficialMeta>> = {
   },
 };
 
-/** Legible Spanish display name for known official maps, falling back cleanly to the raw map id. */
+/** Legible Spanish display name for known official maps, falling back to the raw map id; the id of a private map is never shown (spec 052). */
 export function mapDisplayName(id: string): string {
-  return OFFICIAL_MAPS[id]?.name ?? id;
+  return OFFICIAL_MAPS[id]?.name ?? (isUserMapId(id) ? STRINGS.mapPrivate : id);
 }
 
 /** Formats an estimated match duration in Spanish minutes/hours from round count and seconds per round. */
@@ -94,7 +95,7 @@ export function mapCatalogCard(id: string, counts?: MapCounts, intervalSec?: num
       : undefined;
   return {
     id,
-    name: meta?.name ?? id,
+    name: mapDisplayName(id),
     thumbnailUrl: meta?.thumbnailUrl,
     factions,
     territories,

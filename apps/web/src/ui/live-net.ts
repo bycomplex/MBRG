@@ -14,6 +14,7 @@ import {
   readMe,
   isCredentialText,
   readLeaderboardPage,
+  readMatchMap,
   readOwnPredictionsPage,
   readPhaseWinnersPage,
   readPlayerResultsPage,
@@ -50,6 +51,7 @@ import {
 import { FLAG_ATLAS_MAX_BYTES, checkFlagAtlasHeader, type FlagsDescriptor } from '@mbrg/shared';
 import { parseMapCounts, type MapCounts } from '../core/map-catalog';
 import { readCreation } from '../core/play-forms';
+import type { MapSource } from '../core/map-source';
 import { classifyReply, retryAfterMs } from '../core/live-retry';
 import { createSseParser } from '../core/live-sse';
 import { digestAvailable, sha256Hex } from './web-crypto';
@@ -104,15 +106,20 @@ export interface LiveNet {
   readState(matchId: string, round: number): Promise<NetRead<StateReply>>;
   readRecord(matchId: string, round: number): Promise<NetRead<RecordReply>>;
   /** The three files as bytes, checked against the announced digest; nothing is returned on a mismatch. */
-  readMapFiles(mapId: string, mapDigest: string): Promise<NetRead<MapFiles> | NetFatal>;
+  readMapFiles(source: MapSource, mapDigest: string): Promise<NetRead<MapFiles> | NetFatal>;
   /**
-   * Spec 050 FR-915..FR-917: the flag atlas of a map, one `GET /maps/<id>/<file>?v=<sha256>`, checked against the descriptor (size, header,
+   * Spec 050 FR-915..FR-917: the flag atlas of a map, one `GET <map path>/<file>?v=<sha256>`, checked against the descriptor (size, header,
    * dimensions and SHA-256). `undefined` on any failure, never an error: the viewer shows colour swatches. No request without a digest function.
    */
-  readFlagAtlas(mapId: string, descriptor: FlagsDescriptor): Promise<Uint8Array | undefined>;
+  readFlagAtlas(source: MapSource, descriptor: FlagsDescriptor): Promise<Uint8Array | undefined>;
   /** First connection: the `lastEventId` parameter; later ones: the `Last-Event-ID` header (FR-289 (d)). */
   openStream(matchId: string, start: { readonly after: number; readonly via: 'parameter' | 'header' }, handlers: StreamHandlers, signal: AbortSignal): Promise<StreamEnd>;
 }
+
+/** The address the files of a map are read from; a match id comes from the address bar, a map id from the server. */
+const mapPath = (source: MapSource): string => ('matchId' in source ? `/matches/${source.matchId}/map` : `/maps/${source.mapId}`);
+const encodedMapPath = (source: MapSource): string =>
+  'matchId' in source ? `/matches/${encodeURIComponent(source.matchId)}/map` : `/maps/${encodeURIComponent(source.mapId)}`;
 
 const platformDigest: DigestApi = { available: () => digestAvailable(), sha256Hex: (bytes) => sha256Hex(bytes) };
 
@@ -146,9 +153,9 @@ export function createLiveNet(deps: LiveNetDeps): LiveNet {
     }
   }
 
-  async function readFile(mapId: string, name: MapFileName): Promise<NetRead<Uint8Array>> {
+  async function readFile(source: MapSource, name: MapFileName): Promise<NetRead<Uint8Array>> {
     try {
-      const response = await get(`/maps/${mapId}/${name}`);
+      const response = await get(`${mapPath(source)}/${name}`);
       if (response.status !== 200) return await refused(response);
       return { ok: true, value: new Uint8Array(await response.arrayBuffer()) };
     } catch {
@@ -165,11 +172,11 @@ export function createLiveNet(deps: LiveNetDeps): LiveNet {
     readState: (matchId, round) => readJson(`/matches/${matchId}/states/${round}`, readStateReply),
     readRecord: (matchId, round) => readJson(`/matches/${matchId}/records/${round}`, readRecordReply),
 
-    async readMapFiles(mapId, mapDigest) {
+    async readMapFiles(source, mapDigest) {
       if (!digest.available()) return { ok: false, outcome: 'fatal', fatal: 'insecure-origin' };
       const files: Partial<Record<MapFileName, Uint8Array>> = {};
       for (const name of MAP_FILE_NAMES) {
-        const file = await readFile(mapId, name);
+        const file = await readFile(source, name);
         if (!file.ok) return file;
         files[name] = file.value;
       }
@@ -179,10 +186,10 @@ export function createLiveNet(deps: LiveNetDeps): LiveNet {
       return { ok: true, value: all };
     },
 
-    async readFlagAtlas(mapId, descriptor) {
+    async readFlagAtlas(source, descriptor) {
       if (!digest.available()) return undefined;
       try {
-        const response = await get(`/maps/${mapId}/${descriptor.file}?v=${descriptor.sha256}`);
+        const response = await get(`${mapPath(source)}/${descriptor.file}?v=${descriptor.sha256}`);
         if (response.status !== 200) return undefined;
         const declared = Number(response.headers.get('content-length'));
         if (Number.isFinite(declared) && declared > FLAG_ATLAS_MAX_BYTES) return undefined;
@@ -348,9 +355,11 @@ export interface PlayNet {
   /** FR-407: the names of the players who guessed a scored phase right (all pages, credential-free). */
   winners(matchId: string, round: number, phase: 1 | 2): Promise<PlayRead<PhaseWinner[]>>;
   /** Spec 046 FR-796: optional public map.json counts for the create screen (undefined on any error). */
-  mapCounts?(mapId: string): Promise<MapCounts | undefined>;
+  mapCounts?(source: MapSource): Promise<MapCounts | undefined>;
   /** Optional public map package files (map.json + ids.png) for rendering a map preview on the create screen. */
-  mapPreviewData?(mapId: string): Promise<{ readonly mapJson: unknown; readonly idsBlob: Blob } | undefined>;
+  mapPreviewData?(source: MapSource): Promise<{ readonly mapJson: unknown; readonly idsBlob: Blob } | undefined>;
+  /** Spec 052 FR-977: the name of the private map a match plays, read by the match link (undefined on any error). */
+  matchMap?(matchId: string): Promise<string | undefined>;
 }
 
 /** A reply that is exactly `{<name>: <value>}`. */
@@ -473,21 +482,26 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
       const all = await allPages<PhaseWinnersPage, PhaseWinner>(`/matches/${matchId}/results/${round}/${phase}/winners`, '', {}, readPhaseWinnersPage);
       return all.ok ? { ok: true, value: all.value.items } : all;
     },
-    async mapCounts(mapId) {
+    async mapCounts(source) {
       try {
-        const response = await deps.fetch(`${base}/maps/${encodeURIComponent(mapId)}/map.json`, { credentials: 'omit' });
+        const response = await deps.fetch(`${base}${encodedMapPath(source)}/map.json`, { credentials: 'omit' });
         if (!response.ok) return undefined;
         return parseMapCounts(JSON.parse(await response.text()));
       } catch {
         return undefined;
       }
     },
-    async mapPreviewData(mapId) {
+    async matchMap(matchId) {
+      if (!MATCH_ID_TEXT.test(matchId)) return undefined;
+      const read = await call(`/matches/${matchId}/map`, {}, readMatchMap);
+      return read.ok ? read.value.name : undefined;
+    },
+    async mapPreviewData(source) {
       try {
-        const encoded = encodeURIComponent(mapId);
+        const path = encodedMapPath(source);
         const [mapRes, idsRes] = await Promise.all([
-          deps.fetch(`${base}/maps/${encoded}/map.json`, { credentials: 'omit' }),
-          deps.fetch(`${base}/maps/${encoded}/ids.png`, { credentials: 'omit' }),
+          deps.fetch(`${base}${path}/map.json`, { credentials: 'omit' }),
+          deps.fetch(`${base}${path}/ids.png`, { credentials: 'omit' }),
         ]);
         if (!mapRes.ok || !idsRes.ok) return undefined;
         const [mapText, idsBlob] = await Promise.all([mapRes.text(), idsRes.blob()]);

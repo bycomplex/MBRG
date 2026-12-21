@@ -130,3 +130,10 @@
 - Tests: new `server/private-map-retention` (4: deletion with a spare map, a finished match, a running one and a pending edit; purged expired lobby; main.ts sweeps off/never used and off/used). Ran the task's list, `private-map-edits`, `http-user-maps`, `store-upgrade-v8`, `server-main`, the scans and typecheck: green.
 - Untested: the sweep on a real volume after a switch-off.
 - Next: T2.7 viewer reads by match link.
+
+## 2026-12-21 — M2 T2.7 Viewer reads by match link
+- Branch `feat/052-m2-private-matches`. New `core/map-source.ts` (`mapSourceOf`): a private match's files, preview and flag atlas are read from `/matches/:id/map`, every other map from `/maps/:mapId` as before. `LiveNet`/`PlayNet`/thumbnails take a `MapSource`; thumbnails are cached by match for private maps. The lobby asks `/matches/:id/map` for the name; profile rows use the wire `mapName`; `mapDisplayName` never returns a `u-` id (`Mapa privado`).
+- Tests: new `web/private-map-view` (request order for both sources, names, lobby, profile); updated signatures and source pins in `live-net`, `live-net-flags`, `capture-flags`, `flag-image`, `live-panel-flags`, `profile-modal`. All `apps/web` (2503 passed, 4 skipped), `server/{viewer-live,viewer-live-child}` and typecheck: green.
+- Visual: join, lobby, live, finished and capture of a private match, desktop and mobile, in `.claude/review/052-t27/`, against a local server with fake sign-in; no id on screen. No existing screen changes.
+- Untested: a real phone; the private profile row in a browser (covered in the fake DOM).
+- Next: T2.8 bot regression and secrecy sweep.

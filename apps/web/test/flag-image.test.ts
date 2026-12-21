@@ -113,10 +113,10 @@ describe('FR-917 FR-927 pre-decoding the atlas image', () => {
   it('FR-917 FR-927 both live-main and capture-main decode before using the atlas URL, and the new helper is clean', async () => {
     const liveMain = liveMainSource.replace(/\/\/.*$/gm, '');
     const captureMain = captureMainSource.replace(/\/\/.*$/gm, '');
-    expect(liveMain).toMatch(/loadFlagAtlas\(net, match\.mapId, presentation\)/);
+    expect(liveMain).toMatch(/loadFlagAtlas\(net, mapSourceOf\(match\), presentation\)/);
     expect(liveMain).toContain('prepareFlagAtlas(atlas)');
     expect(liveMain).toContain('panel.setFlagAtlas(prepared.url, prepared.bounds)');
-    expect(captureMain).toContain('await readCaptureAtlas(net, request, data.match.mapId, presentation)');
+    expect(captureMain).toContain('await readCaptureAtlas(net, request, mapSourceOf(data.match), presentation)');
     expect(captureMain).toContain('await prepareFlagAtlas(atlas)');
     expect(languageViolations(liveMainSource)).toStrictEqual([]);
     expect(languageViolations(captureMainSource)).toStrictEqual([]);
