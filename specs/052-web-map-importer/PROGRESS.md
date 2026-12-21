@@ -188,3 +188,10 @@
 - Tests: new `web/import-form-ui` (6) + regression in `web/live-address` (existing addresses unchanged); ran `npm run typecheck` and `web/{play-shell,navigation,address,live-address,live-entry,strings-language,live-scans,importer-bundle,build-output,import-form-ui}` (10 files, 168 tests): green.
 - Untested: browser rendering and screenshots (T3.10); Prepare step UI (T3.6).
 - Next: T3.6 Prepare step (windowed territory list, bulk assign, factions & auto colours, 2-D preview, sea seeds, live `prepareErrors` warnings).
+
+## 2026-12-22 — M3 T3.6 Prepare step
+- Branch `feat/052-m3-ui`. Added `core/import-prepare-view.ts` and `ui/import-prepare.ts`, extended `ui/import-style.ts`, wired Step 2 in `ui/import-main.ts`, and added Spanish strings in `core/strings.ts`.
+- UI implements the approved layout: 2-D map canvas always visible with click-to-select land territories and draggable/keyboard-movable sea seed pins matching `sea-zones.html` (water-only validation); 3-tab right rail (`Territorios`, `Facciones`, `Mares`) with arrow-key tab navigation; windowed territory list (`windowOf`, capped at `MAX_DOM_ROWS`) with search, inline rename, sea-zone lock, and bulk faction assign; factions tab with colour picker, rename, auto-assign colours, add/remove; live `prepareErrors` warning banner (duplicate colours/names, empty factions, too-few-factions, missing/sea factions) blocking Convert until resolved; curation draft export.
+- Tests: new `web/import-prepare-ui` (3); ran `npm run typecheck` and `web/{board-window,colors,many-factions-palette,strings-language,import-prepare,import-prepare-ui,importer-bundle}` (7 files, 75 tests): green. Predefined map faction colours unchanged (`colors` + `many-factions-palette`).
+- Untested: browser rendering and screenshots (T3.10); Step 3 conversion/upload (T3.7).
+- Next: T3.7 Conversion progress + cancel, preview + notices before upload, complete Spanish error mapping, and upload.

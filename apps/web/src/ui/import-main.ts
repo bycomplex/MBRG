@@ -5,12 +5,14 @@ import { layoutFor } from '../core/hud-layout';
 import { cssVariables } from '../core/hud-tokens';
 import { curationJson, emptyImportState, type ImportState } from '../core/import-curation';
 import type { PreparedMap } from '../core/import-messages';
+import { autoAssignColors, prepareState } from '../core/import-prepare';
 import { createImportSession } from '../core/import-session';
 import { STRINGS } from '../core/strings';
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import { mountAccount } from './account-control';
 import { ACCOUNT_CSS } from './account-style';
 import { mountImportForm } from './import-form';
+import { mountImportPrepare } from './import-prepare';
 import { IMPORT_CSS } from './import-style';
 import { spawnImportWorker } from './import-worker';
 import { LANDING_CSS } from './landing-style';
@@ -116,6 +118,27 @@ export function showImport(reimportMapId?: string): void {
     return nav;
   };
 
+  const showStep2 = (): void => {
+    if (prepared === undefined) {
+      showStep1();
+      return;
+    }
+    content.replaceChildren();
+    renderStepper(2);
+    mountImportPrepare(content, {
+      prepared,
+      initialState: state,
+      onBack: (nextState) => {
+        state = nextState;
+        showStep1();
+      },
+      onConvert: (nextState) => {
+        state = nextState;
+        // T3.7 wires Step 3 conversion, preview, errors and upload here.
+      },
+    });
+  };
+
   const showStep1 = (): void => {
     content.replaceChildren();
     renderStepper(1);
@@ -137,8 +160,10 @@ export function showImport(reimportMapId?: string): void {
           return STRINGS.importErrInspect;
         }
         prepared = result.prepared;
-        // T3.6 wires the prepare step view here.
-        void prepared;
+        const hydrated = prepareState(state, result.prepared);
+        const needsColors = hydrated.factions.some((f) => f.color === undefined);
+        state = needsColors ? autoAssignColors(hydrated) : hydrated;
+        showStep2();
         return undefined;
       },
     });

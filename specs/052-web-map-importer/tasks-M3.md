@@ -29,7 +29,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - Regression: credentials are sent only on account calls and the signed-in join.
 - [x] **T3.5 Import form.** `medium-ui`. FR-957, FR-958. Desktop and phone; advanced settings folded.
   - Run: `web/{play-shell,navigation,address}`, **[hand]** `web/{strings-language,live-scans}`. Regression: existing addresses open the same screens.
-- [ ] **T3.6 Prepare step.** `medium-ui`. FR-959, FR-960
+- [x] **T3.6 Prepare step.** `medium-ui`. FR-959, FR-960
   - Territory list with search and bulk assignment, factions, colours with automatic choice, 2-D preview, sea seeds (DU3; look and behaviour approved in `mockups/sea-zones.html`).
   - Done when: 1,000 territories stay fluid (windowed list) and every action works by keyboard.
   - Run: `web/{board-window,colors,many-factions-palette}`, **[hand]** `web/strings-language`. Regression: faction colours of predefined maps are unchanged.
