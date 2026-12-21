@@ -599,6 +599,8 @@ export interface ProfileStats {
 export interface ProfileRecentMatch {
   readonly matchId: string;
   readonly mapId: string;
+  /** Only for a match on a private map (spec 052 DU4): the name of the map as it was played. */
+  readonly mapName?: string;
   readonly finishedAt: number;
   readonly playerCount: number;
   readonly rank: number;
@@ -622,7 +624,7 @@ export interface ProfileReply {
 
 export const PROFILE_KEYS = ['discordId', 'name', 'avatar', 'createdAt', 'stats', 'recentMatches'] as const;
 export const PROFILE_STATS_KEYS = ['matchesPlayed', 'correctPredictions', 'scoredPredictions', 'bestRank', 'wins', 'totalPoints'] as const;
-export const PROFILE_RECENT_KEYS = ['matchId', 'mapId', 'finishedAt', 'playerCount', 'rank', 'points', 'correct', 'scored'] as const;
+export const PROFILE_RECENT_KEYS = ['matchId', 'mapId', 'mapName', 'finishedAt', 'playerCount', 'rank', 'points', 'correct', 'scored'] as const;
 
 /** The closed codes of a failed sign-in, as the viewer receives them in `?signin=<code>` (spec 048 FR-821, FR-838). */
 export const SIGN_IN_CODES = ['state', 'denied', 'discord', 'unavailable'] as const;

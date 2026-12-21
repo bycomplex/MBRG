@@ -103,3 +103,9 @@
 - Tests: new `server/http-own-matches` (6). Ran the task's list, `public-creation`, `http-{user-maps,public-create,commands,start}`, the `src/**` scans, all `protocol` tests and typecheck: green (`service-seam` and `service-create` pin the method list: `createOnOwnMap` added). `POST /matches` wire fixtures unchanged.
 - Untested: nothing new.
 - Next: T2.3 exclusions.
+
+## 2026-12-21 — M2 T2.3 Exclusions
+- Branch `feat/052-m2-private-matches`. The list, history (page and count) and ranking (results and names) statements leave out bound matches by an explicit `NOT EXISTS` on `match_map_versions`. The own profile keeps them for every player with a scored result and adds the bound version's name: optional `mapName` in the profile wire type (encoder and reader), absent for predefined maps.
+- Tests: new `server/private-match-exclusions` (2: five stages over the wire, pages of 1, 2 and 500, config, history, ranking, profile of owner, guest and a stranger; the binding excludes even a match with a community row), helpers `private-server-kit`. Ran the task's list, `store-{history,ranking,ranking-period}`, `history-compat`, `ranking-period-{bounds,compat}`, the profile tests of web, all `protocol` tests, the scans and typecheck: green (two key-list pins updated for `mapName`).
+- Untested: query plans on a production-size database.
+- Next: T2.4 match-scoped files and name.

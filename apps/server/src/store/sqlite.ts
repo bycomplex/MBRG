@@ -186,7 +186,7 @@ const timingText = (timing: Timing): string => JSON.stringify(timing);
  */
 export const READ_SQL = {
   listMatches:
-    'SELECT m.id, m.map_id, m.stage, m.n, m.t, m.created_ms, c.match_id IS NOT NULL AS client_only FROM matches m LEFT JOIN client_matches c ON c.match_id = m.id WHERE (m.created_ms, m.id) > (?, ?) ORDER BY m.created_ms, m.id LIMIT ?',
+    'SELECT m.id, m.map_id, m.stage, m.n, m.t, m.created_ms, c.match_id IS NOT NULL AS client_only FROM matches m LEFT JOIN client_matches c ON c.match_id = m.id WHERE (m.created_ms, m.id) > (?, ?) AND NOT EXISTS (SELECT 1 FROM match_map_versions b WHERE b.match_id = m.id) ORDER BY m.created_ms, m.id LIMIT ?',
   recordsAfter: 'SELECT round, eliminated, absorber, transferred_json FROM records WHERE match_id = ? AND round > ? ORDER BY round LIMIT ?',
   // The namespace is a range of player ids [`<ns>:`, `<ns>;`) (';' follows ':'), never a LIKE pattern; one local id is an
   // equality. The winner has round 0, so (player id, round, kind) is the order key of protocol page.ts.
@@ -197,8 +197,10 @@ export const READ_SQL = {
   // The profile reads (spec 049 FR-854, NFR-238, NFR-239): TWO statements, through `results_by_player`, over finished matches only.
   // The first is the owner's aggregate per counted match (a match is counted with at least one result row) in history order; the second
   // the total of every scored player in the same matches, reached by the primary key of `results` (its match comes first). Nothing but
-  // `matches` (id, map, stage, finish instant) and `results` is named: no record, prediction, state, event or secret.
+  // `matches` (id, map, stage, finish instant), `results` and, for a match on a private map, the name of its bound version (spec
+  // 052 DU4) is named: no record, prediction, state, event or secret.
   profileMatches: `SELECT m.id AS match_id, m.map_id AS map_id, m.last_step_ms AS finished_ms,
+    (SELECT v.name FROM match_map_versions b JOIN user_map_versions v ON v.id = b.version_id WHERE b.match_id = m.id) AS map_name,
     SUM(r.points) AS points, SUM(r.correct) AS correct, COUNT(*) AS scored
     FROM results r INDEXED BY results_by_player
     JOIN matches m ON m.id = r.match_id
@@ -237,6 +239,8 @@ export const READ_SQL = {
     SUM(CASE WHEN kind = 'absorber' AND correct = 1 THEN 1 ELSE 0 END) AS correct_absorbers,
     SUM(CASE WHEN kind = 'winner' AND correct = 1 THEN 1 ELSE 0 END) AS correct_winner
     FROM results WHERE match_id = ? GROUP BY player_id ORDER BY player_id`,
+  // A match bound to a private map (spec 052 FR-976) is in none of the list, history and ranking reads; its own link and the
+  // profile of each of its players are the only ways to it.
   // The history reads (spec 024 FR-549, FR-561): the only statements that read `communities`. The key reaches its rows through
   // `communities_by_key`, each match by its primary key, the namespace by the primary key of `client_matches`; only a finished
   // match counts, and only once it is SETTLED: its finish instant is below `settledBefore` (the service passes now - TOLERANCE_MS: a step
@@ -248,6 +252,7 @@ export const READ_SQL = {
     JOIN matches m ON m.id = c.match_id
     JOIN client_matches cm ON cm.match_id = c.match_id
     WHERE c.community = ? AND cm.namespace = ? AND m.stage = 'finished' AND m.last_step_ms < ?
+      AND NOT EXISTS (SELECT 1 FROM match_map_versions b WHERE b.match_id = m.id)
       AND (? IS NULL OR m.last_step_ms < ? OR (m.last_step_ms = ? AND m.id >= ?))
       AND (? IS NULL OR m.last_step_ms < ? OR (m.last_step_ms = ? AND m.id > ?))
     ORDER BY m.last_step_ms DESC, m.id ASC LIMIT ?`,
@@ -256,6 +261,7 @@ export const READ_SQL = {
     JOIN matches m ON m.id = c.match_id
     JOIN client_matches cm ON cm.match_id = c.match_id
     WHERE c.community = ? AND cm.namespace = ? AND m.stage = 'finished' AND m.last_step_ms < ?
+      AND NOT EXISTS (SELECT 1 FROM match_map_versions b WHERE b.match_id = m.id)
       AND (? IS NULL OR m.last_step_ms < ? OR (m.last_step_ms = ? AND m.id >= ?))`,
   // The ranking reads (spec 025 FR-564, NFR-125): ONE statement each, the whole snapshot of the community, no page limit.
   // The same path as the history reads (key through `communities_by_key`, each match by its primary key, the namespace by the
@@ -270,6 +276,7 @@ export const READ_SQL = {
     JOIN client_matches cm ON cm.match_id = k.match_id
     JOIN results r ON r.match_id = k.match_id
     WHERE k.community = ? AND cm.namespace = ? AND m.stage = 'finished'
+      AND NOT EXISTS (SELECT 1 FROM match_map_versions b WHERE b.match_id = m.id)
       AND (? IS NULL OR m.last_step_ms < ? OR (m.last_step_ms = ? AND m.id >= ?))
       AND (? IS NULL OR m.last_step_ms >= ?)
     GROUP BY m.id, r.player_id
@@ -280,6 +287,7 @@ export const READ_SQL = {
     JOIN client_matches cm ON cm.match_id = k.match_id
     JOIN client_names n ON n.match_id = k.match_id
     WHERE k.community = ? AND cm.namespace = ? AND m.stage = 'finished'
+      AND NOT EXISTS (SELECT 1 FROM match_map_versions b WHERE b.match_id = m.id)
       AND (? IS NULL OR m.last_step_ms < ? OR (m.last_step_ms = ? AND m.id >= ?))
       AND (? IS NULL OR m.last_step_ms >= ?)
     ORDER BY m.last_step_ms DESC, m.id ASC`,
@@ -716,6 +724,7 @@ export const openStore = (path: string): Store => {
       const matches = all(READ_SQL.profileMatches, playerId).map((r) => ({
         matchId: str(r, 'match_id'),
         mapId: str(r, 'map_id'),
+        ...(r.map_name === null ? {} : { mapName: str(r, 'map_name') }),
         finishedAt: num(r, 'finished_ms'),
         points: num(r, 'points'),
         correct: num(r, 'correct'),

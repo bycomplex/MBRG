@@ -125,7 +125,7 @@ describe('FR-852 FR-855 FR-856 FR-857 the profile reply', () => {
   it('FR-855 the key lists are fixed', () => {
     expect([...PROFILE_KEYS]).toStrictEqual(['discordId', 'name', 'avatar', 'createdAt', 'stats', 'recentMatches']);
     expect([...PROFILE_STATS_KEYS]).toStrictEqual(['matchesPlayed', 'correctPredictions', 'scoredPredictions', 'bestRank', 'wins', 'totalPoints']);
-    expect([...PROFILE_RECENT_KEYS]).toStrictEqual(['matchId', 'mapId', 'finishedAt', 'playerCount', 'rank', 'points', 'correct', 'scored']);
+    expect([...PROFILE_RECENT_KEYS]).toStrictEqual(['matchId', 'mapId', 'mapName', 'finishedAt', 'playerCount', 'rank', 'points', 'correct', 'scored']);
     expect(PROFILE_RECENT_MAX).toBe(5);
   });
 

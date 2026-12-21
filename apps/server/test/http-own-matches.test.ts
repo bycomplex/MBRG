@@ -1,54 +1,20 @@
 import { rmSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { errorReply } from '@mbrg/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
-import { productionRoutes } from '../src/http/server';
-import { createBoundMaps } from '../src/service/maps';
-import { ANA, BEN, VIEWER, browser, signInAs, startWithAccounts } from './helpers/account-flow';
+import { ANA, BEN, browser, signInAs } from './helpers/account-flow';
 import { bearerHeader, request } from './helpers/http-client';
-import type { ClientReply } from './helpers/http-client';
-import { MAP_ID, rowPackage, seedVersion, versionId, volumeIn } from './helpers/private-match-kit';
+import { MAP_ID, rowPackage, seedVersion, versionId } from './helpers/private-match-kit';
+import { RULES, TIMING, create, createPath, errorOf, post, privateHarness, removeVolumes, signed } from './helpers/private-server-kit';
 import { closeAllServers } from './helpers/server-harness';
-import type { ServerHarness, ServerHarnessOptions } from './helpers/server-harness';
 import { OPERATOR, creationBody } from './helpers/service-harness';
-import { inProcessValidator } from './helpers/user-map-kit';
 
 // Spec 052 T2.2 (FR-952, FR-953, FR-976): the owner creates a match on an own map over the wire; it is bound to the active
 // version in the same transaction, under the timing limits, caps and memo rules of a public creation.
 
-const dirs: string[] = [];
 afterEach(async () => {
   await closeAllServers();
-  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await removeVolumes();
 });
-
-const RULES = { maps: ['dev'], minInterval: 30, minPhase1: 10, minPhase2: 5, maxInterval: 3600, maxOpenLobbies: 2, maxPublicRunning: 20, lobbyExpiryHours: 24 };
-const TIMING = { i: 120, l1: 30, l2: 10 };
-const ORIGIN = { origin: VIEWER, 'content-type': 'application/json' };
-
-async function privateHarness(options: ServerHarnessOptions = {}, switchOn = true) {
-  const dir = await mkdtemp(join(tmpdir(), 'mbrg-own-'));
-  dirs.push(dir);
-  const volume = volumeIn(dir);
-  const { h, discord } = await startWithAccounts({
-    routes: productionRoutes,
-    limits: { anonymous: 10_000, reads: 10_000, commands: 10_000, createSource: 1000, createAll: 1000 },
-    ...(switchOn ? { userMaps: { directory: join(dir, 'user-maps'), validator: inProcessValidator() } } : {}),
-    service: { boundMaps: createBoundMaps(volume.versionDir), publicCreation: RULES },
-    ...options,
-  });
-  return { h, volume, discord };
-}
-
-const post = (h: ServerHarness, path: string, body: unknown, headers: Record<string, string>): Promise<ClientReply> =>
-  request(h.port, { method: 'POST', path, headers, body: JSON.stringify(body) });
-const createPath = (mapId: string): string => `/account/maps/${mapId}/matches`;
-const signed = (token: string | undefined): Record<string, string> => ({ ...ORIGIN, ...browser(token) });
-const create = (h: ServerHarness, token: string | undefined, requestId: string, mapId = MAP_ID, extra: Record<string, unknown> = {}): Promise<ClientReply> =>
-  post(h, createPath(mapId), { timing: TIMING, requestId, ...extra }, signed(token));
-const errorOf = (reply: ClientReply): unknown => (reply.json() as { kind?: unknown }).kind;
 
 describe('a match on an own map (FR-952, FR-953, FR-976)', () => {
   it('creates a lobby bound to the active version, which starts and keeps that version after an edit', async () => {
@@ -62,7 +28,7 @@ describe('a match on an own map (FR-952, FR-953, FR-976)', () => {
     expect(h.base.store.matchVersion(made.matchId)!.id).toBe(versionId(1));
     expect(h.base.store.getMatch(made.matchId)!.match.mapDigest).toBe(h.base.store.mapVersion(versionId(1))!.digest);
     seedVersion(h.base.store, volume, { owner: ANA.id, pkg: rowPackage(6), number: 2 });
-    expect((await post(h, `/matches/${made.matchId}/start`, {}, { 'content-type': 'application/json', ...bearerHeader(made.hostToken) })).status).toBe(200);
+    expect((await post(h, `/matches/${made.matchId}/start`, {}, bearerHeader(made.hostToken))).status).toBe(200);
     expect(h.base.store.getMatch(made.matchId)!.match.stage).toBe('phase-1');
     expect(h.base.service.advance({ credential: OPERATOR, matchId: made.matchId, body: { round: 1, step: 'phase-1-close' } }).ok).toBe(true);
   });
@@ -97,7 +63,7 @@ describe('a match on an own map (FR-952, FR-953, FR-976)', () => {
   });
 
   it('keeps the timing limits, the lobby cap, the body shape and the origin rule', async () => {
-    const { h, volume, discord } = await privateHarness();
+    const { h, volume, discord } = await privateHarness({}, true, { ...RULES, maxOpenLobbies: 2 });
     const token = await signInAs(h, discord, ANA);
     seedVersion(h.base.store, volume, { owner: ANA.id, pkg: rowPackage(4) });
     expect((await post(h, createPath(MAP_ID), { timing: { i: 29, l1: 10, l2: 5 }, requestId: 'r-1' }, signed(token))).json()).toMatchObject({ kind: 'invalid-timing', items: ['e'] });
@@ -128,7 +94,7 @@ describe('a match on an own map (FR-952, FR-953, FR-976)', () => {
     expect(errorOf(await create(off.h, token, 'r-1'))).toBe('unknown-path');
     const on = await privateHarness();
     seedVersion(on.h.base.store, on.volume, { owner: ANA.id, pkg: rowPackage(4) });
-    for (const headers of [{ 'content-type': 'application/json' }, { 'content-type': 'application/json', ...bearerHeader(OPERATOR) }]) {
+    for (const headers of [{}, bearerHeader(OPERATOR)]) {
       expect(errorOf(await post(on.h, '/matches', creationBody('r-1', { mapId: MAP_ID }), headers))).toBe('unknown-map');
     }
   });

@@ -23,7 +23,7 @@ One store function, `settleUserMap(mapId)`, promotes when no bound match is in l
   - Done when: not the owner, deleted, pending and sign-in off are each refused; a repeated `requestId` returns the same match.
   - Run: `server/{service-create,http-public-limits,http-client-create,core-lobby}`, **[hand]** `server/{config-creation-boundary,protected-files}`.
   - Regression: `POST /matches` with a `u-…` id is `unknown-map` for anonymous, bot and operator; the public creation wire fixtures are unchanged.
-- [ ] **T2.3 🔒 Exclusions.** `medium-core`. FR-976, NFR-281
+- [x] **T2.3 🔒 Exclusions.** `medium-core`. FR-976, NFR-281
   - `GET /matches`, history, ranking, `/config`. Own profile: a private match appears with its map name for each signed-in participant (DU4).
   - Done when: with a private match in every stage, no public reply contains its match id, map id or name; paging has no gaps; owner and guest see it in their own profile, a non-participant does not.
   - Run: `server/{store-client-list,store-profile,http-profile,http-reads,core-profile,history-isolation,history-secrecy,history-bounds,ranking-bounds}`, **[hand]** `server/history-source-scan`.

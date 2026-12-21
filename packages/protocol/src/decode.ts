@@ -588,6 +588,7 @@ const profileRecent: Reader<ProfileRecentMatch> = (v, f) =>
   object(v, f, PROFILE_RECENT_KEYS, (m) => {
     const matchId = m.get('matchId', text);
     const mapId = m.get('mapId', textWhere(isMapId));
+    const mapName = m.has('mapName') ? m.get('mapName', textWhere((t) => readUserMapName(t) === t)) : undefined;
     const finishedAt = m.get('finishedAt', int(0));
     const playerCount = m.get('playerCount', int(1));
     const rank = m.get('rank', int(1));
@@ -596,7 +597,7 @@ const profileRecent: Reader<ProfileRecentMatch> = (v, f) =>
     const correct = m.get('correct', int(0));
     const scored = m.get('scored', int(1));
     if (correct > scored) refuse(m.path('correct'));
-    return { matchId, mapId, finishedAt, playerCount, rank, points, correct, scored };
+    return { matchId, mapId, ...(mapName === undefined ? {} : { mapName }), finishedAt, playerCount, rank, points, correct, scored };
   });
 
 const profileStats: Reader<ProfileStats> = (v, f) =>

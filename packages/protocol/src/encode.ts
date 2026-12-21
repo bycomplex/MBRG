@@ -729,16 +729,23 @@ export function encodeEvent(event: MatchEvent): string {
 function encodeProfileRecent(v: unknown): string {
   const o = objectOf(v, 'profile match', PROFILE_RECENT_KEYS);
   noInherited(o, 'profile match', PROFILE_RECENT_KEYS);
-  const out = write(o, 'profile match', PROFILE_RECENT_KEYS, {
-    matchId: text('profile match.matchId'),
-    mapId: text('profile match.mapId', isMapId),
-    finishedAt: int('profile match.finishedAt', 0),
-    playerCount: int('profile match.playerCount', 1),
-    rank: int('profile match.rank', 1),
-    points: int('profile match.points', 0),
-    correct: int('profile match.correct', 0),
-    scored: int('profile match.scored', 1),
-  });
+  const out = write(
+    o,
+    'profile match',
+    PROFILE_RECENT_KEYS,
+    {
+      matchId: text('profile match.matchId'),
+      mapId: text('profile match.mapId', isMapId),
+      mapName: text('profile match.mapName', (name) => readUserMapName(name) === name),
+      finishedAt: int('profile match.finishedAt', 0),
+      playerCount: int('profile match.playerCount', 1),
+      rank: int('profile match.rank', 1),
+      points: int('profile match.points', 0),
+      correct: int('profile match.correct', 0),
+      scored: int('profile match.scored', 1),
+    },
+    ['mapName'],
+  );
   if ((o.rank as number) > (o.playerCount as number)) bad('profile match.rank exceeds profile match.playerCount');
   if ((o.correct as number) > (o.scored as number)) bad('profile match.correct exceeds profile match.scored');
   return out;
