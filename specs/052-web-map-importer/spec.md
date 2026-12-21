@@ -129,7 +129,7 @@ This spec fits within the **3-milestone Full-SDD limit**:
 - FR-976: WHEN the owner creates a match on a private map (with no pending edit), THE server SHALL bind the match atomically to that **exact immutable active version and content digest**. Matches on a private map SHALL **inherit privacy** (D3):
   - **excluded from `GET /matches`** (public match list) and public catalogs;
   - **excluded from public community history and ranking** (so unlisted match existence and map names never leak);
-  - visible in the **owner's own profile** strictly when queried by the owner's own signed-in session;
+  - listed, with the map's name, in the **own profile of every signed-in player who played it** (owner or guest); any view of a profile by someone else (none exists today) SHALL show the result as "Mapa privado", without match id, map id or name (user, 2026-12-21);
   - **never offered to Discord bot `/ff create`** in 052 (owner-only `/ff create` on private maps is a wanted follow-up, not forbidden for good);
   - reachable **by match link only** in 052.
 - FR-977: **Match-scoped asset access**: whoever holds a valid link to an unlisted match on a private map SHALL be able to read that match's bound map package files and optional `flags.png` atlas **strictly through a match-scoped asset route** bound to that match's exact immutable version and digest. Standalone `/maps/:mapId/:file` requests for a private map by non-owners SHALL be refused (`unauthorized` / `not-found`), and a link holder SHALL NOT be able to list the map or start another match with it. **All private map files and private flag atlases SHALL be served with `Cache-Control: private, no-store`** (never `Cache-Control: public`).

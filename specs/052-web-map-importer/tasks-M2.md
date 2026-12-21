@@ -7,7 +7,7 @@ New: `GET /matches/:id/map` (`{name}`) and `GET /matches/:id/map/:file`, only fo
 
 `LiveNet` takes a `MapSource` (`{mapId}` or `{matchId}`), chosen in one pure function from `isUserMapId(match.mapId)`. Places to change: `live-net.ts` (`readMapFiles`, `readFlagAtlas`, `mapCounts`, `mapPreviewData`), `live-runner.ts`, `live-main.ts`, `capture-load.ts`, `capture-main.ts`, `map-thumbnails.ts` (cache key: match or version, not map id), `play-lobby.ts`, `play-create.ts`, `profile-modal.ts`, `core/profile-view.ts`, `core/map-catalog.ts` (never show a raw `u-…` id). The bot reads `/maps/:mapId` in `server-client.ts` but cannot follow a private match: regression tests only.
 
-Creation: `POST /account/maps/:mapId/matches` (`{timing, requestId}`), so `POST /matches` stays byte-identical. Private lobbies count in the existing caps. `GET /matches` and others' profiles exclude bound matches; history and ranking get an explicit condition as well.
+Creation: `POST /account/maps/:mapId/matches` (`{timing, requestId}`), so `POST /matches` stays byte-identical. Private lobbies count in the existing caps. `GET /matches`, history and ranking exclude bound matches by an explicit condition. `GET /account/profile` (own profile only; no route shows another player's) keeps them for every participant and adds the bound version's name.
 
 ## Pending edits
 One store function, `settleUserMap(mapId)`, promotes when no bound match is in lobby or running. It is called inside the same transaction as every terminal write (`persist` for finished/halted, `expireMatch`), at start after `startCheck`, and on upload. Creation and upload both decide inside a transaction on the single SQLite connection, so they cannot interleave. Files are removed after the commit.
@@ -24,8 +24,8 @@ One store function, `settleUserMap(mapId)`, promotes when no bound match is in l
   - Run: `server/{service-create,http-public-limits,http-client-create,core-lobby}`, **[hand]** `server/{config-creation-boundary,protected-files}`.
   - Regression: `POST /matches` with a `u-…` id is `unknown-map` for anonymous, bot and operator; the public creation wire fixtures are unchanged.
 - [ ] **T2.3 🔒 Exclusions.** `medium-core`. FR-976, NFR-281
-  - `GET /matches`, history, ranking, others' profiles, `/config`.
-  - Done when: with a private match in every stage, no public reply contains its match id, map id or name; paging has no gaps.
+  - `GET /matches`, history, ranking, `/config`. Own profile: a private match appears with its map name for each signed-in participant (DU4).
+  - Done when: with a private match in every stage, no public reply contains its match id, map id or name; paging has no gaps; owner and guest see it in their own profile, a non-participant does not.
   - Run: `server/{store-client-list,store-profile,http-profile,http-reads,core-profile,history-isolation,history-secrecy,history-bounds,ranking-bounds}`, **[hand]** `server/history-source-scan`.
   - Regression: lists, history, ranking and profile of a database without private matches are byte-identical; query plans still use their indexes.
 - [ ] **T2.4 🔒 Match-scoped files and name.** `medium-core`. FR-977, NFR-281
