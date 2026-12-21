@@ -9,3 +9,9 @@
 - Tests: new `shared/png`, `web/inflate-bound` (hostile 30,000 px header, inflate bomb, bound passed, RGBA filters, SHA-256 pins of the three `maps/*/ids.png` values taken BEFORE the move). Ran the task's list (18 files, 297 tests) + new files; `npm run typecheck` green. Two mutants (no bound, no limits) killed.
 - Untested: browsers' `DecompressionStream` cancel path beyond Node 24.
 - Next: T1.2 protocol frame, wire types, error kinds, `userMaps`.
+
+## 2026-12-21 — M1 T1.2 Protocol: frame, wire types, error kinds, `userMaps`
+- Branch `feat/052-m1-storage`. New `packages/protocol/src/upload.ts`: `encodeUpload`, `readUploadHeader(prefix, contentLength)` (magic `MBRGMAP1`, 4-byte length, ASCII JSON header, closed refusal items, file allowlist incl. `flags.png` and a placeholder `provenance.json` for M4), `isUserMapId` (`u-` + 26), `isUserMapVersionId` (`v-` + 26), `readUserMapName`. Ten error kinds inserted before `unavailable` (`invalid-package` lists several); `OwnMap`/`OwnMapList` wire types with encoder and reader; optional `userMaps: true` in the config (new `PUBLIC_CONFIG_ALL_KEYS`; `PUBLIC_CONFIG_KEYS` unchanged). Server status table: 422/422/409/503/503/507/409/409/429/409.
+- Tests: new `protocol/{upload,own-maps}`, additions to `public-config` and `errors`; updated counts in `server/{http-status,config-unchanged}`. Ran the task's list (18 files, 458 tests) and `npm run typecheck`: green.
+- Untested: nothing at the wire level; the `provenance.json` name is a placeholder until M4.
+- Next: T1.3 schema v8, pre-migration copy, store methods.

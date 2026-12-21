@@ -18,14 +18,15 @@ const FR_301 = [
   'rate-limited', 'unknown-path', 'method-not-allowed', 'sign-in-disabled', 'too-large', 'invalid-request', 'invalid-player-id',
   'unauthorized', 'forbidden', 'forbidden-origin', 'request-id-reused', 'unknown-match', 'unknown-map', 'map-validation', 'too-few-factions',
   'invalid-timing', 'too-many-matches', 'joins-closed', 'match-halted', 'match-finished', 'name-taken', 'match-full', 'match-started', 'match-expired', 'step-mismatch', 'round-not-applied',
-  'stale-cursor', 'prediction-closed', 'forced-absorber', 'invalid-choice', 'unavailable',
+  'stale-cursor', 'prediction-closed', 'forced-absorber', 'invalid-choice',
+  'invalid-package', 'flags-not-supported', 'upload-in-progress', 'validator-busy', 'validator-timeout', 'storage-full', 'account-storage-full', 'map-limit', 'upload-quota', 'map-edit-pending', 'unavailable',
 ];
 
 describe('error kinds', () => {
-  it('FR-301 ERROR_ORDER equals the fixed list: 27 kinds plus the map-validation group, 31 entries (joins-closed added by spec 018, sign-in-disabled and forbidden-origin by spec 048, unauthorized by spec 049)', () => {
+  it('FR-301 ERROR_ORDER equals the fixed list: 27 kinds plus the map-validation group, 41 entries (joins-closed added by spec 018, sign-in-disabled and forbidden-origin by spec 048, unauthorized by spec 049, ten upload kinds by spec 052)', () => {
     expect([...ERROR_ORDER]).toStrictEqual(FR_301);
-    expect(ERROR_ORDER).toHaveLength(31);
-    expect(new Set(ERROR_ORDER).size).toBe(31);
+    expect(ERROR_ORDER).toHaveLength(41);
+    expect(new Set(ERROR_ORDER).size).toBe(41);
   });
 
   it('FR-301 the forced-absorber kind sits right after prediction-closed and right before invalid-choice', () => {
@@ -77,9 +78,15 @@ describe('error kinds', () => {
     expect(firstError([])).toBeUndefined();
   });
 
-  it('FR-301 only the map validation group and invalid-timing may list several items', () => {
+  it('FR-301 only the map validation group, invalid-timing and (spec 052) invalid-package may list several items', () => {
     const several = ERROR_ORDER.filter((k) => listsSeveral(k));
-    expect(several).toStrictEqual(['map-validation', 'invalid-timing']);
+    expect(several).toStrictEqual(['map-validation', 'invalid-timing', 'invalid-package']);
+    expect(errorReply('invalid-package', ['a', 'b']).items).toHaveLength(2);
+    for (const one of ['flags-not-supported', 'upload-in-progress', 'validator-busy', 'validator-timeout', 'storage-full', 'account-storage-full', 'map-limit', 'upload-quota', 'map-edit-pending'] as const) {
+      expect(() => errorReply(one, ['a', 'b']), one).toThrow(RangeError);
+    }
+    // The earlier kinds keep their relative order: the ten new ones sit together before `unavailable`.
+    expect(ERROR_ORDER.slice(-11)).toStrictEqual(['invalid-package', 'flags-not-supported', 'upload-in-progress', 'validator-busy', 'validator-timeout', 'storage-full', 'account-storage-full', 'map-limit', 'upload-quota', 'map-edit-pending', 'unavailable']);
     expect(errorReply('invalid-timing', ['a', 'c'])).toStrictEqual({ kind: 'invalid-timing', items: ['a', 'c'] });
     expect(errorReply('map-validation', ['x', 'y', 'z']).items).toHaveLength(3);
     expect(() => errorReply('invalid-request', ['a', 'b'])).toThrow();

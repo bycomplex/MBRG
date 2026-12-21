@@ -38,6 +38,17 @@ export const STATUS_OF_KIND: Readonly<Record<ErrorKind, number>> = Object.freeze
   'prediction-closed': 409,
   'forced-absorber': 409,
   'invalid-choice': 422,
+  // Spec 052: uploads and private maps.
+  'invalid-package': 422,
+  'flags-not-supported': 422,
+  'upload-in-progress': 409,
+  'validator-busy': 503,
+  'validator-timeout': 503,
+  'storage-full': 507,
+  'account-storage-full': 409,
+  'map-limit': 409,
+  'upload-quota': 429,
+  'map-edit-pending': 409,
   unavailable: 503,
 });
 

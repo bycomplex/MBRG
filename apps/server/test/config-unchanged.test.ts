@@ -84,8 +84,9 @@ describe('spec 014 leaves the existing wire as it was', () => {
   });
 
   it('FR-420 the error kinds and the 30 settings variables are the ones of spec 011', () => {
-    // Spec 048 added `sign-in-disabled` and `forbidden-origin`, spec 049 `unauthorized`; the kinds of spec 011 keep their relative order.
-    expect([...ERROR_ORDER].filter((kind) => kind !== 'joins-closed' && kind !== 'sign-in-disabled' && kind !== 'forbidden-origin' && kind !== 'unauthorized')).toStrictEqual(ERROR_KINDS_BEFORE);
+    // Spec 048 added `sign-in-disabled` and `forbidden-origin`, spec 049 `unauthorized`, spec 052 the ten upload kinds; the kinds of spec 011 keep their relative order.
+    const ADDED = ['joins-closed', 'sign-in-disabled', 'forbidden-origin', 'unauthorized', 'invalid-package', 'flags-not-supported', 'upload-in-progress', 'validator-busy', 'validator-timeout', 'storage-full', 'account-storage-full', 'map-limit', 'upload-quota', 'map-edit-pending'];
+    expect([...ERROR_ORDER].filter((kind) => !ADDED.includes(kind))).toStrictEqual(ERROR_KINDS_BEFORE);
     expect(ERROR_ORDER.indexOf('joins-closed')).toBe(ERROR_ORDER.indexOf('too-many-matches') + 1);
     // Spec 048 appended eight variables (accounts): the first 30 are still the ones of spec 011, in order.
     expect([...SETTING_VARIABLES].slice(0, 30)).toStrictEqual(SETTING_VARIABLES_BEFORE);

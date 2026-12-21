@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PUBLIC_CONFIG_KEYS, encodePublicConfig, readPublicConfig, type PublicConfig } from '../src/index';
+import { PUBLIC_CONFIG_ALL_KEYS, PUBLIC_CONFIG_KEYS, encodePublicConfig, readPublicConfig, type PublicConfig } from '../src/index';
 
 interface Example {
   readonly name: string;
@@ -198,5 +198,33 @@ describe('public config wire (spec 014)', () => {
 
   it('FR-416 the decoder accepts bounds that do not make sense together (it checks shape, not policy)', () => {
     expect(readPublicConfig({ ...BASE, minInterval: 9000, maxInterval: 5 }).ok).toBe(true);
+  });
+});
+
+describe('spec 052 userMaps member of the public config', () => {
+  it('FR-954 a config without userMaps encodes to the exact bytes it had before the member existed', () => {
+    for (const e of GOLDEN) expect(encodePublicConfig(e.config)).toBe(e.text);
+    expect(encodePublicConfig(BASE)).not.toContain('userMaps');
+  });
+
+  it('FR-954 userMaps true is written last, and reads back', () => {
+    const on = { ...BASE, userMaps: true as const };
+    const text = encodePublicConfig(on);
+    expect(text.endsWith(',"signIn":true,"userMaps":true}')).toBe(true);
+    expect(Object.keys(parsed(text))).toStrictEqual([...PUBLIC_CONFIG_ALL_KEYS]);
+    const back = readPublicConfig(JSON.parse(text));
+    expect(back.ok && back.value).toStrictEqual(on);
+  });
+
+  it('FR-954 userMaps false (or anything but true) is refused by the encoder and the reader: one form only', () => {
+    expect(() => encodePublicConfig({ ...BASE, userMaps: false } as unknown as PublicConfig)).toThrow();
+    expect(() => encodePublicConfig({ ...BASE, userMaps: 1 } as unknown as PublicConfig)).toThrow();
+    for (const bad of [false, 1, 'true', null]) expect(readPublicConfig(withMember('userMaps', bad)).ok, String(bad)).toBe(false);
+  });
+
+  it('FR-954 a reader of an old config (no member) still accepts it, and the member list only grew at the end', () => {
+    expect(readPublicConfig(BASE).ok).toBe(true);
+    expect([...PUBLIC_CONFIG_ALL_KEYS]).toStrictEqual([...PUBLIC_CONFIG_KEYS, 'userMaps']);
+    expect(PUBLIC_CONFIG_KEYS).toHaveLength(8);
   });
 });

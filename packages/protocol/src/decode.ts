@@ -1,6 +1,7 @@
 import { ERROR_ORDER, ERROR_REPLY_KEYS, type ErrorReply } from './errors';
 import { isCredentialText, isDiscordPlayerId, isLocalId, isMapId, isPlayerId, isTokenPlayerId } from './ids';
 import { readName } from './names';
+import { isUserMapId, readUserMapName } from './upload';
 import {
   EVENT_KEYS,
   HALT_REASONS,
@@ -26,7 +27,9 @@ import {
   PROFILE_STATS_KEYS,
   ME_KEYS,
   ME_SIGNED_OUT_KEYS,
-  PUBLIC_CONFIG_KEYS,
+  OWN_MAP_KEYS,
+  OWN_MAP_LIST_KEYS,
+  PUBLIC_CONFIG_ALL_KEYS,
   isAvatarRef,
   isDiscordId,
   type Me,
@@ -56,6 +59,8 @@ import {
   type ProfileReply,
   type ProfileRecentMatch,
   type ProfileStats,
+  type OwnMap,
+  type OwnMapList,
   type PublicConfig,
   type PublicMatch,
   type PublicSchedule,
@@ -627,7 +632,7 @@ export function readProfile(input: unknown): Decoded<ProfileReply> {
 
 export function readPublicConfig(input: unknown): Decoded<PublicConfig> {
   return run(() =>
-    object(input, '', PUBLIC_CONFIG_KEYS, (m) => {
+    object(input, '', PUBLIC_CONFIG_ALL_KEYS, (m) => {
       const maps = m.get('maps', list(textWhere(isMapId)));
       const dup = maps.findIndex((id, i) => maps.indexOf(id) !== i);
       if (dup >= 0) refuse(`${m.path('maps')}[${dup}]`);
@@ -639,9 +644,34 @@ export function readPublicConfig(input: unknown): Decoded<PublicConfig> {
       const enabled = m.get('enabled', bool);
       if (enabled !== maps.length > 0) refuse(m.path('enabled'));
       const signIn = m.get('signIn', bool);
-      return { maps, minInterval, maxInterval, minPhase1, minPhase2, maxPlayers, enabled, signIn };
+      const base = { maps, minInterval, maxInterval, minPhase1, minPhase2, maxPlayers, enabled, signIn };
+      // Spec 052: `userMaps` exists only when true; `false` is refused, so the writer has one form only.
+      return m.has('userMaps') ? { ...base, userMaps: m.get('userMaps', (v, f) => (v === true ? true : refuse(f))) } : base;
     }),
   );
+}
+
+const ownMap: Reader<OwnMap> = (v, f) =>
+  object(v, f, OWN_MAP_KEYS, (m) => ({
+    id: m.get('id', textWhere(isUserMapId)),
+    name: m.get('name', textWhere((t) => readUserMapName(t) === t)),
+    version: m.get('version', int(1)),
+    digest: m.get('digest', hex),
+    territories: m.get('territories', int(1)),
+    factions: m.get('factions', int(2)),
+    bytes: m.get('bytes', int(1)),
+    flags: m.get('flags', bool),
+    updatedAt: m.get('updatedAt', int(0)),
+  }));
+
+/** One private map of the owner (spec 052 FR-975). */
+export function readOwnMap(input: unknown): Decoded<OwnMap> {
+  return run(() => ownMap(input, ''));
+}
+
+/** The reply of `GET /account/maps` (spec 052 FR-975). */
+export function readOwnMapList(input: unknown): Decoded<OwnMapList> {
+  return run(() => object(input, '', OWN_MAP_LIST_KEYS, (m) => ({ items: m.get('items', list(ownMap)) })));
 }
 
 const knownEvent = (type: MatchEvent['type'], input: unknown): MatchEvent =>

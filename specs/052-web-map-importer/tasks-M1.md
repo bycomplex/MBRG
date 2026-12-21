@@ -22,7 +22,7 @@ Measured here (Ryzen 3 3100, Node 24, repo decoder and checks), one child proces
   - Done when: a 1 KB file that declares 30,000 px or inflates past its size is refused before any large allocation.
   - Run: `web/{png,package,capture-load,live-runner,label-input,regions,scene}`, `shared/{id-image,flag-atlas}`, **[hand]** `shared/{package-purity,package-language,no-regression}`, `web/{purity,libraries,no-regression}`, `map/{builder-purity,libraries}`.
   - Regression: every map in `maps/` decodes to the same pixels and errors as before the move (pinned SHA-256 of the values).
-- [ ] **T1.2 🔒 Protocol: frame, wire types, error kinds, `userMaps`.** FR-953, FR-963, FR-966
+- [x] **T1.2 🔒 Protocol: frame, wire types, error kinds, `userMaps`.** FR-953, FR-963, FR-966
   - `encodeUpload`/`readUploadHeader`; `isUserMapId`; own-map list and item; kinds `invalid-package` (several items), `flags-not-supported`, `upload-in-progress`, `validator-busy`, `validator-timeout`, `storage-full`, `account-storage-full`, `map-limit`, `upload-quota`, `map-edit-pending`. Optional `userMaps` in the config.
   - Done when: hostile frames (repeated name, path in a name, sizes that do not add up, unknown file, `flags.webp`, SVG) are refused by kind.
   - Run: `protocol/{errors,public-config,ids,encode,decode,read}`, **[hand]** `protocol/{purity,manifest}`, `server/{http-status,config-unchanged,wire-compat-008,core-memo,service-public-config,http-config}`, `web/{play-forms,play-net}`.
