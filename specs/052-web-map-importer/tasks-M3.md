@@ -39,7 +39,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
 - [x] **T3.8 "Mis mapas" and Create Match.** `medium-ui`. FR-954, FR-973, FR-975
   - List, delete, pending notice with discard, creation, shareable link.
   - Run: `web/{start-screen,play-entry,play-session,map-thumbnail,account-ui,spec-046-ui}`, **[hand]** `web/{landing,strings-language}`. Regression: with `userMaps` absent, or signed out, the screens are the ones of today.
-- [ ] **T3.9 Measure NFR-285 (browser).** `medium-general`
+- [x] **T3.9 Measure NFR-285 (browser).** `medium-general`
   - `apps/web/scripts/import-perf.ts` with the bot's `puppeteer-core` and Chrome; plus one import in Firefox by hand.
   - Done when: median <= 15 s and longest main-thread task <= 100 ms, or the numbers go to the user before the merge.
   - Run: **[hand]** `web/libraries`. Regression: none.

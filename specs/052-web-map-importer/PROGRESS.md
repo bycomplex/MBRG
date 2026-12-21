@@ -209,3 +209,14 @@
 - Tests: new `web/my-maps-ui` (5); ran `npm run typecheck` and `web/{start-screen,play-entry,play-session,map-thumbnail,account-ui,spec-046-ui,landing,strings-language,play-shell,my-maps-ui,importer-bundle}` (11 files, 155 tests): green.
 - Untested: browser rendering and screenshots (T3.10); browser perf benchmark (T3.9).
 - Next: T3.9 `apps/web/scripts/import-perf.ts` using bot's `puppeteer-core` + Chrome on production build (5 runs of 1,000-unit 2,048 px reference import).
+
+## 2026-12-22 — M3 T3.9 Measure NFR-285 (browser)
+- Branch `feat/052-m3-ui`. Added `apps/web/scripts/import-perf.ts` using the bot's `puppeteer-core` + headless Chrome on the production Vite build (`apps/web/dist`), running the exact T3.2 1,000-unit 2,048 px reference fixture (12 islands, 40 cols, 52 factions, 59 seas, 154 vertices/side, tiling off) 5 times end-to-end through the real production Web Worker.
+- Chrome perf results (alone, production build):
+  - runs: `2062, 1916, 1934, 1942, 1911 ms`
+  - median: **`1934 ms`** (budget `<= 15000 ms`)
+  - p95: **`2062 ms`**
+  - longest main-thread task (`PerformanceObserver` `longtask`): **`0 ms`** (0 tasks >= 50 ms; budget `<= 100 ms`).
+- Tests: `npm run typecheck` and `web/libraries` (green; zero new dependencies added).
+- Untested: Firefox hand run (left for the user).
+- Next: T3.10 `unslop-ui` final pass, E2E test (import, upload, play to end, re-import while running, promotion), screenshots at 1280 px & 390 px (including before/after Start & Create Match with `userMaps` switch off), and open PR into `main`.
