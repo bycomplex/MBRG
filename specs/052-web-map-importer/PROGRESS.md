@@ -64,3 +64,14 @@
 - Tests: new `server/http-user-maps` (26 tests over real sockets: off / on bytes, signed out and wrong origin before the body, create / list / files byte for byte / digest equals a catalogue's, hostile name, other account / unknown / malformed give the same bytes, delete and quota, invalid package and flags, daily quota only on success and frees after 24 h, one upload at a time, map / account / volume caps, validator busy early and late, validator crash, bad magic and size mismatch, ENOSPC on open and on write, database failure after the move, the four sweeps, closed logs, and one run with the real child process). Ran those plus `http-*` (57 files, 673 tests), `store-accounts/open/ops/errors/upgrade-v8`, the scans over `src/**` (`service-seam`, `service-steps`, `config-secrecy`, `store-purity`, `core-purity`, `http-purity`, `server-log-scan`, `server-main`, `config-unchanged`), `server-settings*`, `service-public-config`, `maps-flags*`, `package-validator` and `npm run typecheck`: green. Mutants killed: no owner check on file reads; quota charged also when validation fails.
 - Untested: a real full disk; the 5 GiB global cap with real data; restart in the middle of a commit on a real host (simulated by a folder without a row).
 - Next: T1.8 measure NFR-285.
+
+## 2026-12-21 — M1 T1.8 Measure NFR-285
+- Branch `feat/052-m1-storage`. `apps/server/scripts/validator-perf.ts` (by hand, not in `npm test`): starts the real pipeline in-process on port 0 (fake Discord sign-in, real routes, real volume in a temp folder, a REAL validator child per upload), uploads 20 packages in sequence timed from the first byte to the 201, deleting the oldest map from the eleventh on (10-map cap; the delete is not timed), then lists the 10 remaining maps 100 times. Prints figures only; exit 1 if a target is missed. `--large` uses the biggest package the caps allow.
+- Measured on this PC (Node 24, 16 GiB RAM with 3.4 GiB free, tsx child, 384 MB heap cap):
+  - 1,000 territories, 640 x 400 px, 99,842 bytes: upload min 459 ms, median 472 ms, p95 493 ms, max 517 ms.
+  - 1,024 territories, 4,096 x 4,096 px, 558,786 bytes (`--large`): min 1,084 ms, median 1,105 ms, p95 1,143 ms, max 1,372 ms.
+  - Listing with 10 maps (100 calls): median 2 ms, p95 3 ms, max 4 ms.
+  - Targets (median <= 2 s, p95 <= 5 s, listing p95 <= 200 ms): all met, both sizes.
+- Untested: the host figures (4 cores, 7.7 GB, ~60 MB server container) are taken after the deploy, with the same script and its free memory; the Coolify limits are not known from here.
+- Tests: `server/hand-run-script` and the scans (`http-purity`, `server-log-scan`, `service-seam`, `service-steps`, `core-purity`, `token-scan`; 7 files, 75 tests) green; `tsc` of the server projects green (the script is in the server `include`).
+- Next: T1.9 runbook, lessons, handover.

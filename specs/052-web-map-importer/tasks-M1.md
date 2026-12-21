@@ -52,7 +52,7 @@ Measured here (Ryzen 3 3100, Node 24, repo decoder and checks), one child proces
   - Done when: quota is charged only on success; a kill between rename and commit is cleaned at the next start; another account and an unknown map get the same bytes back.
   - Run: `server/{http-accounts,http-profile,http-status,store-accounts}`, **[hand]** `server/{server-log-scan,http-maps,maps-flags}`.
   - Regression: with the switch off, `GET /config`, `/matches` and `/maps/*` replies are byte-identical to pinned ones.
-- [ ] **T1.8 Measure NFR-285 (server).** NFR-285
+- [x] **T1.8 Measure NFR-285 (server).** NFR-285
   - `apps/server/scripts/validator-perf.ts`: 20 uploads in sequence, 1,000 territories.
   - Done when: median <= 2 s and p95 <= 5 s here; the listing p95 <= 200 ms with 10 maps. The host figure and its free memory are taken after the deploy.
   - Run: **[hand]** `server/hand-run-script`. Regression: none (no product code).
