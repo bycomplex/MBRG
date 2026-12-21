@@ -4,6 +4,7 @@
 import { avatarSpecOf, discordIdOf } from '../core/account';
 import { lobbyAfterFrame, lobbyAfterPlayers, lobbyStageOf, lobbyView, emptyLobby } from '../core/lobby-model';
 import type { LobbyModel } from '../core/lobby-model';
+import { isUserMapId } from '@mbrg/protocol';
 import { mapCatalogCard, mapDisplayName } from '../core/map-catalog';
 import { durationText, startFailure } from '../core/play-forms';
 import { matchLink } from '../core/play-token';
@@ -164,6 +165,9 @@ export function showLobby(deps: LobbyDeps): void {
     if (view.start === 'disabled') h('span', 'hud-note', action).textContent = STRINGS.lobbyNeedsOne;
   };
 
+  /** Spec 052: the name of a private map, read once by the match link. */
+  let privateName: string | undefined;
+
   /** One public read: the count, map/pace metadata, map backdrop, and whether the match is still waiting. */
   const check = async (): Promise<void> => {
     const read = await deps.live.readPublic(deps.matchId);
@@ -173,7 +177,11 @@ export function showLobby(deps: LobbyDeps): void {
     if (mapInfo.thumbnailUrl !== undefined) {
       bg.style.backgroundImage = `url("${mapInfo.thumbnailUrl}")`;
     }
-    const mapLabel = mapDisplayName(read.value.mapId);
+    if (privateName === undefined && isUserMapId(read.value.mapId)) {
+      privateName = await deps.net.matchMap?.(deps.matchId);
+      if (finished) return;
+    }
+    const mapLabel = privateName ?? mapDisplayName(read.value.mapId);
     mapChip.textContent = mapLabel;
     mapChip.hidden = false;
     const timing = read.value.timing;

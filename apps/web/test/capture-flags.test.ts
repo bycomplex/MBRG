@@ -43,8 +43,8 @@ function fakeNet(result: Uint8Array | undefined): { net: LiveNet; calls: string[
     readState: () => Promise.reject(new Error('unused')),
     readRecord: () => Promise.reject(new Error('unused')),
     readMapFiles: () => Promise.reject(new Error('unused')),
-    readFlagAtlas: async (mapId, descriptor) => {
-      calls.push(`${mapId}:${descriptor.file}`);
+    readFlagAtlas: async (source, descriptor) => {
+      calls.push(`${'mapId' in source ? source.mapId : source.matchId}:${descriptor.file}`);
       return result;
     },
     openStream: () => Promise.reject(new Error('unused')),
@@ -55,39 +55,39 @@ function fakeNet(result: Uint8Array | undefined): { net: LiveNet; calls: string[
 describe('FR-927 FR-915 one verified atlas request only for a flagged round capture', () => {
   it('FR-927 a flagged round capture round >= 1 reads the atlas once', async () => {
     const { net, calls } = fakeNet(BYTES);
-    const got = await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 2, frame: 'round' }, 'world', FLAGGED);
+    const got = await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 2, frame: 'round' }, { mapId: 'world' }, FLAGGED);
     expect(got).toStrictEqual({ descriptor: DESC, bytes: BYTES });
     expect(calls).toStrictEqual(['world:flags.png']);
   });
 
   it('FR-927 round 1 is included', async () => {
     const { net, calls } = fakeNet(BYTES);
-    expect(await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 1, frame: 'round' }, 'world', FLAGGED)).toBeDefined();
+    expect(await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 1, frame: 'round' }, { mapId: 'world' }, FLAGGED)).toBeDefined();
     expect(calls).toHaveLength(1);
   });
 
   it('FR-927 a failed atlas is undefined after one request (the caption falls back per side)', async () => {
     const { net, calls } = fakeNet(undefined);
-    expect(await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 3, frame: 'round' }, 'world', FLAGGED)).toBeUndefined();
+    expect(await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 3, frame: 'round' }, { mapId: 'world' }, FLAGGED)).toBeUndefined();
     expect(calls).toHaveLength(1);
   });
 
   it('NFR-264 round 0 makes zero flag requests', async () => {
     const { net, calls } = fakeNet(BYTES);
-    expect(await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 0, frame: 'round' }, 'world', FLAGGED)).toBeUndefined();
+    expect(await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 0, frame: 'round' }, { mapId: 'world' }, FLAGGED)).toBeUndefined();
     expect(calls).toStrictEqual([]);
   });
 
   it('NFR-264 a full-map capture makes zero flag requests', async () => {
     const { net, calls } = fakeNet(BYTES);
-    expect(await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 2, frame: 'full' }, 'world', FLAGGED)).toBeUndefined();
+    expect(await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 2, frame: 'full' }, { mapId: 'world' }, FLAGGED)).toBeUndefined();
     expect(calls).toStrictEqual([]);
   });
 
   it('NFR-264 a flagless map makes zero flag requests', async () => {
     const { net, calls } = fakeNet(BYTES);
     for (const round of [0, 1, 2]) {
-      expect(await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round, frame: 'round' }, 'dev', FLAGLESS)).toBeUndefined();
+      expect(await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round, frame: 'round' }, { mapId: 'dev' }, FLAGLESS)).toBeUndefined();
     }
     expect(calls).toStrictEqual([]);
   });

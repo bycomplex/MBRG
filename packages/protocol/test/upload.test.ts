@@ -50,6 +50,17 @@ describe('spec 052 upload frame', () => {
     expect(r.bodyOffset + 15).toBe(body.length);
   });
 
+  it('FR-963 a decomposed (NFD) name is sent and read composed (NFC)', () => {
+    const composed = 'Espa\u00f1a';
+    const typed = 'Espan\u0303a';
+    const sent = read(encodeUpload(typed, FILES));
+    expect(sent.ok && sent.name).toBe(composed);
+    // A client that does not compose: the reader must not hand the raw form on.
+    const header = '{"name":"Espan\\u0303a","files":[{"name":"map.json","size":5},{"name":"ids.png","size":7},{"name":"presentation.json","size":3}]}';
+    const raw = read(frame(header, new Uint8Array(15)));
+    expect(raw.ok && raw.name).toBe(composed);
+  });
+
   it('FR-963 the header is plain ASCII whatever the name, and the optional files are accepted', () => {
     const body = encodeUpload('Ñandú 日本', [...FILES, { name: 'flags.png', bytes: bytes(4) }, { name: 'provenance.json', bytes: bytes(2) }]);
     expect(Array.from(body.subarray(UPLOAD_PREFIX_LENGTH, UPLOAD_PREFIX_LENGTH + 40)).every((c) => c >= 0x20 && c < 0x7f)).toBe(true);

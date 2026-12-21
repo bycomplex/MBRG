@@ -16,7 +16,7 @@ const MAP: OwnMap = {
 describe('spec 052 own-map wire (FR-975)', () => {
   it('writes the members in the key order, and the list in the order given', () => {
     const text = encodeOwnMap(MAP);
-    expect(Object.keys(JSON.parse(text) as object)).toStrictEqual([...OWN_MAP_KEYS]);
+    expect(Object.keys(JSON.parse(text) as object)).toStrictEqual(OWN_MAP_KEYS.filter((k) => k !== 'pending'));
     expect(text).toBe(
       '{"id":"u-ab12ab12ab12ab12ab12ab12cd","name":"Mapa de España","version":3,"digest":"' + 'a'.repeat(64) + '","territories":120,"factions":8,"bytes":90000,"flags":false,"updatedAt":1766000000000}',
     );

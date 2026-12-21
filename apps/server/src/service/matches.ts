@@ -51,6 +51,7 @@ import {
   isCommunityKey,
   isDiscordPlayerId,
   isTokenPlayerId,
+  isUserMapId,
   isLocalId,
   isNamespace,
   isPlayerId,
@@ -60,6 +61,7 @@ import {
   readAdvance,
   readCreation,
   readJoin,
+  readOwnCreation,
   readStart,
   readSubmission,
 } from '@mbrg/protocol';
@@ -74,6 +76,7 @@ import type {
   JoinReply,
   LeaderboardRow,
   MatchEvent,
+  MatchMap,
   MatchSummary,
   OwnPrediction,
   Page,
@@ -115,12 +118,12 @@ import { DERIVATION_RULE, commitment as commitmentOf, newSecret, secretHex } fro
 import type { RandomBytes } from '../secret';
 import { seedOfSecret } from '../seeds';
 import { LOBBY_RETENTION_MS, NameTakenError, StoreError } from '../store/store';
-import type { Store, StoredMatch, StoredRecord, StoredStep } from '../store/store';
+import type { Store, StoredMapVersion, StoredMatch, StoredRecord, StoredStep } from '../store/store';
 import { credentialDigest, newHostToken, newMatchId, newPlayerLocalId, newPlayerToken, sameDigest, sha256Ascii } from './ids';
 import { isFlagFileName, isMapFileName, mapForStep } from './maps';
-import type { FlagAtlas, MapCatalog, MapFile } from './maps';
+import type { BoundMaps, FlagAtlas, MapCatalog, MapFile } from './maps';
 import { publicConfigOf } from './public-config';
-import { checkPublicCreation } from './publiccreate';
+import { checkLobbyTiming, checkPublicCreation } from './publiccreate';
 import { submissionName, withClientNames } from '../core/client-name';
 import { creationPolicy, joinPolicy, submitPolicy } from '../core/policy';
 import type { CreationPolicyDecision } from '../core/policy';
@@ -153,6 +156,16 @@ export interface PublicCreateRequest {
    */
   readonly client?: { readonly credential: string; readonly namespace: string };
 }
+
+/** A match on a map of the caller's own (spec 052 FR-976): the signed-in account, the map of the path and the parsed body. */
+export interface OwnCreateRequest {
+  readonly discordId: string;
+  readonly mapId: string;
+  readonly body: unknown;
+}
+
+/** The path text of that creation in the canonical content of FR-282. */
+export const ownCreationPath = (mapId: string): string => `/account/maps/${mapId}/matches`;
 
 /** The path text of a start in the canonical content of FR-282 (the HTTP layer of M4 uses the same text). */
 export const startPath = (matchId: string): string => `${CREATION_PATH}/${matchId}/start`;
@@ -384,6 +397,8 @@ export interface ServiceOptions {
   readonly store: Store;
   readonly clock: Clock;
   readonly maps: MapCatalog;
+  /** Spec 052: the versions of private maps a match can be bound to; omitted (no volume), such a match cannot be stepped. */
+  readonly boundMaps?: BoundMaps | undefined;
   readonly settings: Settings;
   /** The random source of secrets, match ids and host tokens; omitted in production (the platform CSPRNG). */
   readonly random?: RandomBytes;
@@ -407,6 +422,12 @@ export interface MatchService {
    * one storage transaction. A refusal stores and draws nothing; only a creation is memoised, under the source's scope.
    */
   createPublic(request: PublicCreateRequest): CreateOutcome;
+  /**
+   * Spec 052 FR-952, FR-953, FR-976: the owner creates a lobby on the active version of an own map, bound to it in the same
+   * transaction, under the timing limits, caps and memo rules of a public creation. Another account's map, a deleted or an
+   * unknown one are all `unknown-map`; a map with a pending edit is `map-edit-pending`.
+   */
+  createOnOwnMap(request: OwnCreateRequest): CreateOutcome;
   /**
    * FR-374, FR-375: starts a lobby with the host token: stage `phase-1` of round 1, clock anchored at the start instant, one
    * `schedule` event, all in one storage transaction. The same request id and content replays the first reply.
@@ -516,6 +537,16 @@ export interface MatchService {
    * names, or the package declares no atlas of that name), `unavailable` (declared but unreadable or failing its checks).
    */
   flagAtlas(mapId: string, name: string): ReadOutcome<FlagAtlas>;
+  /**
+   * Spec 052 FR-977: the name of the private map a match plays (the version it is bound to): `unknown-match`, or `unknown-map`
+   * for a match on a predefined map.
+   */
+  matchMap(matchId: string): ReadOutcome<MatchMap>;
+  /**
+   * One file of that version: as `matchMap`, and `unknown-path` for any other name than the three (a flag atlas too: a
+   * version holds none yet), `unavailable` when it cannot be read.
+   */
+  matchMapFile(matchId: string, name: string): ReadOutcome<MapFile>;
   /** Registers a subscriber of every event stored after this call (FR-290); returns the function that removes it. */
   subscribe(listener: MatchListener): () => void;
   /** Deletes the memo entries past the 24 h retention, host tokens in plain form included (FR-238); returns how many. */
@@ -586,7 +617,7 @@ interface TickDone {
 }
 
 export function createMatchService(options: ServiceOptions): MatchService {
-  const { store, clock, maps, settings, random, scheduler, onFailure } = options;
+  const { store, clock, maps, boundMaps, settings, random, scheduler, onFailure } = options;
   if (options.testSeedSource !== undefined && typeof options.testSeedSource !== 'function') throw new TypeError('the test seed source is a function');
   const seedsOf = roundSeeds(options.testSeedSource);
   const operatorDigest = credentialDigest(settings.operatorCredential);
@@ -620,6 +651,12 @@ export function createMatchService(options: ServiceOptions): MatchService {
     sentMax.set(matchId, Math.max(sentMax.get(matchId) ?? 0, reported));
   };
 
+  /** The map of a match on a private map: the version it is bound to (FR-971). Read only for a `u-` id. */
+  const boundMapOf = (matchId: string, mapDigest: string): unknown => {
+    const version = store.matchVersion(matchId);
+    return version === undefined || boundMaps === undefined ? null : boundMaps.load(version, mapDigest);
+  };
+
   /**
    * The pure core's dependencies for a stored match. The map is read only when a step is really performed (the getter), so a
    * tick with nothing due reads no file. The map check of FR-250 runs there, before every step: a package that is not
@@ -632,7 +669,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
     let loaded: { map: unknown } | undefined;
     return {
       get map(): unknown {
-        loaded ??= { map: mapForStep(maps, mapId, mapDigest) };
+        loaded ??= { map: isUserMapId(mapId) ? boundMapOf(matchId, mapDigest) : mapForStep(maps, mapId, mapDigest) };
         return loaded.map;
       },
       sha256: sha256Ascii,
@@ -857,6 +894,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
       store.updateMatch(decision.view);
       store.markExpired(matchId, times.effective);
       store.appendEvents(matchId, decision.events);
+      settleMapOf(decision.view);
       done.at = times.effective;
       done.committed = { view: decision.view, events: decision.events };
     });
@@ -900,6 +938,11 @@ export function createMatchService(options: ServiceOptions): MatchService {
     });
   };
 
+  /** A match on a private map just ended: its map's pending edit applies if it was the last one (FR-973.6), in this transaction. */
+  const settleMapOf = (view: CoreMatch): void => {
+    if (isUserMapId(view.mapId)) store.settleUserMap(view.mapId, wholeMs(clock.now()));
+  };
+
   /**
    * Writes one decision, inside the caller's transaction, in the order of the plan (20.2): match (N + 1 and its state), record,
    * results, step rows, events. The results of each scored phase are the stored predictions of that phase scored against what
@@ -918,6 +961,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
     }
     for (const row of stepRowsOf(outcome)) store.putStep(matchId, row);
     store.appendEvents(matchId, outcome.events);
+    if (outcome.view.stage === 'finished' || outcome.view.stage === 'halted') settleMapOf(outcome.view);
   };
 
   /**
@@ -999,6 +1043,13 @@ export function createMatchService(options: ServiceOptions): MatchService {
     const report = stepAll(true, ids);
     // Every stored lobby: expired now if its expiry is past (late, FR-372), armed for its expiry otherwise. A failure arms its own retry.
     for (const id of lobbies) expireSafely(id);
+    // A pending edit whose matches all ended applies now (FR-973.7); the start checks above already settle the ones they end.
+    try {
+      for (const mapId of store.pendingUserMaps()) store.transaction(() => store.settleUserMap(mapId, wholeMs(clock.now())));
+    } catch (error) {
+      if (!isStorageFailure(error)) throw error;
+      armStartRetry(wholeMs(clock.now()) + RETRY_MS);
+    }
     try {
       armPurge();
     } catch {
@@ -1030,6 +1081,13 @@ export function createMatchService(options: ServiceOptions): MatchService {
   const isRound = (round: unknown, min: number): boolean => typeof round === 'number' && Number.isSafeInteger(round) && round >= min;
   /** The stored match of an id; a match id that is not a text is no match (`unknown-match`). */
   const storedMatch = (matchId: unknown): StoredMatch | undefined => (typeof matchId === 'string' ? store.getMatch(matchId) : undefined);
+  /** The version a stored match is bound to: `unknown-match`, or `unknown-map` when it plays a predefined map. */
+  const boundVersionOf = (matchId: string): ReadOutcome<StoredMapVersion> => {
+    const stored = storedMatch(matchId);
+    if (stored === undefined) return unknownMatch();
+    const version = isUserMapId(stored.match.mapId) ? store.matchVersion(matchId) : undefined;
+    return version === undefined ? { ok: false, error: errorReply('unknown-map') } : { ok: true, reply: version };
+  };
   /** Whether a stored match is client-only (spec 018): a row of the owning namespace exists. The namespace itself never leaves the policy checks. */
   const flagOf = (matchId: string): boolean => store.getClientNamespace(matchId) !== undefined;
   /** A view built by the core (the advance replies) with the flag of its match. */
@@ -1174,7 +1232,84 @@ export function createMatchService(options: ServiceOptions): MatchService {
     return { ok: true, reply };
   };
 
+  /**
+   * The creation on an own map after the shape and memo checks, inside the transaction: the map is the caller's and has no
+   * pending edit, then the timing, the bound package and the lobby cap, then the draws and the writes.
+   */
+  const decideOwn = (discordId: string, mapId: string, timing: Timing, now: number, made: (m: Committed & { reported: number }) => void): CreateOutcome => {
+    const map = isUserMapId(mapId) ? store.userMap(mapId) : undefined;
+    if (map === undefined || map.owner !== discordId || map.deletedMs !== null || map.activeVersion === null) return failure(errorReply('unknown-map'));
+    if (map.pendingVersion !== null) return failure(errorReply('map-edit-pending'));
+    const rules = settings.publicCreation;
+    const refused = checkLobbyTiming(rules, timing);
+    if (refused !== undefined) return failure(refused);
+    const version = store.mapVersion(map.activeVersion);
+    const loaded = version === undefined ? null : (boundMaps?.load(version, version.digest) ?? null);
+    // The version was validated when it was stored: a package that no longer reads is the server's fault.
+    if (version === undefined || loaded === null) return failure(errorReply('unavailable'));
+    const created = createLobby({ matchId: '', mapId, mapDigest: version.digest, timing, commitment: '', now }, { map: loaded, sha256: sha256Ascii });
+    if (!created.ok) {
+      const others = created.errors.filter((e) => e.kind !== 'too-few-factions');
+      return failure(others.length === 0 ? errorReply('too-few-factions') : errorReply('map-validation', others.map((e) => e.kind)));
+    }
+    if (store.openLobbyCount() >= rules.maxOpenLobbies) return failure(errorReply('too-many-matches'));
+
+    const secret = newSecret(random);
+    const matchId = newMatchId(random);
+    const hostToken = newHostToken(random);
+    const view = { ...created.view, matchId, commitment: commitmentOf(secret) };
+    const reported = reportedTime(effectiveInstant(now, view.lastStepMs), 0);
+    const first = lobbyEvents(view, reported);
+    const reply: CreationReply = { matchId, match: publicView(first.view, reported, undefined, undefined, false), hostToken };
+    encodePublicMatch(reply.match); // the public data must be encodable before anything is stored
+    store.insertMatch({ match: first.view, secret, hostTokenDigest: credentialDigest(hostToken) });
+    // It counts in the caps of the public lobbies and running matches; what hides it is its binding.
+    store.insertLobby({ matchId, public: true, expiresMs: now + rules.lobbyExpiryHours * HOUR_MS });
+    store.bindMatchVersion(matchId, version.id);
+    store.appendEvents(matchId, first.events);
+    made({ view: first.view, events: first.events, reported });
+    return { ok: true, reply };
+  };
+
   return {
+    createOnOwnMap(request: OwnCreateRequest): CreateOutcome {
+      const read = readOwnCreation(request.body);
+      if (!read.ok && read.error.kind !== 'invalid-timing') return failure(read.error);
+      const body = request.body as Record<string, unknown>;
+      const timing = (read.ok ? read.value.timing : body.timing) as Timing;
+      const requestId = (read.ok ? read.value.requestId : body.requestId) as string;
+      const { discordId, mapId } = request;
+      // The scope is the account: the same id from another account is another creation.
+      const scope: MemoScope = { credentialDigest: credentialDigest(`own:${discordId}`), match: null };
+      const contentDigest = sha256Ascii(canonicalBody('POST', ownCreationPath(mapId), request.body));
+      const now = wholeMs(clock.now());
+      const fresh: { value?: Committed & { reported: number }; memoAt?: number } = {};
+      const unavailable = { ok: false as const, error: errorReply('unavailable') };
+      const outcome = orUnavailable(
+        () =>
+          store.transaction((): CreateOutcome => {
+            const stored = store.memoGet(scope, requestId);
+            const memo = decideMemo<CreateOutcome>(
+              stored === undefined ? undefined : { content: stored.contentDigest, reply: stored.reply as CreateOutcome, createdMs: stored.createdMs },
+              { content: contentDigest, now },
+            );
+            if (memo.decision === 'replay') return memo.reply;
+            if (memo.decision === 'request-id-reused') return failure(memo.error);
+            const result = decideOwn(discordId, mapId, timing, now, (made) => (fresh.value = made));
+            if (result.ok) {
+              store.memoPut(scope, requestId, { contentDigest, reply: result, createdMs: now });
+              fresh.memoAt = now;
+            }
+            return result;
+          }),
+        (): CreateOutcome => unavailable,
+      );
+      if (outcome === unavailable) return outcome;
+      memoStored(fresh.memoAt);
+      if (fresh.value !== undefined && outcome.ok) settle(outcome.reply.matchId, fresh.value.reported, fresh.value);
+      return outcome;
+    },
+
     createPublic(request: PublicCreateRequest): CreateOutcome {
       if (typeof request.source !== 'string' || request.source.length === 0) throw new TypeError('the source of a public creation is a non-empty text');
       const read = readCreation(request.body);
@@ -1942,6 +2077,23 @@ export function createMatchService(options: ServiceOptions): MatchService {
       if (atlas === 'absent') return { ok: false, error: errorReply('unknown-path') };
       if (atlas === 'unreadable') return { ok: false, error: errorReply('unavailable') };
       return { ok: true, reply: atlas };
+    },
+
+    matchMap(matchId: string): ReadOutcome<MatchMap> {
+      return read(() => {
+        const found = boundVersionOf(matchId);
+        return found.ok ? { ok: true, reply: { name: found.reply.name } } : found;
+      });
+    },
+
+    matchMapFile(matchId: string, name: string): ReadOutcome<MapFile> {
+      if (!isMapFileName(name)) return { ok: false, error: errorReply('unknown-path') };
+      return read(() => {
+        const found = boundVersionOf(matchId);
+        if (!found.ok) return found;
+        const file = boundMaps?.file(found.reply, name) ?? null;
+        return file === null ? { ok: false, error: errorReply('unavailable') } : { ok: true, reply: file };
+      });
     },
 
     subscribe(listener: MatchListener): () => void {

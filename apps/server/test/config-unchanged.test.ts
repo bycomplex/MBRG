@@ -76,11 +76,12 @@ describe('spec 014 leaves the existing wire as it was', () => {
   it('FR-420 the production route table is the previous 18 routes plus exactly GET /config', async () => {
     const table = await productionTable();
     // Spec 024 adds the history read, `POST /history`; spec 025 the ranking read, `POST /ranking`; spec 014's own addition is `GET /config`.
-    // Spec 048 adds the five account routes; spec 049 adds `GET /account/profile`.
+    // Spec 048 adds the five account routes; spec 049 adds `GET /account/profile`; spec 052 the two match-scoped map reads.
+    const matchMap = ['GET /matches/:id/map', 'GET /matches/:id/map/:file'];
     const accounts = ['GET /auth/start', 'GET /auth/callback', 'GET /me', 'POST /auth/signout', 'POST /account/delete', 'GET /account/profile'];
-    expect(table).toHaveLength(PREVIOUS_ROUTES.length + 3 + accounts.length);
-    expect([...table].sort()).toStrictEqual([...PREVIOUS_ROUTES, 'GET /config', 'POST /history', 'POST /ranking', ...accounts].sort());
-    expect(table.filter((r) => !PREVIOUS_ROUTES.includes(r)).sort()).toStrictEqual(['GET /config', 'POST /history', 'POST /ranking', ...accounts].sort());
+    expect(table).toHaveLength(PREVIOUS_ROUTES.length + 3 + accounts.length + matchMap.length);
+    expect([...table].sort()).toStrictEqual([...PREVIOUS_ROUTES, 'GET /config', 'POST /history', 'POST /ranking', ...accounts, ...matchMap].sort());
+    expect(table.filter((r) => !PREVIOUS_ROUTES.includes(r)).sort()).toStrictEqual(['GET /config', 'POST /history', 'POST /ranking', ...accounts, ...matchMap].sort());
   });
 
   it('FR-420 the error kinds and the 30 settings variables are the ones of spec 011', () => {

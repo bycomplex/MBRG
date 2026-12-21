@@ -56,7 +56,7 @@ describe('FR-915 FR-916 one verified request for the whole atlas', () => {
     const bytes = pngHead(256, 84, 40);
     const desc = await describe6(bytes);
     const s = server(ok(bytes));
-    const got = await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas('world', desc);
+    const got = await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas({ mapId: 'world' }, desc);
     expect(got).toStrictEqual(bytes);
     expect(s.seen).toStrictEqual([{ url: `${BASE}/maps/world/flags.png?v=${desc.sha256}`, credentials: 'omit', headers: undefined }]);
   });
@@ -68,14 +68,14 @@ describe('FR-915 FR-916 one verified request for the whole atlas', () => {
     bytes.set([bits & 255, (bits >>> 8) & 255, (bits >>> 16) & 255, (bits >>> 24) & 255], 21);
     const desc = await describe6(bytes, { file: 'flags.webp' });
     const s = server(ok(bytes));
-    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas('m', desc)).toStrictEqual(bytes);
+    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas({ mapId: 'm' }, desc)).toStrictEqual(bytes);
     expect(s.seen[0]?.url).toBe(`${BASE}/maps/m/flags.webp?v=${desc.sha256}`);
   });
 
   it('FR-915 a trailing slash on the origin is dropped', async () => {
     const bytes = pngHead(256, 84);
     const s = server(ok(bytes));
-    await createLiveNet({ base: `${BASE}/`, fetch: s.fetch, digest: REAL }).readFlagAtlas('m', await describe6(bytes));
+    await createLiveNet({ base: `${BASE}/`, fetch: s.fetch, digest: REAL }).readFlagAtlas({ mapId: 'm' }, await describe6(bytes));
     expect(s.seen[0]?.url.startsWith(`${BASE}/maps/m/`)).toBe(true);
   });
 });
@@ -83,7 +83,7 @@ describe('FR-915 FR-916 one verified request for the whole atlas', () => {
 describe('FR-917 every failure is silence', () => {
   const failing = async (name: string, reply: () => Response | Promise<Response>, bytes = pngHead(256, 84)): Promise<void> => {
     const s = server(reply);
-    const got = await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas('m', await describe6(bytes));
+    const got = await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas({ mapId: 'm' }, await describe6(bytes));
     expect([name, got, s.seen.length]).toStrictEqual([name, undefined, 1]);
   };
 
@@ -101,7 +101,7 @@ describe('FR-917 every failure is silence', () => {
     await failing('declared', () => new Response(bytes as BodyInit, { status: 200, headers: { 'content-length': String(2_097_153) } }), bytes);
     // exactly the limit is not refused by the declaration (the bytes then fail or pass on their own checks)
     const s = server(() => new Response(bytes as BodyInit, { status: 200, headers: { 'content-length': '2097152' } }));
-    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas('m', await describe6(bytes))).toStrictEqual(bytes);
+    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas({ mapId: 'm' }, await describe6(bytes))).toStrictEqual(bytes);
   });
 
   it('FR-917 a network error and a body that fails while it is read give undefined', async () => {
@@ -117,33 +117,33 @@ describe('FR-917 every failure is silence', () => {
     const other = pngHead(256, 84, 1);
     const s = server(ok(other));
     const desc = await describe6(good);
-    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas('m', desc)).toBeUndefined();
+    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas({ mapId: 'm' }, desc)).toBeUndefined();
   });
 
   it('FR-917 an atlas whose header is the wrong size, or not a PNG, gives undefined even with a matching sha256', async () => {
     for (const bytes of [pngHead(255, 84), pngHead(256, 85), new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="84"></svg>'), new Uint8Array(0)]) {
       const s = server(ok(bytes));
-      expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas('m', await describe6(bytes))).toBeUndefined();
+      expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas({ mapId: 'm' }, await describe6(bytes))).toBeUndefined();
     }
   });
 
   it('FR-917 a webp descriptor with PNG bytes gives undefined', async () => {
     const bytes = pngHead(256, 84);
     const s = server(ok(bytes));
-    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas('m', await describe6(bytes, { file: 'flags.webp' }))).toBeUndefined();
+    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas({ mapId: 'm' }, await describe6(bytes, { file: 'flags.webp' }))).toBeUndefined();
   });
 
   it('FR-907 an atlas over 2 MiB gives undefined even when its header and sha256 are right', async () => {
     const big = pngHead(256, 84, 2_097_152);
     const s = server(ok(big));
-    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas('m', await describe6(big))).toBeUndefined();
+    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL }).readFlagAtlas({ mapId: 'm' }, await describe6(big))).toBeUndefined();
   });
 
   it('FR-917 with no digest function nothing is requested at all (fail closed), and the answer is undefined', async () => {
     const bytes = pngHead(256, 84);
     const s = server(ok(bytes));
     const none: DigestApi = { available: () => false, sha256Hex: REAL.sha256Hex };
-    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: none }).readFlagAtlas('m', await describe6(bytes))).toBeUndefined();
+    expect(await createLiveNet({ base: BASE, fetch: s.fetch, digest: none }).readFlagAtlas({ mapId: 'm' }, await describe6(bytes))).toBeUndefined();
     expect(s.seen).toStrictEqual([]);
   });
 });
@@ -154,7 +154,7 @@ describe('FR-922 NFR-264 a flagless map makes no flag request', () => {
   it('NFR-264 loadFlagAtlas does not touch the network when the presentation has no descriptor', async () => {
     const s = server(() => new Response('x'));
     const net = createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL });
-    expect(await loadFlagAtlas(net, 'dev', flagless)).toBeUndefined();
+    expect(await loadFlagAtlas(net, { mapId: 'dev' }, flagless)).toBeUndefined();
     expect(s.seen).toStrictEqual([]);
   });
 
@@ -163,7 +163,7 @@ describe('FR-922 NFR-264 a flagless map makes no flag request', () => {
     const descriptor = await describe6(bytes);
     const s = server(ok(bytes));
     const net = createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL });
-    const got = await loadFlagAtlas(net, 'world', { factions: [{ id: 1, name: 'Uno', flag: 0 }], territories: [], flags: descriptor });
+    const got = await loadFlagAtlas(net, { mapId: 'world' }, { factions: [{ id: 1, name: 'Uno', flag: 0 }], territories: [], flags: descriptor });
     expect(got).toStrictEqual({ descriptor, bytes });
     expect(s.seen).toHaveLength(1);
   });
@@ -173,6 +173,6 @@ describe('FR-922 NFR-264 a flagless map makes no flag request', () => {
     const descriptor = await describe6(bytes);
     const s = server(() => new Response('', { status: 500 }));
     const net = createLiveNet({ base: BASE, fetch: s.fetch, digest: REAL });
-    expect(await loadFlagAtlas(net, 'world', { factions: [], territories: [], flags: descriptor })).toBeUndefined();
+    expect(await loadFlagAtlas(net, { mapId: 'world' }, { factions: [], territories: [], flags: descriptor })).toBeUndefined();
   });
 });

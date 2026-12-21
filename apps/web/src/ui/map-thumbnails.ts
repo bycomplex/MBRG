@@ -9,6 +9,7 @@ import {
   parseThumbnailMap,
   rasterizeThumbnail,
 } from '../core/map-thumbnail';
+import type { MapSource } from '../core/map-source';
 import type { PlayNet } from './live-net';
 import { after } from './live-timer';
 
@@ -24,7 +25,8 @@ const MAX_CONCURRENCY = 2;
 const cache = new Map<string, Promise<MapPreviewResult>>();
 
 interface QueueEntry {
-  readonly mapId: string;
+  readonly key: string;
+  readonly source: MapSource;
   readonly net: PlayNet;
   readonly resolve: (result: MapPreviewResult) => void;
 }
@@ -91,15 +93,15 @@ async function encodeRgbaToUrl(width: number, height: number, rgba: Uint8Clamped
   }
 }
 
-async function buildPreview(mapId: string, net: PlayNet): Promise<MapPreviewResult> {
+async function buildPreview(source: MapSource, net: PlayNet): Promise<MapPreviewResult> {
   if (net.mapPreviewData === undefined) {
-    const counts = net.mapCounts !== undefined ? await net.mapCounts(mapId) : undefined;
+    const counts = net.mapCounts !== undefined ? await net.mapCounts(source) : undefined;
     return { url: undefined, counts };
   }
 
-  const data = await net.mapPreviewData(mapId);
+  const data = await net.mapPreviewData(source);
   if (data === undefined) {
-    const counts = net.mapCounts !== undefined ? await net.mapCounts(mapId) : undefined;
+    const counts = net.mapCounts !== undefined ? await net.mapCounts(source) : undefined;
     return { url: undefined, counts };
   }
 
@@ -126,7 +128,7 @@ function pumpQueue(): void {
   while (activeCount < MAX_CONCURRENCY && pending.length > 0) {
     const next = pending.shift()!;
     activeCount++;
-    void buildPreview(next.mapId, next.net)
+    void buildPreview(next.source, next.net)
       .catch((): MapPreviewResult => ({ url: undefined, counts: undefined }))
       .then((result) => {
         activeCount--;
@@ -136,15 +138,19 @@ function pumpQueue(): void {
   }
 }
 
+/** A private map is cached by the match that plays it: two matches on one map may be bound to different versions of it. */
+const cacheKey = (source: MapSource): string => ('matchId' in source ? `match:${source.matchId}` : `map:${source.mapId}`);
+
 /**
- * Loads and caches the rendered preview + counts for `mapId`.
+ * Loads and caches the rendered preview + counts of the map at `source`.
  * When `priority` is true, queues ahead of background cards (used for the selected map).
  */
-export function loadMapPreview(mapId: string, net: PlayNet, priority = false): Promise<MapPreviewResult> {
-  const existing = cache.get(mapId);
+export function loadMapPreview(source: MapSource, net: PlayNet, priority = false): Promise<MapPreviewResult> {
+  const key = cacheKey(source);
+  const existing = cache.get(key);
   if (existing !== undefined) {
     if (priority) {
-      const idx = pending.findIndex((item) => item.mapId === mapId);
+      const idx = pending.findIndex((item) => item.key === key);
       if (idx > 0) {
         const [item] = pending.splice(idx, 1);
         pending.unshift(item!);
@@ -154,11 +160,11 @@ export function loadMapPreview(mapId: string, net: PlayNet, priority = false): P
   }
 
   const promise = new Promise<MapPreviewResult>((resolve) => {
-    const entry: QueueEntry = { mapId, net, resolve };
+    const entry: QueueEntry = { key, source, net, resolve };
     if (priority) pending.unshift(entry);
     else pending.push(entry);
     pumpQueue();
   });
-  cache.set(mapId, promise);
+  cache.set(key, promise);
   return promise;
 }

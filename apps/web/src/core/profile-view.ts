@@ -91,7 +91,7 @@ function recentRowOf(match: ProfileRecentMatch): ProfileRecentRowView {
   return {
     matchId: match.matchId,
     mapId: match.mapId,
-    mapName: mapDisplayName(match.mapId),
+    mapName: match.mapName ?? mapDisplayName(match.mapId),
     meta: fillTemplate(STRINGS.profileRecentMeta, { time: formatDayTime(match.finishedAt), text: players }),
     rankBadge: fillTemplate(STRINGS.profileCardRank, { rank: match.rank }),
     isTop: match.rank === 1 && match.points > 0,

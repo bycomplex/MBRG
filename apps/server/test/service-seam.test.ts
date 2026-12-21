@@ -87,7 +87,7 @@ describe('the test-only round-seed source', () => {
   it('FR-260 once built, the service offers no way to set or read a seed source', () => {
     const h = serviceHarness({ testSeedSource: () => (k) => k });
     try {
-      expect(Object.keys(h.service).sort()).toStrictEqual(['advance', 'close', 'create', 'createPublic', 'eventsAfter', 'flagAtlas', 'history', 'hostTokenMatches', 'join', 'leaderboard', 'listMatches', 'mapFile', 'ownPredictions', 'ownPredictionsPage', 'phaseResults', 'phaseWinners', 'playerResults', 'playerTokenOf', 'players', 'publicConfig', 'publicMatch', 'purgeMemos', 'ranking', 'readPublicMatch', 'recordAt', 'records', 'start', 'startMatch', 'stateAt', 'submit', 'subscribe', 'tick']);
+      expect(Object.keys(h.service).sort()).toStrictEqual(['advance', 'close', 'create', 'createOnOwnMap', 'createPublic', 'eventsAfter', 'flagAtlas', 'history', 'hostTokenMatches', 'join', 'leaderboard', 'listMatches', 'mapFile', 'matchMap', 'matchMapFile', 'ownPredictions', 'ownPredictionsPage', 'phaseResults', 'phaseWinners', 'playerResults', 'playerTokenOf', 'players', 'publicConfig', 'publicMatch', 'purgeMemos', 'ranking', 'readPublicMatch', 'recordAt', 'records', 'start', 'startMatch', 'stateAt', 'submit', 'subscribe', 'tick']);
       expect(Object.keys(h.settings).filter((k) => SEED_WORDS.test(k))).toStrictEqual([]);
     } finally {
       h.close();
@@ -111,8 +111,8 @@ describe('the production entry point', () => {
     expect(main).toContain('readSettings(process.env)');
     const call = /createMatchService\(\{([^}]*)\}\)/.exec(main);
     expect(call).not.toBeNull();
-    // The service gets its store, clock, maps, settings, the scheduler and the failure report (T4'): nothing seed-like.
-    expect(call![1]!.split(',').map((part) => part.trim().split(':')[0]!.trim())).toStrictEqual(['store', 'clock', 'maps', 'settings', 'scheduler', 'onFailure']);
+    // The service gets its store, clock, maps, settings, the scheduler, the failure report (T4') and the bound versions of private maps (052): nothing seed-like.
+    expect(call![1]!.split(',').map((part) => part.trim().split(':')[0]!.trim())).toStrictEqual(['store', 'clock', 'maps', 'boundMaps', 'settings', 'scheduler', 'onFailure']);
     // The settings module reads the 52 listed variables and never anything seed-like.
     expect(SEED_WORDS.test(settings)).toBe(false);
     expect([...new Set([...settings.matchAll(/env\.([A-Z0-9_]+)/g)].map((m) => m[1]))].sort()).toStrictEqual(

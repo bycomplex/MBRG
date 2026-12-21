@@ -5,6 +5,7 @@ import { STRINGS } from '../src/core/strings';
 import accountControlSource from '../src/ui/account-control.ts?raw';
 import { PANEL_CSS } from '../src/ui/live-panel-style';
 import { createLivePanel, type HudView } from '../src/ui/live-panel';
+import type { MapSource } from '../src/core/map-source';
 import type { LiveNet, PlayNet, PlayRead } from '../src/ui/live-net';
 import { showLobby } from '../src/ui/play-lobby';
 import { createPlaySession } from '../src/ui/play-session';
@@ -68,7 +69,8 @@ describe('FR-860..FR-863 NFR-244 openProfileModal DOM behaviour', () => {
     let resolveProfile!: (value: PlayRead<ProfileReply>) => void;
     const net = netWithProfile(() => new Promise((resolve) => { resolveProfile = resolve; }));
     const previewCalls: string[] = [];
-    const loadPreview = async (mapId: string) => {
+    const loadPreview = async (source: MapSource) => {
+      const mapId = 'mapId' in source ? source.mapId : source.matchId;
       previewCalls.push(mapId);
       return mapId === 'spain-provinces' ? { url: 'blob:spain-preview', counts: undefined } : { url: undefined, counts: undefined };
     };

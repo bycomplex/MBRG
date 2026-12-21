@@ -5,7 +5,7 @@
 //   <dir>/staging/<stagingId>.out      the folder the validator child creates when the package is good
 //   <dir>/maps/<mapId>/<versionId>/    the three files of a committed version (map.json, ids.png, presentation.json)
 
-import { mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { open, readFile, rename, rm } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -35,6 +35,8 @@ export interface StagingEntry {
 export interface UserMapVolume {
   /** Creates the folders (idempotent). Throws when the volume cannot be written. */
   prepare(): void;
+  /** Whether maps were ever stored here (the folders exist): their retention runs even with the switch off. */
+  used(): boolean;
   /** The paths of a staged upload by its id (a malformed id is refused: it must be one the server drew). */
   staging(id: string): Staging;
   /** Opens the staging file for writing (it must not exist). */
@@ -84,6 +86,7 @@ export function createUserMapVolume(root: string): UserMapVolume {
       mkdirSync(stagingDir, { recursive: true });
       mkdirSync(mapsDir, { recursive: true });
     },
+    used: () => existsSync(mapsDir),
     staging(id) {
       checked(id, STAGING_ID, 'a staging id');
       return { id, file: join(stagingDir, id), out: join(stagingDir, `${id}.out`) };

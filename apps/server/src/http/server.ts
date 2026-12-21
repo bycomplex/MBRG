@@ -28,6 +28,7 @@ import {
   encodeMe,
   encodeProfile,
   encodeLeaderboardRow,
+  encodeMatchMap,
   encodeMatchSummary,
   encodeOwnPrediction,
   encodePage,
@@ -47,7 +48,7 @@ import {
   isLocalId,
   isPlayerId,
   rateLimited,
-  readCreation,
+  readCreation, readOwnCreation,
   readHistoryRequest,
   readJoin,
   readPageQuery,
@@ -167,6 +168,10 @@ const resultsShape = (ctx: RouteContext): ErrorReply | undefined => {
 const MAP_FILE_TYPES = Object.freeze({ 'map.json': 'application/json', 'presentation.json': 'application/json', 'ids.png': 'image/png' } as const);
 
 /** The bytes of a map file read once for this request: a file replaced since its size was read still gets a matching `Content-Length`. */
+/** The match-scoped files of a private map (spec 052 FR-977): whatever answers on these paths is never cached anywhere. */
+const PRIVATE_MATCH_PATH = /^\/matches\/[^/?]+\/map(?:[/?]|$)/;
+const PRIVATE_CACHE = 'private, no-store';
+
 async function readFileBytes(stream: Readable): Promise<Uint8Array> {
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(chunk as Buffer);
@@ -248,10 +253,13 @@ const OWN_FILE_TYPES: Readonly<Record<string, string>> = Object.freeze({ 'map.js
  *   POST /account/maps                        upload a package: a new private map (201, the map)
  *   GET  /account/maps                        the owner's maps
  *   GET  /account/maps/:mapId/files/:file     one file of the active version (`Cache-Control: private, no-store`)
+ *   POST /account/maps/:mapId/versions        re-import: active at once, or pending while matches run (spec 052 M2)
+ *   POST /account/maps/:mapId/discard         discard the pending edit
+ *   POST /account/maps/:mapId/matches         a lobby on the active version of the map, bound to it (spec 052 M2)
  *   POST /account/maps/:mapId/delete          delete the map
  * Another account's map, a deleted one and an id that never existed all answer `unknown-map` with the same bytes.
  */
-export const userMapRoutes = (settings: ServerSettings, userMaps: UserMapService): readonly Route[] => {
+export const userMapRoutes = (service: MatchService, settings: ServerSettings, userMaps: UserMapService): readonly Route[] => {
   const caps = settings.userMaps;
   if (caps === undefined) return [];
   const signedIn = (ctx: RouteContext): ErrorReply | undefined => (ctx.sessionFailed ? errorReply('unavailable') : ctx.session === undefined ? errorReply('unauthorized') : undefined);
@@ -270,6 +278,31 @@ export const userMapRoutes = (settings: ServerSettings, userMaps: UserMapService
       playerLimit: (ctx) => (ctx.session === undefined ? undefined : uploadKeys(ctx.session.discordId, ctx.source, caps.uploadsPerMinute)),
       openUpload: (ctx, declared) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : userMaps.open(ctx.session.discordId, declared)),
       decide: async (ctx) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : outcomeOf(await userMaps.finish(ctx.upload, ctx.session.discordId), 201, encodeOwnMap)),
+    },
+    {
+      // Spec 052 FR-972, FR-973: a re-import of one of the caller's maps, under the rules of an upload.
+      method: 'POST',
+      path: '/account/maps/:mapId/versions',
+      body: 'upload',
+      maxUploadBytes: caps.uploadBytes,
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      playerLimit: (ctx) => (ctx.session === undefined ? undefined : uploadKeys(ctx.session.discordId, ctx.source, caps.uploadsPerMinute)),
+      openUpload: (ctx, declared) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : userMaps.open(ctx.session.discordId, declared, ctx.params.mapId as string)),
+      decide: async (ctx) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : outcomeOf(await userMaps.finish(ctx.upload, ctx.session.discordId), 201, encodeOwnMap)),
+    },
+    {
+      method: 'POST',
+      path: '/account/maps/:mapId/discard',
+      body: 'none',
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      playerLimit: (ctx) => mapDeleteKeys(ctx.source, settings.limits),
+      decide: async (ctx) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : outcomeOf(await userMaps.discard(ctx.session.discordId, ctx.params.mapId as string), 200, encodeOwnMap)),
     },
     {
       method: 'GET',
@@ -298,6 +331,24 @@ export const userMapRoutes = (settings: ServerSettings, userMaps: UserMapService
     },
     {
       method: 'POST',
+      path: '/account/maps/:mapId/matches',
+      body: 'object',
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      shape: (ctx) => {
+        const read = readOwnCreation(ctx.body);
+        return read.ok || read.error.kind === 'invalid-timing' ? undefined : read.error;
+      },
+      authorize: signedIn,
+      playerLimit: (ctx) => createKeys(ctx.source, settings.limits),
+      decide: (ctx) =>
+        ctx.session === undefined
+          ? { kind: 'error', error: errorReply('unauthorized') }
+          : replyOf(service.createOnOwnMap({ discordId: ctx.session.discordId, mapId: ctx.params.mapId as string, body: ctx.body }), 201, encodeCreation),
+    },
+    {
+      method: 'POST',
       path: '/account/maps/:mapId/delete',
       body: 'none',
       signIn: true,
@@ -315,7 +366,7 @@ export const userMapRoutes = (settings: ServerSettings, userMaps: UserMapService
 };
 
 export const productionRoutes = (service: MatchService, settings: ServerSettings, accounts: AccountService = DISABLED_ACCOUNTS, userMaps?: UserMapService): readonly Route[] => [
-  ...(userMaps === undefined || settings.userMaps?.enabled !== true ? [] : userMapRoutes(settings, userMaps)),
+  ...(userMaps === undefined || settings.userMaps?.enabled !== true ? [] : userMapRoutes(service, settings, userMaps)),
   {
     // Spec 048 FR-819: start a Discord sign-in. A GET (a link), so the browser is redirected; `return` is a path of the viewer.
     method: 'GET',
@@ -430,6 +481,25 @@ export const productionRoutes = (service: MatchService, settings: ServerSettings
     body: 'none',
     checkQuery: noQuery,
     decide: (ctx) => replyOf(service.readPublicMatch(ctx.params.id as string), 200, encodePublicMatch),
+  },
+  {
+    // Spec 052 FR-977: the name of the private map of a match, for whoever holds its link; credential-free like the match.
+    method: 'GET',
+    path: '/matches/:id/map',
+    body: 'none',
+    checkQuery: noQuery,
+    decide: (ctx) => replyOf(service.matchMap(ctx.params.id as string), 200, encodeMatchMap),
+  },
+  {
+    // The files of the version the match is bound to: the match id is the capability, so the map cannot be listed or reused.
+    method: 'GET',
+    path: '/matches/:id/map/:file',
+    body: 'none',
+    checkQuery: (ctx) => (isFlagFileName(ctx.params.file) ? flagQuery(ctx) : noQuery(ctx)),
+    decide: async (ctx) => {
+      const found = service.matchMapFile(ctx.params.id as string, ctx.params.file as string);
+      return found.ok ? fileReply(found.reply) : { kind: 'error', error: found.error };
+    },
   },
   {
     method: 'GET',
@@ -982,7 +1052,7 @@ export function createServer(options: ServerOptions): Server {
     const at: RequestState = { stage: 'admit', lease: undefined, uploading: false, sink: undefined };
     // Any reply sent while a body over the limit is unread closes the connection (FR-298): nothing is drained. Spec 052: so does
     // any reply to an upload before its body was read to the end, whatever its declared length.
-    const target: ReplyTarget = { res, cors: corsRequestOf(req), allowedOrigins: settings.allowedOrigins, closeAfter: () => unreadLargeBody(req) || (at.uploading && !req.readableEnded) };
+    const target: ReplyTarget = { res, cors: corsRequestOf(req), allowedOrigins: settings.allowedOrigins, closeAfter: () => unreadLargeBody(req) || (at.uploading && !req.readableEnded), ...(PRIVATE_MATCH_PATH.test(req.url ?? '') ? { cacheControl: PRIVATE_CACHE } : {}) };
     try {
       await run(req, target, at);
     } catch (error) {

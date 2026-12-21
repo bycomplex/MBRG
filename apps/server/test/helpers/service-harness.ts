@@ -32,6 +32,8 @@ export const creationBody = (requestId: string, extra: Record<string, unknown> =
 export interface HarnessOptions {
   /** Settings of the private-map feature (absent = the switch is off, as today). */
   readonly userMaps?: UserMapsSettings;
+  /** Spec 052: the bound versions of private maps (the service's `boundMaps` option). */
+  readonly boundMaps?: ServiceOptions['boundMaps'];
   /** Map id -> package folder; defaults to `{ dev: maps/dev }`. */
   readonly folders?: Readonly<Record<string, string>>;
   readonly limit?: number;
@@ -87,6 +89,7 @@ export function serviceHarness(options: HarnessOptions = {}): Harness {
     store,
     clock,
     maps: createMapCatalog(folders),
+    ...(options.boundMaps === undefined ? {} : { boundMaps: options.boundMaps }),
     settings,
     random: (length) => {
       const bytes = source(length);

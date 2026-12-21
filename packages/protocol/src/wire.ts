@@ -599,6 +599,8 @@ export interface ProfileStats {
 export interface ProfileRecentMatch {
   readonly matchId: string;
   readonly mapId: string;
+  /** Only for a match on a private map (spec 052 DU4): the name of the map as it was played. */
+  readonly mapName?: string;
   readonly finishedAt: number;
   readonly playerCount: number;
   readonly rank: number;
@@ -620,9 +622,15 @@ export interface ProfileReply {
   readonly recentMatches: readonly ProfileRecentMatch[];
 }
 
+/** The reply of `GET /matches/:id/map` (spec 052 FR-977): the name of the private map of the match. */
+export interface MatchMap {
+  readonly name: string;
+}
+export const MATCH_MAP_KEYS = ['name'] as const;
+
 export const PROFILE_KEYS = ['discordId', 'name', 'avatar', 'createdAt', 'stats', 'recentMatches'] as const;
 export const PROFILE_STATS_KEYS = ['matchesPlayed', 'correctPredictions', 'scoredPredictions', 'bestRank', 'wins', 'totalPoints'] as const;
-export const PROFILE_RECENT_KEYS = ['matchId', 'mapId', 'finishedAt', 'playerCount', 'rank', 'points', 'correct', 'scored'] as const;
+export const PROFILE_RECENT_KEYS = ['matchId', 'mapId', 'mapName', 'finishedAt', 'playerCount', 'rank', 'points', 'correct', 'scored'] as const;
 
 /** The closed codes of a failed sign-in, as the viewer receives them in `?signin=<code>` (spec 048 FR-821, FR-838). */
 export const SIGN_IN_CODES = ['state', 'denied', 'discord', 'unavailable'] as const;
@@ -647,9 +655,17 @@ export interface OwnMap {
   readonly bytes: number;
   readonly flags: boolean;
   readonly updatedAt: number;
+  /** Only while an edit waits (spec 052 FR-973): its version number and the matches that must finish before it applies. */
+  readonly pending?: OwnMapPending;
 }
 
-export const OWN_MAP_KEYS = ['id', 'name', 'version', 'digest', 'territories', 'factions', 'bytes', 'flags', 'updatedAt'] as const;
+export interface OwnMapPending {
+  readonly version: number;
+  readonly runningMatches: number;
+}
+
+export const OWN_MAP_KEYS = ['id', 'name', 'version', 'digest', 'territories', 'factions', 'bytes', 'flags', 'updatedAt', 'pending'] as const;
+export const OWN_MAP_PENDING_KEYS = ['version', 'runningMatches'] as const;
 
 /** The reply of `GET /account/maps`: the owner's maps, most recently changed first. */
 export interface OwnMapList {

@@ -3,6 +3,7 @@
 // to the displayed round and camera (D31). Any failure shows one Spanish message and draws no map.
 import type { PublicMatch } from '@mbrg/protocol';
 import type { MapData, PresentationData, Rgb } from '@mbrg/shared';
+import { mapSourceOf } from '../core/map-source';
 import { initialCamera, screenToMap, withInset } from '../core/camera';
 import type { Camera, ScreenPoint, Viewport } from '../core/camera';
 import { mapReadout } from '../core/map-readout';
@@ -244,7 +245,7 @@ export function startLiveScene(matchId: string, player?: PlayerCredentials, spec
       built = { pkg, map, presentation, colors: colors.value, address, factions: presentation.factions.map((f) => ({ id: f.id, name: f.name })), panel };
       // Spec 050 FR-916, FR-917: one verified atlas request for a flagged map, after the match is on screen (never blocking it); a
       // flagless map makes no request, and a missing, undecodable or failed atlas leaves the panel on its legacy swatches.
-      void loadFlagAtlas(net, match.mapId, presentation).then(async (atlas) => {
+      void loadFlagAtlas(net, mapSourceOf(match), presentation).then(async (atlas) => {
         if (atlas === undefined) return;
         const prepared = await prepareFlagAtlas(atlas);
         if (prepared === undefined) return;

@@ -39,7 +39,7 @@ describe('FR-307 (transport) the reads are credential-free GETs', () => {
     expect(state.ok && state.value).toStrictEqual(stateReply(s, 2));
     const record = await net.readRecord(MATCH_ID, 2);
     expect(record.ok && record.value).toStrictEqual(recordReply(s, 2));
-    const files = await net.readMapFiles('dev', server.mapDigest);
+    const files = await net.readMapFiles({ mapId: 'dev' }, server.mapDigest);
     expect(files.ok).toBe(true);
     expect(server.requests.map((r) => r.url)).toStrictEqual([
       `${BASE}/matches/${MATCH_ID}`,
@@ -95,7 +95,7 @@ describe('FR-308 the map files are checked against the announced digest', () => 
 
   it('FR-308 the files are read as bytes, in the order of the digest, and returned when the digest matches', async () => {
     const { server, net } = await setup(0);
-    const read = await net.readMapFiles('dev', DEV_DIGEST);
+    const read = await net.readMapFiles({ mapId: 'dev' }, DEV_DIGEST);
     if (!read.ok) throw new Error('read');
     for (const name of Object.keys(server.files) as MapFileName[]) expect([...read.value[name]]).toStrictEqual([...server.files[name]]);
   });
@@ -106,7 +106,7 @@ describe('FR-308 the map files are checked against the announced digest', () => 
       const file = server.files[name];
       const last = file.length - 1;
       file[last] = (file[last] as number) ^ 1;
-      expect(await net.readMapFiles('dev', DEV_DIGEST), name).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'digest-mismatch' });
+      expect(await net.readMapFiles({ mapId: 'dev' }, DEV_DIGEST), name).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'digest-mismatch' });
     }
   });
 
@@ -115,21 +115,21 @@ describe('FR-308 the map files are checked against the announced digest', () => 
     // A byte order mark in front changes the bytes but not what a text decoder shows.
     const text = server.files['map.json'];
     server.files['map.json'] = new Uint8Array([0xef, 0xbb, 0xbf, ...text]);
-    expect(await net.readMapFiles('dev', DEV_DIGEST)).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'digest-mismatch' });
+    expect(await net.readMapFiles({ mapId: 'dev' }, DEV_DIGEST)).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'digest-mismatch' });
   });
 
   it('FR-308 without a digest function the answer is insecure-origin and no request is sent (fail closed)', async () => {
     const { server } = await setup(2);
     const net = createLiveNet({ base: BASE, fetch: server.fetch, digest: { available: () => false, sha256Hex: REAL.sha256Hex } });
     expect(await net.readPublic(MATCH_ID)).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'insecure-origin' });
-    expect(await net.readMapFiles('dev', DEV_DIGEST)).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'insecure-origin' });
+    expect(await net.readMapFiles({ mapId: 'dev' }, DEV_DIGEST)).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'insecure-origin' });
     expect(server.requests).toStrictEqual([]);
   });
 
   it('FR-308 a file that cannot be read is a failure to retry, not a mismatch', async () => {
     const { server, net } = await setup(0);
     server.forced.push({ status: 200, body: 'x' }, { status: 503, body: encodeError({ kind: 'unavailable' }) });
-    expect(await net.readMapFiles('dev', DEV_DIGEST)).toStrictEqual({ ok: false, outcome: 'retry' });
+    expect(await net.readMapFiles({ mapId: 'dev' }, DEV_DIGEST)).toStrictEqual({ ok: false, outcome: 'retry' });
   });
 });
 
@@ -209,14 +209,14 @@ describe('FR-308 the production digest path (no injected digest)', () => {
     // web-crypto.ts itself, not the REAL copy of this file.
     expect(await sha256Hex(mapDigestBytes(server.files))).toBe(DEV_DIGEST);
     const net = createLiveNet({ base: BASE, fetch: server.fetch });
-    const read = await net.readMapFiles('dev', DEV_DIGEST);
+    const read = await net.readMapFiles({ mapId: 'dev' }, DEV_DIGEST);
     expect(read.ok).toBe(true);
     // And a wrong announced digest is still refused through the same path.
-    expect(await net.readMapFiles('dev', DEV_DIGEST.replace(/^4/, '5'))).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'digest-mismatch' });
+    expect(await net.readMapFiles({ mapId: 'dev' }, DEV_DIGEST.replace(/^4/, '5'))).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'digest-mismatch' });
     // A changed byte against the right announced digest: only a real hash of the bytes sees it.
     const last = server.files['ids.png'].length - 1;
     server.files['ids.png'][last] = (server.files['ids.png'][last] as number) ^ 1;
-    expect(await net.readMapFiles('dev', DEV_DIGEST)).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'digest-mismatch' });
+    expect(await net.readMapFiles({ mapId: 'dev' }, DEV_DIGEST)).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'digest-mismatch' });
   });
 
   it('FR-308 on a platform with no digest function the default path answers insecure-origin before any request', async () => {
@@ -225,7 +225,7 @@ describe('FR-308 the production digest path (no injected digest)', () => {
     try {
       const net = createLiveNet({ base: BASE, fetch: server.fetch });
       expect(await net.readPublic(MATCH_ID)).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'insecure-origin' });
-      expect(await net.readMapFiles('dev', DEV_DIGEST)).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'insecure-origin' });
+      expect(await net.readMapFiles({ mapId: 'dev' }, DEV_DIGEST)).toStrictEqual({ ok: false, outcome: 'fatal', fatal: 'insecure-origin' });
       expect(server.requests).toStrictEqual([]);
     } finally {
       vi.unstubAllGlobals();

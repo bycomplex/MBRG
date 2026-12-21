@@ -360,6 +360,8 @@ export const STRINGS = {
   createMapSpainProvinces: 'España · Provincias',
   createMapWorldCountries: 'Mundo · Países',
   createMapWorld1815: 'Mundo · 1815',
+  /** A private map whose name is not at hand: its id is never shown (spec 052). */
+  mapPrivate: 'Mapa privado',
   createMapSpainMunicipios: 'España · Municipios',
   createDurationMin: '{value} min',
   createDurationHours: '{value} h',

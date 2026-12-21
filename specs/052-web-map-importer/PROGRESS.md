@@ -90,3 +90,61 @@
 - Accepted, unchanged: the 10 s + 30 s body timing (a normal request can last up to 40 s; declared in T1.6) and `unknown-path` for the account-map routes while the switch is off (plan decision: the reply must be byte-identical to a path that never existed).
 - Lesson recorded in `docs/lessons/server.md`: adding a file under `packages/shared` or `packages/sim` needs the pin tests too.
 - Untested: nothing new.
+
+## 2026-12-21 — M2 T2.1 Resolve the bound version
+- Branch `feat/052-m2-private-matches`. `createBoundMaps` (`service/maps.ts`): a match on a `u-` map reads the version it is bound to, verified like a listed package, 4 verified versions cached; missing or altered gives `map-changed`. Store: `bindMatchVersion`, `matchVersion`. `main.ts` reads the volume whenever there is a folder, so private matches keep running with the switch off (plan: the switch gates new maps, uploads and matches only); routes and sweeps still need the switch.
+- Tests: new `server/service-bound-map` (9: two later versions, missing / altered / no folder, start check, no binding, v7 database with a running match, predefined never asks for a binding, the cache), helper `private-match-kit`. Ran the task's list plus the `src/**` scans, `server-main`, `store-{upgrade-v8,errors,ops}`, `http-user-maps` and typecheck: green (`service-seam` pins the keys `main.ts` gives the service: `boundMaps` added).
+- Untested: a version altered while it sits in the cache is not noticed until restart (versions are immutable; plan).
+- Next: T2.2 create a match on an own map.
+
+## 2026-12-21 — M2 T2.2 Create a match on an own map
+- Branch `feat/052-m2-private-matches`. `POST /account/maps/:mapId/matches` `{timing, requestId}` (only with the switch on): `service.createOnOwnMap` makes a lobby bound to the active version in one transaction. Same timing limits, open-lobby and running caps, create rate limit and memo (scope = account) as a public creation; the lobby is stored as `public` so it counts in those caps. Not the owner, deleted, unknown: `unknown-map`; pending edit: `map-edit-pending`; signed out: `unauthorized`; a bound package that no longer reads: `unavailable`.
+- Decision: an empty `MBRG_PUBLIC_MAPS` (public creation off) does not stop creation on an own map.
+- Tests: new `server/http-own-matches` (6). Ran the task's list, `public-creation`, `http-{user-maps,public-create,commands,start}`, the `src/**` scans, all `protocol` tests and typecheck: green (`service-seam` and `service-create` pin the method list: `createOnOwnMap` added). `POST /matches` wire fixtures unchanged.
+- Untested: nothing new.
+- Next: T2.3 exclusions.
+
+## 2026-12-21 — M2 T2.3 Exclusions
+- Branch `feat/052-m2-private-matches`. The list, history (page and count) and ranking (results and names) statements leave out bound matches by an explicit `NOT EXISTS` on `match_map_versions`. The own profile keeps them for every player with a scored result and adds the bound version's name: optional `mapName` in the profile wire type (encoder and reader), absent for predefined maps.
+- Tests: new `server/private-match-exclusions` (2: five stages over the wire, pages of 1, 2 and 500, config, history, ranking, profile of owner, guest and a stranger; the binding excludes even a match with a community row), helpers `private-server-kit`. Ran the task's list, `store-{history,ranking,ranking-period}`, `history-compat`, `ranking-period-{bounds,compat}`, the profile tests of web, all `protocol` tests, the scans and typecheck: green (two key-list pins updated for `mapName`).
+- Untested: query plans on a production-size database.
+- Next: T2.4 match-scoped files and name.
+
+## 2026-12-21 — M2 T2.4 Match-scoped files and name
+- Branch `feat/052-m2-private-matches`. `GET /matches/:id/map` (`{name}`, new wire type `MatchMap`) and `GET /matches/:id/map/:file`, credential-free, from the bound version; registered whatever the switch says. Public match: `unknown-map`; no match: `unknown-match`; other names (a flag atlas too: no version holds one before M4): `unknown-path`. Every reply on these paths, errors included, is `private, no-store` (by path, in the pipeline).
+- Tests: new `server/http-match-map` (4). Ran the task's list, `http-{pipeline,cors,cors-public,status,user-maps}`, the scans, all `protocol` tests and typecheck: green (pins of the route table and the service methods updated).
+- Untested: behind Coolify's proxy (no proxy cache is configured).
+- Next: T2.5 re-import and pending edits.
+
+## 2026-12-21 — M2 T2.5 Re-import and pending edits
+- Branch `feat/052-m2-private-matches`. `POST /account/maps/:mapId/versions` (upload rules; ownership checked before the body) and `POST /account/maps/:mapId/discard`. No match on the map in lobby or running: the new version is active at once; otherwise pending, and creation answers `map-edit-pending`. `OwnMap` gains optional `pending {version, runningMatches}`. Store: `userMapRunning`, `pendingUserMaps`, `settleUserMap`, called in the transaction of every write that ends a match (finish, halt, expiry) and at start after the start checks. A re-import is no new map for `map-limit`, and the versions it supersedes leave the account's bytes.
+- Decision (route names the plan did not give): `.../versions` as in the plan's upload section, `.../discard` for the discard.
+- Tests: new `server/private-map-edits` (15: at once / pending / count / replace / discard / delete while running / refusals; promotion for finished, halted by clock step, host advance and start, expired by clock and at start; kill before and after the promoting commit; failed commit). Mutant (no settle in `persist`) killed. Ran the task's list, `service-lobby*`, `service-start`, `http-{user-maps,own-matches,match-map}`, the scans, all `protocol` tests and typecheck: green.
+- Doubt: a version number is max + 1 of the stored versions, so discarding the newest pending edit gives its number to the next upload (no column keeps a counter; the version id is never reused).
+- Untested: two re-imports of one map from two accounts' sessions at once (one upload per account is enforced).
+- Next: T2.6 account deletion and retention.
+
+## 2026-12-21 — M2 T2.6 Account deletion and retention
+- Branch `feat/052-m2-private-matches`. The M1 orphan sweep and unreferenced-version purge already hold NFR-286 once matches bind versions; account deletion itself writes what it wrote before. Added: `settleUserMap` never promotes a map with no owner (the pending edit is discarded by the sweep), and with the switch off but a user-maps folder present, `main.ts` still runs the hourly sweeps (no route exists), so deletions and purged lobbies are honoured after a switch-off.
+- Decision: files go with the next sweep (at most an hour), not inside the deletion request, as in M1.
+- Tests: new `server/private-map-retention` (4: deletion with a spare map, a finished match, a running one and a pending edit; purged expired lobby; main.ts sweeps off/never used and off/used). Ran the task's list, `private-map-edits`, `http-user-maps`, `store-upgrade-v8`, `server-main`, the scans and typecheck: green.
+- Untested: the sweep on a real volume after a switch-off.
+- Next: T2.7 viewer reads by match link.
+
+## 2026-12-21 — M2 T2.7 Viewer reads by match link
+- Branch `feat/052-m2-private-matches`. New `core/map-source.ts` (`mapSourceOf`): a private match's files, preview and flag atlas are read from `/matches/:id/map`, every other map from `/maps/:mapId` as before. `LiveNet`/`PlayNet`/thumbnails take a `MapSource`; thumbnails are cached by match for private maps. The lobby asks `/matches/:id/map` for the name; profile rows use the wire `mapName`; `mapDisplayName` never returns a `u-` id (`Mapa privado`).
+- Tests: new `web/private-map-view` (request order for both sources, names, lobby, profile); updated signatures and source pins in `live-net`, `live-net-flags`, `capture-flags`, `flag-image`, `live-panel-flags`, `profile-modal`. All `apps/web` (2503 passed, 4 skipped), `server/{viewer-live,viewer-live-child}` and typecheck: green.
+- Visual: join, lobby, live, finished and capture of a private match, desktop and mobile, in `.claude/review/052-t27/`, against a local server with fake sign-in; no id on screen. No existing screen changes.
+- Untested: a real phone; the private profile row in a browser (covered in the fake DOM).
+- Next: T2.8 bot regression and secrecy sweep.
+
+## 2026-12-21 — M2 T2.8 Bot regression and secrecy sweep
+- Branch `feat/052-m2-private-matches`. No source change (`apps/bot/src` untouched). New `server/private-match-bot` (2): the bot's own client creates, plays and reads its match beside a finished and a running private match, and its catalogue, history, ranking, leaderboard and map reads show none; the log over the private routes (with a lost file) holds no map or version id, map name, account id, token or volume path.
+- Tests: the new file, `private-match-exclusions`, `server-log-scan`, `bot/{bot-flow,bot-create-client-only,bot-flow-history,bot-flow-ranking,bot-flow-large-map,bot-scans}` and typecheck: green.
+- Untested: the real bot in Discord. Deploy check pending (switch still off): one Discord match end to end with its round image; a match started before the deploy continues.
+- Next: PR and CI; then M3 (web wizard).
+
+## 2026-12-21 — M2 review fixes (PR #135)
+- Branch `feat/052-m2-private-matches`. `readUploadHeader` (and `encodeUpload`) return the composed (NFC) map name: a decomposed one was stored raw and every read of it failed (500). No stored data to repair (the switch was never on). CI pins: route count 27 → 29 and the service method list; the pin files are listed in `docs/lessons/server.md`. Two detached doc comments moved; `MEMORY.md` 050 state.
+- Tests: new `server/private-map-name`, a case in `protocol/upload`; typecheck, `protocol`, `server`, `web`, `bot/{bot-flow,bot-scans}` green. In full local server runs a `validator-child` timing test can fail under load; alone it passes.
+- Next: CI green, then the merge decision; then M3.

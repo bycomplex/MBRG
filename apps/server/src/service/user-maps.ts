@@ -45,14 +45,19 @@ export interface SweepReport {
 }
 
 export interface UserMapService {
-  /** The route's `openUpload`: every refusal before a body byte. `declared` is the `Content-Length`. */
-  open(owner: string, declared: number): Promise<Opening>;
+  /**
+   * The route's `openUpload`: every refusal before a body byte. `declared` is the `Content-Length`; `mapId` is the map a
+   * re-import replaces (absent for a new map), which must be the owner's.
+   */
+  open(owner: string, declared: number, mapId?: string): Promise<Opening>;
   /** The route's decision once the body arrived: validate, store, commit. */
   finish(upload: UploadSink | undefined, owner: string): Promise<Outcome<OwnMap>>;
   /** The live maps of an owner, most recently changed first. */
   list(owner: string): Outcome<OwnMapList>;
   /** One file of the active version of an owner's map; any map that is not the owner's, or does not exist, is `unknown-map`. */
   file(owner: string, mapId: string, name: string): Promise<Outcome<{ readonly name: MapFileName; readonly bytes: Uint8Array }>>;
+  /** Discards the pending edit of an owner's map (FR-973.5): the active version stays. Without one, nothing changes. */
+  discard(owner: string, mapId: string): Promise<Outcome<OwnMap>>;
   /** Deletes a map of the owner (hidden at once, its unreferenced versions and files removed). */
   remove(owner: string, mapId: string): Promise<Outcome<true>>;
   /** One pass of the sweeps (see the header). `atStart` also removes every staged upload whatever its age (none can be in flight). */
@@ -89,6 +94,8 @@ const isStorageFailure = (error: unknown): boolean => error instanceof StoreErro
 
 interface UploadState {
   readonly owner: string;
+  /** The map a re-import replaces; undefined for a new map. */
+  readonly mapId: string | undefined;
   readonly staging: Staging;
   readonly declared: number;
   handle: { write(data: Uint8Array, offset: number, length: number): Promise<{ bytesWritten: number }>; close(): Promise<void> } | undefined;
@@ -143,13 +150,22 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
   }
 
   /** The quota rules, in the order of the plan. `others` is what other uploads in flight have reserved. */
-  function quotaRefusal(owner: string, bytes: number, others: number): ErrorReply | undefined {
+  function quotaRefusal(owner: string, bytes: number, others: number, replaced?: string): ErrorReply | undefined {
     const now = Math.floor(clock.now());
     if (store.uploadsSince(owner, now - DAY_MS) >= settings.uploadsPerDay) return errorReply('upload-quota');
-    if (store.userMapCount(owner) >= settings.mapsPerAccount) return errorReply('map-limit');
-    if (store.ownerVersionBytes(owner) + bytes > settings.accountBytes) return errorReply('account-storage-full');
+    // A re-import is no new map, and the versions it supersedes leave the account's count with it (FR-965: active + pending).
+    if (replaced === undefined && store.userMapCount(owner) >= settings.mapsPerAccount) return errorReply('map-limit');
+    if (store.ownerVersionBytes(owner) - (replaced === undefined ? 0 : supersededBytes(replaced)) + bytes > settings.accountBytes) return errorReply('account-storage-full');
     if (store.allVersionBytes() + others + bytes > settings.totalBytes) return errorReply('storage-full');
     return undefined;
+  }
+
+  /** The bytes a new version of this map takes out of its owner's quota: the pending one, and the active one too if it is replaced at once. */
+  function supersededBytes(mapId: string): number {
+    const map = store.userMap(mapId);
+    if (map === undefined) return 0;
+    const replaced = store.userMapRunning(mapId) === 0 ? [map.activeVersion, map.pendingVersion] : [map.pendingVersion];
+    return replaced.reduce((sum, id) => sum + (id === null ? 0 : (store.mapVersion(id)?.bytes ?? 0)), 0);
   }
 
   function release(state: UploadState): void {
@@ -160,8 +176,13 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
     reserved -= state.declared;
   }
 
-  async function open(owner: string, declared: number): Promise<Opening> {
+  async function open(owner: string, declared: number, mapId?: string): Promise<Opening> {
     if (closed) return { kind: 'error', error: unavailable };
+    if (mapId !== undefined) {
+      const found = guarded(() => ownMapOf(owner, mapId));
+      if (!found.ok) return { kind: 'error', error: found.error };
+      if (found.reply === undefined) return { kind: 'error', error: unknownMap };
+    }
     if (inFlight.has(owner)) return { kind: 'error', error: refused('upload-in-progress') };
     // The slot is taken at once (before any wait), so two requests of one account never both pass.
     inFlight.add(owner);
@@ -176,7 +197,7 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
         giveBack();
         return { kind: 'error', error: refused('validator-busy') };
       }
-      const refusal = quotaRefusal(owner, declared, reserved - declared);
+      const refusal = quotaRefusal(owner, declared, reserved - declared, mapId);
       if (refusal !== undefined) {
         giveBack();
         return { kind: 'error', error: refused(refusal.kind as (typeof UPLOAD_REFUSALS)[number]) };
@@ -187,7 +208,7 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
       throw error;
     }
     const staging = volume.staging(hex());
-    const state: UploadState = { owner, staging, declared, handle: undefined, prefix: [], prefixBytes: 0, headerOk: false, aborted: false, released: false };
+    const state: UploadState = { owner, mapId, staging, declared, handle: undefined, prefix: [], prefixBytes: 0, headerOk: false, aborted: false, released: false };
     stagingInFlight.add(staging.id);
     try {
       state.handle = await volume.openStaging(staging);
@@ -281,11 +302,15 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
       await volume.removeStaging(state.staging).catch(() => undefined);
       return fail(failureOf(outcome));
     }
-    const mapId = `u-${draw(26)}`;
+    const replaced = state.mapId;
+    const mapId = replaced ?? `u-${draw(26)}`;
     const versionId = `v-${draw(26)}`;
     const now = Math.floor(clock.now());
     committing.add(versionId);
     committingMaps.add(mapId);
+    // What a failed commit leaves goes with it: the whole folder of a new map, only the new version of an existing one.
+    const undo = (): Promise<void> => (replaced === undefined ? volume.removeMap(mapId) : volume.removeVersion(mapId, versionId)).catch(() => undefined);
+    let reply: OwnMap | undefined;
     try {
       try {
         await volume.commit(state.staging, mapId, versionId);
@@ -299,13 +324,16 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
           // The rules are checked again with what the package really holds: only now is the upload counted (FR-966).
           // The account may have been deleted while the child validated: nothing is written for it (the folder goes below).
           if (store.getAccount(owner) === undefined) return errorReply('unauthorized');
-          const again = quotaRefusal(owner, outcome.bytes, reserved - state.declared);
+          const map = replaced === undefined ? undefined : ownMapOf(owner, replaced);
+          if (replaced !== undefined && map === undefined) return unknownMap;
+          const again = quotaRefusal(owner, outcome.bytes, reserved - state.declared, replaced);
           if (again !== undefined) return again;
-          store.insertUserMap({ id: mapId, owner, createdMs: now });
+          if (replaced === undefined) store.insertUserMap({ id: mapId, owner, createdMs: now });
+          const number = store.lastVersionNumber(mapId) + 1;
           store.insertMapVersion({
             id: versionId,
             mapId,
-            number: 1,
+            number,
             name: outcome.name,
             digest: outcome.digest,
             bytes: outcome.bytes,
@@ -315,18 +343,21 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
             provenanceJson: null,
             createdMs: now,
           });
-          store.setMapPointers(mapId, versionId, null, now);
+          // FR-972, FR-973: at once with no match in lobby or running (the same transaction creates matches), pending otherwise.
+          const waits = map !== undefined && store.userMapRunning(mapId) > 0;
+          store.setMapPointers(mapId, waits ? map.active : versionId, waits ? versionId : null, now);
           store.insertUpload(owner, now);
+          reply = ownMapReply(mapId);
           return undefined;
         });
       } catch (error) {
-        await volume.removeMap(mapId).catch(() => undefined);
+        await undo();
         if (isStorageFailure(error)) return fail(refused('unavailable'));
         throw error;
       }
       if (refusal !== undefined) {
-        await volume.removeMap(mapId).catch(() => undefined);
-        if (refusal.kind === 'unauthorized') return fail(refusal);
+        await undo();
+        if (refusal.kind === 'unauthorized' || refusal.kind === 'unknown-map') return fail(refusal);
         return fail(refused(refusal.kind as (typeof UPLOAD_REFUSALS)[number]));
       }
     } finally {
@@ -334,29 +365,53 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
       committingMaps.delete(mapId);
     }
     log({ event: 'user-map-saved' });
+    // The versions this one superseded and no match uses go now; a failure is left to the sweep.
+    if (replaced !== undefined) await purgeUnreferenced().catch(() => undefined);
+    return { ok: true, reply: reply as OwnMap };
+  }
+
+  /** The owner's view of a live map with an active version (inside or outside a transaction), or undefined. */
+  function ownMapReply(mapId: string): OwnMap | undefined {
+    const map = store.userMap(mapId);
+    const version = map === undefined || map.activeVersion === null ? undefined : store.mapVersion(map.activeVersion);
+    if (map === undefined || version === undefined) return undefined;
+    const pending = map.pendingVersion === null ? undefined : store.mapVersion(map.pendingVersion);
     return {
-      ok: true,
-      reply: { id: mapId, name: outcome.name, version: 1, digest: outcome.digest, territories: outcome.territories, factions: outcome.factions, bytes: outcome.bytes, flags: false, updatedAt: now },
+      id: map.id,
+      name: version.name,
+      version: version.number,
+      digest: version.digest,
+      territories: version.territories,
+      factions: version.factions,
+      bytes: version.bytes,
+      flags: version.flagsSha256 !== null,
+      updatedAt: map.updatedMs,
+      ...(pending === undefined ? {} : { pending: { version: pending.number, runningMatches: store.userMapRunning(map.id) } }),
     };
+  }
+
+  async function discard(owner: string, mapId: string): Promise<Outcome<OwnMap>> {
+    const now = Math.floor(clock.now());
+    const done = guarded(() =>
+      store.transaction(() => {
+        const found = ownMapOf(owner, mapId);
+        if (found === undefined) return undefined;
+        if (store.userMap(mapId)?.pendingVersion !== null) store.setMapPointers(mapId, found.active, null, now);
+        return ownMapReply(mapId);
+      }),
+    );
+    if (!done.ok) return done;
+    if (done.reply === undefined) return fail(unknownMap);
+    await purgeUnreferenced().catch(() => undefined);
+    return { ok: true, reply: done.reply };
   }
 
   function list(owner: string): Outcome<OwnMapList> {
     return guarded(() => {
       const items: OwnMap[] = [];
       for (const map of store.userMapsOf(owner)) {
-        const version = map.activeVersion === null ? undefined : store.mapVersion(map.activeVersion);
-        if (version === undefined) continue;
-        items.push({
-          id: map.id,
-          name: version.name,
-          version: version.number,
-          digest: version.digest,
-          territories: version.territories,
-          factions: version.factions,
-          bytes: version.bytes,
-          flags: version.flagsSha256 !== null,
-          updatedAt: map.updatedMs,
-        });
+        const item = ownMapReply(map.id);
+        if (item !== undefined) items.push(item);
       }
       return { items };
     });
@@ -493,6 +548,7 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
     finish,
     list,
     file,
+    discard,
     remove,
     sweep,
     startSweeps(scheduler) {

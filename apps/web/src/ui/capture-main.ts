@@ -12,6 +12,7 @@ import { assignFactionColors } from '../core/colors';
 import { factionIndexOf } from '../core/entries';
 import type { EntryIndex } from '../core/entries';
 import { ownersOf } from '../core/live-rounds';
+import { mapSourceOf } from '../core/map-source';
 import { checkPackage, parsePackage } from '../core/package';
 import type { PieceIndex } from '../core/regions';
 import type { Box } from '../core/tour-camera';
@@ -66,7 +67,7 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   if (!colors.ok) return false;
   // Spec 050 FR-927: the flag atlas once, only for a round capture of round >= 1 of a flagged map; the decode finishes before
   // the frame is painted so it never competes with the two rAF of `painted()` under SwiftShader, and a failure draws without it.
-  const atlas = await readCaptureAtlas(net, request, data.match.mapId, presentation);
+  const atlas = await readCaptureAtlas(net, request, mapSourceOf(data.match), presentation);
   const preparedAtlas = atlas === undefined ? undefined : await prepareFlagAtlas(atlas);
   const atlasUrl = preparedAtlas?.url;
   const atlasBounds = preparedAtlas?.bounds;

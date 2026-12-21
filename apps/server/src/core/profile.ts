@@ -18,6 +18,8 @@ export interface ProfileAccount {
 export interface ProfileMatchRow {
   readonly matchId: string;
   readonly mapId: string;
+  /** The name of the version played, only for a match on a private map (spec 052 DU4). */
+  readonly mapName?: string;
   /** The instant of the step that applied the last round. */
   readonly finishedAt: number;
   readonly points: number;
@@ -67,6 +69,7 @@ export function profileOf(account: ProfileAccount, playerMatches: readonly Profi
       recentMatches.push({
         matchId: match.matchId,
         mapId: match.mapId,
+        ...(match.mapName === undefined ? {} : { mapName: match.mapName }),
         finishedAt: match.finishedAt,
         playerCount: totals.length,
         rank,

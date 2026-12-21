@@ -158,7 +158,7 @@ describe('FR-854 FR-855 FR-856 FR-857 what the profile holds', () => {
         { matchId: ma, mapId: 'dev', finishedAt: T0 + 100, playerCount: 3, rank: 1, points: 8, correct: 2, scored: 3 },
       ],
     });
-    for (const recent of (body.recentMatches as object[])) expect(Object.keys(recent)).toStrictEqual([...PROFILE_RECENT_KEYS]);
+    for (const recent of (body.recentMatches as object[])) expect(Object.keys(recent)).toStrictEqual(PROFILE_RECENT_KEYS.filter((k) => k !== 'mapName'));
     // No match that is not finished is named anywhere.
     for (const hidden of [id('c'), id('d'), id('e'), id('f')]) expect(reply.text).not.toContain(hidden);
   });

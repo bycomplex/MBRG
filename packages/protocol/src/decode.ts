@@ -22,12 +22,13 @@ import {
   PREDICTION_KINDS,
   PREDICTION_REPLY_KEYS,
   PROFILE_KEYS,
-  PROFILE_RECENT_KEYS,
+  MATCH_MAP_KEYS, PROFILE_RECENT_KEYS,
   PROFILE_RECENT_MAX,
   PROFILE_STATS_KEYS,
   ME_KEYS,
   ME_SIGNED_OUT_KEYS,
   OWN_MAP_KEYS,
+  OWN_MAP_PENDING_KEYS,
   OWN_MAP_LIST_KEYS,
   PUBLIC_CONFIG_ALL_KEYS,
   isAvatarRef,
@@ -56,10 +57,12 @@ import {
   type PlayerResult,
   type PlayerResultsPage,
   type PredictionReply,
+  type MatchMap,
   type ProfileReply,
   type ProfileRecentMatch,
   type ProfileStats,
   type OwnMap,
+  type OwnMapPending,
   type OwnMapList,
   type PublicConfig,
   type PublicMatch,
@@ -588,6 +591,7 @@ const profileRecent: Reader<ProfileRecentMatch> = (v, f) =>
   object(v, f, PROFILE_RECENT_KEYS, (m) => {
     const matchId = m.get('matchId', text);
     const mapId = m.get('mapId', textWhere(isMapId));
+    const mapName = m.has('mapName') ? m.get('mapName', textWhere((t) => readUserMapName(t) === t)) : undefined;
     const finishedAt = m.get('finishedAt', int(0));
     const playerCount = m.get('playerCount', int(1));
     const rank = m.get('rank', int(1));
@@ -596,7 +600,7 @@ const profileRecent: Reader<ProfileRecentMatch> = (v, f) =>
     const correct = m.get('correct', int(0));
     const scored = m.get('scored', int(1));
     if (correct > scored) refuse(m.path('correct'));
-    return { matchId, mapId, finishedAt, playerCount, rank, points, correct, scored };
+    return { matchId, mapId, ...(mapName === undefined ? {} : { mapName }), finishedAt, playerCount, rank, points, correct, scored };
   });
 
 const profileStats: Reader<ProfileStats> = (v, f) =>
@@ -651,6 +655,9 @@ export function readPublicConfig(input: unknown): Decoded<PublicConfig> {
   );
 }
 
+const ownMapPending: Reader<OwnMapPending> = (v, f) =>
+  object(v, f, OWN_MAP_PENDING_KEYS, (m) => ({ version: m.get('version', int(1)), runningMatches: m.get('runningMatches', int(0)) }));
+
 const ownMap: Reader<OwnMap> = (v, f) =>
   object(v, f, OWN_MAP_KEYS, (m) => ({
     id: m.get('id', textWhere(isUserMapId)),
@@ -662,7 +669,13 @@ const ownMap: Reader<OwnMap> = (v, f) =>
     bytes: m.get('bytes', int(1)),
     flags: m.get('flags', bool),
     updatedAt: m.get('updatedAt', int(0)),
+    ...(m.has('pending') ? { pending: m.get('pending', ownMapPending) } : {}),
   }));
+
+/** The name of the private map of a match (spec 052 FR-977). */
+export function readMatchMap(input: unknown): Decoded<MatchMap> {
+  return run(() => object(input, '', MATCH_MAP_KEYS, (m) => ({ name: m.get('name', textWhere((t) => readUserMapName(t) === t)) })));
+}
 
 /** One private map of the owner (spec 052 FR-975). */
 export function readOwnMap(input: unknown): Decoded<OwnMap> {

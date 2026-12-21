@@ -9,7 +9,7 @@ import { createServer } from './http/server';
 import { createFailureReporter, createLineLog, describeError, listenFailed, startReportEvent } from './http/log';
 import { createShutdown, wireProcess } from './http/shutdown';
 import { createStreamHub } from './http/streams';
-import { createMapCatalog } from './service/maps';
+import { createBoundMaps, createMapCatalog } from './service/maps';
 import { createAccountService } from './service/accounts';
 import { createDiscordOAuth } from './service/discord';
 import { createMatchService } from './service/matches';
@@ -70,7 +70,11 @@ const start = async (): Promise<void> => {
   const clock = systemClock;
   const scheduler = createScheduler(clock);
   const onFailure = createFailureReporter(log, clock);
-  const service = createMatchService({ store, clock, maps: createMapCatalog(settings.maps), settings, scheduler, onFailure });
+  // Spec 052: matches on private maps keep running whatever the switch says, so the volume is read whenever there is a folder.
+  const caps = settings.userMaps;
+  const volume = caps?.directory === undefined ? undefined : createUserMapVolume(caps.directory);
+  const boundMaps = volume === undefined ? undefined : createBoundMaps(volume.versionDir);
+  const service = createMatchService({ store, clock, maps: createMapCatalog(settings.maps), boundMaps, settings, scheduler, onFailure });
   const streams = createStreamHub({ service, scheduler, clock });
   const { signIn } = settings.accounts;
   const accounts = createAccountService({
@@ -81,10 +85,11 @@ const start = async (): Promise<void> => {
     log,
     ...(signIn === undefined ? {} : { discord: createDiscordOAuth({ clientId: signIn.clientId, clientSecret: signIn.clientSecret, redirectUri: signIn.redirectUri }) }),
   });
-  // Spec 052: the private maps exist only while the switch is on; off, nothing below is built and nothing is logged for it.
-  const caps = settings.userMaps;
+  // Spec 052: uploads and the private-map routes exist only while the switch is on; off and never used, nothing below is built.
+  // Off but used before, the private-map service still runs for its sweeps (deleted accounts, purged matches); no route exists.
+  const manages = caps !== undefined && volume !== undefined && (caps.enabled || volume.used());
   const validator =
-    caps?.enabled === true
+    manages
       ? createPackageValidator({
           heapMb: caps.validatorHeapMb,
           timeoutMs: caps.validatorTimeoutSeconds * 1000,
@@ -92,8 +97,7 @@ const start = async (): Promise<void> => {
           onEvent: (event) => log({ event: 'validator', what: event.slice('validator-'.length) as 'busy' | 'timeout' | 'out-of-memory' | 'crashed' }),
         })
       : undefined;
-  const volume = caps?.enabled === true && caps.directory !== undefined ? createUserMapVolume(caps.directory) : undefined;
-  const userMaps = caps !== undefined && volume !== undefined && validator !== undefined ? createUserMapService({ store, clock, settings: caps, volume, validator, log }) : undefined;
+  const userMaps = manages && validator !== undefined ? createUserMapService({ store, clock, settings: caps, volume, validator, log }) : undefined;
   const server = createServer({ service, settings, clock, log, streams, accounts, ...(userMaps === undefined ? {} : { userMaps }) });
   // The shutdown closes the service once; the private maps stop with it (the sweep timer, the child that may be running).
   const closing = {
@@ -118,9 +122,9 @@ const start = async (): Promise<void> => {
     log(startReportEvent(service.start()));
     if (signIn === undefined) log({ event: 'sign-in-off' });
     accounts.startPurge();
-    if (volume !== undefined) {
+    if (volume !== undefined && userMaps !== undefined) {
       volume.prepare();
-      userMaps?.startSweeps(scheduler);
+      userMaps.startSweeps(scheduler);
     }
   } catch (error) {
     log({ event: 'fatal', source: 'start', error: describeError(error) });

@@ -28,11 +28,12 @@ import {
   PREDICTION_KINDS,
   PREDICTION_REPLY_KEYS,
   PROFILE_KEYS,
-  PROFILE_RECENT_KEYS,
+  MATCH_MAP_KEYS, PROFILE_RECENT_KEYS,
   PROFILE_RECENT_MAX,
   PROFILE_STATS_KEYS,
   ME_KEYS,
   OWN_MAP_KEYS,
+  OWN_MAP_PENDING_KEYS,
   OWN_MAP_LIST_KEYS,
   PUBLIC_CONFIG_ALL_KEYS,
   PUBLIC_CONFIG_KEYS,
@@ -62,6 +63,7 @@ import {
   type PlayerListItem,
   type PlayerResultsPage,
   type PredictionReply,
+  type MatchMap,
   type ProfileReply,
   type OwnMap,
   type OwnMapList,
@@ -618,7 +620,11 @@ export function encodePublicConfig(config: PublicConfig): string {
 export function encodeOwnMap(map: OwnMap): string {
   const o = objectOf(map, 'own map', OWN_MAP_KEYS);
   noInherited(o, 'own map', OWN_MAP_KEYS);
-  return write(o, 'own map', OWN_MAP_KEYS, {
+  return write(
+    o,
+    'own map',
+    OWN_MAP_KEYS,
+    {
     id: text('own map.id', isUserMapId),
     name: text('own map.name', (v) => readUserMapName(v) === v),
     version: int('own map.version', 1),
@@ -628,6 +634,18 @@ export function encodeOwnMap(map: OwnMap): string {
     bytes: int('own map.bytes', 1),
     flags: bool('own map.flags'),
     updatedAt: int('own map.updatedAt', 0),
+    pending: encodeOwnMapPending,
+    },
+    ['pending'],
+  );
+}
+
+function encodeOwnMapPending(v: unknown): string {
+  const o = objectOf(v, 'own map pending', OWN_MAP_PENDING_KEYS);
+  noInherited(o, 'own map pending', OWN_MAP_PENDING_KEYS);
+  return write(o, 'own map pending', OWN_MAP_PENDING_KEYS, {
+    version: int('own map pending.version', 1),
+    runningMatches: int('own map pending.runningMatches', 0),
   });
 }
 
@@ -725,20 +743,34 @@ export function encodeEvent(event: MatchEvent): string {
   );
 }
 
+/** The name of the private map of a match (spec 052 FR-977). */
+export function encodeMatchMap(reply: MatchMap): string {
+  const o = objectOf(reply, 'match map', MATCH_MAP_KEYS);
+  noInherited(o, 'match map', MATCH_MAP_KEYS);
+  return write(o, 'match map', MATCH_MAP_KEYS, { name: text('match map.name', (name) => readUserMapName(name) === name) });
+}
+
 /** One recent counted match of a profile (spec 049 FR-856): a rank within its players, hits within its scored predictions, one scored prediction at least. */
 function encodeProfileRecent(v: unknown): string {
   const o = objectOf(v, 'profile match', PROFILE_RECENT_KEYS);
   noInherited(o, 'profile match', PROFILE_RECENT_KEYS);
-  const out = write(o, 'profile match', PROFILE_RECENT_KEYS, {
-    matchId: text('profile match.matchId'),
-    mapId: text('profile match.mapId', isMapId),
-    finishedAt: int('profile match.finishedAt', 0),
-    playerCount: int('profile match.playerCount', 1),
-    rank: int('profile match.rank', 1),
-    points: int('profile match.points', 0),
-    correct: int('profile match.correct', 0),
-    scored: int('profile match.scored', 1),
-  });
+  const out = write(
+    o,
+    'profile match',
+    PROFILE_RECENT_KEYS,
+    {
+      matchId: text('profile match.matchId'),
+      mapId: text('profile match.mapId', isMapId),
+      mapName: text('profile match.mapName', (name) => readUserMapName(name) === name),
+      finishedAt: int('profile match.finishedAt', 0),
+      playerCount: int('profile match.playerCount', 1),
+      rank: int('profile match.rank', 1),
+      points: int('profile match.points', 0),
+      correct: int('profile match.correct', 0),
+      scored: int('profile match.scored', 1),
+    },
+    ['mapName'],
+  );
   if ((o.rank as number) > (o.playerCount as number)) bad('profile match.rank exceeds profile match.playerCount');
   if ((o.correct as number) > (o.scored as number)) bad('profile match.correct exceeds profile match.scored');
   return out;

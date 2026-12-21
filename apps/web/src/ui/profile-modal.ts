@@ -1,6 +1,7 @@
 // Profile Variant A dialog (spec 049 FR-859..FR-863, NFR-244): centred modal on desktop, bottom sheet on phone.
 // Fetches GET /account/profile via PlayNet, renders 4 metric cards and up to 5 recent matches with cached map thumbnails,
 // and closes via Escape, backdrop click or close button while restoring focus to its trigger without interrupting any stream.
+import { mapSourceOf, type MapSource } from '../core/map-source';
 import { profileErrorState, profileLoadingState, profileReadyState, type ProfileView } from '../core/profile-view';
 import { STRINGS } from '../core/strings';
 import { ACCOUNT_CSS } from './account-style';
@@ -22,7 +23,7 @@ export interface ProfileModalDeps {
   /** Control that opened the modal; receives focus again on close (FR-860). */
   readonly trigger?: HTMLElement;
   /** Optional map preview loader override for unit tests; defaults to `loadMapPreview`. */
-  readonly loadPreview?: (mapId: string, net: PlayNet) => Promise<MapPreviewResult>;
+  readonly loadPreview?: (source: MapSource, net: PlayNet) => Promise<MapPreviewResult>;
   /** Optional document override for unit tests; defaults to global `document`. */
   readonly doc?: Document;
 }
@@ -64,7 +65,7 @@ function focusablesOf(root: HTMLElement): HTMLElement[] {
 /** Opens the personal profile modal over `deps.host` and loads `GET /account/profile`. */
 export function openProfileModal(deps: ProfileModalDeps): ProfileModalHandle {
   const doc = deps.doc ?? document;
-  const loadPreview = deps.loadPreview ?? ((mapId: string, net: PlayNet) => loadMapPreview(mapId, net));
+  const loadPreview = deps.loadPreview ?? ((source: MapSource, net: PlayNet) => loadMapPreview(source, net));
   ensureStyle(doc);
 
   const scrim = make(doc, 'div', 'profile-scrim', deps.host);
@@ -178,7 +179,7 @@ export function openProfileModal(deps: ProfileModalDeps): ProfileModalHandle {
       const item = make(doc, 'li', 'profile-row', list);
       const thumb = make(doc, 'div', 'profile-thumb', item);
       thumb.setAttribute('aria-hidden', 'true');
-      void loadPreview(row.mapId, deps.net).then((result) => {
+      void loadPreview(mapSourceOf(row), deps.net).then((result) => {
         if (closed || run !== seq || result.url === undefined) return;
         const img = make(doc, 'img', 'profile-thumb-img', thumb);
         img.setAttribute('src', result.url);
