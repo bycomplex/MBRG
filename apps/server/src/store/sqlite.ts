@@ -808,6 +808,18 @@ export const openStore = (path: string): Store => {
       const result = guard(() => db.prepare('UPDATE user_maps SET deleted_ms = ?, pending_version = NULL, updated_ms = ? WHERE id = ? AND deleted_ms IS NULL').run(nowMs, nowMs, mapId));
       return Number(result.changes) > 0;
     },
+    bindMatchVersion(matchId: string, versionId: string): void {
+      requireTransaction();
+      if (!USER_MAP_VERSION_ID.test(versionId)) throw invalid('a version id is v- and 26 characters of a-z and 0-9');
+      if (one('SELECT 1 AS found FROM matches WHERE id = ?', matchId) === undefined) throw invalid(`the match ${matchId} does not exist`);
+      if (one('SELECT 1 AS found FROM user_map_versions WHERE id = ?', versionId) === undefined) throw invalid('the version does not exist');
+      if (one('SELECT 1 AS found FROM match_map_versions WHERE match_id = ?', matchId) !== undefined) throw invalid('the match is already bound to a version');
+      run('INSERT INTO match_map_versions (match_id, version_id) VALUES (?, ?)', matchId, versionId);
+    },
+    matchVersion(matchId: string): StoredMapVersion | undefined {
+      const row = one(`SELECT ${VERSION_COLUMNS} FROM user_map_versions WHERE id = (SELECT version_id FROM match_map_versions WHERE match_id = ?)`, matchId);
+      return row === undefined ? undefined : mapVersionOf(row);
+    },
     deleteMapVersion(versionId: string): boolean {
       requireTransaction();
       if (!USER_MAP_VERSION_ID.test(versionId)) throw invalid('a version id is v- and 26 characters of a-z and 0-9');

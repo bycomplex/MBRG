@@ -51,6 +51,7 @@ import {
   isCommunityKey,
   isDiscordPlayerId,
   isTokenPlayerId,
+  isUserMapId,
   isLocalId,
   isNamespace,
   isPlayerId,
@@ -118,7 +119,7 @@ import { LOBBY_RETENTION_MS, NameTakenError, StoreError } from '../store/store';
 import type { Store, StoredMatch, StoredRecord, StoredStep } from '../store/store';
 import { credentialDigest, newHostToken, newMatchId, newPlayerLocalId, newPlayerToken, sameDigest, sha256Ascii } from './ids';
 import { isFlagFileName, isMapFileName, mapForStep } from './maps';
-import type { FlagAtlas, MapCatalog, MapFile } from './maps';
+import type { BoundMaps, FlagAtlas, MapCatalog, MapFile } from './maps';
 import { publicConfigOf } from './public-config';
 import { checkPublicCreation } from './publiccreate';
 import { submissionName, withClientNames } from '../core/client-name';
@@ -384,6 +385,8 @@ export interface ServiceOptions {
   readonly store: Store;
   readonly clock: Clock;
   readonly maps: MapCatalog;
+  /** Spec 052: the versions of private maps a match can be bound to; omitted (no volume), such a match cannot be stepped. */
+  readonly boundMaps?: BoundMaps | undefined;
   readonly settings: Settings;
   /** The random source of secrets, match ids and host tokens; omitted in production (the platform CSPRNG). */
   readonly random?: RandomBytes;
@@ -586,7 +589,7 @@ interface TickDone {
 }
 
 export function createMatchService(options: ServiceOptions): MatchService {
-  const { store, clock, maps, settings, random, scheduler, onFailure } = options;
+  const { store, clock, maps, boundMaps, settings, random, scheduler, onFailure } = options;
   if (options.testSeedSource !== undefined && typeof options.testSeedSource !== 'function') throw new TypeError('the test seed source is a function');
   const seedsOf = roundSeeds(options.testSeedSource);
   const operatorDigest = credentialDigest(settings.operatorCredential);
@@ -620,6 +623,12 @@ export function createMatchService(options: ServiceOptions): MatchService {
     sentMax.set(matchId, Math.max(sentMax.get(matchId) ?? 0, reported));
   };
 
+  /** The map of a match on a private map: the version it is bound to (FR-971). Read only for a `u-` id. */
+  const boundMapOf = (matchId: string, mapDigest: string): unknown => {
+    const version = store.matchVersion(matchId);
+    return version === undefined || boundMaps === undefined ? null : boundMaps.load(version, mapDigest);
+  };
+
   /**
    * The pure core's dependencies for a stored match. The map is read only when a step is really performed (the getter), so a
    * tick with nothing due reads no file. The map check of FR-250 runs there, before every step: a package that is not
@@ -632,7 +641,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
     let loaded: { map: unknown } | undefined;
     return {
       get map(): unknown {
-        loaded ??= { map: mapForStep(maps, mapId, mapDigest) };
+        loaded ??= { map: isUserMapId(mapId) ? boundMapOf(matchId, mapDigest) : mapForStep(maps, mapId, mapDigest) };
         return loaded.map;
       },
       sha256: sha256Ascii,

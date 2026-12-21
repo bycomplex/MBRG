@@ -112,6 +112,39 @@ export function mapForStep(catalog: MapCatalog, mapId: string, storedDigest: str
   return validateMap(loaded.map).ok ? loaded.map : null;
 }
 
+/** The immutable versions of private maps kept parsed, most recently used last. */
+export const BOUND_MAP_CACHE = 4;
+
+/**
+ * The map the core gets for a step of a match on a private map (spec 052 FR-971): the package of the version the match is
+ * bound to, read and verified like a listed one (`mapForStep` over its folder): its digest must be the one stored with the
+ * match. A version is immutable, so a verified one is cached and a step does not parse a large map again; a package that is
+ * missing or altered gives null (the core halts the match with `map-changed`) and is not cached.
+ */
+export interface BoundMaps {
+  load(version: { readonly id: string; readonly mapId: string }, storedDigest: string): unknown;
+}
+
+export function createBoundMaps(folderOf: (mapId: string, versionId: string) => string, capacity: number = BOUND_MAP_CACHE): BoundMaps {
+  const verified = new Map<string, { readonly digest: string; readonly map: unknown }>();
+  return {
+    load(version, storedDigest) {
+      const cached = verified.get(version.id);
+      if (cached !== undefined) {
+        // Most recently used goes to the end: the first key is the one to drop.
+        verified.delete(version.id);
+        verified.set(version.id, cached);
+        return cached.digest === storedDigest ? cached.map : null;
+      }
+      const map = mapForStep(createMapCatalog({ [version.mapId]: folderOf(version.mapId, version.id) }), version.mapId, storedDigest);
+      if (map === null) return null;
+      verified.set(version.id, { digest: storedDigest, map });
+      if (verified.size > capacity) verified.delete(verified.keys().next().value as string);
+      return map;
+    },
+  };
+}
+
 /** The catalog of the settings' `maps` (id -> package folder). Only own ids are listed. */
 export const createMapCatalog = (folders: Readonly<Record<string, string>>): MapCatalog => ({
   ids: () => Object.keys(folders),

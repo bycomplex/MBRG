@@ -111,8 +111,8 @@ describe('the production entry point', () => {
     expect(main).toContain('readSettings(process.env)');
     const call = /createMatchService\(\{([^}]*)\}\)/.exec(main);
     expect(call).not.toBeNull();
-    // The service gets its store, clock, maps, settings, the scheduler and the failure report (T4'): nothing seed-like.
-    expect(call![1]!.split(',').map((part) => part.trim().split(':')[0]!.trim())).toStrictEqual(['store', 'clock', 'maps', 'settings', 'scheduler', 'onFailure']);
+    // The service gets its store, clock, maps, settings, the scheduler, the failure report (T4') and the bound versions of private maps (052): nothing seed-like.
+    expect(call![1]!.split(',').map((part) => part.trim().split(':')[0]!.trim())).toStrictEqual(['store', 'clock', 'maps', 'boundMaps', 'settings', 'scheduler', 'onFailure']);
     // The settings module reads the 52 listed variables and never anything seed-like.
     expect(SEED_WORDS.test(settings)).toBe(false);
     expect([...new Set([...settings.matchAll(/env\.([A-Z0-9_]+)/g)].map((m) => m[1]))].sort()).toStrictEqual(

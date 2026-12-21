@@ -90,3 +90,9 @@
 - Accepted, unchanged: the 10 s + 30 s body timing (a normal request can last up to 40 s; declared in T1.6) and `unknown-path` for the account-map routes while the switch is off (plan decision: the reply must be byte-identical to a path that never existed).
 - Lesson recorded in `docs/lessons/server.md`: adding a file under `packages/shared` or `packages/sim` needs the pin tests too.
 - Untested: nothing new.
+
+## 2026-12-21 — M2 T2.1 Resolve the bound version
+- Branch `feat/052-m2-private-matches`. `createBoundMaps` (`service/maps.ts`): a match on a `u-` map reads the version it is bound to, verified like a listed package, 4 verified versions cached; missing or altered gives `map-changed`. Store: `bindMatchVersion`, `matchVersion`. `main.ts` reads the volume whenever there is a folder, so private matches keep running with the switch off (plan: the switch gates new maps, uploads and matches only); routes and sweeps still need the switch.
+- Tests: new `server/service-bound-map` (9: two later versions, missing / altered / no folder, start check, no binding, v7 database with a running match, predefined never asks for a binding, the cache), helper `private-match-kit`. Ran the task's list plus the `src/**` scans, `server-main`, `store-{upgrade-v8,errors,ops}`, `http-user-maps` and typecheck: green (`service-seam` pins the keys `main.ts` gives the service: `boundMaps` added).
+- Untested: a version altered while it sits in the cache is not noticed until restart (versions are immutable; plan).
+- Next: T2.2 create a match on an own map.

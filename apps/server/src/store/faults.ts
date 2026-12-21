@@ -93,6 +93,8 @@ export const withFaults = (store: Store, plan: FaultPlan): Store => {
     lastVersionNumber: (mapId) => store.lastVersionNumber(mapId),
     setMapPointers: (mapId, active, pending, updatedMs) => (write(), store.setMapPointers(mapId, active, pending, updatedMs)),
     markMapDeleted: (mapId, nowMs) => (write(), store.markMapDeleted(mapId, nowMs)),
+    bindMatchVersion: (matchId, versionId) => (write(), store.bindMatchVersion(matchId, versionId)),
+    matchVersion: (matchId) => store.matchVersion(matchId),
     deleteMapVersion: (versionId) => (write(), store.deleteMapVersion(versionId)),
     deleteUserMap: (mapId) => (write(), store.deleteUserMap(mapId)),
     unreferencedVersions: () => store.unreferencedVersions(),

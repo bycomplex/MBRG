@@ -13,7 +13,7 @@ Creation: `POST /account/maps/:mapId/matches` (`{timing, requestId}`), so `POST 
 One store function, `settleUserMap(mapId)`, promotes when no bound match is in lobby or running. It is called inside the same transaction as every terminal write (`persist` for finished/halted, `expireMatch`), at start after `startCheck`, and on upload. Creation and upload both decide inside a transaction on the single SQLite connection, so they cannot interleave. Files are removed after the commit.
 
 ## Tasks
-- [ ] **T2.1 🔒 Resolve the bound version.** `medium-core`. FR-971, FR-974, FR-985
+- [x] **T2.1 🔒 Resolve the bound version.** `medium-core`. FR-971, FR-974, FR-985
   - Resolver by match in `mapForStep` and in the start check; cache of 4 immutable versions.
   - Done when: a bound match steps after two later versions; a missing or altered file halts it with `map-changed`.
   - Run: `server/{service-steps,service-halting,service-restart,service-create,service-client-view}`, **[hand]** `server/{maps-flags,maps-flags-read,canonical-digests,seed-golden,service-timeline-golden,core-timeline-golden,service-durability,service-faults}`.
