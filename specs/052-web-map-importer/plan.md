@@ -60,7 +60,7 @@ Only affected tests plus new regression tests, per task (user rule, 2026-12-21);
 
 ## Decisions for the user
 - **DU1**: four milestones; the SDD skill allows three. Recommended: accept.
-- **DU2**: NFR-284 asks for byte equality with the CLI. `CompressionStream` has no level setting, so `ids.png` compresses differently. Recommended: identical `map.json` and `presentation.json`, identical `ids.png` **pixels**.
-- **DU3**: FR-959 lists sea zones before conversion, but ocean tiles only exist after it. Recommended: show the seeds before, the tiles in the preview.
+- **DU2 (accepted 2026-12-21)**: NFR-284 asks for byte equality with the CLI. `CompressionStream` has no level setting, so `ids.png` compresses differently. Recommended: identical `map.json` and `presentation.json`, identical `ids.png` **pixels**.
+- **DU3 (accepted 2026-12-21, final look pending the user's review of the mockup)**: FR-959 lists sea zones before conversion, but ocean tiles only exist after it. Recommended: show the seeds before, the tiles in the preview.
 - **DU4 (answered 2026-12-21, FR-976 updated)**: every signed-in player who played a private match sees it, with the map's name, in their own profile. Someone else looking at a profile would see only "Mapa privado" and the result; no such view exists today, so 052 builds only the first half.
-- **DU5**: when to switch it on. Recommended: after M3 and a real test.
+- **DU5 (left to us 2026-12-21)**: when to switch it on. Decision: after M3 and a real test.
