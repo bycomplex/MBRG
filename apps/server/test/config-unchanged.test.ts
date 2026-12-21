@@ -41,7 +41,7 @@ const GOLDEN_SHA256: Readonly<Record<string, string>> = {
   'apps/server/test/golden/dev-secrets.json': '77727ba2aa271e4e7c62dadec9f6f285629d112427f10494ef1a4995f64513b8',
   'apps/server/test/golden/service-timelines.json': 'ef46ccd44da9cedfe980087bb92138242c036c308a68a58ec60d4111c50456ad',
   'apps/server/test/golden/wire-008.json': '073facff09537954aa3dbcd360a68cc6f143ca8ca2c9d940f20bdfc3a5a5f40c',
-  'apps/server/test/golden/protected-files.json': '5662234f778c3a205177572bf13d73e3fafe8d8dc4503e0ce0461e49d3a55bb7',
+  'apps/server/test/golden/protected-files.json': 'b2aa09e311bc0174b9b2ea67187b630450173dd2e5e4e560e6baeb67181c77a6',
 };
 
 const ERROR_KINDS_BEFORE = [
@@ -84,12 +84,13 @@ describe('spec 014 leaves the existing wire as it was', () => {
   });
 
   it('FR-420 the error kinds and the 30 settings variables are the ones of spec 011', () => {
-    // Spec 048 added `sign-in-disabled` and `forbidden-origin`, spec 049 `unauthorized`; the kinds of spec 011 keep their relative order.
-    expect([...ERROR_ORDER].filter((kind) => kind !== 'joins-closed' && kind !== 'sign-in-disabled' && kind !== 'forbidden-origin' && kind !== 'unauthorized')).toStrictEqual(ERROR_KINDS_BEFORE);
+    // Spec 048 added `sign-in-disabled` and `forbidden-origin`, spec 049 `unauthorized`, spec 052 the ten upload kinds; the kinds of spec 011 keep their relative order.
+    const ADDED = ['joins-closed', 'sign-in-disabled', 'forbidden-origin', 'unauthorized', 'invalid-package', 'flags-not-supported', 'upload-in-progress', 'validator-busy', 'validator-timeout', 'storage-full', 'account-storage-full', 'map-limit', 'upload-quota', 'map-edit-pending'];
+    expect([...ERROR_ORDER].filter((kind) => !ADDED.includes(kind))).toStrictEqual(ERROR_KINDS_BEFORE);
     expect(ERROR_ORDER.indexOf('joins-closed')).toBe(ERROR_ORDER.indexOf('too-many-matches') + 1);
-    // Spec 048 appended eight variables (accounts): the first 30 are still the ones of spec 011, in order.
+    // Spec 048 appended eight variables (accounts) and spec 052 fourteen (user maps): the first 30 are still the ones of spec 011, in order.
     expect([...SETTING_VARIABLES].slice(0, 30)).toStrictEqual(SETTING_VARIABLES_BEFORE);
-    expect(SETTING_VARIABLES).toHaveLength(38);
+    expect(SETTING_VARIABLES).toHaveLength(52);
   });
 
   it('FR-420 wire-008, the 008 and 011 goldens and protected-files.json hash to the bytes of the end of spec 011', () => {

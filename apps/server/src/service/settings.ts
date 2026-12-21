@@ -22,8 +22,41 @@ export interface PublicCreation {
   readonly lobbyExpiryHours: number;
 }
 
+/**
+ * Spec 052 (private user maps): the switch, the volume folder and every cap. Parsed and checked whether the switch is on or off (a bad
+ * value stops the start either way), but nothing is created, listed or served while `enabled` is false (FR-954).
+ */
+export interface UserMapsSettings {
+  /** `MBRG_USER_MAPS`: false by default; true needs sign-in. */
+  readonly enabled: boolean;
+  /** The folder of the user maps (`staging/` and `maps/` inside), or undefined for a `:memory:` database without `MBRG_USER_MAPS_DIR`. */
+  readonly directory: string | undefined;
+  /** The largest upload body, in bytes (FR-965: 16 MiB). */
+  readonly uploadBytes: number;
+  /** The largest image side, in pixels (4,096; the total is the square of it). */
+  readonly maxSide: number;
+  readonly maxTerritories: number;
+  readonly maxFactions: number;
+  /** Stored maps per account. */
+  readonly mapsPerAccount: number;
+  /** Bytes per account, counting active and pending versions (FR-965: 100 MiB). */
+  readonly accountBytes: number;
+  /** Accepted uploads per account per 24 hours. */
+  readonly uploadsPerDay: number;
+  /** Bytes of every stored version of every account (FR-965: 5 GiB). */
+  readonly totalBytes: number;
+  /** Validator child: heap in MiB, wall-clock seconds, and how many jobs may wait behind the one running. */
+  readonly validatorHeapMb: number;
+  readonly validatorTimeoutSeconds: number;
+  readonly validatorQueue: number;
+  /** Upload attempts per account and per source per minute (`MBRG_LIMIT_UPLOAD`). */
+  readonly uploadsPerMinute: number;
+}
+
 /** The values the lifecycle service needs. */
 export interface Settings {
+  /** Spec 052: private user maps. Absent (hand-built settings of a test) means off, exactly as `enabled: false`. */
+  readonly userMaps?: UserMapsSettings;
   /** Discord sign-in, sessions and admins (spec 048); the public config says whether sign-in is on (FR-818). */
   readonly accounts: AccountSettings;
   /** The operator credential in plain text, as the operator set it; the service keeps only its digest. */
@@ -146,8 +179,37 @@ const MAX_SESSION_DAYS = 90;
 export const DEFAULT_TRUSTED_PROXY_HOPS = 0;
 const MAX_TRUSTED_PROXY_HOPS = 8;
 
-/** Connection hardening of the listener (plan PD21, C4): fixed values, not settings. */
-export const CONNECTION_OPTIONS = Object.freeze({ maxHeaderSize: 8192, headersTimeout: 10_000, requestTimeout: 30_000, keepAliveTimeout: 5_000 });
+const MIB = 1_048_576;
+/** The defaults of spec 052 FR-965 and the validator measurements (tasks-M1): equal to what the spec approved. */
+export const DEFAULT_USER_MAPS: Omit<UserMapsSettings, 'directory'> = Object.freeze({
+  enabled: false,
+  uploadBytes: 16 * MIB,
+  maxSide: 4_096,
+  maxTerritories: 10_000,
+  maxFactions: 9_999,
+  mapsPerAccount: 10,
+  accountBytes: 100 * MIB,
+  uploadsPerDay: 5,
+  totalBytes: 5_120 * MIB,
+  validatorHeapMb: 384,
+  validatorTimeoutSeconds: 15,
+  validatorQueue: 4,
+  uploadsPerMinute: 6,
+});
+/** The upload folder name beside the database when `MBRG_USER_MAPS_DIR` is not set. */
+export const USER_MAPS_FOLDER = 'user-maps';
+/** An upload has this long in total (FR-967); the listener's request timeout is this plus 5 s. A fixed value, not a setting. */
+export const UPLOAD_TIMEOUT_MS = 60_000;
+/** A normal body (at most 4,096 bytes) has this long: the reader's own timer, since the listener's is longer for uploads (spec 052). */
+export const BODY_TIMEOUT_MS = 30_000;
+/** Staging files older than this are swept (FR-967); also fixed. */
+export const STAGING_MAX_AGE_MS = 3_600_000;
+
+/**
+ * Connection hardening of the listener (plan PD21, C4): fixed values, not settings. Spec 052: `requestTimeout` is 65 s so an upload can
+ * last 60 s; a normal body keeps its 30 s with the reader's own timer (`BODY_TIMEOUT_MS`), and the headers keep their 10 s.
+ */
+export const CONNECTION_OPTIONS = Object.freeze({ maxHeaderSize: 8192, headersTimeout: 10_000, requestTimeout: UPLOAD_TIMEOUT_MS + 5_000, keepAliveTimeout: 5_000 });
 /** How long a shutdown waits for requests in flight (plan 18.8, C4). */
 export const SHUTDOWN_GRACE_MS = 5_000;
 
@@ -191,6 +253,21 @@ export const SETTING_VARIABLES = [
   'MBRG_ADMIN_IDS',
   'MBRG_LIMIT_SIGNIN',
   'MBRG_LIMIT_ACCOUNT',
+  // Spec 052: private user maps (all optional; the switch is off by default).
+  'MBRG_USER_MAPS',
+  'MBRG_USER_MAPS_DIR',
+  'MBRG_USER_MAPS_MAX_UPLOAD_MB',
+  'MBRG_USER_MAPS_MAX_SIDE',
+  'MBRG_USER_MAPS_MAX_TERRITORIES',
+  'MBRG_USER_MAPS_MAX_FACTIONS',
+  'MBRG_USER_MAPS_PER_ACCOUNT',
+  'MBRG_USER_MAPS_ACCOUNT_MB',
+  'MBRG_USER_MAPS_UPLOADS_PER_DAY',
+  'MBRG_USER_MAPS_TOTAL_MB',
+  'MBRG_VALIDATOR_HEAP_MB',
+  'MBRG_VALIDATOR_TIMEOUT_SECONDS',
+  'MBRG_VALIDATOR_QUEUE',
+  'MBRG_LIMIT_UPLOAD',
 ] as const;
 
 /** The four variables that together turn sign-in on (spec 048 FR-816, plan PD3): all present, or all absent. */
@@ -199,6 +276,8 @@ export const SIGN_IN_VARIABLES = ['MBRG_DISCORD_CLIENT_ID', 'MBRG_DISCORD_CLIENT
 export type SettingsResult = { readonly ok: true; readonly settings: ServerSettings } | { readonly ok: false; readonly problems: readonly string[] };
 
 const MAP_ID = /^[a-z0-9-]{1,64}$/;
+/** The shape of a private user map id (spec 052): `u-` and 26 characters. A predefined id may not have it, so the two never collide. */
+const USER_MAP_SHAPE = /^u-[a-z0-9]{26}$/;
 const WHOLE = /^[0-9]{1,9}$/;
 /** The credential character set and length (FR-283): base64url, 22 (128 bits) to 256 characters. */
 const CREDENTIAL = /^[A-Za-z0-9_-]{22,256}$/;
@@ -221,7 +300,7 @@ const mapsOf = (text: string | undefined): Record<string, string> | undefined =>
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined;
   const out: Record<string, string> = {};
   for (const [id, folder] of Object.entries(parsed as Record<string, unknown>)) {
-    if (!MAP_ID.test(id) || typeof folder !== 'string' || folder.length === 0) return undefined;
+    if (!MAP_ID.test(id) || USER_MAP_SHAPE.test(id) || typeof folder !== 'string' || folder.length === 0) return undefined;
     out[id] = folder;
   }
   return Object.keys(out).length === 0 ? undefined : out;
@@ -390,6 +469,65 @@ const signInOf = (values: readonly (string | undefined)[], problems: string[]): 
   return { on: { clientId: id, clientSecret: secret, redirectUri: redirect, viewerOrigin, cookiePath }, ok: true };
 };
 
+/** `MBRG_USER_MAPS`: `0` or `1`; absent or empty is off. Undefined when refused. */
+const switchOf = (text: string | undefined): boolean | undefined => {
+  const value = given(text);
+  if (value === undefined || value === '0') return false;
+  return value === '1' ? true : undefined;
+};
+
+/** The folder beside the database file (`<dir of the database>/user-maps`); undefined for `:memory:`. Plain text work: no I/O here. */
+const defaultUserMapsDir = (databasePath: string): string | undefined => {
+  if (databasePath === ':memory:') return undefined;
+  const cut = Math.max(databasePath.lastIndexOf('/'), databasePath.lastIndexOf('\\'));
+  return `${databasePath.slice(0, cut + 1)}${USER_MAPS_FOLDER}`;
+};
+
+/** The user-maps settings; problems are pushed in variable order. */
+const userMapsOf = (env: Readonly<Record<string, string | undefined>>, databasePath: string, signedIn: boolean, problems: string[]): UserMapsSettings | undefined => {
+  const d = DEFAULT_USER_MAPS;
+  const before = problems.length;
+  const enabled = switchOf(env.MBRG_USER_MAPS);
+  if (enabled === undefined) problems.push('MBRG_USER_MAPS');
+  const dirText = given(env.MBRG_USER_MAPS_DIR);
+  const directory = dirText ?? defaultUserMapsDir(databasePath);
+  // On needs sign-in (accounts own the maps) and a folder (a memory database has no folder to sit beside).
+  if (enabled === true && !signedIn) problems.push('MBRG_USER_MAPS');
+  if (enabled === true && directory === undefined) problems.push('MBRG_USER_MAPS_DIR');
+  const mb = (name: string, text: string | undefined, fallback: number, max: number): number | undefined => {
+    const value = boundedOf(given(text), fallback / MIB, max);
+    if (value === undefined) problems.push(name);
+    return value === undefined ? undefined : value * MIB;
+  };
+  const count = (name: string, text: string | undefined, fallback: number, max: number, min = 1): number | undefined => {
+    const value = boundedOf(given(text), fallback, max);
+    if (value === undefined || value < min) {
+      problems.push(name);
+      return undefined;
+    }
+    return value;
+  };
+  const uploadBytes = mb('MBRG_USER_MAPS_MAX_UPLOAD_MB', env.MBRG_USER_MAPS_MAX_UPLOAD_MB, d.uploadBytes, 256);
+  const maxSide = count('MBRG_USER_MAPS_MAX_SIDE', env.MBRG_USER_MAPS_MAX_SIDE, d.maxSide, 4_096, 64);
+  const maxTerritories = count('MBRG_USER_MAPS_MAX_TERRITORIES', env.MBRG_USER_MAPS_MAX_TERRITORIES, d.maxTerritories, 65_535);
+  const maxFactions = count('MBRG_USER_MAPS_MAX_FACTIONS', env.MBRG_USER_MAPS_MAX_FACTIONS, d.maxFactions, 9_999);
+  const mapsPerAccount = count('MBRG_USER_MAPS_PER_ACCOUNT', env.MBRG_USER_MAPS_PER_ACCOUNT, d.mapsPerAccount, 1_000);
+  const accountBytes = mb('MBRG_USER_MAPS_ACCOUNT_MB', env.MBRG_USER_MAPS_ACCOUNT_MB, d.accountBytes, 100_000);
+  const uploadsPerDay = count('MBRG_USER_MAPS_UPLOADS_PER_DAY', env.MBRG_USER_MAPS_UPLOADS_PER_DAY, d.uploadsPerDay, 1_000);
+  const totalBytes = mb('MBRG_USER_MAPS_TOTAL_MB', env.MBRG_USER_MAPS_TOTAL_MB, d.totalBytes, 1_000_000);
+  const validatorHeapMb = count('MBRG_VALIDATOR_HEAP_MB', env.MBRG_VALIDATOR_HEAP_MB, d.validatorHeapMb, 4_096, 64);
+  const validatorTimeoutSeconds = count('MBRG_VALIDATOR_TIMEOUT_SECONDS', env.MBRG_VALIDATOR_TIMEOUT_SECONDS, d.validatorTimeoutSeconds, 300);
+  // The queue may be 0 (no job waits): the one variable here that accepts 0.
+  const queueText = given(env.MBRG_VALIDATOR_QUEUE);
+  const validatorQueue = queueText === '0' ? 0 : boundedOf(queueText, d.validatorQueue, 64);
+  if (validatorQueue === undefined) problems.push('MBRG_VALIDATOR_QUEUE');
+  const uploadsPerMinute = limitOf(given(env.MBRG_LIMIT_UPLOAD), d.uploadsPerMinute);
+  if (uploadsPerMinute === undefined) problems.push('MBRG_LIMIT_UPLOAD');
+  if (problems.length > before) return undefined;
+  if (enabled === undefined || uploadBytes === undefined || maxSide === undefined || maxTerritories === undefined || maxFactions === undefined || mapsPerAccount === undefined || accountBytes === undefined || uploadsPerDay === undefined || totalBytes === undefined || validatorHeapMb === undefined || validatorTimeoutSeconds === undefined || validatorQueue === undefined || uploadsPerMinute === undefined) return undefined;
+  return { enabled, directory, uploadBytes, maxSide, maxTerritories, maxFactions, mapsPerAccount, accountBytes, uploadsPerDay, totalBytes, validatorHeapMb, validatorTimeoutSeconds, validatorQueue, uploadsPerMinute };
+};
+
 /** Reads the settings from an environment object. Variables that are not in `SETTING_VARIABLES` are ignored. */
 export function readSettings(env: Readonly<Record<string, string | undefined>>): SettingsResult {
   const problems: string[] = [];
@@ -468,6 +606,7 @@ export function readSettings(env: Readonly<Record<string, string | undefined>>):
   if (signInLimit === undefined) problems.push('MBRG_LIMIT_SIGNIN');
   const accountLimit = limitOf(given(env.MBRG_LIMIT_ACCOUNT), DEFAULT_LIMITS.account);
   if (accountLimit === undefined) problems.push('MBRG_LIMIT_ACCOUNT');
+  const userMaps = userMapsOf(env, databasePath, signIn.on !== undefined, problems);
   if (
     problems.length > 0 ||
     !signIn.ok ||
@@ -475,6 +614,7 @@ export function readSettings(env: Readonly<Record<string, string | undefined>>):
     adminIds === undefined ||
     signInLimit === undefined ||
     accountLimit === undefined ||
+    userMaps === undefined ||
     !isCredential(credential) ||
     maps === undefined ||
     clients === undefined ||
@@ -523,6 +663,7 @@ export function readSettings(env: Readonly<Record<string, string | undefined>>):
       limits: { commands, reads, submissions, advances, anonymous, streams, anonymousStreams, createSource, createAll, joinSource, joinMatch, signIn: signInLimit, account: accountLimit },
       trustedProxyHops,
       accounts: { signIn: signIn.on, sessionDays, adminIds },
+      userMaps,
     },
   };
 }

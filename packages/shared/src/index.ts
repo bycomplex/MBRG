@@ -41,3 +41,8 @@ export { contactPairs } from './contact';
 export { checkIdImage } from './id-image';
 export type { FlagAtlasError } from './flag-atlas';
 export { FLAG_ATLAS_MAX_BYTES, FLAG_FILE_NAMES, checkFlagAtlasHeader, isFlagsDescriptor } from './flag-atlas';
+
+export type { InvalidPng, DecodedImage, DecodedRgba, Inflate, PngLimits, PngHeader } from './png';
+export { readPngHeader, withinPngLimits, decodeIdPng, decodeRgbaPng } from './png';
+export type { PackageError } from './package-check';
+export { checkPackage } from './package-check';

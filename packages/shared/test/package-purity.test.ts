@@ -30,6 +30,8 @@ const NEW_SOURCES = [
   'pixel-codec',
   'presentation',
   'flag-atlas',
+  'png',
+  'package-check',
 ];
 
 afterEach(() => {

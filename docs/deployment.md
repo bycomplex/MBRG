@@ -118,6 +118,73 @@ start (`invalid settings: <names>`). Turning it on or off is an env change and a
 - **Schema v6 is not reversible.** The accounts and sessions tables raise the database `user_version` to 6. An older server refuses a database it does not know, so rolling back to a pre-048 build needs `PRAGMA user_version = 5;` set by hand on the file (the new tables are then simply ignored). Back the file up first; there is no automatic downgrade.
 - **Secrets.** The Client Secret and the session cookies are credentials. Logs name closed events only and never hold a token, a code, the secret or a Discord user id.
 
+## Private maps: users' own maps (spec 052)
+
+Optional and **off by default**. With it on, a signed-in account can upload a map package (made in the browser) and keep it
+private: stored on the server volume, validated off the main loop, never listed in `/maps`. Milestone 1 adds the server side
+only (routes and storage); nothing in the viewer or the bot uses it yet. Off, every reply is byte-identical to before.
+
+**On or off.** `MBRG_USER_MAPS=1` turns it on; absent, empty or `0` is off. On needs sign-in on (the four `MBRG_DISCORD_*` /
+`MBRG_VIEWER_ORIGIN` variables) and a folder; otherwise the server refuses to start (`invalid settings: MBRG_USER_MAPS`). Off:
+the four `/account/maps` routes answer `unknown-path` like any invented path and `GET /config` is unchanged; on: `/config` gains
+`"userMaps":true`. An env change and a restart; nothing else. The switch gates new uploads only.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `MBRG_USER_MAPS` | `0` / `1`. | off |
+| `MBRG_USER_MAPS_DIR` | folder of the uploads. Default: `user-maps` beside the database (`/data/user-maps` on Coolify, the volume). A `:memory:` database needs it. | beside the database |
+| `MBRG_USER_MAPS_MAX_UPLOAD_MB` | largest upload body, 1 to 256. | 16 |
+| `MBRG_USER_MAPS_MAX_SIDE` | longest side of `ids.png`, 64 to 4,096 px. | 4,096 |
+| `MBRG_USER_MAPS_MAX_TERRITORIES` / `MBRG_USER_MAPS_MAX_FACTIONS` | caps of a package (up to 65,535 / 9,999). | 10,000 / 9,999 |
+| `MBRG_USER_MAPS_PER_ACCOUNT` / `MBRG_USER_MAPS_ACCOUNT_MB` | maps and megabytes one account keeps. | 10 / 100 |
+| `MBRG_USER_MAPS_UPLOADS_PER_DAY` | accepted uploads per account per 24 h; charged only when an upload is stored. | 5 |
+| `MBRG_USER_MAPS_TOTAL_MB` | volume for all user maps (every version a match still needs counts). Full: new uploads get `storage-full`; nothing is ever deleted by itself. | 5,120 (5 GiB) |
+| `MBRG_VALIDATOR_HEAP_MB` / `MBRG_VALIDATOR_TIMEOUT_SECONDS` / `MBRG_VALIDATOR_QUEUE` | the validator child: heap cap (64 to 4,096), time limit (1 to 300), uploads waiting behind the one running (the next gets `validator-busy`). | 384 / 15 / 4 |
+| `MBRG_LIMIT_UPLOAD` | uploads per minute per account and per source. | 6 |
+
+Every value is checked even while the switch is off; a bad one names its variable and the server does not start. The
+`u-<26 letters or digits>` shape is reserved for private maps: a predefined map id of that shape in `MBRG_MAPS` is refused.
+
+**Volume layout.** Under the folder: `staging/` (uploads being received or validated; removed at start and, when older than
+an hour, every hour) and `maps/<mapId>/<versionId>/` (`map.json`, `ids.png`, `presentation.json`; the names are random ids,
+never the map's name). The folder is part of the data to back up with the database: a stored map is a row **and** a folder.
+
+**Disk and memory.** Plan for the 5 GiB cap on top of the database (a 16 MiB upload becomes about as many bytes on disk), and
+for **1x the size of the database file free before the first start of this version**: the migration first writes
+`<database>.pre-v8` with `VACUUM INTO`. The validator is one child process per upload, run one at a time, capped at 384 MB of
+heap (its resident memory is a bit more; measure it on the host) and gone when the answer is sent, so leave the server
+container room for it beyond its own ~60 MB. Measured here (`apps/server/scripts/validator-perf.ts`, by hand):
+1,000 territories, 640 x 400 px: median 0.47 s; 1,024 territories at 4,096 x 4,096 px: median 1.1 s, p95 1.2 s; listing 10 maps
+3 ms. Run the script again on the host after the deploy and record the free memory (`node --import tsx scripts/validator-perf.ts [--large]`
+from `apps/server`; it uses a temporary folder and an in-memory database, and touches neither the volume nor the real
+database).
+
+**Deploy check (the merge deploys and migrates by itself).** Before: free disk (at least the size of the database file, plus
+the 5 GiB if the switch will be turned on) and free memory on the host. After the merge: `GET /api/config` unchanged (no
+`userMaps` member), `PRAGMA user_version` is `8`, `<database>.pre-v8` exists next to the database, and one Discord match runs.
+While the switch is off the start logs the same events as before.
+
+**Schema v8 and the copy.** The first start on a file at version 1 to 7 writes `<database>.pre-v8` (a full, valid copy; an
+existing copy is never overwritten; if it cannot be written the server does not migrate and does not start, and the file is
+untouched). **The copy holds account data: delete it 7 days after the deploy**, once nothing needs the way back
+(`rm /data/mbrg.sqlite.pre-v8`).
+
+**Rollback, in order.**
+
+1. Switch it off: `MBRG_USER_MAPS=0` and restart. Version 8 without user maps behaves as version 7. First tool; keeps everything.
+2. Fix forward: patch and redeploy. Preferred over going back.
+3. Last resort, **only before the switch has ever been on**: an older server refuses a version 8 file (`unknown-schema-version`), so
+   stop the server, set `PRAGMA user_version = 7;` on the database file (or restore `<database>.pre-v8` and lose what was written
+   since), then deploy the older image. The new tables stay unused; the old lobby purge and account deletion still work (the
+   cascades exist for this). With the switch ever on, the older server would halt running private matches (`map-changed`) and list
+   them, so do not.
+
+**Things that bite.**
+
+- **Upload time.** The listener allows an upload 60 s in total (65 s request timeout), and Coolify's Traefik cuts a whole request at 60 s by default: 16 MiB needs about 2.3 Mbit/s up. A normal request body keeps its own 30 s.
+- **Deleting an account** keeps its maps until the next sweep (hourly) and removes them then; a match that already uses one of its versions keeps that version's files until the match is purged.
+- **Logs** hold closed events only: `user-map-saved`, `user-map-deleted`, `upload-refused {reason}`, `validator {busy|timeout|out-of-memory|crashed}`, `user-maps-sweep {counts}`. No account id, map id, name or path.
+
 ## The Discord bot
 
 Run from the repo root: `npm run start -w @mbrg/bot`.

@@ -11,6 +11,8 @@ export interface ClientReply {
   /** Lower-case names. */
   readonly headers: IncomingHttpHeaders;
   readonly text: string;
+  /** The body as received, byte for byte (a binary file). */
+  readonly bytes: Buffer;
   /** The body parsed as JSON (throws on a body that is not JSON). */
   json(): unknown;
 }
@@ -32,8 +34,9 @@ export function request(port: number, req: ClientRequest): Promise<ClientReply> 
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
       res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
-        resolve({ status: res.statusCode ?? 0, headers: res.headers, text, json: () => JSON.parse(text) as unknown });
+        const bytes = Buffer.concat(chunks);
+        const text = bytes.toString('utf8');
+        resolve({ status: res.statusCode ?? 0, headers: res.headers, text, bytes, json: () => JSON.parse(text) as unknown });
       });
       res.on('error', reject);
     });

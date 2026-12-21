@@ -37,6 +37,8 @@ import {
   encodePlayerResults,
   encodePrediction,
   encodePublicConfig,
+  encodeOwnMap,
+  encodeOwnMapList,
   encodePublicMatch,
   encodeRankingPage,
   encodeRecord,
@@ -57,18 +59,20 @@ import type { Clock } from '../clock';
 import { SESSION_COOKIE, joinBodyOf } from '../core/auth';
 import { DISABLED_ACCOUNTS } from '../service/accounts';
 import type { AccountService } from '../service/accounts';
+import type { UserMapService } from '../service/user-maps';
 import { CREATION_PATH } from '../service/matches';
 import type { MatchService } from '../service/matches';
 import { isFlagFileName } from '../service/maps';
 import type { FlagAtlas, MapFile } from '../service/maps';
-import { CONNECTION_OPTIONS } from '../service/settings';
+import { BODY_TIMEOUT_MS, CONNECTION_OPTIONS, UPLOAD_TIMEOUT_MS } from '../service/settings';
 import type { ServerSettings } from '../service/settings';
 import { answerClientError } from './client-error';
 import { carriesSession, isWrite, originAllowed, singleOrigin } from './cookies';
-import { discardBody, readBody, tooLargeByLength, unreadLargeBody } from './body';
+import { declaredLength, discardBody, readBody, readUpload, tooLargeByLength, unreadLargeBody } from './body';
+import type { UploadSink } from './body';
 import { credentialTable, hostIdentity, identify, playerIdentity, readBearer, requireClient, submitterOf } from './identity';
 import type { Identity } from './identity';
-import { accountDeleteKeys, createGauge, createKeys, createLimiter, joinKeys, limitKeys, playerKey, signInKeys, streamKeys } from './limits';
+import { accountDeleteKeys, createGauge, createKeys, createLimiter, joinKeys, limitKeys, mapDeleteKeys, playerKey, signInKeys, streamKeys, uploadKeys } from './limits';
 import type { RequestClass, StreamLease } from './limits';
 import { requestFailed } from './log';
 import type { FailureStage, LogSink } from './log';
@@ -92,10 +96,14 @@ export interface ServerOptions {
   readonly routes?: readonly Route[];
   /** Spec 048: the account service (sessions, sign-in flow). Omitted: sign-in is off and no cookie is read. */
   readonly accounts?: AccountService;
+  /** Spec 052: the private-map service; omitted (or the switch off): the routes of private maps do not exist. */
+  readonly userMaps?: UserMapService;
+  /** Spec 052: how long a normal body and an upload may take. Omitted: 30 s and 60 s. The tests of the timers shorten them. */
+  readonly timeouts?: { readonly body?: number; readonly upload?: number };
 }
 
 /** The option keys of `createServer`, pinned by a test: nothing here can name a seed or a seed source (FR-260). */
-export const SERVER_OPTION_KEYS = ['accounts', 'clock', 'log', 'routes', 'service', 'settings', 'streams'] as const satisfies readonly (keyof ServerOptions)[];
+export const SERVER_OPTION_KEYS = ['accounts', 'clock', 'log', 'routes', 'service', 'settings', 'streams', 'timeouts', 'userMaps'] as const satisfies readonly (keyof ServerOptions)[];
 type UnlistedOptionKey = Exclude<keyof ServerOptions, (typeof SERVER_OPTION_KEYS)[number]>;
 const ALL_OPTION_KEYS_LISTED: [UnlistedOptionKey] extends [never] ? true : false = true;
 void ALL_OPTION_KEYS_LISTED;
@@ -230,7 +238,84 @@ const readConfirm = (body: unknown): ErrorReply | undefined => {
 const redirectOf = (outcome: { readonly ok: true; readonly reply: { readonly location: string; readonly cookies: readonly string[] } } | { readonly ok: false; readonly error: ErrorReply }): Reply =>
   outcome.ok ? { kind: 'redirect', location: outcome.reply.location, cookies: outcome.reply.cookies } : { kind: 'error', error: outcome.error };
 
-export const productionRoutes = (service: MatchService, settings: ServerSettings, accounts: AccountService = DISABLED_ACCOUNTS): readonly Route[] => [
+/** The content type of each file of a private map (the same three as the predefined maps). */
+const OWN_FILE_TYPES: Readonly<Record<string, string>> = Object.freeze({ 'map.json': 'application/json', 'presentation.json': 'application/json', 'ids.png': 'image/png' });
+
+/**
+ * Spec 052 (FR-952 to FR-954, FR-963, FR-967): the routes of the private maps of a signed-in account. Added to the table only
+ * while the switch is on: with it off these paths are `unknown-path`, as they were before this spec. Every one needs the session
+ * (`unauthorized` without it) and, like every write that carries the session cookie, the viewer's origin.
+ *   POST /account/maps                        upload a package: a new private map (201, the map)
+ *   GET  /account/maps                        the owner's maps
+ *   GET  /account/maps/:mapId/files/:file     one file of the active version (`Cache-Control: private, no-store`)
+ *   POST /account/maps/:mapId/delete          delete the map
+ * Another account's map, a deleted one and an id that never existed all answer `unknown-map` with the same bytes.
+ */
+export const userMapRoutes = (settings: ServerSettings, userMaps: UserMapService): readonly Route[] => {
+  const caps = settings.userMaps;
+  if (caps === undefined) return [];
+  const signedIn = (ctx: RouteContext): ErrorReply | undefined => (ctx.sessionFailed ? errorReply('unavailable') : ctx.session === undefined ? errorReply('unauthorized') : undefined);
+  const outcomeOf = <T>(outcome: { readonly ok: true; readonly reply: T } | { readonly ok: false; readonly error: ErrorReply }, status: 200 | 201, encode: (reply: T) => string): Reply =>
+    outcome.ok ? { kind: 'success', status, body: encode(outcome.reply) } : { kind: 'error', error: outcome.error };
+  return [
+    {
+      method: 'POST',
+      path: '/account/maps',
+      body: 'upload',
+      maxUploadBytes: caps.uploadBytes,
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      playerLimit: (ctx) => (ctx.session === undefined ? undefined : uploadKeys(ctx.session.discordId, ctx.source, caps.uploadsPerMinute)),
+      openUpload: (ctx, declared) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : userMaps.open(ctx.session.discordId, declared)),
+      decide: async (ctx) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : outcomeOf(await userMaps.finish(ctx.upload, ctx.session.discordId), 201, encodeOwnMap)),
+    },
+    {
+      method: 'GET',
+      path: '/account/maps',
+      body: 'none',
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      decide: (ctx) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : outcomeOf(userMaps.list(ctx.session.discordId), 200, encodeOwnMapList)),
+    },
+    {
+      method: 'GET',
+      path: '/account/maps/:mapId/files/:file',
+      body: 'none',
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      decide: async (ctx) => {
+        if (ctx.session === undefined) return { kind: 'error', error: errorReply('unauthorized') };
+        const found = await userMaps.file(ctx.session.discordId, ctx.params.mapId as string, ctx.params.file as string);
+        if (!found.ok) return { kind: 'error', error: found.error };
+        return { kind: 'file', contentType: OWN_FILE_TYPES[found.reply.name] as string, body: found.reply.bytes, cacheControl: 'private, no-store' };
+      },
+    },
+    {
+      method: 'POST',
+      path: '/account/maps/:mapId/delete',
+      body: 'none',
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      playerLimit: (ctx) => mapDeleteKeys(ctx.source, settings.limits),
+      decide: async (ctx) => {
+        if (ctx.session === undefined) return { kind: 'error', error: errorReply('unauthorized') };
+        const done = await userMaps.remove(ctx.session.discordId, ctx.params.mapId as string);
+        return done.ok ? { kind: 'success', status: 200, body: '{"deleted":true}' } : { kind: 'error', error: done.error };
+      },
+    },
+  ];
+};
+
+export const productionRoutes = (service: MatchService, settings: ServerSettings, accounts: AccountService = DISABLED_ACCOUNTS, userMaps?: UserMapService): readonly Route[] => [
+  ...(userMaps === undefined || settings.userMaps?.enabled !== true ? [] : userMapRoutes(settings, userMaps)),
   {
     // Spec 048 FR-819: start a Discord sign-in. A GET (a link), so the browser is redirected; `return` is a path of the viewer.
     method: 'GET',
@@ -702,11 +787,25 @@ export function addressOf(remoteAddress: string | undefined, ordinal: number): s
 
 const classOf = (method: string): RequestClass => (method === 'POST' ? 'command' : 'read');
 
+/** What one request carries through the pipeline besides its context. */
+interface RequestState {
+  stage: FailureStage;
+  lease: StreamLease | undefined;
+  /** Spec 052: the route is an upload (a reply sent before its body was read closes the connection). */
+  uploading: boolean;
+  /** Spec 052: the sink an upload route opened; `abort` runs when the request ends. */
+  sink: UploadSink | undefined;
+}
+
+/** The reply the platform would write for a request that took too long (408), for a body our own timer cut. */
+const requestTimeoutError = (): Error => Object.assign(new Error('request timeout'), { code: 'ERR_HTTP_REQUEST_TIMEOUT' });
+
 export function createServer(options: ServerOptions): Server {
   const { service, settings, clock, log, streams } = options;
+  const timeouts = { body: options.timeouts?.body ?? BODY_TIMEOUT_MS, upload: options.timeouts?.upload ?? UPLOAD_TIMEOUT_MS };
   const accounts = options.accounts ?? DISABLED_ACCOUNTS;
   const viewerOrigin = settings.accounts.signIn?.viewerOrigin;
-  const router = createRouter(options.routes ?? productionRoutes(service, settings, accounts));
+  const router = createRouter(options.routes ?? productionRoutes(service, settings, accounts, options.userMaps));
   const table = credentialTable(settings);
   const limiter = createLimiter();
   const gauge = createGauge();
@@ -723,7 +822,7 @@ export function createServer(options: ServerOptions): Server {
   };
 
   /** The pipeline of one request; it answers through `target` exactly once, or throws. */
-  const run = async (req: IncomingMessage, target: ReplyTarget, at: { stage: FailureStage; lease: StreamLease | undefined }): Promise<void> => {
+  const run = async (req: IncomingMessage, target: ReplyTarget, at: RequestState): Promise<void> => {
     const method = req.method ?? 'GET';
     const now = clock.now();
 
@@ -781,42 +880,84 @@ export function createServer(options: ServerOptions): Server {
 
     // 3. Body (a declared length over the limit is answered before anything is read), then the query.
     at.stage = 'body';
-    const large = tooLargeByLength(req);
-    if (large !== undefined) return sendError(target, large);
-    let body: unknown;
-    if (route.body === 'object') {
-      const read = await readBody(req);
-      if (read.kind === 'aborted') return;
-      if (read.kind === 'error') return sendError(target, read.error);
-      body = read.value;
+    const makeContext = (body: unknown, upload?: UploadSink): RouteContext => ({
+      params,
+      query,
+      body,
+      token,
+      lastEventId: req.headersDistinct['last-event-id'],
+      identity,
+      now,
+      source: address,
+      session: read.ok ? read.session : undefined,
+      sessionFailed: !read.ok,
+      cookies,
+      ...(upload === undefined ? {} : { upload }),
+    });
+    /** Stages 3 (query), 4 (shape), the origin rule, 5 (authorization) and 6 (per-player limit): the first that answers wins. */
+    const gates = (ctx: RouteContext): ErrorReply | undefined => {
+      const queryError = route.checkQuery?.(ctx);
+      if (queryError !== undefined) return queryError;
+      // 4. Shape. 5. Authorization.
+      at.stage = 'shape';
+      const shapeError = route.shape?.(ctx);
+      if (shapeError !== undefined) return shapeError;
+      // Spec 048 FR-833: a write that carries the session cookie must come from the viewer's origin; checked before authorization.
+      if (viewerOrigin !== undefined && isWrite(method) && carriesSession(cookies, SESSION_COOKIE) && !originAllowed(singleOrigin(req.headersDistinct.origin), viewerOrigin)) {
+        return errorReply('forbidden-origin');
+      }
+      at.stage = 'authorize';
+      const authError = route.authorize?.(ctx);
+      if (authError !== undefined) return authError;
+      // 6. Per-player limit: a refusal cancels the whole ticket (the request is counted nowhere, FR-299 (c)).
+      at.stage = 'limit';
+      const playerKeys = route.playerLimit?.(ctx);
+      if (playerKeys !== undefined) {
+        const extended = admission.ticket.extend(playerKeys, clock.now());
+        if (!extended.ok) return rateLimited(extended.retryAfter);
+      }
+      return undefined;
+    };
+    let ctx: RouteContext;
+    if (route.body === 'upload') {
+      // Spec 052 FR-963: an upload answers every refusal that needs no body byte BEFORE reading one (the connection is then
+      // closed, nothing is drained), and only then opens its sink and streams the body into it.
+      at.uploading = true;
+      const before = makeContext(undefined);
+      const refused = gates(before);
+      if (refused !== undefined) return sendError(target, refused);
+      at.stage = 'body';
+      const declared = declaredLength(req);
+      if (declared === undefined || req.headers['transfer-encoding'] !== undefined) return sendError(target, errorReply('invalid-request', ['content-length']));
+      if (declared > (route.maxUploadBytes as number)) return sendError(target, errorReply('too-large'));
+      const opening = await (route.openUpload as NonNullable<Route['openUpload']>)(before, declared);
+      if (opening.kind === 'error') return sendError(target, opening.error);
+      at.sink = opening.sink;
+      const received = await readUpload(req, opening.sink, declared, timeouts.upload);
+      if (received.kind === 'aborted') return;
+      if (received.kind === 'timeout') return answerClientError(requestTimeoutError(), req.socket);
+      if (received.kind === 'error') return sendError(target, received.error);
+      ctx = makeContext(undefined, opening.sink);
     } else {
-      // A route without a body bounds one all the same (FR-298): over 4,096 bytes is `too-large`, a small one is ignored.
-      const read = await discardBody(req);
-      if (read.kind === 'aborted') return;
-      if (read.kind === 'error') return sendError(target, read.error);
-    }
-    const ctx: RouteContext = { params, query, body, token, lastEventId: req.headersDistinct['last-event-id'], identity, now, source: address, session: read.ok ? read.session : undefined, sessionFailed: !read.ok, cookies };
-    const queryError = route.checkQuery?.(ctx);
-    if (queryError !== undefined) return sendError(target, queryError);
-
-    // 4. Shape. 5. Authorization.
-    at.stage = 'shape';
-    const shapeError = route.shape?.(ctx);
-    if (shapeError !== undefined) return sendError(target, shapeError);
-    // Spec 048 FR-833: a write that carries the session cookie must come from the viewer's origin; checked before authorization.
-    if (viewerOrigin !== undefined && isWrite(method) && carriesSession(cookies, SESSION_COOKIE) && !originAllowed(singleOrigin(req.headersDistinct.origin), viewerOrigin)) {
-      return sendError(target, errorReply('forbidden-origin'));
-    }
-    at.stage = 'authorize';
-    const authError = route.authorize?.(ctx);
-    if (authError !== undefined) return sendError(target, authError);
-
-    // 6. Per-player limit: a refusal cancels the whole ticket (the request is counted nowhere, FR-299 (c)).
-    at.stage = 'limit';
-    const playerKeys = route.playerLimit?.(ctx);
-    if (playerKeys !== undefined) {
-      const extended = admission.ticket.extend(playerKeys, clock.now());
-      if (!extended.ok) return sendError(target, rateLimited(extended.retryAfter));
+      const large = tooLargeByLength(req);
+      if (large !== undefined) return sendError(target, large);
+      let body: unknown;
+      if (route.body === 'object') {
+        const received = await readBody(req, timeouts.body);
+        if (received.kind === 'aborted') return;
+        if (received.kind === 'timeout') return answerClientError(requestTimeoutError(), req.socket);
+        if (received.kind === 'error') return sendError(target, received.error);
+        body = received.value;
+      } else {
+        // A route without a body bounds one all the same (FR-298): over 4,096 bytes is `too-large`, a small one is ignored.
+        const received = await discardBody(req, timeouts.body);
+        if (received.kind === 'aborted') return;
+        if (received.kind === 'timeout') return answerClientError(requestTimeoutError(), req.socket);
+        if (received.kind === 'error') return sendError(target, received.error);
+      }
+      ctx = makeContext(body);
+      const refused = gates(ctx);
+      if (refused !== undefined) return sendError(target, refused);
     }
 
     // 7. Decision.
@@ -838,9 +979,10 @@ export function createServer(options: ServerOptions): Server {
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    // Any reply sent while a body over the limit is unread closes the connection (FR-298): nothing is drained.
-    const target: ReplyTarget = { res, cors: corsRequestOf(req), allowedOrigins: settings.allowedOrigins, closeAfter: () => unreadLargeBody(req) };
-    const at: { stage: FailureStage; lease: StreamLease | undefined } = { stage: 'admit', lease: undefined };
+    const at: RequestState = { stage: 'admit', lease: undefined, uploading: false, sink: undefined };
+    // Any reply sent while a body over the limit is unread closes the connection (FR-298): nothing is drained. Spec 052: so does
+    // any reply to an upload before its body was read to the end, whatever its declared length.
+    const target: ReplyTarget = { res, cors: corsRequestOf(req), allowedOrigins: settings.allowedOrigins, closeAfter: () => unreadLargeBody(req) || (at.uploading && !req.readableEnded) };
     try {
       await run(req, target, at);
     } catch (error) {
@@ -858,6 +1000,12 @@ export function createServer(options: ServerOptions): Server {
     } finally {
       // A request that ends without a stream gives its open-stream place back (every 4xx and 5xx, a client gone mid-request).
       at.lease?.release();
+      // An upload's sink is told the request is over, whatever happened: it removes what is staged and gives back its slot.
+      try {
+        at.sink?.abort();
+      } catch {
+        // an aborting sink that throws has nothing more to give
+      }
     }
   };
 

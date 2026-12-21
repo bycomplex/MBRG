@@ -87,6 +87,44 @@ export interface AccountDeletedEvent {
   readonly event: 'account-deleted';
 }
 
+/**
+ * Spec 052 NFR-281: the private-map events carry no account id, map id, name, path or size: only what happened, as a closed
+ * word, and counts for the sweep.
+ */
+export const UPLOAD_REFUSALS = ['invalid-package', 'flags-not-supported', 'validator-busy', 'validator-timeout', 'storage-full', 'account-storage-full', 'map-limit', 'upload-quota', 'upload-in-progress', 'unavailable'] as const;
+export const VALIDATOR_EVENTS = ['busy', 'timeout', 'out-of-memory', 'crashed'] as const;
+
+/** A package was stored and a private map exists (nothing says whose or which). */
+export interface UserMapSavedEvent {
+  readonly event: 'user-map-saved';
+}
+
+export interface UserMapDeletedEvent {
+  readonly event: 'user-map-deleted';
+}
+
+/** An upload that ended without a map, and why (an upload cut by the client or the timer is not logged: nothing was refused). */
+export interface UploadRefusedEvent {
+  readonly event: 'upload-refused';
+  readonly reason: (typeof UPLOAD_REFUSALS)[number];
+}
+
+/** The validator child ended in a way that is not an ordinary answer (also `busy`: its queue was full). */
+export interface ValidatorLogEvent {
+  readonly event: 'validator';
+  readonly what: (typeof VALIDATOR_EVENTS)[number];
+}
+
+/** The sweep of the user-map volume: what it removed, as counts. */
+export interface UserMapsSweepEvent {
+  readonly event: 'user-maps-sweep';
+  readonly staging: number;
+  readonly folders: number;
+  readonly versions: number;
+  readonly maps: number;
+  readonly failed: boolean;
+}
+
 export type FatalSource = 'uncaughtException' | 'unhandledRejection' | 'server-error' | 'open-store' | 'start' | 'shutdown';
 
 export interface FatalEvent {
@@ -127,7 +165,12 @@ export type LogEvent =
   | SignInOffEvent
   | SignInOkEvent
   | SignInFailedEvent
-  | AccountDeletedEvent;
+  | AccountDeletedEvent
+  | UserMapSavedEvent
+  | UserMapDeletedEvent
+  | UploadRefusedEvent
+  | ValidatorLogEvent
+  | UserMapsSweepEvent;
 
 /** Where events go: injected, never a global. */
 export type LogSink = (event: LogEvent) => void;
@@ -212,6 +255,9 @@ export function streamOf(event: LogEvent): LogStream {
     case 'sign-in-off':
     case 'sign-in-ok':
     case 'account-deleted':
+    case 'user-map-saved':
+    case 'user-map-deleted':
+    case 'user-maps-sweep':
       return 'stdout';
     default:
       return 'stderr';

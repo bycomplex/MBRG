@@ -555,10 +555,18 @@ export interface PublicConfig {
   readonly enabled: boolean;
   /** Spec 048 FR-818: whether sign-in with Discord is on (the web hides the sign-in control when it is not). */
   readonly signIn: boolean;
+  /**
+   * Spec 052 FR-954: present, and `true`, only when signed-in users may import private maps. Absent otherwise, so a server with the
+   * switch off writes the same bytes as before the spec; a reader never sees `false`.
+   */
+  readonly userMaps?: true;
 }
 
 /** Wire key order of the public config (FR-416): flat, fixed. */
 export const PUBLIC_CONFIG_KEYS = ['maps', 'minInterval', 'maxInterval', 'minPhase1', 'minPhase2', 'maxPlayers', 'enabled', 'signIn'] as const;
+
+/** The members a config may carry: the flat list above, then the optional `userMaps` (spec 052 FR-954). */
+export const PUBLIC_CONFIG_ALL_KEYS = [...PUBLIC_CONFIG_KEYS, 'userMaps'] as const;
 
 /**
  * Who a request is (spec 048 FR-825): `signedIn: false` alone, or the account of the session cookie. `discordId` is the
@@ -624,3 +632,28 @@ export type SignInCode = (typeof SIGN_IN_CODES)[number];
 export const isDiscordId = (value: unknown): value is string => typeof value === 'string' && /^[0-9]{17,20}$/.test(value);
 /** A Discord avatar hash as the server stores it. */
 export const isAvatarRef = (value: unknown): value is string => typeof value === 'string' && /^(?:a_)?[0-9a-f]{32}$/.test(value);
+
+/**
+ * One private map of the signed-in owner (spec 052 FR-975): its opaque id, display name, the active version number and
+ * digest, the counts shown on the card, the stored bytes of that version, whether it has a flag atlas and when it last changed.
+ */
+export interface OwnMap {
+  readonly id: string;
+  readonly name: string;
+  readonly version: number;
+  readonly digest: string;
+  readonly territories: number;
+  readonly factions: number;
+  readonly bytes: number;
+  readonly flags: boolean;
+  readonly updatedAt: number;
+}
+
+export const OWN_MAP_KEYS = ['id', 'name', 'version', 'digest', 'territories', 'factions', 'bytes', 'flags', 'updatedAt'] as const;
+
+/** The reply of `GET /account/maps`: the owner's maps, most recently changed first. */
+export interface OwnMapList {
+  readonly items: readonly OwnMap[];
+}
+
+export const OWN_MAP_LIST_KEYS = ['items'] as const;

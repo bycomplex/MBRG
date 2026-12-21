@@ -196,11 +196,12 @@ describe('FR-834 the account rate limits', () => {
 
 describe('the variable list', () => {
   it('names the eight new variables after the older ones, in this order', () => {
-    expect(SETTING_VARIABLES.slice(30)).toStrictEqual([
+    expect(SETTING_VARIABLES.slice(30, 38)).toStrictEqual([
       'MBRG_DISCORD_CLIENT_ID', 'MBRG_DISCORD_CLIENT_SECRET', 'MBRG_DISCORD_REDIRECT_URI', 'MBRG_VIEWER_ORIGIN',
       'MBRG_SESSION_DAYS', 'MBRG_ADMIN_IDS', 'MBRG_LIMIT_SIGNIN', 'MBRG_LIMIT_ACCOUNT',
     ]);
-    expect(SETTING_VARIABLES).toHaveLength(38);
+    // Spec 052 appended fourteen more after these eight (server-settings-user-maps.test.ts pins them).
+    expect(SETTING_VARIABLES).toHaveLength(52);
   });
 
   it('NFR-231 the secret is a setting of its own and nothing but the environment can give it', () => {

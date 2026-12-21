@@ -1,6 +1,7 @@
 import { ERROR_ORDER, ERROR_REPLY_KEYS, listsSeveral, type ErrorReply } from './errors';
 import { isCredentialText, isDiscordPlayerId, isLocalId, isMapId, isPlayerId, isTokenPlayerId } from './ids';
 import { readName } from './names';
+import { isUserMapId, readUserMapName } from './upload';
 import { encodePublicMatch } from './public';
 import {
   ADVANCE_REPLY_KEYS,
@@ -31,6 +32,9 @@ import {
   PROFILE_RECENT_MAX,
   PROFILE_STATS_KEYS,
   ME_KEYS,
+  OWN_MAP_KEYS,
+  OWN_MAP_LIST_KEYS,
+  PUBLIC_CONFIG_ALL_KEYS,
   PUBLIC_CONFIG_KEYS,
   isAvatarRef,
   isDiscordId,
@@ -59,6 +63,8 @@ import {
   type PlayerResultsPage,
   type PredictionReply,
   type ProfileReply,
+  type OwnMap,
+  type OwnMapList,
   type PublicConfig,
   type RankingPage,
   type RecordReply,
@@ -589,13 +595,13 @@ export function encodePlayerListItem(item: PlayerListItem): string {
  * them (true exactly when the list is not empty), as the decoder demands.
  */
 export function encodePublicConfig(config: PublicConfig): string {
-  const o = objectOf(config, 'config', PUBLIC_CONFIG_KEYS);
-  noInherited(o, 'config', PUBLIC_CONFIG_KEYS);
+  const o = objectOf(config, 'config', PUBLIC_CONFIG_ALL_KEYS);
+  noInherited(o, 'config', PUBLIC_CONFIG_ALL_KEYS);
   const maps = o.maps;
   if (!Array.isArray(maps) || !maps.every((m) => isMapId(m))) bad('config.maps is not a list of map ids');
   if (new Set(maps as string[]).size !== (maps as string[]).length) bad('config.maps has a duplicate');
   if (o.enabled !== ((maps as string[]).length > 0)) bad('config.enabled disagrees with config.maps');
-  return write(o, 'config', PUBLIC_CONFIG_KEYS, {
+  return write(o, 'config', PUBLIC_CONFIG_ALL_KEYS, {
     maps: (v) => `[${(v as string[]).map((m) => JSON.stringify(m)).join(',')}]`,
     minInterval: int('config.minInterval', 1),
     maxInterval: int('config.maxInterval', 1),
@@ -604,7 +610,32 @@ export function encodePublicConfig(config: PublicConfig): string {
     maxPlayers: int('config.maxPlayers', 1),
     enabled: (v) => (typeof v === 'boolean' ? String(v) : bad('config.enabled is not a boolean')),
     signIn: (v) => (typeof v === 'boolean' ? String(v) : bad('config.signIn is not a boolean')),
+    userMaps: (v) => (v === true ? 'true' : bad('config.userMaps is present only when true')),
+  }, ['userMaps']);
+}
+
+/** One private map of the owner (spec 052 FR-975): fixed key order, names written as JSON strings. */
+export function encodeOwnMap(map: OwnMap): string {
+  const o = objectOf(map, 'own map', OWN_MAP_KEYS);
+  noInherited(o, 'own map', OWN_MAP_KEYS);
+  return write(o, 'own map', OWN_MAP_KEYS, {
+    id: text('own map.id', isUserMapId),
+    name: text('own map.name', (v) => readUserMapName(v) === v),
+    version: int('own map.version', 1),
+    digest: hex64('own map.digest'),
+    territories: int('own map.territories', 1),
+    factions: int('own map.factions', 2),
+    bytes: int('own map.bytes', 1),
+    flags: bool('own map.flags'),
+    updatedAt: int('own map.updatedAt', 0),
   });
+}
+
+/** `GET /account/maps` (spec 052 FR-975): `{"items":[...]}` in the order given. */
+export function encodeOwnMapList(list: OwnMapList): string {
+  const o = objectOf(list, 'own map list', OWN_MAP_LIST_KEYS);
+  noInherited(o, 'own map list', OWN_MAP_LIST_KEYS);
+  return write(o, 'own map list', OWN_MAP_LIST_KEYS, { items: encodeListOf('own map list', (m) => encodeOwnMap(m as OwnMap)) });
 }
 
 /** Who the caller is (spec 048 FR-825): `{"signedIn":false}`, or the account with fixed key order. */

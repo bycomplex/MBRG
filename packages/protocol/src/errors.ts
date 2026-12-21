@@ -35,6 +35,17 @@ export const ERROR_ORDER = [
   'prediction-closed',
   'forced-absorber',
   'invalid-choice',
+  // Spec 052: map upload and private-map refusals, before `unavailable` so the order of the earlier kinds is unchanged.
+  'invalid-package',
+  'flags-not-supported',
+  'upload-in-progress',
+  'validator-busy',
+  'validator-timeout',
+  'storage-full',
+  'account-storage-full',
+  'map-limit',
+  'upload-quota',
+  'map-edit-pending',
   'unavailable',
 ] as const;
 
@@ -49,7 +60,7 @@ export const ERROR_REPLY_KEYS = ['kind', 'items', 'stage', 'appliedRounds', 'ret
 
 export interface ErrorReply {
   readonly kind: ErrorKind;
-  /** Present only when items were given; more than one only for `map-validation` and `invalid-timing`. */
+  /** Present only when items were given; more than one only for `map-validation`, `invalid-timing` and `invalid-package`. */
   readonly items?: readonly string[];
   /** The current stage, in `step-mismatch` only. */
   readonly stage?: Stage;
@@ -80,9 +91,9 @@ export function rateLimited(seconds: number): ErrorReply {
   return { kind: 'rate-limited', retryAfter: Math.max(1, Math.ceil(seconds)) };
 }
 
-/** Whether an error may list several items (FR-301: the map validation errors and each failed timing rule). */
+/** Whether an error may list several items (FR-301: the map validation errors and each failed timing rule; spec 052: each package error). */
 export function listsSeveral(kind: ErrorKind): boolean {
-  return kind === 'map-validation' || kind === 'invalid-timing';
+  return kind === 'map-validation' || kind === 'invalid-timing' || kind === 'invalid-package';
 }
 
 /** The first applicable kind in the fixed order, or undefined when the list is empty. */

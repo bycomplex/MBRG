@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CREDENTIAL_PREFIX, credentialDigest, newHostToken, newMatchId, sameDigest, sha256Ascii, sha256Bytes } from '../src/service/ids';
 import { createMapCatalog } from '../src/service/maps';
-import { DEFAULT_RUNNING_MATCH_LIMIT, SETTING_VARIABLES, readSettings } from '../src/service/settings';
+import { DEFAULT_RUNNING_MATCH_LIMIT, DEFAULT_USER_MAPS, SETTING_VARIABLES, readSettings } from '../src/service/settings';
 import { DEV_DIR, devMap, mapDigest } from './helpers/digests';
 import { fakeRandom } from './helpers/fake-random';
 import { withTempDir, writeMapPackage } from './helpers/service-harness';
@@ -128,6 +128,7 @@ describe('settings', () => {
         port: 8787,
         trustedProxyHops: 0,
         accounts: { signIn: undefined, sessionDays: 30, adminIds: [] },
+        userMaps: { ...DEFAULT_USER_MAPS, directory: 'user-maps' },
         limits: { commands: 600, reads: 1200, submissions: 30, advances: 30, anonymous: 120, streams: 50, anonymousStreams: 5, createSource: 5, createAll: 30, joinSource: 20, joinMatch: 120, signIn: 20, account: 5 },
       },
     });

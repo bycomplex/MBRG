@@ -37,12 +37,22 @@ const PINNED: Readonly<Record<ErrorKind, number>> = {
   'prediction-closed': 409,
   'forced-absorber': 409,
   'invalid-choice': 422,
+  'invalid-package': 422,
+  'flags-not-supported': 422,
+  'upload-in-progress': 409,
+  'validator-busy': 503,
+  'validator-timeout': 503,
+  'storage-full': 507,
+  'account-storage-full': 409,
+  'map-limit': 409,
+  'upload-quota': 429,
+  'map-edit-pending': 409,
   unavailable: 503,
 };
 
 describe('http status table', () => {
   it('FR-301 (status table) every kind of ERROR_ORDER has exactly the status of plan 18.4', () => {
-    expect(ERROR_ORDER).toHaveLength(31);
+    expect(ERROR_ORDER).toHaveLength(41);
     expect(Object.keys(PINNED).sort()).toStrictEqual([...ERROR_ORDER].sort());
     for (const kind of ERROR_ORDER) expect(statusOf(kind), kind).toBe(PINNED[kind]);
     expect(Object.keys(STATUS_OF_KIND).sort()).toStrictEqual([...ERROR_ORDER].sort());

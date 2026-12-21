@@ -4,6 +4,7 @@ Durable decisions, limits and lessons (tasks: `specs/<id>/PROGRESS.md`; live: `d
 ## State
 Specs 001–049 in `specs/archive/`; 050 (flags) PR #126 awaiting approval (`world-1815` follow-up: `docs/board.md`). Branch/PR against `main`.
 Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api` + bot, 5 maps, IP allowlist): `docs/deployment.md`. Maps: `spain-provinces`, `world-countries`, `world-1815`, `spain-municipios`.
+Spec 052 (web importer) M1 server in PR, M2-M4 pending.
 Next: viewer V3, in-page map importer, painted-image importer (route A), finished-match replay (`docs/board.md`).
 
 ## Game
@@ -22,8 +23,9 @@ Spectator battle royale on EU4/RISK maps ("Clásico"): each round a random alive
 - Discord UX (041/045): round post waits <=6 s for image, else edits; 26–250 candidates = menus, >250 = search + closest (`bot.md`).
 - Accounts (048): Discord OAuth2 PKCE, session digests, `mbrg_session` cookie (needs `MBRG_DISCORD_*`+`MBRG_VIEWER_ORIGIN`); web player = `discord:<id>`; same-origin required (`server.md`, `web.md`).
 - Avatars/Profile (049): live avatar hash enrichment (not in `events`); `GET /account/profile` own-session finished matches (`server.md`, `web.md`).
+- Private maps (052): schema v8 + `.pre-v8` copy (delete after 7 days); child-process validator; quota only on success; off = same bytes (`server.md`).
 - Flags (050): optional atlas in `presentation.json` (64x42, <=2 MiB, SHA-256); Option 3 frame + swatch fallback; `map.json`/`ids.png` unchanged (`map.md`, `server.md`, `web.md`).
-- Labels/captures (032–042): in-land tiers, overlap resolution, dashed borders on `<=1.2%` islands; captures: faction names only, white-outlined annexed `>=3%` width + `<absorber> anexa <annexed>` (`web.md`).
+- Labels/captures (032–042): in-land tiers, dashed `<=1.2%` islands; captures: faction names, white-outlined annexed `>=3%` + `<absorber> anexa <annexed>` (`web.md`).
 
 ## Limits
 - Anti-spoiler: future rounds never reach client. Determinism: same seed, same match.

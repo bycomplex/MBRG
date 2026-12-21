@@ -113,7 +113,7 @@ describe('the production entry point', () => {
     expect(call).not.toBeNull();
     // The service gets its store, clock, maps, settings, the scheduler and the failure report (T4'): nothing seed-like.
     expect(call![1]!.split(',').map((part) => part.trim().split(':')[0]!.trim())).toStrictEqual(['store', 'clock', 'maps', 'settings', 'scheduler', 'onFailure']);
-    // The settings module reads the 38 listed variables and never anything seed-like.
+    // The settings module reads the 52 listed variables and never anything seed-like.
     expect(SEED_WORDS.test(settings)).toBe(false);
     expect([...new Set([...settings.matchAll(/env\.([A-Z0-9_]+)/g)].map((m) => m[1]))].sort()).toStrictEqual(
       [
@@ -127,6 +127,10 @@ describe('the production entry point', () => {
         // Spec 048: sign-in, sessions, admins and their limits.
         'MBRG_DISCORD_CLIENT_ID', 'MBRG_DISCORD_CLIENT_SECRET', 'MBRG_DISCORD_REDIRECT_URI', 'MBRG_VIEWER_ORIGIN', 'MBRG_SESSION_DAYS', 'MBRG_ADMIN_IDS',
         'MBRG_LIMIT_SIGNIN', 'MBRG_LIMIT_ACCOUNT',
+        // Spec 052: user maps, the validator and the upload limit.
+        'MBRG_USER_MAPS', 'MBRG_USER_MAPS_DIR', 'MBRG_USER_MAPS_MAX_UPLOAD_MB', 'MBRG_USER_MAPS_MAX_SIDE', 'MBRG_USER_MAPS_MAX_TERRITORIES',
+        'MBRG_USER_MAPS_MAX_FACTIONS', 'MBRG_USER_MAPS_PER_ACCOUNT', 'MBRG_USER_MAPS_ACCOUNT_MB', 'MBRG_USER_MAPS_UPLOADS_PER_DAY',
+        'MBRG_USER_MAPS_TOTAL_MB', 'MBRG_VALIDATOR_HEAP_MB', 'MBRG_VALIDATOR_TIMEOUT_SECONDS', 'MBRG_VALIDATOR_QUEUE', 'MBRG_LIMIT_UPLOAD',
       ].sort(),
     );
   });

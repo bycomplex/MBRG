@@ -1,14 +1,15 @@
 // Schema version 1 (spec 008 FR-291, plan section 4) and its additions of version 2 (spec 011 FR-391, plan section 3) and
 // version 3 (spec 018 FR-506, plan section 3), version 4 (spec 022 FR-536, plan section 4), version 5 (spec 024 FR-560) and
-// version 6 (spec 048 plan "Files": accounts, sessions and pending sign-ins) and version 7 (spec 049 plan PD2: one index for the profile reads).
+// version 6 (spec 048 plan "Files": accounts, sessions and pending sign-ins), version 7 (spec 049 plan PD2: one index for the profile reads) and
+// version 8 (spec 052 plan "Schema v8 and rollback": private user maps, their immutable versions, the match bindings and the upload count).
 // Instants are INTEGER milliseconds. The absorber and the pending state have no column outside `records` (plan PD11); no
 // column holds a credential text (PD12): the host token is stored as a digest and memo scopes are digests too.
 // Version 2 only ADDS tables: `matches` and every other table of version 1 keep their definition, so a file written by
 // the 008 code opens unchanged (no data migration).
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
-export const TABLES = ['meta', 'matches', 'states', 'records', 'steps', 'predictions', 'results', 'events', 'memo', 'lobbies', 'players', 'client_matches', 'client_names', 'communities', 'accounts', 'sessions', 'pending_signins'] as const;
+export const TABLES = ['meta', 'matches', 'states', 'records', 'steps', 'predictions', 'results', 'events', 'memo', 'lobbies', 'players', 'client_matches', 'client_names', 'communities', 'accounts', 'sessions', 'pending_signins', 'user_maps', 'user_map_versions', 'match_map_versions', 'user_map_uploads'] as const;
 
 /** Every statement is idempotent; the caller runs them all inside one transaction. */
 export const SCHEMA_V1: readonly string[] = [
@@ -210,3 +211,53 @@ export const SCHEMA_V6_ADDITIONS: readonly string[] = [
  * inside the transaction of the version change.
  */
 export const SCHEMA_V7_ADDITIONS: readonly string[] = ['CREATE INDEX IF NOT EXISTS results_by_player ON results (player_id, match_id)'];
+
+/**
+ * The storage of version 8 (spec 052 plan "Schema v8 and rollback"). Additive: no existing table, column or row changes.
+ * - `user_maps`: one row per private map. `owner` goes to NULL when the account is deleted (the versions played in matches stay,
+ *   FR-971); `active_version` and `pending_version` name rows of `user_map_versions` (checked by the store, not by a foreign key,
+ *   because the versions name their map in turn); `deleted_ms` hides a map the owner deleted while a match still uses a version.
+ * - `user_map_versions`: one immutable row per committed version (`number` grows by one per map): its display name, content
+ *   digest, bytes on disk, counts, and the optional flag atlas digest and provenance manifest (spec 051).
+ * - `match_map_versions`: the version a match is bound to; the row goes with the match (ON DELETE CASCADE), so the purge of an
+ *   expired lobby of a v7 server still works on a v8 file.
+ * - `user_map_uploads`: one row per accepted upload (the daily quota counts them); the rows go with the account.
+ * Idempotent, run inside the transaction of the version change.
+ */
+export const SCHEMA_V8_ADDITIONS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS user_maps (
+    id TEXT NOT NULL PRIMARY KEY,
+    owner TEXT REFERENCES accounts (discord_id) ON DELETE SET NULL,
+    active_version TEXT,
+    pending_version TEXT,
+    created_ms INTEGER NOT NULL,
+    updated_ms INTEGER NOT NULL,
+    deleted_ms INTEGER
+  )`,
+  `CREATE TABLE IF NOT EXISTS user_map_versions (
+    id TEXT NOT NULL PRIMARY KEY,
+    map_id TEXT NOT NULL REFERENCES user_maps (id),
+    number INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    territories INTEGER NOT NULL,
+    factions INTEGER NOT NULL,
+    flags_sha256 TEXT,
+    provenance_json TEXT,
+    created_ms INTEGER NOT NULL,
+    UNIQUE (map_id, number)
+  )`,
+  `CREATE TABLE IF NOT EXISTS match_map_versions (
+    match_id TEXT NOT NULL PRIMARY KEY REFERENCES matches (id) ON DELETE CASCADE,
+    version_id TEXT NOT NULL REFERENCES user_map_versions (id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS user_map_uploads (
+    owner TEXT NOT NULL REFERENCES accounts (discord_id) ON DELETE CASCADE,
+    accepted_ms INTEGER NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS user_maps_by_owner ON user_maps (owner, deleted_ms)',
+  'CREATE INDEX IF NOT EXISTS user_map_versions_by_map ON user_map_versions (map_id)',
+  'CREATE INDEX IF NOT EXISTS match_map_versions_by_version ON match_map_versions (version_id)',
+  'CREATE INDEX IF NOT EXISTS user_map_uploads_by_owner ON user_map_uploads (owner, accepted_ms)',
+];
