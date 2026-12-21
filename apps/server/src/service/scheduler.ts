@@ -19,6 +19,16 @@ export interface Scheduler {
 /** The longest delay a timer takes (a 32-bit signed number of ms, about 24.8 days); a longer wait is a wake-up that finds nothing due and re-arms. */
 export const MAX_TIMER_MS = 2 ** 31 - 1;
 
+/**
+ * A one-shot wall-clock guard that is not a wake-up of the service: the time a request body may take (spec 052), the time a
+ * validator child may run. `run` is called once after `ms` unless the returned `cancel` is called first. Kept here so that
+ * timers stay in this one module (a scan pins that).
+ */
+export function startTimer(ms: number, run: () => void): () => void {
+  const timer = setTimeout(run, Math.min(MAX_TIMER_MS, Math.max(0, ms)));
+  return () => clearTimeout(timer);
+}
+
 export interface RealScheduler extends Scheduler {
   /** Disarms every wake-up (server shutdown, end of a test). */
   close(): void;

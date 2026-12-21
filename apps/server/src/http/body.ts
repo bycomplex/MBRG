@@ -9,6 +9,7 @@
 //   readers (ids, kinds, numbers), which only accept ASCII, before the canonical content is hashed (plan 11, frozen format).
 
 import type { IncomingMessage } from 'node:http';
+import { startTimer } from '../service/scheduler';
 import { errorReply } from '@mbrg/protocol';
 import type { ErrorReply } from '@mbrg/protocol';
 
@@ -120,11 +121,11 @@ function readBytes(req: IncomingMessage, timeoutMs?: number): Promise<BytesRead>
     const chunks: Buffer[] = [];
     let total = 0;
     let done = false;
-    const timer = timeoutMs === undefined ? undefined : setTimeout(() => finish({ kind: 'timeout' }), timeoutMs);
+    const stopTimer = timeoutMs === undefined ? undefined : startTimer(timeoutMs, () => finish({ kind: 'timeout' }));
     const finish = (result: BytesRead): void => {
       if (done) return;
       done = true;
-      if (timer !== undefined) clearTimeout(timer);
+      stopTimer?.();
       chunks.length = 0;
       resolve(result);
     };
@@ -191,17 +192,17 @@ export function readUpload(req: IncomingMessage, sink: UploadSink, declared: num
     const finish = (result: UploadRead): void => {
       if (done) return;
       done = true;
-      clearTimeout(timer);
+      stopTimer();
       resolve(result);
     };
     // The sink threw: that is not the client's doing, so it reaches the pipeline as an exception (a 500, logged closed).
     const fail = (error: unknown): void => {
       if (done) return;
       done = true;
-      clearTimeout(timer);
+      stopTimer();
       reject(error instanceof Error ? error : new Error('upload sink failed'));
     };
-    const timer = setTimeout(() => finish({ kind: 'timeout' }), timeoutMs);
+    const stopTimer = startTimer(timeoutMs, () => finish({ kind: 'timeout' }));
     const pump = async (): Promise<void> => {
       let total = 0;
       let reading = true;

@@ -27,7 +27,7 @@
   "packages/shared/src/id-image.ts": "3c736ea2e4af2cc92b6fefce3e9e543c292649b852dff03f164cda2a309c2020",
   "packages/shared/src/ids.ts": "1109c47edbf6310c7ba26d0bc50ef836639172a674ce43c481a8bb391e2cb881",
   "packages/shared/src/image-input.ts": "9b2e7f20f6d267c042ac39fc2110daa44cad976e53e3b3a33126829704ac2696",
-  "packages/shared/src/index.ts": "d872faf2725821a4aa9816dab67f8409e1925c80c3f1bf95f021835fad5eb004",
+  "packages/shared/src/index.ts": "6d5cf8de53a06d8edf3a9c990a63c722d32793fc21208db7e692ce1588c3a4f3",
   "packages/shared/src/kinds.ts": "2279ecde442b5f5d4a43f3fc8acd023d9b06c8b6f88e9d6be4d34fc2801d377a",
   "packages/shared/src/names.ts": "dfa7653dc93abf04e326c49d7c6a90be68cb51d04fabd8a6701695b7cebda663",
   "packages/shared/src/package-errors.ts": "7cac5f99abcaa02c88f7a34799ef56bea107ccddaea5a74cb8fa0e074113ad37",

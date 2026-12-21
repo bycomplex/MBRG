@@ -47,3 +47,10 @@
 - Tests: new `server/http-upload` (26 tests over real sockets: good upload, cap and cap + 1, 4,097 bytes of a normal body still `too-large`, signed out, no length, chunked, over the cap, slot / daily quota / map limit / volume full, wrong origin with the session cookie, rate limit, small upload (2,000 B) refused unread and closed, slow upload 408, client leaves, sink refusing or throwing, slow normal body 408 with the platform's bytes). Updated pins: `CONNECTION_OPTIONS` (`requestTimeout` 65,000) in `http-pipeline` and `server-settings`, `SERVER_OPTION_KEYS`. Ran the task's list plus `http-purity`, `config-unchanged`, `server-log-scan`, `token-scan` (14 files, 202 tests) and `npm run typecheck`: green. Mutants killed: no `abort` at the end, normal body timer removed, no close for an unread small upload.
 - Untested: a real 60 s upload (the timers are shortened in tests); Coolify's Traefik 60 s limit is on the host side.
 - Next: T1.7 user-map service and routes.
+
+## 2026-12-21 — M1 fix: scans over all sources (found after T1.6)
+- Branch `feat/052-m1-storage`. Tests that scan every server source, which the task lists did not name, failed after T1.1-T1.6; found by running them now and fixed:
+  - "timers only in `scheduler.ts`" (`service-steps`): the body timers and the child timeout use the new `startTimer` of `service/scheduler.ts`.
+  - "only `main.ts` touches the process output" and "no service source writes a log line" (`service-seam`): the validator child now answers over the IPC channel (`process.send`) instead of stdout; the parent reads the message as a closed shape.
+  - The 52-variable list of `service-seam`, and the pinned SHA-256 of `packages/shared/src/index.ts` in `apps/server/test/golden/protected-files.json` (only exports were added: png and package check; precedent: spec 050 re-pinned the same file).
+- Lesson for the next tasks: also run `server/{service-seam,service-steps,config-secrecy,store-purity}` (they glob `src/**`) whenever a source file is added.

@@ -4,12 +4,14 @@
 // rejected: under `tsx` it cannot load the repository's TypeScript, `resourceLimits` ignores typed arrays (where the pixels
 // live) and a terminate does not stop native code.
 // The parent owns the queue (one running, `queue` waiting; the next one is `validator-busy`), the timeout (SIGKILL, then
-// `validator-timeout`), the exit codes and the shutdown. The child gets an EMPTY environment: no secret to leak.
+// `validator-timeout`), the exit codes and the shutdown. The child gets an EMPTY environment: no secret to leak. Its verdict
+// comes over the IPC channel (the child never writes to the process output), and is read as a closed shape or not at all.
 // Only closed words leave this module: an outcome kind, closed package items, and the events of `ValidatorEvent`.
 
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { startTimer } from './scheduler';
 import type { ValidationLimits } from './package-validation';
 
 /** One validation: the staged upload (a frame), the folder the child creates when the package is good, and the caps. */
@@ -73,22 +75,14 @@ export const PACKAGE_TOO_HEAVY = 'package-too-heavy';
 const SERVER_DIR = fileURLToPath(new URL('../..', import.meta.url));
 const DEFAULT_SCRIPT = fileURLToPath(new URL('./validator-child.ts', import.meta.url));
 const DEFAULT_EXEC_ARGV: readonly string[] = ['--import', 'tsx'];
-/** The child prints one short line; a longer answer is not ours. */
-const MAX_STDOUT = 8_192;
 /** Only enough of stderr to recognise the out-of-memory message; it is never kept or logged. */
 const MAX_STDERR = 16_384;
 const HEX64 = /^[0-9a-f]{64}$/;
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
-/** Reads the child's one line into an outcome; anything that is not exactly the closed shape is undefined (a crash). */
-function readReply(line: string): ValidationOutcome | undefined {
-  let value: unknown;
-  try {
-    value = JSON.parse(line);
-  } catch {
-    return undefined;
-  }
+/** Reads the child's message into an outcome; anything that is not exactly the closed shape is undefined (a crash). */
+function readReply(value: unknown): ValidationOutcome | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
   const o = value as Record<string, unknown>;
   if (o.ok === true) {
@@ -98,7 +92,7 @@ function readReply(line: string): ValidationOutcome | undefined {
   }
   if (o.ok !== false) return undefined;
   if (o.kind === 'flags-not-supported') return { ok: false, kind: 'flags-not-supported' };
-  if (o.kind === 'invalid-package' && Array.isArray(o.items) && o.items.length > 0 && o.items.every((i) => typeof i === 'string' && /^[a-z0-9-]{1,40}$/.test(i))) {
+  if (o.kind === 'invalid-package' && Array.isArray(o.items) && o.items.length > 0 && o.items.length <= 64 && o.items.every((i) => typeof i === 'string' && /^[a-z0-9-]{1,40}$/.test(i))) {
     return { ok: false, kind: 'invalid-package', items: o.items as string[] };
   }
   return undefined;
@@ -123,27 +117,22 @@ export function createPackageValidator(options: PackageValidatorOptions): Packag
     const child = spawn(process.execPath, [...execArgv, `--max-old-space-size=${options.heapMb}`, script, JSON.stringify(job)], {
       cwd,
       env: {},
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
       windowsHide: true,
     });
     const done = new Promise<void>((resolve) => {
-      let out = '';
+      let message: unknown;
       let err = '';
-      let overflow = false;
       let timedOut = false;
       let finished = false;
-      const timer = setTimeout(() => {
+      const stopTimer = startTimer(options.timeoutMs, () => {
         timedOut = true;
         child.kill('SIGKILL');
-      }, options.timeoutMs);
+      });
 
-      child.stdout?.setEncoding('utf8');
-      child.stdout?.on('data', (chunk: string) => {
-        out += chunk;
-        if (out.length > MAX_STDOUT) {
-          overflow = true;
-          child.kill('SIGKILL');
-        }
+      // The first message is the verdict; a second one (a child that is not ours) replaces nothing.
+      child.once('message', (value: unknown) => {
+        message = value;
       });
       child.stderr?.setEncoding('utf8');
       child.stderr?.on('data', (chunk: string) => {
@@ -153,7 +142,7 @@ export function createPackageValidator(options: PackageValidatorOptions): Packag
       const finish = (outcome: ValidationOutcome): void => {
         if (finished) return;
         finished = true;
-        clearTimeout(timer);
+        stopTimer();
         settle(outcome);
         resolve();
       };
@@ -168,8 +157,8 @@ export function createPackageValidator(options: PackageValidatorOptions): Packag
           emit('validator-timeout');
           return finish({ ok: false, kind: 'validator-timeout' });
         }
-        if (code === 0 && signal === null && !overflow) {
-          const outcome = readReply(out.trim());
+        if (code === 0 && signal === null) {
+          const outcome = readReply(message);
           if (outcome !== undefined) return finish(outcome);
         }
         // Out of memory is the package's doing (a heap capped at the setting): the package is too heavy for the caps.

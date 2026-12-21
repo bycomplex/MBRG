@@ -1,8 +1,9 @@
 // The validator child process (spec 052 FR-964, NFR-279). One process per job, started by `package-validator.ts` with an EMPTY
 // environment: it holds no credential, token or secret. It reads the staged upload, runs the package checks, and only when
 // they all pass writes the three files into the folder it was given (each file and the folder are flushed to disk).
-// The one line it prints on stdout is the verdict; the parent owns the queue, the timeout, the kill and the exit codes.
-// Nothing it prints, and no exit code, carries a message, a value or a path.
+// The one message it sends over the IPC channel is the verdict; the parent owns the queue, the timeout, the kill and the exit
+// codes. Nothing it sends, and no exit code, carries a message, a value or a path. (It never writes to the process output: only
+// `main.ts` does, and a scan pins that.)
 
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +17,7 @@ export interface ChildJob {
   readonly limits: ValidationLimits;
 }
 
-/** The one line the child prints. Only closed fields. */
+/** The one message the child sends. Only closed fields. */
 export type ChildReply =
   | { readonly ok: true; readonly name: string; readonly digest: string; readonly territories: number; readonly factions: number; readonly bytes: number }
   | { readonly ok: false; readonly kind: 'invalid-package'; readonly items: readonly string[] }
@@ -77,8 +78,9 @@ export async function runJob(job: ChildJob): Promise<ChildReply> {
 async function main(): Promise<void> {
   const job = JSON.parse(process.argv[2] ?? '') as ChildJob;
   const reply = await runJob(job);
-  // One line, then a normal exit: the parent reads stdout to its end.
-  process.stdout.write(`${JSON.stringify(reply)}\n`, () => process.exit(0));
+  // One message, then a normal exit once it is sent. Started without a channel (by hand): nothing to answer to.
+  if (process.send === undefined) process.exit(2);
+  process.send(reply, () => process.exit(0));
 }
 
 // Started as a process (`node --import tsx validator-child.ts <job>`), not when a test imports `runJob`.

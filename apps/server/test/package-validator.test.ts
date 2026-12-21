@@ -66,8 +66,8 @@ describe('spec 052 T1.5 the validator parent: every way a child ends', () => {
     expect(events).toStrictEqual(['validator-out-of-memory']);
   }, 60_000);
 
-  it('NFR-279 a crash, an exception, a bad exit code, garbage, a wrong shape and an endless answer are all "unavailable"', async () => {
-    for (const mode of ['crash', 'throw', 'unknown-mode', 'garbage', 'shape', 'big']) {
+  it('NFR-279 a crash, an exception, a bad exit code, garbage, a message of the wrong type, no message at all, a wrong shape and an endless list are all "unavailable"', async () => {
+    for (const mode of ['crash', 'throw', 'unknown-mode', 'garbage', 'silent', 'shape', 'big']) {
       const { validator, events } = make();
       expect(await validator.validate(job(mode)), mode).toStrictEqual({ ok: false, kind: 'unavailable' });
       expect(events, mode).toStrictEqual(['validator-crashed']);
