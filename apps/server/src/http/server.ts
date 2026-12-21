@@ -253,6 +253,8 @@ const OWN_FILE_TYPES: Readonly<Record<string, string>> = Object.freeze({ 'map.js
  *   POST /account/maps                        upload a package: a new private map (201, the map)
  *   GET  /account/maps                        the owner's maps
  *   GET  /account/maps/:mapId/files/:file     one file of the active version (`Cache-Control: private, no-store`)
+ *   POST /account/maps/:mapId/versions        re-import: active at once, or pending while matches run (spec 052 M2)
+ *   POST /account/maps/:mapId/discard         discard the pending edit
  *   POST /account/maps/:mapId/matches         a lobby on the active version of the map, bound to it (spec 052 M2)
  *   POST /account/maps/:mapId/delete          delete the map
  * Another account's map, a deleted one and an id that never existed all answer `unknown-map` with the same bytes.
@@ -276,6 +278,31 @@ export const userMapRoutes = (service: MatchService, settings: ServerSettings, u
       playerLimit: (ctx) => (ctx.session === undefined ? undefined : uploadKeys(ctx.session.discordId, ctx.source, caps.uploadsPerMinute)),
       openUpload: (ctx, declared) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : userMaps.open(ctx.session.discordId, declared)),
       decide: async (ctx) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : outcomeOf(await userMaps.finish(ctx.upload, ctx.session.discordId), 201, encodeOwnMap)),
+    },
+    {
+      // Spec 052 FR-972, FR-973: a re-import of one of the caller's maps, under the rules of an upload.
+      method: 'POST',
+      path: '/account/maps/:mapId/versions',
+      body: 'upload',
+      maxUploadBytes: caps.uploadBytes,
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      playerLimit: (ctx) => (ctx.session === undefined ? undefined : uploadKeys(ctx.session.discordId, ctx.source, caps.uploadsPerMinute)),
+      openUpload: (ctx, declared) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : userMaps.open(ctx.session.discordId, declared, ctx.params.mapId as string)),
+      decide: async (ctx) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : outcomeOf(await userMaps.finish(ctx.upload, ctx.session.discordId), 201, encodeOwnMap)),
+    },
+    {
+      method: 'POST',
+      path: '/account/maps/:mapId/discard',
+      body: 'none',
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      playerLimit: (ctx) => mapDeleteKeys(ctx.source, settings.limits),
+      decide: async (ctx) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : outcomeOf(await userMaps.discard(ctx.session.discordId, ctx.params.mapId as string), 200, encodeOwnMap)),
     },
     {
       method: 'GET',

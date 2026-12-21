@@ -33,6 +33,7 @@ import {
   PROFILE_STATS_KEYS,
   ME_KEYS,
   OWN_MAP_KEYS,
+  OWN_MAP_PENDING_KEYS,
   OWN_MAP_LIST_KEYS,
   PUBLIC_CONFIG_ALL_KEYS,
   PUBLIC_CONFIG_KEYS,
@@ -619,7 +620,11 @@ export function encodePublicConfig(config: PublicConfig): string {
 export function encodeOwnMap(map: OwnMap): string {
   const o = objectOf(map, 'own map', OWN_MAP_KEYS);
   noInherited(o, 'own map', OWN_MAP_KEYS);
-  return write(o, 'own map', OWN_MAP_KEYS, {
+  return write(
+    o,
+    'own map',
+    OWN_MAP_KEYS,
+    {
     id: text('own map.id', isUserMapId),
     name: text('own map.name', (v) => readUserMapName(v) === v),
     version: int('own map.version', 1),
@@ -629,6 +634,18 @@ export function encodeOwnMap(map: OwnMap): string {
     bytes: int('own map.bytes', 1),
     flags: bool('own map.flags'),
     updatedAt: int('own map.updatedAt', 0),
+    pending: encodeOwnMapPending,
+    },
+    ['pending'],
+  );
+}
+
+function encodeOwnMapPending(v: unknown): string {
+  const o = objectOf(v, 'own map pending', OWN_MAP_PENDING_KEYS);
+  noInherited(o, 'own map pending', OWN_MAP_PENDING_KEYS);
+  return write(o, 'own map pending', OWN_MAP_PENDING_KEYS, {
+    version: int('own map pending.version', 1),
+    runningMatches: int('own map pending.runningMatches', 0),
   });
 }
 

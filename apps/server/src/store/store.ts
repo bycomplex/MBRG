@@ -349,6 +349,15 @@ export interface Store {
   lastVersionNumber(mapId: string): number;
   /** Sets the active and pending version pointers of a map (each null or a version of that map) and its change instant. A write. */
   setMapPointers(mapId: string, active: string | null, pending: string | null, updatedMs: number): void;
+  /** How many matches in an open lobby or in progress are bound to a version of this map (FR-973). */
+  userMapRunning(mapId: string): number;
+  /** The live maps that hold a pending edit, in id order. */
+  pendingUserMaps(): string[];
+  /**
+   * Promotes the pending edit of a live map when no match on it is in lobby or running (FR-973.6, .7); says whether it did.
+   * Called inside the transaction of every write that ends a match, at start and nowhere else. A write.
+   */
+  settleUserMap(mapId: string, nowMs: number): boolean;
   /** Marks a map deleted (hidden from its owner, no new match) and clears its pointers' pending side. A write; false when unknown or already deleted. */
   markMapDeleted(mapId: string, nowMs: number): boolean;
   /**

@@ -32,7 +32,7 @@ One store function, `settleUserMap(mapId)`, promotes when no bound match is in l
   - Done when: the bound bytes are served after an edit and after deletion; a public match on these routes is `unknown-map`; every reply, errors included, has the private cache header.
   - Run: `server/{http-reads,http-cors-wire}`, **[hand]** `server/{http-maps,maps-flags,http-purity}`.
   - Regression: `/maps/*` keeps its headers, including one year `immutable` with the right `?v=` (FR-986).
-- [ ] **T2.5 🔒 Re-import and pending edits.** `medium-core`. FR-972, FR-973
+- [x] **T2.5 🔒 Re-import and pending edits.** `medium-core`. FR-972, FR-973
   - Versions route, `settleUserMap`, discard, notice count, start recovery, delete while running.
   - Done when: promotion is proven for finished, halted and expired, by clock step, host advance and start; kill tests before and after each commit.
   - Run: `server/{service-steps,service-halting,service-restart,core-lobby}`, **[hand]** `server/{service-durability,service-faults,service-seam,stream-restart}`.

@@ -115,3 +115,11 @@
 - Tests: new `server/http-match-map` (4). Ran the task's list, `http-{pipeline,cors,cors-public,status,user-maps}`, the scans, all `protocol` tests and typecheck: green (pins of the route table and the service methods updated).
 - Untested: behind Coolify's proxy (no proxy cache is configured).
 - Next: T2.5 re-import and pending edits.
+
+## 2026-12-21 — M2 T2.5 Re-import and pending edits
+- Branch `feat/052-m2-private-matches`. `POST /account/maps/:mapId/versions` (upload rules; ownership checked before the body) and `POST /account/maps/:mapId/discard`. No match on the map in lobby or running: the new version is active at once; otherwise pending, and creation answers `map-edit-pending`. `OwnMap` gains optional `pending {version, runningMatches}`. Store: `userMapRunning`, `pendingUserMaps`, `settleUserMap`, called in the transaction of every write that ends a match (finish, halt, expiry) and at start after the start checks. A re-import is no new map for `map-limit`, and the versions it supersedes leave the account's bytes.
+- Decision (route names the plan did not give): `.../versions` as in the plan's upload section, `.../discard` for the discard.
+- Tests: new `server/private-map-edits` (15: at once / pending / count / replace / discard / delete while running / refusals; promotion for finished, halted by clock step, host advance and start, expired by clock and at start; kill before and after the promoting commit; failed commit). Mutant (no settle in `persist`) killed. Ran the task's list, `service-lobby*`, `service-start`, `http-{user-maps,own-matches,match-map}`, the scans, all `protocol` tests and typecheck: green.
+- Doubt: a version number is max + 1 of the stored versions, so discarding the newest pending edit gives its number to the next upload (no column keeps a counter; the version id is never reused).
+- Untested: two re-imports of one map from two accounts' sessions at once (one upload per account is enforced).
+- Next: T2.6 account deletion and retention.

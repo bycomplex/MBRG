@@ -894,6 +894,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
       store.updateMatch(decision.view);
       store.markExpired(matchId, times.effective);
       store.appendEvents(matchId, decision.events);
+      settleMapOf(decision.view);
       done.at = times.effective;
       done.committed = { view: decision.view, events: decision.events };
     });
@@ -937,6 +938,11 @@ export function createMatchService(options: ServiceOptions): MatchService {
     });
   };
 
+  /** A match on a private map just ended: its map's pending edit applies if it was the last one (FR-973.6), in this transaction. */
+  const settleMapOf = (view: CoreMatch): void => {
+    if (isUserMapId(view.mapId)) store.settleUserMap(view.mapId, wholeMs(clock.now()));
+  };
+
   /**
    * Writes one decision, inside the caller's transaction, in the order of the plan (20.2): match (N + 1 and its state), record,
    * results, step rows, events. The results of each scored phase are the stored predictions of that phase scored against what
@@ -955,6 +961,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
     }
     for (const row of stepRowsOf(outcome)) store.putStep(matchId, row);
     store.appendEvents(matchId, outcome.events);
+    if (outcome.view.stage === 'finished' || outcome.view.stage === 'halted') settleMapOf(outcome.view);
   };
 
   /**
@@ -1036,6 +1043,13 @@ export function createMatchService(options: ServiceOptions): MatchService {
     const report = stepAll(true, ids);
     // Every stored lobby: expired now if its expiry is past (late, FR-372), armed for its expiry otherwise. A failure arms its own retry.
     for (const id of lobbies) expireSafely(id);
+    // A pending edit whose matches all ended applies now (FR-973.7); the start checks above already settle the ones they end.
+    try {
+      for (const mapId of store.pendingUserMaps()) store.transaction(() => store.settleUserMap(mapId, wholeMs(clock.now())));
+    } catch (error) {
+      if (!isStorageFailure(error)) throw error;
+      armStartRetry(wholeMs(clock.now()) + RETRY_MS);
+    }
     try {
       armPurge();
     } catch {

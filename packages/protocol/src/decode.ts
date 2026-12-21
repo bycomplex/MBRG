@@ -28,6 +28,7 @@ import {
   ME_KEYS,
   ME_SIGNED_OUT_KEYS,
   OWN_MAP_KEYS,
+  OWN_MAP_PENDING_KEYS,
   OWN_MAP_LIST_KEYS,
   PUBLIC_CONFIG_ALL_KEYS,
   isAvatarRef,
@@ -61,6 +62,7 @@ import {
   type ProfileRecentMatch,
   type ProfileStats,
   type OwnMap,
+  type OwnMapPending,
   type OwnMapList,
   type PublicConfig,
   type PublicMatch,
@@ -653,6 +655,9 @@ export function readPublicConfig(input: unknown): Decoded<PublicConfig> {
   );
 }
 
+const ownMapPending: Reader<OwnMapPending> = (v, f) =>
+  object(v, f, OWN_MAP_PENDING_KEYS, (m) => ({ version: m.get('version', int(1)), runningMatches: m.get('runningMatches', int(0)) }));
+
 const ownMap: Reader<OwnMap> = (v, f) =>
   object(v, f, OWN_MAP_KEYS, (m) => ({
     id: m.get('id', textWhere(isUserMapId)),
@@ -664,6 +669,7 @@ const ownMap: Reader<OwnMap> = (v, f) =>
     bytes: m.get('bytes', int(1)),
     flags: m.get('flags', bool),
     updatedAt: m.get('updatedAt', int(0)),
+    ...(m.has('pending') ? { pending: m.get('pending', ownMapPending) } : {}),
   }));
 
 /** The name of the private map of a match (spec 052 FR-977). */

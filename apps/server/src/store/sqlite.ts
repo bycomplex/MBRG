@@ -184,6 +184,12 @@ const timingText = (timing: Timing): string => JSON.stringify(timing);
  * the code unit order of protocol page.ts for the ASCII ids these lists hold). The match list selects the summary
  * columns only.
  */
+/** The matches in an open lobby or in progress on any version of a map: what a pending edit waits for. */
+const RUNNING_ON_MAP = `SELECT COUNT(*) AS n FROM user_map_versions v INDEXED BY user_map_versions_by_map
+  JOIN match_map_versions b INDEXED BY match_map_versions_by_version ON b.version_id = v.id
+  JOIN matches m ON m.id = b.match_id
+  WHERE v.map_id = ? AND m.stage IN ('lobby', 'phase-1', 'phase-2', 'locked')`;
+
 export const READ_SQL = {
   listMatches:
     'SELECT m.id, m.map_id, m.stage, m.n, m.t, m.created_ms, c.match_id IS NOT NULL AS client_only FROM matches m LEFT JOIN client_matches c ON c.match_id = m.id WHERE (m.created_ms, m.id) > (?, ?) AND NOT EXISTS (SELECT 1 FROM match_map_versions b WHERE b.match_id = m.id) ORDER BY m.created_ms, m.id LIMIT ?',
@@ -575,8 +581,8 @@ export const openStore = (path: string): Store => {
     run(sql, nowMs, matchId);
   };
 
-  const countOf = (sql: string): number => {
-    const row = one(sql);
+  const countOf = (sql: string, ...params: string[]): number => {
+    const row = one(sql, ...params);
     return row === undefined ? 0 : num(row, 'n');
   };
 
@@ -809,6 +815,22 @@ export const openStore = (path: string): Store => {
       }
       checkInstant(updatedMs, 'a map change instant');
       run('UPDATE user_maps SET active_version = ?, pending_version = ?, updated_ms = ? WHERE id = ?', active, pending, updatedMs, mapId);
+    },
+    userMapRunning(mapId: string): number {
+      if (typeof mapId !== 'string' || !USER_MAP_ID.test(mapId)) throw new RangeError('a user map id is u- and 26 characters of a-z and 0-9');
+      return countOf(RUNNING_ON_MAP, mapId);
+    },
+    pendingUserMaps(): string[] {
+      return all('SELECT id FROM user_maps WHERE pending_version IS NOT NULL AND deleted_ms IS NULL ORDER BY id').map((r) => str(r, 'id'));
+    },
+    settleUserMap(mapId: string, nowMs: number): boolean {
+      requireTransaction();
+      if (!USER_MAP_ID.test(mapId)) throw invalid('a user map id is u- and 26 characters of a-z and 0-9');
+      checkInstant(nowMs, 'a promotion instant');
+      if (one('SELECT 1 AS found FROM user_maps WHERE id = ? AND pending_version IS NOT NULL AND deleted_ms IS NULL', mapId) === undefined) return false;
+      if (countOf(RUNNING_ON_MAP, mapId) > 0) return false;
+      run('UPDATE user_maps SET active_version = pending_version, pending_version = NULL, updated_ms = ? WHERE id = ?', nowMs, mapId);
+      return true;
     },
     markMapDeleted(mapId: string, nowMs: number): boolean {
       requireTransaction();
