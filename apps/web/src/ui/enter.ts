@@ -13,6 +13,8 @@ export interface EnterActions {
   start(): void;
   /** The dedicated match creation screen (spec 046 FR-795). */
   create(): void;
+  /** The browser map importer wizard (spec 052 FR-957), lazy-loaded so first load stays free of the importer. */
+  importMap?: (mapId?: string) => void | Promise<void>;
   message(text: string): void;
   /** Spec 038: the bot's screenshot mode; no request: the address is not a valid capture address. */
   capture(request: CaptureRequest | undefined): void;
@@ -23,6 +25,10 @@ export async function enter(search: string, dev: boolean, actions: EnterActions)
   if (choice.kind === 'capture') return actions.capture(choice.request);
   if (choice.kind === 'live') return actions.live(choice.matchId, choice.spectate === true);
   if (choice.kind === 'create') return actions.create();
+  if (choice.kind === 'import') {
+    await actions.importMap?.(choice.mapId);
+    return;
+  }
   if (choice.kind === 'start') return actions.start();
   if (choice.kind === 'debug') {
     if (actions.debug !== undefined) await actions.debug();

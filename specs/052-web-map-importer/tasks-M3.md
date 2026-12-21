@@ -27,7 +27,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - Done when: every curation it builds passes `checkCuration`, and duplicate territory names are accepted.
   - Run: `web/{play-net,account-net,play-forms,colors}`, `map/{importer-curation,importer-curation-stage,importer-grouping}`.
   - Regression: credentials are sent only on account calls and the signed-in join.
-- [ ] **T3.5 Import form.** `medium-ui`. FR-957, FR-958. Desktop and phone; advanced settings folded.
+- [x] **T3.5 Import form.** `medium-ui`. FR-957, FR-958. Desktop and phone; advanced settings folded.
   - Run: `web/{play-shell,navigation,address}`, **[hand]** `web/{strings-language,live-scans}`. Regression: existing addresses open the same screens.
 - [ ] **T3.6 Prepare step.** `medium-ui`. FR-959, FR-960
   - Territory list with search and bulk assignment, factions, colours with automatic choice, 2-D preview, sea seeds (DU3; look and behaviour approved in `mockups/sea-zones.html`).

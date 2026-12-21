@@ -1,5 +1,6 @@
 // The page address of the live viewer (FR-306, D31). Pure: the build kind, the applied round N, the image and the
 // viewport are parameters. The live scene never reads, shows or writes anything that chooses a match's rounds.
+import { isUserMapId } from '@mbrg/protocol';
 import { clampCamera, type Camera, type ImageSize, type Viewport } from './camera';
 import { readCaptureAddress } from './capture';
 import type { CaptureRequest } from './capture';
@@ -17,6 +18,8 @@ export type SceneChoice =
   | { kind: 'start' }
   /** Dedicated match creation screen (spec 046 FR-795): `?create=1` or `?create`. */
   | { kind: 'create' }
+  /** Browser map importer wizard (spec 052 FR-957): `?import=1` or `?import=<userMapId>` for re-import. */
+  | { kind: 'import'; mapId?: string }
   /** Spec 038: the screenshot mode of the bot; `request` is absent when the address is not a valid capture address. */
   | { kind: 'capture'; request: CaptureRequest | undefined }
   | { kind: 'message'; error: SceneMessage };
@@ -45,6 +48,10 @@ export function chooseScene(search: string, dev: boolean): SceneChoice {
     return spectate.length === 1 && spectate[0] === '1' ? { kind: 'live', matchId: id, spectate: true } : { kind: 'live', matchId: id };
   }
   if (params.has('create') && !params.has('seed')) return { kind: 'create' };
+  if (params.has('import') && !params.has('seed')) {
+    const raw = params.get('import') ?? '';
+    return isUserMapId(raw) ? { kind: 'import', mapId: raw } : { kind: 'import' };
+  }
   if (params.has('start') && !params.has('seed')) return { kind: 'start' };
   if (params.has('seed')) return dev ? { kind: 'debug' } : { kind: 'message', error: 'need-match' };
   return { kind: 'start' };

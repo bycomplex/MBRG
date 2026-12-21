@@ -11,6 +11,7 @@ void enter(window.location.search, import.meta.env.DEV, {
   live: startMatchEntry,
   start: showStart,
   create: showCreate,
+  importMap: (mapId) => import('./import-main').then((m) => m.showImport(mapId)),
   message: showMessage,
   capture: startCapture,
 });
