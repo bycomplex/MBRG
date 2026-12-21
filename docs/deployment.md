@@ -121,13 +121,16 @@ start (`invalid settings: <names>`). Turning it on or off is an env change and a
 ## Private maps: users' own maps (spec 052)
 
 Optional and **off by default**. With it on, a signed-in account can upload a map package (made in the browser) and keep it
-private: stored on the server volume, validated off the main loop, never listed in `/maps`. Milestone 1 adds the server side
-only (routes and storage); nothing in the viewer or the bot uses it yet. Off, every reply is byte-identical to before.
+private: stored on the server volume, validated off the main loop, never listed in `/maps`. Milestone 1 added the storage;
+milestone 2 adds matches on those maps, reachable only by their link, and the viewer reads them. Creating maps in the browser
+comes in milestone 3. Off, nothing new can be created and predefined maps behave as before.
 
 **On or off.** `MBRG_USER_MAPS=1` turns it on; absent, empty or `0` is off. On needs sign-in on (the four `MBRG_DISCORD_*` /
 `MBRG_VIEWER_ORIGIN` variables) and a folder; otherwise the server refuses to start (`invalid settings: MBRG_USER_MAPS`). Off:
-the four `/account/maps` routes answer `unknown-path` like any invented path and `GET /config` is unchanged; on: `/config` gains
-`"userMaps":true`. An env change and a restart; nothing else. The switch gates new uploads only.
+the `/account/maps` routes (upload, list, delete, files, new version, discard, create a match) answer `unknown-path` like any
+invented path and `GET /config` is unchanged; on: `/config` gains `"userMaps":true`. An env change and a restart; nothing else.
+The switch gates new maps, uploads and matches only: `GET /matches/:id/map` (and `/map/:file`, `private, no-store`) stays, private
+matches already created keep running, and while the user-maps folder exists the hourly sweeps keep honouring deletions.
 
 | Variable | Meaning | Default |
 |---|---|---|
