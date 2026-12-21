@@ -37,7 +37,7 @@ One store function, `settleUserMap(mapId)`, promotes when no bound match is in l
   - Done when: promotion is proven for finished, halted and expired, by clock step, host advance and start; kill tests before and after each commit.
   - Run: `server/{service-steps,service-halting,service-restart,core-lobby}`, **[hand]** `server/{service-durability,service-faults,service-seam,stream-restart}`.
   - Regression: the order of writes per transaction of matches on predefined maps is unchanged.
-- [ ] **T2.6 🔒 Account deletion and retention.** `medium-core`. NFR-286, FR-971
+- [x] **T2.6 🔒 Account deletion and retention.** `medium-core`. NFR-286, FR-971
   - Done when: unreferenced versions go, referenced ones stay without an owner, and a purged expired lobby frees its version.
   - Run: `server/{http-accounts,store-accounts,http-profile}`, **[hand]** `server/service-db-secrecy`.
   - Regression: deleting an account without maps does the same writes as today.

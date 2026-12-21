@@ -85,9 +85,11 @@ const start = async (): Promise<void> => {
     log,
     ...(signIn === undefined ? {} : { discord: createDiscordOAuth({ clientId: signIn.clientId, clientSecret: signIn.clientSecret, redirectUri: signIn.redirectUri }) }),
   });
-  // Spec 052: uploads and the private-map routes exist only while the switch is on; off, nothing below is built or logged.
+  // Spec 052: uploads and the private-map routes exist only while the switch is on; off and never used, nothing below is built.
+  // Off but used before, the private-map service still runs for its sweeps (deleted accounts, purged matches); no route exists.
+  const manages = caps !== undefined && volume !== undefined && (caps.enabled || volume.used());
   const validator =
-    caps?.enabled === true
+    manages
       ? createPackageValidator({
           heapMb: caps.validatorHeapMb,
           timeoutMs: caps.validatorTimeoutSeconds * 1000,
@@ -95,7 +97,7 @@ const start = async (): Promise<void> => {
           onEvent: (event) => log({ event: 'validator', what: event.slice('validator-'.length) as 'busy' | 'timeout' | 'out-of-memory' | 'crashed' }),
         })
       : undefined;
-  const userMaps = caps !== undefined && volume !== undefined && validator !== undefined ? createUserMapService({ store, clock, settings: caps, volume, validator, log }) : undefined;
+  const userMaps = manages && validator !== undefined ? createUserMapService({ store, clock, settings: caps, volume, validator, log }) : undefined;
   const server = createServer({ service, settings, clock, log, streams, accounts, ...(userMaps === undefined ? {} : { userMaps }) });
   // The shutdown closes the service once; the private maps stop with it (the sweep timer, the child that may be running).
   const closing = {

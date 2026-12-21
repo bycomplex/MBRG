@@ -123,3 +123,10 @@
 - Doubt: a version number is max + 1 of the stored versions, so discarding the newest pending edit gives its number to the next upload (no column keeps a counter; the version id is never reused).
 - Untested: two re-imports of one map from two accounts' sessions at once (one upload per account is enforced).
 - Next: T2.6 account deletion and retention.
+
+## 2026-12-21 — M2 T2.6 Account deletion and retention
+- Branch `feat/052-m2-private-matches`. The M1 orphan sweep and unreferenced-version purge already hold NFR-286 once matches bind versions; account deletion itself writes what it wrote before. Added: `settleUserMap` never promotes a map with no owner (the pending edit is discarded by the sweep), and with the switch off but a user-maps folder present, `main.ts` still runs the hourly sweeps (no route exists), so deletions and purged lobbies are honoured after a switch-off.
+- Decision: files go with the next sweep (at most an hour), not inside the deletion request, as in M1.
+- Tests: new `server/private-map-retention` (4: deletion with a spare map, a finished match, a running one and a pending edit; purged expired lobby; main.ts sweeps off/never used and off/used). Ran the task's list, `private-map-edits`, `http-user-maps`, `store-upgrade-v8`, `server-main`, the scans and typecheck: green.
+- Untested: the sweep on a real volume after a switch-off.
+- Next: T2.7 viewer reads by match link.

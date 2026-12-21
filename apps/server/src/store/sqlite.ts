@@ -827,7 +827,7 @@ export const openStore = (path: string): Store => {
       requireTransaction();
       if (!USER_MAP_ID.test(mapId)) throw invalid('a user map id is u- and 26 characters of a-z and 0-9');
       checkInstant(nowMs, 'a promotion instant');
-      if (one('SELECT 1 AS found FROM user_maps WHERE id = ? AND pending_version IS NOT NULL AND deleted_ms IS NULL', mapId) === undefined) return false;
+      if (one('SELECT 1 AS found FROM user_maps WHERE id = ? AND pending_version IS NOT NULL AND deleted_ms IS NULL AND owner IS NOT NULL', mapId) === undefined) return false;
       if (countOf(RUNNING_ON_MAP, mapId) > 0) return false;
       run('UPDATE user_maps SET active_version = pending_version, pending_version = NULL, updated_ms = ? WHERE id = ?', nowMs, mapId);
       return true;
