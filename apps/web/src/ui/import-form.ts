@@ -112,7 +112,15 @@ export function mountImportForm(parent: HTMLElement, deps: ImportFormDeps): void
   const colNameSelect = h('select', 'import-select', colNameField) as HTMLSelectElement;
   colNameSelect.id = 'import-col-name';
   colNameSelect.addEventListener('change', () => {
-    state = { ...state, columns: { ...state.columns, name: colNameSelect.value === '' ? [] : [colNameSelect.value] } };
+    const nextName = colNameSelect.value === '' ? [] : [colNameSelect.value];
+    const isOnePerUnit = state.factionBy?.property === state.columns.key;
+    state = {
+      ...state,
+      columns: { ...state.columns, name: nextName },
+      ...(isOnePerUnit && state.columns.key !== ''
+        ? { factionBy: { property: state.columns.key, ...(nextName[0] !== undefined ? { nameProperty: nextName[0] } : {}) } }
+        : {}),
+    };
     syncButtons();
   });
 
@@ -123,7 +131,16 @@ export function mountImportForm(parent: HTMLElement, deps: ImportFormDeps): void
   const colKeySelect = h('select', 'import-select', colKeyField) as HTMLSelectElement;
   colKeySelect.id = 'import-col-key';
   colKeySelect.addEventListener('change', () => {
-    state = { ...state, columns: { ...state.columns, key: colKeySelect.value } };
+    const prevKey = state.columns.key;
+    const nextKey = colKeySelect.value;
+    const isOnePerUnit = state.factionBy?.property === prevKey;
+    state = {
+      ...state,
+      columns: { ...state.columns, key: nextKey },
+      ...(isOnePerUnit && nextKey !== ''
+        ? { factionBy: { property: nextKey, ...(state.columns.name[0] !== undefined ? { nameProperty: state.columns.name[0] } : {}) } }
+        : {}),
+    };
     syncButtons();
   });
 
@@ -137,8 +154,18 @@ export function mountImportForm(parent: HTMLElement, deps: ImportFormDeps): void
   groupSelect.addEventListener('change', () => {
     const val = groupSelect.value;
     if (val === '') {
-      const { factionBy: _, ...rest } = state;
-      state = rest;
+      if (state.columns.key !== '') {
+        state = {
+          ...state,
+          factionBy: {
+            property: state.columns.key,
+            ...(state.columns.name[0] !== undefined ? { nameProperty: state.columns.name[0] } : {}),
+          },
+        };
+      } else {
+        const { factionBy: _, ...rest } = state;
+        state = rest;
+      }
     } else {
       state = { ...state, factionBy: { property: val } };
     }
@@ -395,7 +422,8 @@ export function mountImportForm(parent: HTMLElement, deps: ImportFormDeps): void
         opt.textContent = fillTemplate(STRINGS.importGroupByColumn, { name: prop.name, count: prop.distinctValues });
       }
     }
-    groupSelect.value = state.factionBy?.property ?? '';
+    const grpProp = state.factionBy?.property ?? '';
+    groupSelect.value = grpProp === state.columns.key ? '' : grpProp;
     groupSelect.disabled = summary === undefined;
 
     const noTerrOpt = h('option', '', terrBySelect) as HTMLOptionElement;

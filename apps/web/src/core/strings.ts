@@ -491,7 +491,7 @@ export const STRINGS = {
   importColHeadSamples: 'Ejemplos',
   importColUniqueCount: '{text} · {count} únicos',
   importLoadDraft: 'Cargar borrador guardado',
-  importDraftLoaded: 'Borrador cargado. Selecciona el archivo GeoJSON correspondiente si aún no lo has cargado.',
+  importDraftLoaded: 'Borrador cargado. Elige el archivo GeoJSON correspondiente si falta.',
   importDraftFailed: 'No se ha podido leer el borrador guardado. Comprueba que sea un archivo de configuración válido.',
   importNextPrepare: 'Preparar mapa',
   importPreparing: 'Preparando mapa…',
@@ -513,7 +513,7 @@ export const STRINGS = {
   // Prepare step (spec 052 M3, FR-959, FR-960).
   prepBackOptions: 'Opciones',
   prepStats: '{count} territorios · {total} facciones · {value} puntos de mar',
-  prepHoverHint: 'Toca un territorio en el mapa para seleccionarlo.',
+  prepHoverHint: 'Sin territorio bajo el puntero.',
   prepTabTerritories: 'Territorios ({count})',
   prepTabFactions: 'Facciones ({count})',
   prepTabSeas: 'Mares ({count})',

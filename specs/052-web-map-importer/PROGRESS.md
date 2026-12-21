@@ -220,3 +220,12 @@
 - Tests: `npm run typecheck` and `web/libraries` (green; zero new dependencies added).
 - Untested: Firefox hand run (left for the user).
 - Next: T3.10 `unslop-ui` final pass, E2E test (import, upload, play to end, re-import while running, promotion), screenshots at 1280 px & 390 px (including before/after Start & Create Match with `userMaps` switch off), and open PR into `main`.
+
+## 2026-12-22 — M3 T3.10 End-to-end, unslop-ui pass, screenshots and PR
+- Branch `feat/052-m3-ui`.
+- `unslop-ui` final pass: tightened `importDraftLoaded` and replaced botsplaining `prepHoverHint` with neutral state (`Sin territorio bajo el puntero.`); verified zero eyebrows, fake badges, arrows, em dashes, or edge stripes across all M3 UI screens.
+- E2E fix & test: added `apps/server/test/private-map-m3-e2e.test.ts` running the full M3 loop (browser `runJob` inspect/prepare/convert -> `PlayNet.uploadOwnMap` -> `createOnOwnMap` + join + start + headless `startViewer` -> re-import while running via `uploadOwnMapVersion` returning `pending: { version: 2, runningMatches: 1 }` and blocking new matches with `map-edit-pending` -> advance to `finished` -> verify automatic promotion to v2). The E2E caught and fixed `suggestImportState` / `groupSelect` leaving `factionBy` unset in "Una facción por zona" mode (now sets `{ property: key, nameProperty: name }`).
+- Screenshots at 1280 px and 390 px saved in `.claude/review/052-m3-ui/` (Start & Create Match with `userMaps` switch off, Create Match with own maps, Mis mapas + delete dialog, Import Form, Prepare, Convert Preview).
+- Tests: `npm run typecheck`, `server/private-map-m3-e2e` (1), `server/viewer-live` (7), `web/{strings-language,import-form-ui,importer-bundle}`: green.
+- Untested: Firefox hand run (T3.9); live Discord OAuth + Coolify deploy check (with switch off, then on).
+- Next: review and CI on PR into `main` (`feat(web): web map importer and own maps UI (spec 052 M3)`).

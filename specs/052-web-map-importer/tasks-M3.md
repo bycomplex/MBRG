@@ -43,7 +43,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - `apps/web/scripts/import-perf.ts` with the bot's `puppeteer-core` and Chrome; plus one import in Firefox by hand.
   - Done when: median <= 15 s and longest main-thread task <= 100 ms, or the numbers go to the user before the merge.
   - Run: **[hand]** `web/libraries`. Regression: none.
-- [ ] **T3.10 End-to-end and visual review.** `medium-ui`
+- [x] **T3.10 End-to-end and visual review.** `medium-ui`
   - One test: import, upload, play to the end, re-import while running, promotion. Screenshots at 1280 and 390 px.
   - Run: that test, **[hand]** `server/viewer-live`. Regression: the start and Create Match screens before/after with the switch off.
 

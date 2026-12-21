@@ -56,6 +56,7 @@ export function suggestImportState(fileName: string, summary: SourceSummary, exi
 
   state.columns.key = keyProp.name;
   state.columns.name = [nameProp.name];
+  state.factionBy = { property: keyProp.name, nameProperty: nameProp.name };
   return state;
 }
 
