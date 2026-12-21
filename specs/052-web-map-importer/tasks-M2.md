@@ -46,7 +46,7 @@ One store function, `settleUserMap(mapId)`, promotes when no bound match is in l
   - Done when: a private match opens from its link signed out, in lobby, live, finished and capture mode; no `u-…` id is ever shown.
   - Run: `web/{live-net-flags,live-runner,capture-load,capture-flags,map-thumbnail,profile-view,profile-modal,play-view,spec-046-ui}`, **[hand]** `web/{live-net,anti-spoiler,live-scans,purity,strings-language,build-output}`, `server/{viewer-live,viewer-live-child}`.
   - Regression: a predefined match makes exactly the same requests, in the same order (NFR-289).
-- [ ] **T2.8 Bot regression and secrecy sweep.** `medium-general`
+- [x] **T2.8 Bot regression and secrecy sweep.** `medium-general`
   - Run: `bot/{bot-flow,bot-create-client-only,bot-flow-history,bot-flow-ranking}`, **[hand]** `bot/{bot-flow-large-map,bot-scans}`, `server/server-log-scan`.
   - Regression: bot creation, history, ranking and captures against a server that also holds private matches show none of them.
 

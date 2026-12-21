@@ -137,3 +137,9 @@
 - Visual: join, lobby, live, finished and capture of a private match, desktop and mobile, in `.claude/review/052-t27/`, against a local server with fake sign-in; no id on screen. No existing screen changes.
 - Untested: a real phone; the private profile row in a browser (covered in the fake DOM).
 - Next: T2.8 bot regression and secrecy sweep.
+
+## 2026-12-21 — M2 T2.8 Bot regression and secrecy sweep
+- Branch `feat/052-m2-private-matches`. No source change (`apps/bot/src` untouched). New `server/private-match-bot` (2): the bot's own client creates, plays and reads its match beside a finished and a running private match, and its catalogue, history, ranking, leaderboard and map reads show none; the log over the private routes (with a lost file) holds no map or version id, map name, account id, token or volume path.
+- Tests: the new file, `private-match-exclusions`, `server-log-scan`, `bot/{bot-flow,bot-create-client-only,bot-flow-history,bot-flow-ranking,bot-flow-large-map,bot-scans}` and typecheck: green.
+- Untested: the real bot in Discord. Deploy check pending (switch still off): one Discord match end to end with its round image; a match started before the deploy continues.
+- Next: PR and CI; then M3 (web wizard).
