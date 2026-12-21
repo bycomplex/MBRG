@@ -95,6 +95,17 @@ export function joinKeys(source: string, matchId: string, limits: Limits): Limit
 export const signInKeys = (kind: 'start' | 'return', source: string, limits: Limits): LimitKey[] => [{ key: `signin-${kind}:${source}`, limit: limits.signIn }];
 export const accountDeleteKeys = (source: string, limits: Limits): LimitKey[] => [{ key: `account-delete:${source}`, limit: limits.account }];
 
+/**
+ * Spec 052 FR-965: the keys of a package upload, per account and per source, `perMinute` each (rejected uploads use no daily
+ * quota, so this bounds abuse). The Discord id is only ever a key held in memory for a minute.
+ */
+export const uploadKeys = (discordId: string, source: string, perMinute: number): LimitKey[] => [
+  { key: `upload-account:${discordId}`, limit: perMinute },
+  { key: `upload-source:${source}`, limit: perMinute },
+];
+/** Spec 052: deleting a map is a command like deleting an account, limited per source. */
+export const mapDeleteKeys = (source: string, limits: Limits): LimitKey[] => [{ key: `map-delete:${source}`, limit: limits.account }];
+
 /** The key of the per-player limit of a match (a NUL separates the two parts: neither can hold one). */
 export const playerKey = (matchId: string, playerId: string): string => `player:${matchId}\u0000${playerId}`;
 

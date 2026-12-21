@@ -834,6 +834,9 @@ export const openStore = (path: string): Store => {
     deletedMapsWithoutVersions(): string[] {
       return all('SELECT m.id AS id FROM user_maps m WHERE m.deleted_ms IS NOT NULL AND NOT EXISTS (SELECT 1 FROM user_map_versions v WHERE v.map_id = m.id) ORDER BY m.id').map((r) => str(r, 'id'));
     },
+    orphanUserMaps(): string[] {
+      return all('SELECT id FROM user_maps WHERE owner IS NULL AND deleted_ms IS NULL ORDER BY id').map((r) => str(r, 'id'));
+    },
     ownerVersionBytes(owner: string): number {
       if (typeof owner !== 'string' || !SNOWFLAKE.test(owner)) throw new RangeError('a map owner is a Discord id (17 to 20 digits)');
       const row = one(

@@ -19,5 +19,7 @@ export function publicConfigOf(settings: Settings): PublicConfig {
     maxPlayers: settings.maxPlayers,
     enabled: rules.maps.length > 0,
     signIn: settings.accounts.signIn !== undefined,
+    // Spec 052 FR-954: present only while the switch is on; absent, the config is byte for byte what it was.
+    ...(settings.userMaps?.enabled === true ? { userMaps: true as const } : {}),
   };
 }

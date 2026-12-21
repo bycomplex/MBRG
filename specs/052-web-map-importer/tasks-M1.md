@@ -47,7 +47,7 @@ Measured here (Ryzen 3 3100, Node 24, repo decoder and checks), one child proces
   - Done when: a slow, cut or oversized body and each refusal (signed out, wrong origin, quota, slot) leave no staging file and close the connection.
   - Run: `server/{http-body,http-body-wire,http-body-member,http-limits,http-client-error,http-accounts,http-account-secrecy}`, **[hand]** `server/{http-pipeline,server-settings,http-purity}`.
   - Regression: a slow **normal** body still gets 408 at 30 s; 4,097 bytes is still `too-large`; headers still time out at 10 s.
-- [ ] **T1.7 🔒 User-map service and routes.** FR-952–954, FR-966–969, FR-974
+- [x] **T1.7 🔒 User-map service and routes.** FR-952–954, FR-966–969, FR-974
   - Create, list, read files and delete, with quotas, sweeps and closed log events.
   - Done when: quota is charged only on success; a kill between rename and commit is cleaned at the next start; another account and an unknown map get the same bytes back.
   - Run: `server/{http-accounts,http-profile,http-status,store-accounts}`, **[hand]** `server/{server-log-scan,http-maps,maps-flags}`.

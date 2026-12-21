@@ -14,7 +14,14 @@ import type { AccountService } from '../../src/service/accounts';
 import type { DiscordOAuth } from '../../src/service/discord';
 import type { MatchService } from '../../src/service/matches';
 import { DEFAULT_LIMITS } from '../../src/service/settings';
-import type { AccountSettings, Limits, ServerSettings } from '../../src/service/settings';
+import { DEFAULT_USER_MAPS } from '../../src/service/settings';
+import type { AccountSettings, Limits, ServerSettings, UserMapsSettings } from '../../src/service/settings';
+import type { PackageValidator } from '../../src/service/package-validator';
+import { createUserMapService } from '../../src/service/user-maps';
+import type { UserMapService } from '../../src/service/user-maps';
+import { createUserMapVolume } from '../../src/service/user-map-files';
+import type { UserMapVolume } from '../../src/service/user-map-files';
+import type { RandomBytes } from '../../src/secret';
 import { withFaults } from '../../src/store/faults';
 import type { FaultPlan } from '../../src/store/faults';
 import { openStore } from '../../src/store/sqlite';
@@ -36,7 +43,7 @@ export const PLANTED = 'planted-secret-value-7f3a9c';
 
 export interface ServerHarnessOptions {
   /** The route table: given the real service, the settings and the account service (default: `testRoutes`). */
-  readonly routes?: (service: MatchService, settings: ServerSettings, accounts: AccountService) => readonly Route[];
+  readonly routes?: (service: MatchService, settings: ServerSettings, accounts: AccountService, userMaps?: UserMapService) => readonly Route[];
   /** Spec 048: account settings (default: sign-in off, 30-day sessions, no admin). */
   readonly accounts?: Partial<AccountSettings>;
   /** The Discord port of the account service (default: none, so no sign-in can complete). */
@@ -62,6 +69,11 @@ export interface ServerHarnessOptions {
   readonly onLog?: (event: LogEvent) => void;
   /** Spec 052: the body and upload timers of the pipeline (default 30 s and 60 s); a test of a timer shortens them. */
   readonly timeouts?: { readonly body?: number; readonly upload?: number };
+  /**
+   * Spec 052: private maps ON. The service is built over the harness store and clock, with the given volume folder and validator
+   * (a fake or the real child); `caps` change the settings' defaults. Omitted: the switch is off and no user-map service exists.
+   */
+  readonly userMaps?: { readonly directory: string; readonly validator: PackageValidator; readonly caps?: Partial<UserMapsSettings>; readonly random?: RandomBytes; readonly wrapVolume?: (volume: UserMapVolume) => UserMapVolume };
 }
 
 export interface ServerHarness {
@@ -75,6 +87,9 @@ export interface ServerHarness {
   /** The event stream hub of the server and the fake scheduler that drives its heartbeat. */
   readonly streams: StreamHub;
   readonly scheduler: FakeScheduler;
+  /** Spec 052: the private-map service and its volume, when the switch is on. */
+  readonly userMaps: UserMapService | undefined;
+  readonly volume: UserMapVolume | undefined;
   /** Every event the server logged, in order. */
   readonly logs: LogEvent[];
   close(): Promise<void>;
@@ -182,7 +197,8 @@ export function testRoutes(service: MatchService, settings: ServerSettings): rea
 export async function startServer(options: ServerHarnessOptions = {}): Promise<ServerHarness> {
   const inner = options.faults === undefined ? openStore(':memory:') : withFaults(openStore(':memory:'), options.faults);
   const store = options.wrapStore === undefined ? inner : options.wrapStore(inner);
-  const base = serviceHarness({ ...(options.service ?? {}), ...(options.accounts === undefined ? {} : { accounts: options.accounts }), store });
+  const userMapsSettings: UserMapsSettings | undefined = options.userMaps === undefined ? undefined : { ...DEFAULT_USER_MAPS, enabled: true, directory: options.userMaps.directory, ...(options.userMaps.caps ?? {}) };
+  const base = serviceHarness({ ...(options.service ?? {}), ...(options.accounts === undefined ? {} : { accounts: options.accounts }), ...(userMapsSettings === undefined ? {} : { userMaps: userMapsSettings }), store });
   const service: MatchService = options.stub === undefined ? base.service : { ...base.service, ...options.stub };
   const settings: ServerSettings = {
     ...base.settings,
@@ -193,6 +209,7 @@ export async function startServer(options: ServerHarnessOptions = {}): Promise<S
     limits: { ...DEFAULT_LIMITS, ...(options.limits ?? {}) },
     trustedProxyHops: options.trustedProxyHops ?? 0,
     accounts: { signIn: undefined, sessionDays: 30, adminIds: [], ...(options.accounts ?? {}) },
+    ...(userMapsSettings === undefined ? {} : { userMaps: userMapsSettings }),
   };
   const logs: LogEvent[] = [];
   const log = (event: LogEvent): void => {
@@ -207,10 +224,17 @@ export async function startServer(options: ServerHarnessOptions = {}): Promise<S
     ...(options.accountRandom === undefined ? {} : { random: options.accountRandom }),
     log,
   });
-  const routes = (options.routes ?? testRoutes)(service, settings, accounts);
+  const plainVolume = options.userMaps === undefined ? undefined : createUserMapVolume(options.userMaps.directory);
+  const volume = plainVolume === undefined || options.userMaps?.wrapVolume === undefined ? plainVolume : options.userMaps.wrapVolume(plainVolume);
+  volume?.prepare();
+  const userMaps =
+    options.userMaps === undefined || volume === undefined || settings.userMaps === undefined
+      ? undefined
+      : createUserMapService({ store, clock: base.clock, settings: settings.userMaps, volume, validator: options.userMaps.validator, log, ...(options.userMaps.random === undefined ? {} : { random: options.userMaps.random }) });
+  const routes = (options.routes ?? testRoutes)(service, settings, accounts, userMaps);
   const scheduler = fakeScheduler(base.clock);
   const streams = createStreamHub({ service, scheduler, clock: base.clock });
-  const server = createServer({ service, settings, clock: base.clock, streams, accounts, log, routes, ...(options.timeouts === undefined ? {} : { timeouts: options.timeouts }) });
+  const server = createServer({ service, settings, clock: base.clock, streams, accounts, log, routes, ...(userMaps === undefined ? {} : { userMaps }), ...(options.timeouts === undefined ? {} : { timeouts: options.timeouts }) });
   const sockets = new Set<Socket>();
   server.on('connection', (socket: Socket) => {
     sockets.add(socket);
@@ -233,6 +257,8 @@ export async function startServer(options: ServerHarnessOptions = {}): Promise<S
     settings,
     streams,
     scheduler,
+    userMaps,
+    volume,
     logs,
     async close() {
       if (closed) return;

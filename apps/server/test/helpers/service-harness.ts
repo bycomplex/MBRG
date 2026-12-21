@@ -6,7 +6,7 @@ import { openStore } from '../../src/store/sqlite';
 import { createMapCatalog } from '../../src/service/maps';
 import { createMatchService } from '../../src/service/matches';
 import type { MatchService, ServiceOptions, TestSeedSource } from '../../src/service/matches';
-import type { Settings } from '../../src/service/settings';
+import type { Settings, UserMapsSettings } from '../../src/service/settings';
 import { fakeClock } from './fake-clock';
 import type { FakeClock } from './fake-clock';
 import { fakeRandom } from './fake-random';
@@ -30,6 +30,8 @@ export const creationBody = (requestId: string, extra: Record<string, unknown> =
 });
 
 export interface HarnessOptions {
+  /** Settings of the private-map feature (absent = the switch is off, as today). */
+  readonly userMaps?: UserMapsSettings;
   /** Map id -> package folder; defaults to `{ dev: maps/dev }`. */
   readonly folders?: Readonly<Record<string, string>>;
   readonly limit?: number;
@@ -74,7 +76,7 @@ export interface Harness {
 /** The service over an in-memory store, the fake clock and a recording fake random source. */
 export function serviceHarness(options: HarnessOptions = {}): Harness {
   const folders = options.folders ?? { dev: DEV_DIR.replace(/[\\/]$/, '') };
-  const settings: Settings = { operatorCredential: options.operator ?? OPERATOR, maps: folders, runningMatchLimit: options.limit ?? 20, databasePath: ':memory:', forcedPhaseSeconds: options.forcedPhaseSeconds ?? 5, maxPlayers: options.maxPlayers ?? 200, publicCreation: { ...OFF_PUBLIC, ...options.publicCreation }, accounts: { signIn: undefined, sessionDays: 30, adminIds: [], ...(options.accounts ?? {}) } };
+  const settings: Settings = { operatorCredential: options.operator ?? OPERATOR, maps: folders, runningMatchLimit: options.limit ?? 20, databasePath: ':memory:', forcedPhaseSeconds: options.forcedPhaseSeconds ?? 5, maxPlayers: options.maxPlayers ?? 200, publicCreation: { ...OFF_PUBLIC, ...options.publicCreation }, accounts: { signIn: undefined, sessionDays: 30, adminIds: [], ...(options.accounts ?? {}) }, ...(options.userMaps === undefined ? {} : { userMaps: options.userMaps }) };
   const clock = fakeClock(options.start ?? START_MS);
   const source = fakeRandom(options.seed ?? 1);
   const draws: Draw[] = [];

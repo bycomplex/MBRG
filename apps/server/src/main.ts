@@ -13,6 +13,9 @@ import { createMapCatalog } from './service/maps';
 import { createAccountService } from './service/accounts';
 import { createDiscordOAuth } from './service/discord';
 import { createMatchService } from './service/matches';
+import { createPackageValidator } from './service/package-validator';
+import { createUserMapService } from './service/user-maps';
+import { createUserMapVolume } from './service/user-map-files';
 import { createScheduler } from './service/scheduler';
 import { SHUTDOWN_GRACE_MS, readSettings } from './service/settings';
 import type { Store } from './store/store';
@@ -78,8 +81,29 @@ const start = async (): Promise<void> => {
     log,
     ...(signIn === undefined ? {} : { discord: createDiscordOAuth({ clientId: signIn.clientId, clientSecret: signIn.clientSecret, redirectUri: signIn.redirectUri }) }),
   });
-  const server = createServer({ service, settings, clock, log, streams, accounts });
-  const shutdown = createShutdown({ server, service, scheduler, clock, log, exit: exitFlushed, graceMs: SHUTDOWN_GRACE_MS, streams });
+  // Spec 052: the private maps exist only while the switch is on; off, nothing below is built and nothing is logged for it.
+  const caps = settings.userMaps;
+  const validator =
+    caps?.enabled === true
+      ? createPackageValidator({
+          heapMb: caps.validatorHeapMb,
+          timeoutMs: caps.validatorTimeoutSeconds * 1000,
+          queue: caps.validatorQueue,
+          onEvent: (event) => log({ event: 'validator', what: event.slice('validator-'.length) as 'busy' | 'timeout' | 'out-of-memory' | 'crashed' }),
+        })
+      : undefined;
+  const volume = caps?.enabled === true && caps.directory !== undefined ? createUserMapVolume(caps.directory) : undefined;
+  const userMaps = caps !== undefined && volume !== undefined && validator !== undefined ? createUserMapService({ store, clock, settings: caps, volume, validator, log }) : undefined;
+  const server = createServer({ service, settings, clock, log, streams, accounts, ...(userMaps === undefined ? {} : { userMaps }) });
+  // The shutdown closes the service once; the private maps stop with it (the sweep timer, the child that may be running).
+  const closing = {
+    close(): void {
+      userMaps?.close();
+      void validator?.close();
+      service.close();
+    },
+  };
+  const shutdown = createShutdown({ server, service: closing, scheduler, clock, log, exit: exitFlushed, graceMs: SHUTDOWN_GRACE_MS, streams });
   wireProcess(process, shutdown, log);
   server.on('error', (error) => {
     if (server.listening) {
@@ -94,6 +118,10 @@ const start = async (): Promise<void> => {
     log(startReportEvent(service.start()));
     if (signIn === undefined) log({ event: 'sign-in-off' });
     accounts.startPurge();
+    if (volume !== undefined) {
+      volume.prepare();
+      userMaps?.startSweeps(scheduler);
+    }
   } catch (error) {
     log({ event: 'fatal', source: 'start', error: describeError(error) });
     shutdown.begin('fatal', 1);

@@ -97,6 +97,7 @@ export const withFaults = (store: Store, plan: FaultPlan): Store => {
     deleteUserMap: (mapId) => (write(), store.deleteUserMap(mapId)),
     unreferencedVersions: () => store.unreferencedVersions(),
     deletedMapsWithoutVersions: () => store.deletedMapsWithoutVersions(),
+    orphanUserMaps: () => store.orphanUserMaps(),
     ownerVersionBytes: (owner) => store.ownerVersionBytes(owner),
     allVersionBytes: () => store.allVersionBytes(),
     insertUpload: (owner, acceptedMs) => (write(), store.insertUpload(owner, acceptedMs)),

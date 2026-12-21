@@ -359,6 +359,8 @@ export interface Store {
   unreferencedVersions(): StoredMapVersion[];
   /** Maps deleted by their owner that have no version row left: the sweep may delete them. */
   deletedMapsWithoutVersions(): string[];
+  /** Live maps whose account was deleted (owner NULL): nobody can list or open them, so the sweep deletes them like a deleted map. */
+  orphanUserMaps(): string[];
   /** Bytes of the active and pending versions of the live maps of an owner (what the account quota counts, FR-965). */
   ownerVersionBytes(owner: string): number;
   /** Bytes of every stored version row, referenced by a match or not (what the global cap counts, FR-965). */

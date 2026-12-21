@@ -83,3 +83,42 @@ export function frameOf(pkg: Pick<GridPackage, 'map' | 'ids' | 'presentation'>, 
 }
 
 export { bytesOf };
+
+// ---- a validator for the HTTP tests: the very code of the child, run in this process (fast), with hooks for the odd cases ----
+import type { PackageValidator, ValidationJob, ValidationOutcome } from '../../src/service/package-validator';
+import { runJob } from '../../src/service/validator-child';
+
+export interface InProcessValidator extends PackageValidator {
+  /** Jobs seen, in order. */
+  readonly jobs: ValidationJob[];
+  /** What the next jobs answer instead of validating (consumed in order). */
+  readonly answers: ValidationOutcome[];
+  /** When set, a job waits for it before it answers (to hold an upload in flight). */
+  gate: Promise<void> | undefined;
+  /** What `load()` reports. */
+  busy: boolean;
+}
+
+export function inProcessValidator(): InProcessValidator {
+  const self: InProcessValidator = {
+    jobs: [],
+    answers: [],
+    gate: undefined,
+    busy: false,
+    async validate(job) {
+      self.jobs.push(job);
+      if (self.gate !== undefined) await self.gate;
+      const forced = self.answers.shift();
+      if (forced !== undefined) return forced;
+      try {
+        const reply = await runJob(job);
+        return reply as ValidationOutcome;
+      } catch {
+        return { ok: false, kind: 'unavailable' };
+      }
+    },
+    load: () => (self.busy ? { running: 1, waiting: 4 } : { running: 0, waiting: 0 }),
+    close: async () => undefined,
+  };
+  return self;
+}

@@ -37,6 +37,8 @@ import {
   encodePlayerResults,
   encodePrediction,
   encodePublicConfig,
+  encodeOwnMap,
+  encodeOwnMapList,
   encodePublicMatch,
   encodeRankingPage,
   encodeRecord,
@@ -57,6 +59,7 @@ import type { Clock } from '../clock';
 import { SESSION_COOKIE, joinBodyOf } from '../core/auth';
 import { DISABLED_ACCOUNTS } from '../service/accounts';
 import type { AccountService } from '../service/accounts';
+import type { UserMapService } from '../service/user-maps';
 import { CREATION_PATH } from '../service/matches';
 import type { MatchService } from '../service/matches';
 import { isFlagFileName } from '../service/maps';
@@ -69,7 +72,7 @@ import { declaredLength, discardBody, readBody, readUpload, tooLargeByLength, un
 import type { UploadSink } from './body';
 import { credentialTable, hostIdentity, identify, playerIdentity, readBearer, requireClient, submitterOf } from './identity';
 import type { Identity } from './identity';
-import { accountDeleteKeys, createGauge, createKeys, createLimiter, joinKeys, limitKeys, playerKey, signInKeys, streamKeys } from './limits';
+import { accountDeleteKeys, createGauge, createKeys, createLimiter, joinKeys, limitKeys, mapDeleteKeys, playerKey, signInKeys, streamKeys, uploadKeys } from './limits';
 import type { RequestClass, StreamLease } from './limits';
 import { requestFailed } from './log';
 import type { FailureStage, LogSink } from './log';
@@ -93,12 +96,14 @@ export interface ServerOptions {
   readonly routes?: readonly Route[];
   /** Spec 048: the account service (sessions, sign-in flow). Omitted: sign-in is off and no cookie is read. */
   readonly accounts?: AccountService;
+  /** Spec 052: the private-map service; omitted (or the switch off): the routes of private maps do not exist. */
+  readonly userMaps?: UserMapService;
   /** Spec 052: how long a normal body and an upload may take. Omitted: 30 s and 60 s. The tests of the timers shorten them. */
   readonly timeouts?: { readonly body?: number; readonly upload?: number };
 }
 
 /** The option keys of `createServer`, pinned by a test: nothing here can name a seed or a seed source (FR-260). */
-export const SERVER_OPTION_KEYS = ['accounts', 'clock', 'log', 'routes', 'service', 'settings', 'streams', 'timeouts'] as const satisfies readonly (keyof ServerOptions)[];
+export const SERVER_OPTION_KEYS = ['accounts', 'clock', 'log', 'routes', 'service', 'settings', 'streams', 'timeouts', 'userMaps'] as const satisfies readonly (keyof ServerOptions)[];
 type UnlistedOptionKey = Exclude<keyof ServerOptions, (typeof SERVER_OPTION_KEYS)[number]>;
 const ALL_OPTION_KEYS_LISTED: [UnlistedOptionKey] extends [never] ? true : false = true;
 void ALL_OPTION_KEYS_LISTED;
@@ -233,7 +238,84 @@ const readConfirm = (body: unknown): ErrorReply | undefined => {
 const redirectOf = (outcome: { readonly ok: true; readonly reply: { readonly location: string; readonly cookies: readonly string[] } } | { readonly ok: false; readonly error: ErrorReply }): Reply =>
   outcome.ok ? { kind: 'redirect', location: outcome.reply.location, cookies: outcome.reply.cookies } : { kind: 'error', error: outcome.error };
 
-export const productionRoutes = (service: MatchService, settings: ServerSettings, accounts: AccountService = DISABLED_ACCOUNTS): readonly Route[] => [
+/** The content type of each file of a private map (the same three as the predefined maps). */
+const OWN_FILE_TYPES: Readonly<Record<string, string>> = Object.freeze({ 'map.json': 'application/json', 'presentation.json': 'application/json', 'ids.png': 'image/png' });
+
+/**
+ * Spec 052 (FR-952 to FR-954, FR-963, FR-967): the routes of the private maps of a signed-in account. Added to the table only
+ * while the switch is on: with it off these paths are `unknown-path`, as they were before this spec. Every one needs the session
+ * (`unauthorized` without it) and, like every write that carries the session cookie, the viewer's origin.
+ *   POST /account/maps                        upload a package: a new private map (201, the map)
+ *   GET  /account/maps                        the owner's maps
+ *   GET  /account/maps/:mapId/files/:file     one file of the active version (`Cache-Control: private, no-store`)
+ *   POST /account/maps/:mapId/delete          delete the map
+ * Another account's map, a deleted one and an id that never existed all answer `unknown-map` with the same bytes.
+ */
+export const userMapRoutes = (settings: ServerSettings, userMaps: UserMapService): readonly Route[] => {
+  const caps = settings.userMaps;
+  if (caps === undefined) return [];
+  const signedIn = (ctx: RouteContext): ErrorReply | undefined => (ctx.sessionFailed ? errorReply('unavailable') : ctx.session === undefined ? errorReply('unauthorized') : undefined);
+  const outcomeOf = <T>(outcome: { readonly ok: true; readonly reply: T } | { readonly ok: false; readonly error: ErrorReply }, status: 200 | 201, encode: (reply: T) => string): Reply =>
+    outcome.ok ? { kind: 'success', status, body: encode(outcome.reply) } : { kind: 'error', error: outcome.error };
+  return [
+    {
+      method: 'POST',
+      path: '/account/maps',
+      body: 'upload',
+      maxUploadBytes: caps.uploadBytes,
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      playerLimit: (ctx) => (ctx.session === undefined ? undefined : uploadKeys(ctx.session.discordId, ctx.source, caps.uploadsPerMinute)),
+      openUpload: (ctx, declared) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : userMaps.open(ctx.session.discordId, declared)),
+      decide: async (ctx) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : outcomeOf(await userMaps.finish(ctx.upload, ctx.session.discordId), 201, encodeOwnMap)),
+    },
+    {
+      method: 'GET',
+      path: '/account/maps',
+      body: 'none',
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      decide: (ctx) => (ctx.session === undefined ? { kind: 'error', error: errorReply('unauthorized') } : outcomeOf(userMaps.list(ctx.session.discordId), 200, encodeOwnMapList)),
+    },
+    {
+      method: 'GET',
+      path: '/account/maps/:mapId/files/:file',
+      body: 'none',
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      decide: async (ctx) => {
+        if (ctx.session === undefined) return { kind: 'error', error: errorReply('unauthorized') };
+        const found = await userMaps.file(ctx.session.discordId, ctx.params.mapId as string, ctx.params.file as string);
+        if (!found.ok) return { kind: 'error', error: found.error };
+        return { kind: 'file', contentType: OWN_FILE_TYPES[found.reply.name] as string, body: found.reply.bytes, cacheControl: 'private, no-store' };
+      },
+    },
+    {
+      method: 'POST',
+      path: '/account/maps/:mapId/delete',
+      body: 'none',
+      signIn: true,
+      session: true,
+      checkQuery: noQuery,
+      authorize: signedIn,
+      playerLimit: (ctx) => mapDeleteKeys(ctx.source, settings.limits),
+      decide: async (ctx) => {
+        if (ctx.session === undefined) return { kind: 'error', error: errorReply('unauthorized') };
+        const done = await userMaps.remove(ctx.session.discordId, ctx.params.mapId as string);
+        return done.ok ? { kind: 'success', status: 200, body: '{"deleted":true}' } : { kind: 'error', error: done.error };
+      },
+    },
+  ];
+};
+
+export const productionRoutes = (service: MatchService, settings: ServerSettings, accounts: AccountService = DISABLED_ACCOUNTS, userMaps?: UserMapService): readonly Route[] => [
+  ...(userMaps === undefined || settings.userMaps?.enabled !== true ? [] : userMapRoutes(settings, userMaps)),
   {
     // Spec 048 FR-819: start a Discord sign-in. A GET (a link), so the browser is redirected; `return` is a path of the viewer.
     method: 'GET',
@@ -723,7 +805,7 @@ export function createServer(options: ServerOptions): Server {
   const timeouts = { body: options.timeouts?.body ?? BODY_TIMEOUT_MS, upload: options.timeouts?.upload ?? UPLOAD_TIMEOUT_MS };
   const accounts = options.accounts ?? DISABLED_ACCOUNTS;
   const viewerOrigin = settings.accounts.signIn?.viewerOrigin;
-  const router = createRouter(options.routes ?? productionRoutes(service, settings, accounts));
+  const router = createRouter(options.routes ?? productionRoutes(service, settings, accounts, options.userMaps));
   const table = credentialTable(settings);
   const limiter = createLimiter();
   const gauge = createGauge();
