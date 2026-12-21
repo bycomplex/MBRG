@@ -2,7 +2,7 @@
 Durable decisions, limits and lessons (tasks: `specs/<id>/PROGRESS.md`; live: `docs/board.md`; area: `docs/lessons/{web,bot,server,map}.md`). <= 4 KB.
 
 ## State
-Specs 001–049 in `specs/archive/`; 050 (flags) PR #126 awaiting approval (follow-up: `docs/board.md`). PRs against `main`.
+Specs 001–049 in `specs/archive/`; 050 (flags) merged (#126; follow-up: `docs/board.md`). PRs against `main`.
 Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api` + bot, 5 maps, IP allowlist): `docs/deployment.md`.
 Spec 052 (web importer): M1 live (switch off), M2 private matches in PR, M3-M4 pending. `MBRG_USER_MAPS` stays off until after M3 and the user's test.
 Next: viewer V3, painted-image importer, finished-match replay (`docs/board.md`).

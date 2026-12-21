@@ -38,8 +38,8 @@ describe('spec 018 leaves the existing wire and the simulation as they were', ()
         return table;
       },
     });
-    // 26 routes of specs 014..048 plus `GET /account/profile` (spec 049); spec 018 adds none of them.
-    expect(table).toHaveLength(27);
+    // 26 routes of specs 014..048 plus `GET /account/profile` (spec 049) and the two match-scoped map reads (spec 052); spec 018 adds none of them.
+    expect(table).toHaveLength(29);
     expect(table.map((r) => `${r.method} ${r.path}`)).toContain('GET /config');
   });
 });

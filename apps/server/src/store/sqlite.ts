@@ -178,18 +178,18 @@ const scopeText = (scope: MemoScope): string => {
 
 const timingText = (timing: Timing): string => JSON.stringify(timing);
 
-/**
- * The statements of the keyset reads (FR-279, FR-270, FR-300), exported so a test can scan their text. Keysets compare
- * row values strictly (`>`), in the order of the ORDER BY; texts compare by SQLite's BINARY order (byte order, equal to
- * the code unit order of protocol page.ts for the ASCII ids these lists hold). The match list selects the summary
- * columns only.
- */
 /** The matches in an open lobby or in progress on any version of a map: what a pending edit waits for. */
 const RUNNING_ON_MAP = `SELECT COUNT(*) AS n FROM user_map_versions v INDEXED BY user_map_versions_by_map
   JOIN match_map_versions b INDEXED BY match_map_versions_by_version ON b.version_id = v.id
   JOIN matches m ON m.id = b.match_id
   WHERE v.map_id = ? AND m.stage IN ('lobby', 'phase-1', 'phase-2', 'locked')`;
 
+/**
+ * The statements of the keyset reads (FR-279, FR-270, FR-300), exported so a test can scan their text. Keysets compare
+ * row values strictly (`>`), in the order of the ORDER BY; texts compare by SQLite's BINARY order (byte order, equal to
+ * the code unit order of protocol page.ts for the ASCII ids these lists hold). The match list selects the summary
+ * columns only.
+ */
 export const READ_SQL = {
   listMatches:
     'SELECT m.id, m.map_id, m.stage, m.n, m.t, m.created_ms, c.match_id IS NOT NULL AS client_only FROM matches m LEFT JOIN client_matches c ON c.match_id = m.id WHERE (m.created_ms, m.id) > (?, ?) AND NOT EXISTS (SELECT 1 FROM match_map_versions b WHERE b.match_id = m.id) ORDER BY m.created_ms, m.id LIMIT ?',

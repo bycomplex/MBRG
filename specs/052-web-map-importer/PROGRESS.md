@@ -143,3 +143,8 @@
 - Tests: the new file, `private-match-exclusions`, `server-log-scan`, `bot/{bot-flow,bot-create-client-only,bot-flow-history,bot-flow-ranking,bot-flow-large-map,bot-scans}` and typecheck: green.
 - Untested: the real bot in Discord. Deploy check pending (switch still off): one Discord match end to end with its round image; a match started before the deploy continues.
 - Next: PR and CI; then M3 (web wizard).
+
+## 2026-12-21 — M2 review fixes (PR #135)
+- Branch `feat/052-m2-private-matches`. `readUploadHeader` (and `encodeUpload`) return the composed (NFC) map name: a decomposed one was stored raw and every read of it failed (500). No stored data to repair (the switch was never on). CI pins: route count 27 → 29 and the service method list; the pin files are listed in `docs/lessons/server.md`. Two detached doc comments moved; `MEMORY.md` 050 state.
+- Tests: new `server/private-map-name`, a case in `protocol/upload`; typecheck, `protocol`, `server`, `web`, `bot/{bot-flow,bot-scans}` green. In full local server runs a `validator-child` timing test can fail under load; alone it passes.
+- Next: CI green, then the merge decision; then M3.

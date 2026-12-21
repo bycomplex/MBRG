@@ -76,7 +76,8 @@ function asciiJson(value: unknown): string {
  * will not accept): unknown or repeated file, a missing required file, an empty file, a bad map name, an over-long header.
  */
 export function encodeUpload(name: string, files: readonly UploadFile[]): Uint8Array {
-  if (readUserMapName(name) === undefined) throw new RangeError('not a map name');
+  const composed = readUserMapName(name);
+  if (composed === undefined) throw new RangeError('not a map name');
   const seen = new Set<string>();
   for (const file of files) {
     if (!(UPLOAD_FILE_NAMES as readonly string[]).includes(file.name)) throw new RangeError('not an upload file name');
@@ -85,7 +86,7 @@ export function encodeUpload(name: string, files: readonly UploadFile[]): Uint8A
     if (file.bytes.length === 0) throw new RangeError('empty file');
   }
   for (const required of UPLOAD_REQUIRED_FILES) if (!seen.has(required)) throw new RangeError('missing required file');
-  const header = asciiJson({ name, files: files.map((f) => ({ name: f.name, size: f.bytes.length })) });
+  const header = asciiJson({ name: composed, files: files.map((f) => ({ name: f.name, size: f.bytes.length })) });
   if (header.length > UPLOAD_HEADER_MAX) throw new RangeError('header too long');
   const total = UPLOAD_PREFIX_LENGTH + header.length + files.reduce((n, f) => n + f.bytes.length, 0);
   const out = new Uint8Array(total);
@@ -151,7 +152,9 @@ export function readUploadHeader(bytes: Uint8Array, contentLength: number): Uplo
   const keys = Object.keys(parsed);
   if (keys.length !== 2 || keys[0] !== 'name' || keys[1] !== 'files') return refused('bad-header');
   const { name, files } = parsed as { name: unknown; files: unknown };
-  if (readUserMapName(name) === undefined) return refused('bad-map-name');
+  // Every reader of a map name takes only the composed (NFC) form, so that is what leaves here (macOS types NFD).
+  const composed = readUserMapName(name);
+  if (composed === undefined) return refused('bad-map-name');
   if (!Array.isArray(files) || files.length < UPLOAD_REQUIRED_FILES.length || files.length > UPLOAD_FILE_NAMES.length + 3) return refused('bad-header');
 
   const entries: UploadEntry[] = [];
@@ -177,5 +180,5 @@ export function readUploadHeader(bytes: Uint8Array, contentLength: number): Uplo
   }
   for (const required of UPLOAD_REQUIRED_FILES) if (!seen.has(required)) return refused('missing-file');
   if (bodyOffset + sum !== contentLength) return refused('size-mismatch');
-  return { ok: true, name: name as string, files: entries, bodyOffset };
+  return { ok: true, name: composed, files: entries, bodyOffset };
 }

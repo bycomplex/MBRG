@@ -62,3 +62,5 @@ Read before touching the server, the protocol, scoring or the store.
 - A match on a user map is bound to one version (`match_map_versions`); load it through `BoundMaps` by that binding, never by the map's active pointer. Every public read (`listMatches`, history, ranking) excludes bound matches by the binding.
 - Pending edits promote in `settleUserMap` when the last lobby/running match ends (finish, halt, expiry, and at start); a map with no owner is never promoted.
 - With the switch off but the user-maps folder present, private matches still load and the sweeps still run.
+- Every new route or service method (M3, M4 too) breaks pins that the task lists do not name. Route table: `server/{config-unchanged,client-name-compat,client-only-compat}` (also read by `http-{accounts,history,ranking}`, `server-shutdown`). Service method list: `server/{service-create,service-seam,service-no-recovery}`. Run them all.
+- A map name is NFC everywhere past `readUploadHeader`; its readers refuse any other form, so never store an unnormalized one.

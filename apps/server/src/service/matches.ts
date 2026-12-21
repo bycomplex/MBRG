@@ -1080,6 +1080,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
   const invalidRound = (): { ok: false; error: ErrorReply } => ({ ok: false, error: errorReply('invalid-request', ['round']) });
   const isRound = (round: unknown, min: number): boolean => typeof round === 'number' && Number.isSafeInteger(round) && round >= min;
   /** The stored match of an id; a match id that is not a text is no match (`unknown-match`). */
+  const storedMatch = (matchId: unknown): StoredMatch | undefined => (typeof matchId === 'string' ? store.getMatch(matchId) : undefined);
   /** The version a stored match is bound to: `unknown-match`, or `unknown-map` when it plays a predefined map. */
   const boundVersionOf = (matchId: string): ReadOutcome<StoredMapVersion> => {
     const stored = storedMatch(matchId);
@@ -1087,8 +1088,6 @@ export function createMatchService(options: ServiceOptions): MatchService {
     const version = isUserMapId(stored.match.mapId) ? store.matchVersion(matchId) : undefined;
     return version === undefined ? { ok: false, error: errorReply('unknown-map') } : { ok: true, reply: version };
   };
-
-  const storedMatch = (matchId: unknown): StoredMatch | undefined => (typeof matchId === 'string' ? store.getMatch(matchId) : undefined);
   /** Whether a stored match is client-only (spec 018): a row of the owning namespace exists. The namespace itself never leaves the policy checks. */
   const flagOf = (matchId: string): boolean => store.getClientNamespace(matchId) !== undefined;
   /** A view built by the core (the advance replies) with the flag of its match. */
