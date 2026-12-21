@@ -6,7 +6,7 @@ import {
   CONNECTION_OPTIONS,
   DEFAULT_HOST,
   DEFAULT_LIMITS,
-  DEFAULT_PORT,
+  DEFAULT_PORT, DEFAULT_USER_MAPS,
   RESERVED_CLIENT_NAMESPACE,
   SETTING_VARIABLES,
   SHUTDOWN_GRACE_MS,
@@ -56,7 +56,7 @@ describe('server settings: variables and defaults', () => {
       'MBRG_MAX_PLAYERS',
       'MBRG_LIMIT_CREATE_SOURCE', 'MBRG_LIMIT_CREATE_ALL', 'MBRG_LIMIT_JOIN_SOURCE', 'MBRG_LIMIT_JOIN_MATCH', 'MBRG_TRUSTED_PROXY_HOPS',
     ]);
-    expect(SETTING_VARIABLES).toHaveLength(38);
+    expect(SETTING_VARIABLES).toHaveLength(52);
     // "source" in the two per-source rate limits means the requesting address, not a seed source: named exactly.
     expect(SETTING_VARIABLES.filter((name) => /seed|random|source/i.test(name))).toStrictEqual(['MBRG_LIMIT_CREATE_SOURCE', 'MBRG_LIMIT_JOIN_SOURCE']);
   });
@@ -76,6 +76,8 @@ describe('server settings: variables and defaults', () => {
       port: 8787,
       trustedProxyHops: 0,
       accounts: { signIn: undefined, sessionDays: 30, adminIds: [] },
+      // Spec 052: off by default (the one member this literal gained).
+      userMaps: { ...DEFAULT_USER_MAPS, directory: 'user-maps' },
       limits: { commands: 600, reads: 1200, submissions: 30, advances: 30, anonymous: 120, streams: 50, anonymousStreams: 5, createSource: 5, createAll: 30, joinSource: 20, joinMatch: 120, signIn: 20, account: 5 },
     });
     expect(DEFAULT_HOST).toBe('127.0.0.1');

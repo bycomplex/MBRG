@@ -88,9 +88,9 @@ describe('spec 014 leaves the existing wire as it was', () => {
     const ADDED = ['joins-closed', 'sign-in-disabled', 'forbidden-origin', 'unauthorized', 'invalid-package', 'flags-not-supported', 'upload-in-progress', 'validator-busy', 'validator-timeout', 'storage-full', 'account-storage-full', 'map-limit', 'upload-quota', 'map-edit-pending'];
     expect([...ERROR_ORDER].filter((kind) => !ADDED.includes(kind))).toStrictEqual(ERROR_KINDS_BEFORE);
     expect(ERROR_ORDER.indexOf('joins-closed')).toBe(ERROR_ORDER.indexOf('too-many-matches') + 1);
-    // Spec 048 appended eight variables (accounts): the first 30 are still the ones of spec 011, in order.
+    // Spec 048 appended eight variables (accounts) and spec 052 fourteen (user maps): the first 30 are still the ones of spec 011, in order.
     expect([...SETTING_VARIABLES].slice(0, 30)).toStrictEqual(SETTING_VARIABLES_BEFORE);
-    expect(SETTING_VARIABLES).toHaveLength(38);
+    expect(SETTING_VARIABLES).toHaveLength(52);
   });
 
   it('FR-420 wire-008, the 008 and 011 goldens and protected-files.json hash to the bytes of the end of spec 011', () => {

@@ -32,7 +32,7 @@ Measured here (Ryzen 3 3100, Node 24, repo decoder and checks), one child proces
   - Done when: v1, v4 and v7 files reach v8 with every old row equal; a failure in the middle leaves v7; a failed copy leaves the file untouched and the store closed.
   - Run: `server/store-*` that import `schema` or `sqlite`, **[hand]** `server/{store-upgrade-v3,store-upgrade-v4,store-upgrade-v5,store-upgrade-v6,store-upgrade-v7,store-open,store-purity,service-v1-database,platform-runner,platform-sqlite,service-db-secrecy,service-durability}`.
   - Regression: a committed **v7 fixture database** (finished match, open lobby, account, results); **rollback test**: a v8 file with a private lobby, set to `user_version = 7`, still purges and deletes accounts with the v7 statements.
-- [ ] **T1.4 Settings and volume layout.** FR-954, FR-965, FR-969
+- [x] **T1.4 Settings and volume layout.** FR-954, FR-965, FR-969
   - `MBRG_USER_MAPS`, `MBRG_USER_MAPS_DIR` (default: `user-maps` beside the database), every cap, validator setting and `MBRG_LIMIT_UPLOAD`. Invalid values are named and stop the start.
   - Done when: all defaults equal FR-965; on without sign-in, or with `:memory:` and no folder, is refused.
   - Run: `server/{server-settings-accounts,service-settings}`, **[hand]** `server/{server-settings,server-main}`.
