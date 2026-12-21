@@ -162,3 +162,10 @@
 - Tests: new `map/importer-pixel-pins` (SHA-256 of the pixels of `sample` and four scale fixtures, pinned with the old code), `map/importer-sea-nearest` (against a search of every pixel pair; passes on the old code too; mutants of both tie rules, the point tie and the reach killed). The 8,132-unit pixels were compared by hand, tiling off and on: identical. Whole `tools/build-map/test` (72 files, 1,140 passed, 2 skipped) and typecheck: green.
 - Untested: the browser (T3.9).
 - Next: T3.3 worker session.
+
+## 2026-12-22 — M3 T3.3 Worker session
+- Branch `feat/052-m3-importer`. `core/import-{messages,engine,session,geometry}.ts`, `ui/import-worker.ts` (the one module with `new Worker`), `ui/import-worker-main.ts` (entry). One fresh worker per job; `terminate` on answer or cancel; no request leaves the page. Refused before reading: images (name, type; magic bytes after), files over 40 MiB; caps 50,000 features and 2,000,000 positions while reading; `context`, `insets`, `flags`, names file and side > 4,096 refused before the source is read.
+- Importer additions: `ConvertInput.caps` and `onStage`, `planCuration` (the plan plus its errors, for the prepare step), `summariseSource` (the inspect summary as data; `inspectSource` prints the same text).
+- Tests: new `web/import-session` (real engine behind a fake port; cancel at each of the 7 stages; `fetch` stubbed to fail), `web/importer-bundle` (first load holds no importer; worker is its own file), `anti-spoiler` (only `ui/import-worker.ts`). `strings-language` lists `invalid-curation`. Affected web scans, importer tests and typecheck: green (22 files, 291 tests). By hand, headless Chrome on a Vite build: inspect, prepare, convert (2,048 px, 60 units, all stages) and cancel work.
+- Untested: Firefox; timings in the browser (T3.9); memory near the caps.
+- Next: T3.4 models.

@@ -17,7 +17,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - Done when: the reference import takes <= 6 s in Node here, or the task stops with a profile and asks.
   - Run: `map/{importer-sea,sea,sea-enclosed,importer-tiling,importer-exclave,importer-pixels}`, **[hand]** `map/{importer-scale,importer-tiling-proofs,importer-tiling-step}`.
   - Regression: SHA-256 of the output pixels pinned **before** the change on the scale fixtures and `sample`.
-- [ ] **T3.3 Worker session.** `medium-general`. FR-957, FR-961, FR-965
+- [x] **T3.3 Worker session.** `medium-general`. FR-957, FR-961, FR-965
   - Messages inspect/prepare/convert, progress by stage, cancel, 40 MiB guard before reading, clear refusal of images.
   - Done when: cancel at each stage ends the worker and sends no request.
   - Run: new files, **[hand]** `web/{anti-spoiler,live-scans,purity,build-output}`.

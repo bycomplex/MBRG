@@ -18,7 +18,7 @@ import { withPreviewColors } from './preview-colors';
 import { numberMap, type ImportNumbering } from './numbering';
 import { checkSpacing, runTiling, tilingParams, unknownSeas, type TilingDetails, type TilingStepError } from './tiling-step';
 import { composePixels } from './pixels';
-import { readSource, readSources, type SourceInput } from './read-source';
+import { readSource, readSources, type SourceCaps, type SourceInput } from './read-source';
 import { assignSea, defaultEnclosedReach, type LakeSet, type SeaSeedError, type SeaZone } from './sea-sources';
 import type { ReadSource, SourceError } from './types';
 import { buildViews, type InsetError, type ViewError, type ViewItem, type ViewSet } from './views';
@@ -42,10 +42,14 @@ export interface ConvertInput {
   flagSources?: readonly FlagSource[];
   /** Spec 050: the RGBA codec that packs the flag atlas; without it a curation with flags fails. */
   flagCodec?: RgbaCodec;
+  /** Spec 052 FR-965: tighter source caps than the command's (the browser's). */
+  caps?: Partial<SourceCaps>;
+  /** Spec 052 FR-961: told each stage as it starts. */
+  onStage?: (stage: ImportStage) => void;
 }
 
 /** What the import core takes: the parsed curation and the bytes of its sources, the PNG codec injected (NFR-134). */
-export interface ImportInput extends Omit<ConvertInput, 'flagCodec'> {
+export interface ImportInput extends Omit<ConvertInput, 'flagCodec' | 'caps' | 'onStage'> {
   codec: PngCodec;
 }
 
@@ -135,17 +139,21 @@ export function buildPackage(input: ImportInput): ImportOutcome {
  * written here, and no pixel buffer exists before the curation stage and the views succeed (NFR-135).
  */
 export function convertMap(input: ConvertInput): Converted | ImportFailure {
-  const { curation, flagCodec } = input;
+  const { curation, flagCodec, onStage } = input;
   const { params } = curation;
+  const caps = input.caps === undefined ? {} : { caps: input.caps };
 
+  onStage?.('sources');
   const read = readSources([{ ...input.primary, usedProperties: usedProperties(curation) }, ...input.context.map((c) => ({ ...c, usedProperties: [] }))], {
     usedProperties: [],
+    ...caps,
   });
   if (!read.ok) return fail('sources', read.errors);
   const sources = read.value;
   const primary = sources[0]!;
   const contexts = sources.slice(1);
 
+  onStage?.('curation');
   const stage = checkCuration(primary.features, curation);
   if (!stage.ok) return fail('curation', stage.errors);
   const plan = stage.value;
@@ -205,6 +213,7 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
     ...contexts.flatMap((source) => source.features.map((f): ViewItem => ({ origin: { file: source.file, feature: f.index }, polygons: f.polygons }))),
     ...plan.selection.other.map((u): ViewItem => ({ origin: { unit: u.key }, polygons: u.polygons })),
   ];
+  onStage?.('projection');
   const views = buildViews({ selected: plan.selection.selected, others, params, insets: curation.insets });
   if (!views.ok) return fail('projection', views.errors);
   if (tilingOn !== undefined) {
@@ -217,7 +226,7 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
   let namesRead: ReadSource | undefined;
   if (tilingOn?.names !== undefined) {
     if (input.names === undefined) return fail('sources', [{ kind: 'invalid-curation', path: 'params.tiling.names' }]);
-    const names = readSource({ ...input.names, usedProperties: tilingOn.names.nameProperty }, { usedProperties: [] });
+    const names = readSource({ ...input.names, usedProperties: tilingOn.names.nameProperty }, { usedProperties: [], ...caps });
     if (!names.ok) return fail('sources', names.errors);
     namesRead = names.value;
   }
@@ -230,6 +239,7 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
     factions: withPreviewColors(numbering.factions.map((f) => (f.color === undefined ? { id: f.id } : { id: f.id, color: f.color }))),
     entries: numbering.pieceEntries.map((e): PreviewEntry => (e.kind === 'land' ? { id: e.id, kind: 'land', owner: e.owner } : { id: e.id, kind: 'sea' })),
   });
+  onStage?.('pixels');
   const raster = composePixels({
     views: views.value,
     land: numbering.land.map((l) => ({ value: l.id, units: l.territory.units })),
@@ -312,6 +322,7 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
   }
 
   // FR-606: the package gate of 003b on the final map.
+  onStage?.('self-check');
   const map = buildMapData(params.side, pixels, numbering.plan);
   const presentation: BuiltPresentation =
     flagAtlas === undefined

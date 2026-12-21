@@ -102,9 +102,13 @@ const NAVIGATION = /\b(?:location|window\s*\.\s*location)\s*\.\s*(?:assign|repla
 /** The only modules that may call `fetch(`: the debug loader and, by D30 of spec 008, the live transport. */
 const FETCH_FILES = ['ui/load.ts', 'ui/live-net.ts'];
 
+/** Spec 052 FR-961: the one module that may start a worker (the importer's, which sends nothing and holds no match). */
+const WORKER_FILE = 'ui/import-worker.ts';
+
 /** Network use in one source; `fetch(` is allowed only in `ui/load.ts` and `ui/live-net.ts`. */
 function networkViolations(path: string, src: string): string[] {
-  const code = codeOnly(src);
+  const whole = codeOnly(src);
+  const code = path === WORKER_FILE ? whole.replace(/\bnew Worker\b/, 'new LocalModule') : whole;
   const found: string[] = [];
   const named = NETWORK_NAMES.exec(code);
   if (named) found.push(`network API ${named[1]}`);
@@ -159,6 +163,20 @@ describe('FR-161 the seed of the debug scene goes nowhere', () => {
     }
     // The other network APIs stay banned in the live transport too.
     expect(networkViolations('ui/live-net.ts', "const e = new EventSource('/x');")).not.toStrictEqual([]);
+  });
+
+  it('FR-961 only the import worker module starts a worker, once, from its own module and with nothing else', () => {
+    const start = 'const w = new Worker(u);';
+    expect(networkViolations(WORKER_FILE, start)).toStrictEqual([]);
+    for (const path of ['ui/import-worker-main.ts', 'ui/main.ts', 'core/import-session.ts', 'ui/live-net.ts']) {
+      expect(networkViolations(path, start), path).toStrictEqual(['network API Worker']);
+    }
+    for (const src of [start + start, 'new SharedWorker(u);', 'navigator.serviceWorker.register(u);', 'fetch(u);', 'new WebSocket(u);']) {
+      expect(networkViolations(WORKER_FILE, src), src).not.toStrictEqual([]);
+    }
+    const source = stripComments(sources.find(([path]) => path === WORKER_FILE)![1]);
+    expect(source).toContain("new Worker(new URL('./import-worker-main.ts', import.meta.url), { type: 'module' })");
+    expect(/seed|round/i.test(source)).toBe(false);
   });
 
   it('FR-161 the scan lets plain code through', () => {

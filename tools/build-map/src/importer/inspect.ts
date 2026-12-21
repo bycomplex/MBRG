@@ -37,15 +37,29 @@ interface PropertyStats {
 
 const range = (low: number, high: number): string => `${low} to ${high}`;
 
-/**
- * FR-591: the deterministic summary of a source and the draft curation. The summary has English labels: the
- * feature count (features with a geometry), the skipped null geometries, the positions, the longitude and
- * latitude range, and for each property in order of first appearance the number of features having it, the value
- * types seen, the number of distinct usable values, whether those values are unique over the features (a key
- * candidate) and the first 5 distinct ones. `primary` is the text written to the draft's `primary` member (the
- * path from the draft to the source, decided by the caller). Pure.
- */
-export function inspectSource(source: ReadSource, primary: string): { summary: string; draft: Uint8Array } {
+/** One property of the summary (FR-591), over the features that have it. */
+export interface PropertySummary {
+  name: string;
+  features: number;
+  types: (typeof VALUE_TYPES)[number][];
+  distinctValues: number;
+  /** A key candidate: every usable value is seen once. */
+  unique: boolean;
+  /** The first 5 distinct values, in their original form. */
+  firstValues: unknown[];
+}
+
+/** FR-591 as data: what the summary text prints and the browser's import form shows (spec 052 FR-957). */
+export interface SourceSummary {
+  features: number;
+  skippedNull: number;
+  positions: number;
+  extent: ReadSource['extent'];
+  properties: PropertySummary[];
+}
+
+/** The deterministic summary of a source: the properties in order of first appearance. Pure. */
+export function summariseSource(source: ReadSource): SourceSummary {
   const stats = new Map<string, PropertyStats>();
   for (const feature of source.features) {
     for (const name of Object.keys(feature.props)) {
@@ -65,22 +79,43 @@ export function inspectSource(source: ReadSource, primary: string): { summary: s
     }
   }
 
+  const properties = [...stats].map(([name, entry]): PropertySummary => ({
+    name,
+    features: entry.features,
+    types: VALUE_TYPES.filter((t) => entry.types.has(t)),
+    distinctValues: entry.distinct.size,
+    unique: entry.usable > 0 && entry.usable === entry.distinct.size,
+    firstValues: [...entry.distinct.values()].slice(0, FIRST_VALUES),
+  }));
+  return { features: source.features.length, skippedNull: source.skippedNull, positions: source.positions, extent: source.extent, properties };
+}
+
+/**
+ * FR-591: the deterministic summary of a source and the draft curation. The summary has English labels: the
+ * feature count (features with a geometry), the skipped null geometries, the positions, the longitude and
+ * latitude range, and for each property in order of first appearance the number of features having it, the value
+ * types seen, the number of distinct usable values, whether those values are unique over the features (a key
+ * candidate) and the first 5 distinct ones. `primary` is the text written to the draft's `primary` member (the
+ * path from the draft to the source, decided by the caller). Pure.
+ */
+export function inspectSource(source: ReadSource, primary: string): { summary: string; draft: Uint8Array } {
+  const summary = summariseSource(source);
   const lines: string[] = [
-    `features: ${source.features.length}`,
-    `skippedNullGeometries: ${source.skippedNull}`,
-    `positions: ${source.positions}`,
-    `longitude: ${source.extent === null ? 'none' : range(source.extent.west, source.extent.east)}`,
-    `latitude: ${source.extent === null ? 'none' : range(source.extent.south, source.extent.north)}`,
-    `properties: ${stats.size}`,
+    `features: ${summary.features}`,
+    `skippedNullGeometries: ${summary.skippedNull}`,
+    `positions: ${summary.positions}`,
+    `longitude: ${summary.extent === null ? 'none' : range(summary.extent.west, summary.extent.east)}`,
+    `latitude: ${summary.extent === null ? 'none' : range(summary.extent.south, summary.extent.north)}`,
+    `properties: ${summary.properties.length}`,
   ];
-  for (const [name, entry] of stats) {
-    const first = [...entry.distinct.values()].slice(0, FIRST_VALUES).map((v) => JSON.stringify(v));
+  for (const property of summary.properties) {
+    const first = property.firstValues.map((v) => JSON.stringify(v));
     lines.push(
-      `property: ${JSON.stringify(name)}`,
-      `  features: ${entry.features}`,
-      `  types: ${VALUE_TYPES.filter((t) => entry.types.has(t)).join(', ')}`,
-      `  distinctValues: ${entry.distinct.size}`,
-      `  unique: ${entry.usable > 0 && entry.usable === entry.distinct.size ? 'yes' : 'no'}`,
+      `property: ${JSON.stringify(property.name)}`,
+      `  features: ${property.features}`,
+      `  types: ${property.types.join(', ')}`,
+      `  distinctValues: ${property.distinctValues}`,
+      `  unique: ${property.unique ? 'yes' : 'no'}`,
       `  firstValues: ${first.length === 0 ? 'none' : first.join(', ')}`,
     );
   }
