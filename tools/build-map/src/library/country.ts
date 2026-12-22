@@ -2,6 +2,7 @@
 // planning insets and really converting the result with the importer until it succeeds or a zone is excluded.
 // Pure and deterministic: no file system, no clock, no randomness.
 
+import { isValidName } from '@mbrg/shared';
 import type { Curation, Filter, InsetEntry, Params, UnitEntry } from '../importer/curation';
 import { checkCuration } from '../importer/check-curation';
 import { convertMap, type ImportError } from '../importer/import';
@@ -23,6 +24,8 @@ const CLUSTER_DEGREES = 2;
 /** Two clusters of at least two zones each merge when at most this many degrees apart (Malaysia). */
 const MERGE_DEGREES = 5.5;
 const MERGE_MIN_ZONES = 2;
+/** Margin escalation ceiling when an inset does not fit (the importer allows up to 0.5); steps are 0.01. */
+const MARGIN_MAX = 0.5;
 
 /** One zone entry of the stored country file. */
 export interface StoredZone {
@@ -81,6 +84,8 @@ export interface BuildCountryOptions {
   side?: number;
   margin?: number;
   minPieceSize?: number;
+  /** Reviewable raw region name -> Spanish name table of this country; a used region missing here fails the country. */
+  regions?: Readonly<Record<string, string>>;
 }
 
 interface QPolygon {
@@ -95,6 +100,8 @@ interface WZone {
   name: string;
   region?: string;
   polygons: QPolygon[];
+  /** Original (pre-far-piece-drop) polygons, used only to keep zone clusters connected across dropped loose islets. */
+  clusterPolygons: RawPolygon[];
 }
 
 /** Makes faction names unique while keeping within the 80-code-point name limit. */
@@ -201,11 +208,14 @@ interface InsetPlacement {
   w: number;
   h: number;
   at: [number, number];
+  delta: number;
 }
 
 interface PlanOutcome {
   insets: InsetEntry[];
   excluded: Set<string>;
+  /** Sum of compass-sector misses of the placed insets (0 when every inset sits in its real direction). */
+  miss: number;
   error?: string;
 }
 
@@ -221,19 +231,19 @@ function planInsets(
 ): PlanOutcome {
   const excluded = new Set(baseExcluded);
   const candidates = zones.filter((z) => !excluded.has(z.key) && z.polygons.length > 0);
-  if (candidates.length === 0) return { insets: [], excluded, error: 'no-zones' };
+  if (candidates.length === 0) return { insets: [], excluded, miss: 0, error: 'no-zones' };
 
-  const geo = candidates.map((z) => ({ key: z.key, polygons: z.polygons.map((p): RawPolygon => ({ outer: p.outer, holes: p.holes })) }));
+  const geo = candidates.map((z) => ({ key: z.key, polygons: z.clusterPolygons }));
   const clusters = clusterZones(geo, CLUSTER_DEGREES, { threshold: MERGE_DEGREES, minSize: MERGE_MIN_ZONES });
-  if (clusters.length <= 1) return { insets: [], excluded };
+  if (clusters.length <= 1) return { insets: [], excluded, miss: 0 };
 
   const mainKeys = new Set(clusters[0]!.indices.map((i) => geo[i]!.key));
   const mainZones = zones.filter((z) => mainKeys.has(z.key) && !excluded.has(z.key));
-  if (mainZones.length === 0) return { insets: [], excluded, error: 'no-main-cluster' };
+  if (mainZones.length === 0) return { insets: [], excluded, miss: 0, error: 'no-main-cluster' };
 
   const curation = makeCuration(zones, excluded, params, []);
   const checked = checkCuration(features, curation);
-  if (!checked.ok) return { insets: [], excluded, error: 'curation-failed' };
+  if (!checked.ok) return { insets: [], excluded, miss: 0, error: 'curation-failed' };
   const unitsByKey = new Map<string, Unit>();
   for (const unit of checked.value.selection.selected) unitsByKey.set(unit.key, unit);
   const mainUnits: Unit[] = [];
@@ -242,7 +252,7 @@ function planInsets(
     if (unit !== undefined) mainUnits.push(unit);
   }
   const baseViews = buildViews({ selected: mainUnits, params, insets: [] });
-  if (!baseViews.ok) return { insets: [], excluded, error: 'main-view-failed' };
+  if (!baseViews.ok) return { insets: [], excluded, miss: 0, error: 'main-view-failed' };
   const mainView = baseViews.value.main;
   const side = params.side;
   const mainPixels = rasterize(side, [{ value: 1, polygons: mainUnits.flatMap((u) => polygonsOf(mainView, u.polygons)) }]);
@@ -315,13 +325,43 @@ function planInsets(
     }
   }
   const byKeyOrder = new Map(zones.map((z, i) => [z.key, i]));
+  const zoneByKey = new Map(zones.map((z) => [z.key, z]));
   const orderKeys = (keys: string[]): string[] => [...keys].sort((a, b) => (byKeyOrder.get(a) ?? 0) - (byKeyOrder.get(b) ?? 0));
   const sortPending = (): void => {
     pending.sort((a, b) => b.w * b.h - a.w * a.h || (byKeyOrder.get(a.keys[0]!) ?? 0) - (byKeyOrder.get(b.keys[0]!) ?? 0));
   };
 
+  const sectorOf = (dx: number, dy: number): number => {
+    if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) return -1;
+    const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+    return ((sector % 8) + 8) % 8;
+  };
+  /** Direction from the main land centroid to the group's geographic centre, in screen pixels. */
+  const desiredDirection = (keys: readonly string[]): [number, number] | null => {
+    let west = Infinity;
+    let south = Infinity;
+    let east = -Infinity;
+    let north = -Infinity;
+    for (const key of keys) {
+      const zone = zoneByKey.get(key);
+      if (zone === undefined) continue;
+      for (const polygon of zone.polygons) {
+        for (const [lon, lat] of polygon.outer) {
+          if (lon < west) west = lon;
+          if (lon > east) east = lon;
+          if (lat < south) south = lat;
+          if (lat > north) north = lat;
+        }
+      }
+    }
+    if (west > east) return null;
+    const [u, v] = mainView.toUV((west + east) / 2, (south + north) / 2);
+    if (!Number.isFinite(u) || !Number.isFinite(v)) return null;
+    return [u - cx, v - cy];
+  };
+
   const placed: InsetPlacement[] = [];
-  const findSpot = (w: number, h: number): [number, number] | null => {
+  const findSpot = (w: number, h: number, desired: [number, number] | null): { at: [number, number]; delta: number } | null => {
     const maxX = side - w;
     const maxY = side - h;
     if (maxX < 0 || maxY < 0) return null;
@@ -331,18 +371,23 @@ function planInsets(
     const ys: number[] = [];
     for (let y = 0; y < maxY; y += 4) ys.push(y);
     ys.push(maxY);
-    let best: [number, number] | null = null;
-    let bestScore = Infinity;
+    const desiredSector = desired === null ? -1 : sectorOf(desired[0], desired[1]);
+    let best: { at: [number, number]; delta: number } | null = null;
+    let bestDelta = Infinity;
+    let bestDist = Infinity;
     for (const y of ys) {
       for (const x of xs) {
         if (placed.some((p) => x < p.at[0] + p.w && p.at[0] < x + w && y < p.at[1] + p.h && p.at[1] < y + h)) continue;
         if (landIn(x, y, w, h) !== 0) continue;
         const dx = x + w / 2 - cx;
         const dy = y + h / 2 - cy;
-        const score = dx * dx + dy * dy + y * 1e-6 + x * 1e-9;
-        if (score < bestScore) {
-          bestScore = score;
-          best = [x, y];
+        const sector = sectorOf(dx, dy);
+        const delta = desiredSector < 0 || sector < 0 ? 0 : Math.min((sector - desiredSector + 8) % 8, (desiredSector - sector + 8) % 8);
+        const dist = dx * dx + dy * dy;
+        if (delta < bestDelta || (delta === bestDelta && (dist < bestDist || (dist === bestDist && (best === null || y < best.at[1] || (y === best.at[1] && x < best.at[0])))))) {
+          best = { at: [x, y], delta };
+          bestDelta = delta;
+          bestDist = dist;
         }
       }
     }
@@ -353,9 +398,9 @@ function planInsets(
     if (pending.length === 0) break;
     sortPending();
     const next = pending.shift()!;
-    const spot = findSpot(next.w, next.h);
+    const spot = findSpot(next.w, next.h, desiredDirection(next.keys));
     if (spot !== null) {
-      placed.push({ keys: orderKeys(next.keys), w: next.w, h: next.h, at: spot });
+      placed.push({ keys: orderKeys(next.keys), w: next.w, h: next.h, at: spot.at, delta: spot.delta });
       continue;
     }
     if (next.keys.length > 1) {
@@ -370,14 +415,15 @@ function planInsets(
   }
 
   const insets: InsetEntry[] = placed.map((p) => ({ select: selectFilter(p.keys), at: p.at }));
+  const miss = placed.reduce((n, p) => n + p.delta, 0);
   if (placed.length > 0) {
     const finalCuration = makeCuration(zones, excluded, params, insets);
     const finalChecked = checkCuration(features, finalCuration);
-    if (!finalChecked.ok) return { insets: [], excluded, error: 'curation-failed' };
+    if (!finalChecked.ok) return { insets: [], excluded, miss: 0, error: 'curation-failed' };
     const built = buildViews({ selected: finalChecked.value.selection.selected, params, insets });
-    if (!built.ok) return { insets: [], excluded, error: 'views-failed' };
+    if (!built.ok) return { insets: [], excluded, miss: 0, error: 'views-failed' };
   }
-  return { insets, excluded };
+  return { insets, excluded, miss };
 }
 
 function landKeysByNumbering(features: readonly ImportFeature[], curation: Curation): Map<number, string> {
@@ -474,13 +520,14 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
 
   // 1. Drop small pieces far from their zone's main piece, then cluster zones into the main body and outliers.
   const filtered = rawZones.map((zone) => ({ ...zone, polygons: dropFarPieces(zone.polygons).polygons }));
-  const geoForCluster = filtered.map((z) => ({ polygons: z.polygons }));
+  const geoForCluster = rawZones.map((z) => ({ polygons: z.polygons }));
   const rawClusters = clusterZones(geoForCluster, CLUSTER_DEGREES, { threshold: MERGE_DEGREES, minSize: MERGE_MIN_ZONES });
   const mainIndices = rawClusters[0]!.indices;
   const mainPolys = mainIndices.flatMap((i) => filtered[i]!.polygons);
   const mainBox = bboxOf(mainPolys);
   const span = mainBox === null ? 1 : Math.max(mainBox.east - mainBox.west, mainBox.north - mainBox.south);
   const step = niceStep(span / 4096);
+  const rawByKey = new Map(rawZones.map((zone) => [zone.key, zone.polygons]));
 
   // 2. Quantize every zone to that grid, removing repeated points. Shared borders stay identical.
   const zones: WZone[] = filtered.map((zone) => {
@@ -498,7 +545,13 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
         holes: gridHoles.map((hole) => closed(hole, step)),
       });
     }
-    return { key: zone.key, name: zone.name, ...(zone.region === undefined ? {} : { region: zone.region }), polygons };
+    return {
+      key: zone.key,
+      name: zone.name,
+      ...(zone.region === undefined ? {} : { region: zone.region }),
+      polygons,
+      clusterPolygons: rawByKey.get(zone.key) ?? [],
+    };
   });
 
   const { features, geojson } = featuresOf(zones);
@@ -506,7 +559,43 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
 
   const excluded = new Set<string>(zones.filter((z) => z.polygons.length === 0).map((z) => z.key));
   let insets: InsetEntry[] = [];
-  const planned = planInsets(zones, features, excluded, params);
+  const planAt = (margin: number): PlanOutcome => planInsets(zones, features, excluded, { ...params, margin });
+  let planned = planAt(params.margin);
+  const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((k) => b.has(k));
+  if (planned.error === undefined && (planned.excluded.size > excluded.size || planned.miss > 0)) {
+    // A zone did not fit or an inset could only sit off its real direction: grow the margin by steps and keep
+    // the smallest margin where everything that can fit at all fits and sits in its preferred compass sector.
+    const steps: number[] = [];
+    const first = Math.round(params.margin * 100);
+    const last = Math.round(MARGIN_MAX * 100);
+    for (let c = first; c <= last; c++) steps.push(c === first ? params.margin : c / 100);
+    if (steps[steps.length - 1]! < MARGIN_MAX) steps.push(MARGIN_MAX);
+    const maxResult = steps.length > 1 ? planAt(steps[steps.length - 1]!) : planned;
+    const optimalAtStep = (value: PlanOutcome): boolean =>
+      value.error === undefined && sameSet(value.excluded, maxResult.excluded) && value.miss === maxResult.miss;
+    if (maxResult.error === undefined && !optimalAtStep(planned)) {
+      let lo = 0;
+      let hi = steps.length - 1;
+      const cache = new Map<number, PlanOutcome>([[0, planned], [hi, maxResult]]);
+      const at = (i: number): PlanOutcome => {
+        let value = cache.get(i);
+        if (value === undefined) {
+          value = planAt(steps[i]!);
+          cache.set(i, value);
+        }
+        return value;
+      };
+      if (optimalAtStep(maxResult)) {
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (optimalAtStep(at(mid))) hi = mid;
+          else lo = mid + 1;
+        }
+        planned = at(lo);
+        if (lo > 0) params = { ...params, margin: steps[lo]! };
+      }
+    }
+  }
   if (planned.error !== undefined) {
     return { ok: false, report: reportBase({ excluded: zones.filter((z) => planned.excluded.has(z.key)).map((z) => ({ key: z.key, name: z.name })), error: planned.error }), errors: [] };
   }
@@ -534,12 +623,32 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
     if (outcome.ok) {
       const playable = zones.filter((z) => !excluded.has(z.key));
       if (playable.length < 2) return fail('too-few-zones-left', [], attempt);
-      const regions = validRegions(playable);
-      const storedZones: StoredZone[] = zones.map((z) => ({
-        k: z.key,
-        n: z.name,
-        ...(regions.ok && z.region !== undefined ? { r: z.region } : {}),
-      }));
+      const rawRegions = validRegions(playable);
+      const storedRegionOf = new Map<string, string>();
+      const regionNames: string[] = [];
+      if (rawRegions.ok) {
+        for (const zone of zones) {
+          if (zone.region === undefined) continue;
+          const translated = options.regions === undefined ? zone.region : Object.hasOwn(options.regions, zone.region) ? options.regions[zone.region] : undefined;
+          if (translated === undefined) return fail(`region-not-in-table:${zone.region}`, [], attempt);
+          if (!isValidName(translated)) return fail(`region-name-invalid:${zone.region}`, [], attempt);
+          storedRegionOf.set(zone.key, translated);
+        }
+        const seen = new Set<string>();
+        for (const zone of playable) {
+          const name = storedRegionOf.get(zone.key);
+          if (name === undefined) return fail(`region-not-in-table:${zone.region ?? ''}`, [], attempt);
+          if (!seen.has(name)) {
+            seen.add(name);
+            regionNames.push(name);
+          }
+        }
+        if (regionNames.length < 2 || regionNames.length > playable.length - 1) return fail('region-translation-invalid', [], attempt);
+      }
+      const storedZones: StoredZone[] = zones.map((z) => {
+        const region = regionNames.length > 0 ? storedRegionOf.get(z.key) : undefined;
+        return { k: z.key, n: z.name, ...(region === undefined ? {} : { r: region }) };
+      });
       const geometry: [number, string[][]][] = [];
       zones.forEach((zone, index) => {
         if (zone.polygons.length === 0) {
@@ -569,7 +678,7 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
         ok: true,
         zones: zones.length,
         playable: playable.length,
-        regions: regions.ok ? regions.names.length : 0,
+        regions: regionNames.length,
         insets: insets.length,
         excluded: zones.filter((z) => excluded.has(z.key)).map((z) => ({ key: z.key, name: z.name })),
         bytes: bytes.length,

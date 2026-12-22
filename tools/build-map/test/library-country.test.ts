@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { isValidName } from '@mbrg/shared';
 import { buildCountry, uniqueFactionNames } from '../src/library/country';
 import { decodeRing, gridToClosedLonLat, type LonLat } from '../src/library/encoding';
 import type { RawZone } from '../src/library/zones';
@@ -114,5 +116,75 @@ describe('spec 052 library country generation', () => {
     const out = buildCountry({ id: 'ZV', name: 'Vacio', zones: [square('A', 'A', 'R', 0, 0, 1, 1)] }, { side: 256 });
     expect(out.ok).toBe(false);
     expect(out.report.error).toBe('too-few-zones');
+  });
+
+  it('raises the margin in steps when an inset does not fit, before excluding it', () => {
+    const zones = [
+      square('A', 'Uno', 'R', 0, 0, 2, 2),
+      square('B', 'Dos', 'R', 2, 0, 4, 2),
+      square('C', 'Tres', 'R', 0, 2, 2, 4),
+      square('D', 'Cuatro', 'R', 2, 2, 4, 4),
+      square('I', 'Isla', 'I', 8, 0, 9, 1),
+    ];
+    const out = buildCountry({ id: 'ZM', name: 'Pais Margen', zones }, { side: 256, margin: 0.02, minPieceSize: 8 });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.report.excluded).toStrictEqual([]);
+    expect(out.report.insets).toBe(1);
+    expect(out.file.params.margin).toBeGreaterThan(0.02);
+    expect(out.file.params.margin).toBeLessThanOrEqual(0.5);
+    expect(JSON.parse(new TextDecoder().decode(out.bytes))).toStrictEqual(out.file);
+  });
+
+  it('places an inset in the real direction of the outlying zone (southwest here) and closest within it', () => {
+    const zones = [
+      square('A', 'Uno', 'N', 0, 2, 2, 4),
+      square('B', 'Dos', 'S', 2, 2, 4, 4),
+      square('C', 'Tres', 'N', 2, 0, 4, 2),
+      square('D', 'Cuatro', 'S', 4, 2, 6, 4),
+      square('I', 'Isla', 'N', -8, -5, -7, -4),
+    ];
+    const out = buildCountry({ id: 'ZD', name: 'Pais Direccion', zones }, { side: 256, margin: 0.05, minPieceSize: 8 });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    const inset = out.file.insets[0]!;
+    expect(inset.at[0]).toBeLessThan(128);
+    expect(inset.at[1]).toBeGreaterThan(100);
+    expect(out.report.excluded).toStrictEqual([]);
+    expect(out.report.insets).toBe(1);
+  });
+
+  it('translates region names with the reviewable table and fails when a used region is missing', () => {
+    const ok = buildCountry(
+      { id: 'ZR', name: 'Pais Regiones', zones: sampleZones() },
+      { side: 512, margin: 0.05, minPieceSize: 20, regions: { Norte: 'Norte', Sur: 'Sur', Isla: 'Islas Canarias' } },
+    );
+    expect(ok.ok).toBe(true);
+    if (!ok.ok) return;
+    expect(ok.report.regions).toBe(3);
+    expect(ok.file.zones.find((z) => z.k === 'I1')?.r).toBe('Islas Canarias');
+    const missing = buildCountry(
+      { id: 'ZR', name: 'Pais Regiones', zones: sampleZones() },
+      { side: 512, margin: 0.05, minPieceSize: 20, regions: { Norte: 'Norte', Sur: 'Sur' } },
+    );
+    expect(missing.ok).toBe(false);
+    expect(missing.report.error).toBe('region-not-in-table:Isla');
+  });
+
+  it('keeps the reviewable region table of the 34 countries with Spanish names', () => {
+    const table = JSON.parse(readFileSync(new URL('../data/library/regions.json', import.meta.url), 'utf8')) as Record<string, Record<string, string>>;
+    expect(Object.keys(table)).toHaveLength(34);
+    expect(table.ES!['Canary Is.']).toBe('Canarias');
+    expect(table.ES!['Valenciana']).toBe('Comunidad Valenciana');
+    expect(table.IT!.Sicily).toBe('Sicilia');
+    expect(table.IT!.Apulia).toBe('Apulia');
+    expect(table.US!.West).toBe('Oeste');
+    expect(table.FR!['Guyane française']).toBe('Guayana Francesa');
+    for (const [iso, names] of Object.entries(table)) {
+      for (const [raw, spanish] of Object.entries(names)) {
+        expect(raw.length, iso).toBeGreaterThan(0);
+        expect(isValidName(spanish), `${iso}: ${raw}`).toBe(true);
+      }
+    }
   });
 });

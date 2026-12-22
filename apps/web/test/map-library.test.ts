@@ -103,7 +103,10 @@ describe('spec 052 map library readers and search', () => {
     expect(map.exclude).toStrictEqual([]);
     expect(map.regions).toHaveLength(19);
     expect(map.insets).toHaveLength(1);
-    expect(map.params).toMatchObject({ side: 2048, margin: 0.02, projection: 'laea', minPieceSize: 40, tiling: false });
+    expect(map.params).toMatchObject({ side: 2048, projection: 'laea', tiling: false });
+    expect(map.params.margin).toBeGreaterThanOrEqual(0.02);
+    expect(map.params.minPieceSize).toBeGreaterThanOrEqual(1);
+    expect(map.params.minPieceSize).toBeLessThanOrEqual(40);
     expect(map.zones.some((z) => z.name === 'Madrid')).toBe(true);
     const madrid = map.zones.find((z) => z.name === 'Madrid')!;
     expect(madrid.region).toBe('Madrid');
@@ -115,17 +118,61 @@ describe('spec 052 map library readers and search', () => {
   });
 
   it('reports excluded zones by name and reads countries without regions', () => {
-    const fr = readLibraryCountry(readLibrary('countries/FR.json'));
-    expect(fr.ok).toBe(true);
-    if (!fr.ok) return;
-    expect(fr.value.exclude.length).toBeGreaterThan(0);
-    expect(excludedZoneNames(fr.value)).toContain('Guayana Francesa');
-    expect(fr.value.zones.length - fr.value.exclude.length).toBe(fr.value.zones.filter((z) => !fr.value.exclude.includes(z.key)).length);
+    const sc = readLibraryCountry(readLibrary('countries/SC.json'));
+    expect(sc.ok).toBe(true);
+    if (!sc.ok) return;
+    expect(sc.value.exclude.length).toBeGreaterThan(0);
+    expect(excludedZoneNames(sc.value)).toContain('Islas Exteriores');
+    expect(sc.value.zones.length - sc.value.exclude.length).toBe(sc.value.zones.filter((z) => !sc.value.exclude.includes(z.key)).length);
     const id = readLibraryCountry(readLibrary('countries/ID.json'));
     expect(id.ok).toBe(true);
     if (!id.ok) return;
     expect(id.value.regions).toStrictEqual([]);
     expect(id.value.zones.every((z) => z.region === undefined)).toBe(true);
+  });
+
+  it('uses Spanish region names and keeps US, PT, EC, FR and MY complete with a raised margin where needed', () => {
+    const regionOf = (id: string): string[] => {
+      const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
+      if (!read.ok) throw new Error(`${id}: ${read.error}`);
+      return [...read.value.regions];
+    };
+    expect(regionOf('ES')).toEqual(expect.arrayContaining(['Canarias', 'Navarra', 'Comunidad Valenciana']));
+    expect(regionOf('ES')).not.toContain('Canary Is.');
+    expect(regionOf('IT')).toEqual(expect.arrayContaining(['Sicilia', 'Apulia', 'Piamonte', 'Cerdeña']));
+    expect(regionOf('US')).toEqual(expect.arrayContaining(['Oeste', 'Medio Oeste', 'Nordeste', 'Sur']));
+    expect(regionOf('FR')).toEqual(expect.arrayContaining(['Guayana Francesa', 'Altos de Francia', 'Isla de Francia']));
+    for (const id of ['US', 'PT', 'EC', 'FR']) {
+      const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
+      if (!read.ok) throw new Error(`${id}: ${read.error}`);
+      expect(read.value.exclude, id).toStrictEqual([]);
+      expect(read.value.params.margin, id).toBeGreaterThan(0.02);
+      expect(read.value.params.margin, id).toBeLessThanOrEqual(0.5);
+      expect(read.value.insets.length, id).toBeGreaterThan(0);
+    }
+    const my = readLibraryCountry(readLibrary('countries/MY.json'));
+    if (!my.ok) throw new Error(my.error);
+    expect(my.value.exclude).toStrictEqual([]);
+    expect(my.value.insets.length).toBe(0);
+    const insetOf = (id: string, key: string): [number, number] => {
+      const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
+      if (!read.ok) throw new Error(`${id}: ${read.error}`);
+      const inset = read.value.insets.find((entry) => entry.select.some((filter) => 'in' in filter && filter.in.map(String).includes(key)));
+      if (inset === undefined) throw new Error(`${id}: no inset for ${key}`);
+      return inset.at;
+    };
+    const esInset = insetOf('ES', 'ESP-5842');
+    expect(esInset[0]).toBeLessThan(1024);
+    expect(esInset[1]).toBeGreaterThan(1024);
+    const hawaii = insetOf('US', 'USA-3517');
+    expect(hawaii[0]).toBeLessThan(512);
+    expect(hawaii[1]).toBeGreaterThan(512);
+    const alaska = insetOf('US', 'USA-3563');
+    expect(alaska[0]).toBeLessThan(1024);
+    expect(alaska[1]).toBeLessThan(512);
+    const azores = insetOf('PT', 'PRT-735');
+    expect(azores[0]).toBeLessThan(512);
+    expect(insetOf('EC', 'ECU-1270')[0]).toBeLessThan(512);
   });
 
   it('rejects malformed country files with a path-like error', () => {
@@ -215,17 +262,17 @@ describe('spec 052 libraryRequest', () => {
   });
 
   it('keeps excluded zones in the source and curation exclude, and refuses regions on a map without them', async () => {
-    const fr = readLibraryCountry(readLibrary('countries/FR.json'));
-    if (!fr.ok) throw new Error(fr.error);
-    const request = libraryRequest(fr.value, { name: 'Francia', grouping: 'zones' });
+    const sc = readLibraryCountry(readLibrary('countries/SC.json'));
+    if (!sc.ok) throw new Error(sc.error);
+    const request = libraryRequest(sc.value, { name: 'Seychelles', grouping: 'zones' });
     const parsed = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.value.exclude).toStrictEqual(fr.value.exclude);
-    expect(parsed.value.factions).toHaveLength(fr.value.zones.length - fr.value.exclude.length);
+    expect(parsed.value.exclude).toStrictEqual(sc.value.exclude);
+    expect(parsed.value.factions).toHaveLength(sc.value.zones.length - sc.value.exclude.length);
     const geojson = JSON.parse(await request.file.text()) as { features: { properties: { key: string } }[] };
-    expect(geojson.features).toHaveLength(fr.value.zones.length);
-    for (const key of fr.value.exclude) expect(geojson.features.filter((f) => f.properties.key === key)).toHaveLength(1);
+    expect(geojson.features).toHaveLength(sc.value.zones.length);
+    for (const key of sc.value.exclude) expect(geojson.features.filter((f) => f.properties.key === key)).toHaveLength(1);
     const id = readLibraryCountry(readLibrary('countries/ID.json'));
     if (!id.ok) throw new Error(id.error);
     expect(() => libraryRequest(id.value, { name: 'Indonesia', grouping: 'regions' })).toThrow(RangeError);
