@@ -1,57 +1,122 @@
 import { describe, expect, it } from 'vitest';
-import { START_HREF, resolveBackTarget } from '../src/core/back-nav';
+import {
+  START_HREF,
+  TRAIL_KEY,
+  isSafeRelativeHref,
+  normalizeTrailHref,
+  recordScreen,
+  replaceTrailScreen,
+  resetTrail,
+  screenKeyOf,
+  type TrailStorage,
+} from '../src/core/back-nav';
 
-const ORIGIN = 'https://factionfall.example';
+function memoryStorage(initial?: Record<string, string>): TrailStorage & { data: Map<string, string> } {
+  const data = new Map(Object.entries(initial ?? {}));
+  return {
+    data,
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => void data.set(k, v),
+  };
+}
 
-describe('resolveBackTarget', () => {
-  it('falls back to ?start=1 when there is no referrer or it is malformed', () => {
-    expect(resolveBackTarget({ origin: ORIGIN, currentHref: `${ORIGIN}/?create=1`, referrer: '', historyLength: 3 })).toStrictEqual({
-      action: 'navigate',
-      href: START_HREF,
-    });
-    expect(resolveBackTarget({ origin: ORIGIN, currentHref: `${ORIGIN}/?create=1`, referrer: 'not a url', historyLength: 3 })).toStrictEqual({
-      action: 'navigate',
-      href: START_HREF,
-    });
+function throwingStorage(): TrailStorage {
+  return {
+    getItem: () => {
+      throw new Error('blocked');
+    },
+    setItem: () => {
+      throw new Error('blocked');
+    },
+  };
+}
+
+describe('back-nav per-tab sessionStorage trail', () => {
+  it('import opened directly goes to ?start=1 (never loops back to import)', () => {
+    const s = memoryStorage();
+    expect(recordScreen(s, '/?import=1')).toBe(START_HREF);
   });
 
-  it('never leaves the origin for cross-origin referrers', () => {
-    expect(resolveBackTarget({ origin: ORIGIN, currentHref: `${ORIGIN}/?create=1`, referrer: 'https://discord.com/channels/1', historyLength: 4 })).toStrictEqual({
-      action: 'navigate',
-      href: START_HREF,
-    });
+  it('start -> create -> my maps -> import -> back x3 ends at start with no repeated screen', () => {
+    const s = memoryStorage();
+    resetTrail(s, '/?start=1');
+    expect(recordScreen(s, '/?create=1')).toBe('/?start=1');
+    expect(recordScreen(s, '/?maps=1')).toBe('/?create=1');
+    expect(recordScreen(s, '/?import=1')).toBe('/?maps=1');
+
+    // Follow each plain href back three times.
+    const seen = new Set<string>(['/?import=1']);
+    let current = recordScreen(s, '/?import=1');
+    expect(current).toBe('/?maps=1');
+    expect(seen.has(current)).toBe(false);
+    seen.add(current);
+
+    current = recordScreen(s, current);
+    expect(current).toBe('/?create=1');
+    expect(seen.has(current)).toBe(false);
+    seen.add(current);
+
+    current = recordScreen(s, current);
+    expect(current).toBe('/?start=1');
+    expect(seen.has(current)).toBe(false);
   });
 
-  it('never loops back into OAuth callbacks or the same URL', () => {
-    expect(resolveBackTarget({ origin: ORIGIN, currentHref: `${ORIGIN}/?maps=1`, referrer: `${ORIGIN}/auth/discord/callback?code=x`, historyLength: 3 })).toStrictEqual({
-      action: 'navigate',
-      href: START_HREF,
-    });
-    expect(resolveBackTarget({ origin: ORIGIN, currentHref: `${ORIGIN}/?maps=1`, referrer: `${ORIGIN}/api/auth/callback`, historyLength: 3 })).toStrictEqual({
-      action: 'navigate',
-      href: START_HREF,
-    });
-    expect(resolveBackTarget({ origin: ORIGIN, currentHref: `${ORIGIN}/?maps=1`, referrer: `${ORIGIN}/?maps=1`, historyLength: 3 })).toStrictEqual({
-      action: 'navigate',
-      href: START_HREF,
-    });
+  it('browser Back button then our Volver cuts the trail instead of looping', () => {
+    const s = memoryStorage();
+    resetTrail(s, '/?start=1');
+    recordScreen(s, '/?create=1');
+    recordScreen(s, '/?maps=1');
+    recordScreen(s, '/?import=1');
+    // User presses browser Back from import to maps -> maps cuts the trail to [start, create, maps].
+    expect(recordScreen(s, '/?maps=1')).toBe('/?create=1');
   });
 
-  it('uses history-back for a different same-origin page when history allows', () => {
-    expect(resolveBackTarget({ origin: ORIGIN, currentHref: `${ORIGIN}/?import=1`, referrer: `${ORIGIN}/?maps=1`, historyLength: 2, fallback: '?maps=1' })).toStrictEqual({
-      action: 'history-back',
-      href: '?maps=1',
-    });
-    expect(resolveBackTarget({ origin: ORIGIN, currentHref: `${ORIGIN}/?create=1`, referrer: `${ORIGIN}/?start=1`, historyLength: 2 })).toStrictEqual({
-      action: 'history-back',
-      href: START_HREF,
-    });
+  it('return from Discord sign-in strips auth params and never creates a duplicate step', () => {
+    const norm = normalizeTrailHref('/', '?maps=1&signin=ok&code=abc&state=xyz&token=secret#frag');
+    expect(norm).toBe('/?maps=1');
+    const s = memoryStorage();
+    resetTrail(s, '/?start=1');
+    expect(recordScreen(s, '/?maps=1')).toBe('/?start=1');
+    expect(recordScreen(s, norm!)).toBe('/?start=1');
   });
 
-  it('navigates directly to a same-origin referrer when history length is 1', () => {
-    expect(resolveBackTarget({ origin: ORIGIN, currentHref: `${ORIGIN}/?import=1`, referrer: `${ORIGIN}/?maps=1`, historyLength: 1 })).toStrictEqual({
-      action: 'navigate',
-      href: '/?maps=1',
-    });
+  it('reload and consecutive same-screen query variants do not add dead steps', () => {
+    const s = memoryStorage();
+    resetTrail(s, '/?start=1');
+    expect(recordScreen(s, '/?maps=1')).toBe('/?start=1');
+    expect(recordScreen(s, '/?maps=1')).toBe('/?start=1');
+    expect(screenKeyOf('/?maps=1')).toBe(screenKeyOf('/?maps=1&sort=name'));
+    expect(recordScreen(s, '/?maps=1&sort=name')).toBe('/?start=1');
+  });
+
+  it('new tab or blocked/corrupt/wrong-version storage falls back to ?start=1', () => {
+    expect(recordScreen(undefined, '/?create=1')).toBe(START_HREF);
+    expect(recordScreen(throwingStorage(), '/?create=1')).toBe(START_HREF);
+    expect(recordScreen(memoryStorage({ [TRAIL_KEY]: 'not-json' }), '/?create=1')).toBe(START_HREF);
+    expect(recordScreen(memoryStorage({ [TRAIL_KEY]: JSON.stringify({ v: 99, items: ['/?maps=1'] }) }), '/?create=1')).toBe(START_HREF);
+    expect(recordScreen(memoryStorage({ [TRAIL_KEY]: JSON.stringify({ v: 1, items: ['https://evil.test/x'] }) }), '/?create=1')).toBe(START_HREF);
+  });
+
+  it('rejects unsafe external, protocol-relative, backslash, or hash addresses', () => {
+    expect(isSafeRelativeHref('/?maps=1')).toBe(true);
+    expect(isSafeRelativeHref('https://evil.test')).toBe(false);
+    expect(isSafeRelativeHref('//evil.test')).toBe(false);
+    expect(isSafeRelativeHref('/?maps=1#secret')).toBe(false);
+    expect(isSafeRelativeHref('/\\evil')).toBe(false);
+  });
+
+  it('replaceTrailScreen drops finished import so Volver from maps never returns to it', () => {
+    const s = memoryStorage();
+    resetTrail(s, '/?start=1');
+    recordScreen(s, '/?create=1');
+    recordScreen(s, '/?import=1');
+    replaceTrailScreen(s, screenKeyOf('/?import=1'), '/?maps=1');
+    expect(recordScreen(s, '/?maps=1')).toBe('/?create=1');
+
+    // Direct open of import -> upload -> maps -> Volver goes to ?start=1.
+    const direct = memoryStorage();
+    recordScreen(direct, '/?import=1');
+    replaceTrailScreen(direct, screenKeyOf('/?import=1'), '/?maps=1');
+    expect(recordScreen(direct, '/?maps=1')).toBe(START_HREF);
   });
 });

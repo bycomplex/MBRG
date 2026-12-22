@@ -1,49 +1,58 @@
-// Browser helper for "Volver" links on non-live screens.
-// Isolated from live modules so anti-spoiler and live-scans tests stay untouched.
-import { START_HREF, resolveBackTarget } from '../core/back-nav';
+// Browser helper for plain "Volver" links on non-live screens.
+// Uses per-tab sessionStorage trail only (zero history API) so anti-spoiler and live-scans stay untouched.
+import { START_HREF, normalizeTrailHref, recordScreen, replaceTrailScreen, resetTrail, screenKeyOf } from '../core/back-nav';
+import type { TrailStorage } from '../core/back-nav';
 import { STRINGS } from '../core/strings';
 
-export interface BackLinkOptions {
-  readonly fallback?: string;
-  readonly confirm?: () => boolean;
+function safeSessionStorage(): TrailStorage | undefined {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function currentHref(): string | undefined {
+  if (typeof window === 'undefined' || window.location === undefined) return undefined;
+  return normalizeTrailHref(window.location.pathname, window.location.search);
+}
+
+/** Resets the per-tab trail on the start screen. */
+export function resetNavTrail(): void {
+  const href = currentHref();
+  if (href === undefined) return;
+  resetTrail(safeSessionStorage(), href);
+}
+
+/** Records the current screen in the per-tab trail and returns its safe back href. */
+export function recordNavScreen(fallback: string = START_HREF): string {
+  const href = currentHref();
+  if (href === undefined) return fallback;
+  return recordScreen(safeSessionStorage(), href, fallback);
+}
+
+/** Drops the current import entry before entering `?maps=1` after a successful upload. */
+export function leaveImportForMaps(): void {
+  const href = currentHref();
+  if (href === undefined || typeof window === 'undefined' || window.location === undefined) return;
+  const next = normalizeTrailHref(window.location.pathname, '?maps=1');
+  if (next === undefined) return;
+  replaceTrailScreen(safeSessionStorage(), screenKeyOf(href), next);
 }
 
 /**
- * Wires an anchor element as a safe "Volver" control: keeps a real `href` fallback for middle-click,
- * screen readers and direct opens, and steps back in history only for a same-origin previous page.
+ * Wires an anchor as a plain "Volver" link pointing to the previous screen in the per-tab trail
+ * (or `?start=1` when opened directly, in a new tab, after sign-in, or when storage is unavailable).
  */
-export function wireBackLink(anchor: HTMLAnchorElement, options?: BackLinkOptions): HTMLAnchorElement {
-  const fallback = options?.fallback ?? START_HREF;
-  anchor.setAttribute('href', fallback);
-  anchor.addEventListener('click', (event) => {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      return;
-    }
-    if (options?.confirm !== undefined && !options.confirm()) {
-      event.preventDefault();
-      return;
-    }
-    const decision = resolveBackTarget({
-      origin: window.location.origin,
-      currentHref: window.location.href,
-      referrer: document.referrer,
-      historyLength: window.history.length,
-      fallback,
-    });
-    if (decision.action === 'history-back') {
-      event.preventDefault();
-      window.history.back();
-      return;
-    }
-    anchor.setAttribute('href', decision.href);
-  });
+export function wireBackLink(anchor: HTMLAnchorElement, fallback: string = START_HREF): HTMLAnchorElement {
+  anchor.setAttribute('href', recordNavScreen(fallback));
   return anchor;
 }
 
-/** Creates a styled "Volver" link wired with `wireBackLink`. */
-export function createBackLink(className = 'create-back', options?: BackLinkOptions): HTMLAnchorElement {
+/** Creates a plain "Volver" link wired with `wireBackLink`. */
+export function createBackLink(className = 'create-back', fallback: string = START_HREF): HTMLAnchorElement {
   const anchor = document.createElement('a');
   anchor.className = className;
   anchor.textContent = STRINGS.createBack;
-  return wireBackLink(anchor, options);
+  return wireBackLink(anchor, fallback);
 }

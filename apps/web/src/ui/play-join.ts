@@ -38,9 +38,10 @@ export function personalBlock(parent: HTMLElement, pageUrl: string, matchId: str
 }
 
 /** The join screen of a lobby or a running match. */
+const JOIN_BACK_CLASS = 'hud-btn';
+
 export function showJoin(deps: JoinDeps): void {
   const card = openCard(STRINGS.joinTitle, deps.account === undefined ? STRINGS.joinText : STRINGS.joinTextAccount);
-  card.prepend(createBackLink('hud-btn'));
   if (deps.host) {
     h('p', 'hud-note', card).textContent = STRINGS.joinHostNote;
     h('div', 'hud-title', card).textContent = STRINGS.shareTitle;
@@ -70,6 +71,7 @@ export function showJoin(deps: JoinDeps): void {
   const problem = h('div', 'hud-messages', card);
   problem.setAttribute('role', 'alert');
   button(card, STRINGS.joinWatch, () => deps.onMatch(undefined), 'hud-btn hud-watch');
+  card.append(createBackLink(JOIN_BACK_CLASS));
 
   // The same name is the same request while it is retried (the server answers a repeat from its memo, FR-296).
   let draft: { readonly name: string; readonly requestId: string } | undefined;
@@ -126,5 +128,5 @@ export function showClosed(sentence: string, watch: (() => void) | undefined): v
   const create = h('a', 'hud-btn', row);
   create.setAttribute('href', '?create=1');
   create.textContent = STRINGS.closedCreate;
-  row.append(createBackLink('hud-btn'));
+  row.append(createBackLink(JOIN_BACK_CLASS));
 }

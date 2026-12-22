@@ -9,7 +9,7 @@ import { STRINGS } from '../core/strings';
 import { ACCOUNT_CSS } from './account-style';
 import { mountAccount } from './account-control';
 import { buildBrandLogo } from './brand-logo-svg';
-import { wireBackLink } from './back-nav';
+import { resetNavTrail, wireBackLink } from './back-nav';
 import { LANDING_CSS } from './landing-style';
 import { PANEL_CSS } from './live-panel-style';
 import { mountCreate } from './play-create';
@@ -56,6 +56,7 @@ export function showStart(): void {
   if (panel === null) return;
 
   installLandingStyles();
+  resetNavTrail();
   document.title = STRINGS.landingBrand;
 
   const storage = safeLocalStorage();

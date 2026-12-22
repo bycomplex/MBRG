@@ -11,7 +11,7 @@ import { createImportSession } from '../core/import-session';
 import { STRINGS } from '../core/strings';
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import { mountAccount } from './account-control';
-import { wireBackLink } from './back-nav';
+import { leaveImportForMaps, wireBackLink } from './back-nav';
 import { ACCOUNT_CSS } from './account-style';
 import { mountImportConvert } from './import-convert';
 import { mountImportForm } from './import-form';
@@ -75,7 +75,7 @@ export function showImport(reimportMapId?: string): void {
   const topLeft = h('div', 'create-topbar-left', topbar);
   const backLink = h('a', 'create-back', topLeft) as HTMLAnchorElement;
   backLink.textContent = STRINGS.createBack;
-  wireBackLink(backLink, { fallback: '?maps=1' });
+  wireBackLink(backLink);
   h('h1', 'create-heading', topLeft).textContent = titleText;
 
   const { net } = playNets();
@@ -142,6 +142,7 @@ export function showImport(reimportMapId?: string): void {
       onBackForm: showStep1,
       onBackPrepare: showStep2,
       onUploaded: () => {
+        leaveImportForMaps();
         window.history.replaceState(null, '', `${window.location.pathname}?maps=1`);
         void import('./my-maps').then((m) => m.showMyMaps());
       },

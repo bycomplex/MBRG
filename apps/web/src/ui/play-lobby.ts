@@ -40,6 +40,8 @@ export interface LobbyDeps {
 
 const RETRY_MS = 3000;
 
+const LOBBY_BACK_CLASS = 'hud-btn';
+
 export function showLobby(deps: LobbyDeps): void {
   const card = openCard(STRINGS.lobbyTitle, '');
   card.querySelector('p')?.remove();
@@ -53,7 +55,7 @@ export function showLobby(deps: LobbyDeps): void {
   veil.setAttribute('aria-hidden', 'true');
   const topbar = h('header', 'hud-lobby-topbar');
   const topbarLeft = h('div', 'hud-lobby-chips', topbar);
-  topbarLeft.append(createBackLink('hud-btn'));
+  topbarLeft.append(createBackLink(LOBBY_BACK_CLASS));
   h('span', 'hud-lobby-brand', topbarLeft).textContent = STRINGS.hudBrand;
   const chips = h('div', 'hud-lobby-chips', topbar);
   const openChip = h('span', 'hud-lobby-chip live', chips);
@@ -260,7 +262,7 @@ export interface WaitDeps {
  */
 export function showClientOnlyWait(deps: WaitDeps): void {
   const card = openCard(STRINGS.lobbyTitle, STRINGS.clientOnlyLobbyText);
-  card.prepend(createBackLink('hud-btn'));
+  card.prepend(createBackLink(LOBBY_BACK_CLASS));
   const notice = h('div', 'hud-note', card);
   notice.setAttribute('role', 'status');
   let model: LobbyModel = emptyLobby;

@@ -1,6 +1,5 @@
 // One Spanish message instead of the map (an error that ends a scene): the same card as the other states of the match screen.
 import { STRINGS } from '../core/strings';
-import { wireBackLink } from './back-nav';
 import { showCard } from './live-panel';
 
 export function showMessage(message: string): void {
@@ -15,8 +14,8 @@ export function showMessage(message: string): void {
   actions.className = 'hud-form';
   const back = document.createElement('a');
   back.className = 'hud-btn primary';
+  back.setAttribute('href', '?start');
   back.textContent = STRINGS.hudBackToMenu;
-  wireBackLink(back, { fallback: '?start=1' });
   actions.append(back);
   card.append(actions);
 }

@@ -351,7 +351,7 @@ export const STRINGS = {
   landingAtlasCaption: '{name} · Ronda {round}',
   landingMapDev: 'Europa Occidental',
   // Dedicated create screen (spec 046 FR-795..FR-798).
-  createBack: 'Inicio',
+  createBack: 'Volver',
   createCatalogHeading: 'Elige un mapa del atlas',
   createCatalogCount: '{count} mapas',
   createCatalogCountOne: '1 mapa',
