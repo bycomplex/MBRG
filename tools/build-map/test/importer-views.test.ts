@@ -301,7 +301,7 @@ describe('FR-601 the insets', () => {
     expect(inset.frame.side).toBeCloseTo(set.main.frame.side, 12);
   });
 
-  it('FR-601 sizes the rectangle as the projected bounding box plus margin x main frame side per side, rounded outward, at (x, y)', () => {
+  it('FR-601 sizes the rectangle as the projected bounding box plus the (5% capped) margin per side, rounded outward, at (x, y)', () => {
     const set = views();
     const inset = set.insets[0]!;
     const pixel = set.main.frame.side / W;
@@ -316,9 +316,9 @@ describe('FR-601 the insets', () => {
     const width = Math.max(...xs) - Math.min(...xs) + 2 * m;
     const height = Math.max(...ys) - Math.min(...ys) + 2 * m;
     expect(inset.rect).toStrictEqual({ x: 10, y: 300, w: Math.ceil(width / pixel), h: Math.ceil(height / pixel) });
-    // a bigger margin makes a bigger rectangle, and a margin of 0 hugs the vertices
+    // a bigger main margin shrinks the main body (and the inset's pixel scale) while the inset padding stays capped at 2%
     const at = [{ select: isCanaries, at: [10, 10] as [number, number] }];
-    expect(views({ params: params({ side: W, margin: 0.2 }), insets: at }).insets[0]!.rect.w).toBeGreaterThan(inset.rect.w);
+    expect(views({ params: params({ side: W, margin: 0.2 }), insets: at }).insets[0]!.rect.w).toBeLessThan(inset.rect.w);
     const tight = views({ params: params({ side: W, margin: 0 }), insets: at }).insets[0]!;
     expect(tight.rect.w).toBeLessThan(inset.rect.w);
     // the corners of the bounding box land in the rectangle, the margin around them

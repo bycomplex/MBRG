@@ -126,6 +126,8 @@ async function runWorkerSelf(args: string[], root: string): Promise<number> {
     return 2;
   }
   const names = JSON.parse(readFileSync(parsed.names, 'utf8')) as Record<string, string>;
+  const regionsPath = join(dirname(parsed.names), 'regions.json');
+  const regionsTable = existsSync(regionsPath) ? (JSON.parse(readFileSync(regionsPath, 'utf8')) as Record<string, Record<string, string>>) : {};
   const sourceJson = JSON.parse(readFileSync(parsed.source, 'utf8')) as unknown;
   const zonesByIso = extractZones(sourceJson, 4);
   const ids = parsed.ids ?? Object.keys(names).sort();
@@ -160,7 +162,7 @@ async function runWorkerSelf(args: string[], root: string): Promise<number> {
       continue;
     }
     try {
-      const outcome = buildCountry({ id, name, zones });
+      const outcome = buildCountry({ id, name, zones }, { regions: regionsTable[id] ?? {} });
       const ms = Date.now() - started;
       if (!outcome.ok) {
         emit({ kind: 'country', report: outcome.report, ms });
@@ -333,7 +335,8 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
     );
   }
   deps.stdout(out.join('\n') + '\n');
-  return totalBytes > MAX_TOTAL_BYTES ? 1 : 0;
+  const regionFailure = failedLines.some((line) => (line.report.error ?? '').startsWith('region-'));
+  return totalBytes > MAX_TOTAL_BYTES || regionFailure ? 1 : 0;
 }
 
 async function main(): Promise<number> {

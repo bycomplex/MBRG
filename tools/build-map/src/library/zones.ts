@@ -141,14 +141,16 @@ export function bboxOf(polygons: readonly RawPolygon[]): Bbox | null {
   return box;
 }
 
-/** Removes small pieces far from a zone's main piece (Easter Island in Valparaiso, far Aleutians). */
+/** Removes small pieces far from a zone's main piece (Easter Island in Valparaiso, far Aleutians, western Azores). */
 export function dropFarPieces(polygons: readonly RawPolygon[]): { polygons: RawPolygon[]; dropped: number } {
   if (polygons.length <= 1) return { polygons: [...polygons], dropped: 0 };
   const boxes = polygons.map((p) => polygonBbox(p));
   let main = 0;
   let mainArea = -1;
+  let totalArea = 0;
   for (let i = 0; i < polygons.length; i++) {
-    const area = boxes[i] === null ? -1 : bboxArea(boxes[i]!);
+    const area = boxes[i] === null ? 0 : bboxArea(boxes[i]!);
+    totalArea += area;
     if (area > mainArea) {
       mainArea = area;
       main = i;
@@ -166,7 +168,7 @@ export function dropFarPieces(polygons: readonly RawPolygon[]): { polygons: RawP
     }
     const gap = bboxGap(mainBox, box);
     const area = bboxArea(box);
-    if (gap > 5 && area < 0.05 * mainArea) {
+    if (gap > 5 && area < 0.1 * totalArea) {
       dropped++;
       continue;
     }
