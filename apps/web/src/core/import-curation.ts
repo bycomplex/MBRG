@@ -221,17 +221,16 @@ export function encodeCuration(state: ImportState): Uint8Array {
   return new TextEncoder().encode(curationJson(state));
 }
 
-/** What the browser refuses in a parsed curation beyond the schema (FR-958: no context, insets, flags or tiling names; FR-965 side cap). */
+/** What the browser refuses in a parsed curation beyond the schema (FR-958: no context, flags or tiling names; FR-965 side cap). Insets are allowed for library maps (spec 052 map library). */
 export interface BrowserCurationCheck {
   readonly errors: CurationError[];
   readonly sideTooLarge?: { readonly side: number; readonly cap: number };
 }
 
-/** FR-958, FR-965: the parts of a saved curation the v1 browser form cannot run. Pure. */
+/** FR-958, FR-965, spec 052 map library: the parts of a saved curation the v1 browser form cannot run. Insets are allowed (`libraryRequest`). Pure. */
 export function checkBrowserCuration(curation: Curation): BrowserCurationCheck {
   const errors: CurationError[] = [];
   if (curation.context.length > 0) errors.push({ kind: 'invalid-curation', path: 'context' });
-  if (curation.insets.length > 0) errors.push({ kind: 'invalid-curation', path: 'insets' });
   if (curation.flags !== undefined) errors.push({ kind: 'invalid-curation', path: 'flags' });
   const tiling = curation.params.tiling;
   if (tiling !== false && tiling !== undefined && tiling.names !== undefined) errors.push({ kind: 'invalid-curation', path: 'params.tiling.names' });
@@ -305,6 +304,8 @@ export function loadCuration(bytes: Uint8Array, file = 'curation.json', mapName 
   if (!parsed.ok) return { ok: false, problem: 'import', stage: 'curation', errors: parsed.errors };
   const check = checkBrowserCuration(parsed.value);
   if (check.errors.length > 0) return { ok: false, problem: 'import', stage: 'curation', errors: check.errors };
+  // The editable browser form cannot represent insets: a saved curation that has them is still refused here.
+  if (parsed.value.insets.length > 0) return { ok: false, problem: 'import', stage: 'curation', errors: [{ kind: 'invalid-curation', path: 'insets' }] };
   if (check.sideTooLarge !== undefined) return { ok: false, problem: 'side-too-large', ...check.sideTooLarge };
   return { ok: true, value: stateOfCuration(parsed.value, mapName) };
 }

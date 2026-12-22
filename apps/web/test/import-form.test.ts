@@ -165,7 +165,7 @@ describe('FR-958 the import form state and its curation', () => {
 });
 
 describe('FR-958 FR-959 browser restrictions and loading a saved curation', () => {
-  it('refuses context, insets, flags and tiling names, and a side above the browser cap', () => {
+  it('refuses context, flags and tiling names, allows insets and side above the browser cap', () => {
     const { curation } = fixture();
     const problems = (change: (c: Record<string, any>) => void): string[] => {
       const copy = JSON.parse(curationJson(stateOfCuration(curation))) as Record<string, any>;
@@ -175,13 +175,25 @@ describe('FR-958 FR-959 browser restrictions and loading a saved curation', () =
       return checkBrowserCuration(parsed.value).errors.map((e) => e.path);
     };
     expect(problems((c) => (c.context = ['other.geojson']))).toContain('context');
-    expect(problems((c) => (c.insets = [{ select: [{ property: 'region', eq: 'IC' }], at: [0, 0] }]))).toContain('insets');
+    expect(problems((c) => (c.insets = [{ select: [{ property: 'region', eq: 'IC' }], at: [0, 0] }]))).not.toContain('insets');
     expect(problems((c) => (c.flags = { catalogue: 'flags', mapping: {} }))).toContain('flags');
     expect(problems((c) => (c.params.tiling = { zones: {}, names: { file: 'n.json', nameProperty: ['name'] } }))).toContain('params.tiling.names');
     expect(problems((c) => (c.params.side = 4097))).toStrictEqual([]);
     const parsed = parseCuration(encodeCuration({ ...stateOfCuration(curation), params: { ...stateOfCuration(curation).params, side: 4097 } }), 'c.json');
     if (!parsed.ok) throw new Error('parse');
     expect(checkBrowserCuration(parsed.value)).toStrictEqual({ errors: [], sideTooLarge: { side: 4097, cap: 4096 } });
+  });
+
+  it('keeps refusing insets in a saved local curation file (the editable form cannot represent them)', () => {
+    const { curation } = fixture();
+    const withInsets = JSON.parse(curationJson(stateOfCuration(curation))) as Record<string, any>;
+    withInsets.insets = [{ select: [{ property: 'region', eq: 'IC' }], at: [0, 0] }];
+    expect(loadCurationText(JSON.stringify(withInsets), 'c.json')).toStrictEqual({
+      ok: false,
+      problem: 'import',
+      stage: 'curation',
+      errors: [{ kind: 'invalid-curation', path: 'insets' }],
+    });
   });
 
   it('loads a valid saved curation into a state, with the map display name given by the caller', () => {
