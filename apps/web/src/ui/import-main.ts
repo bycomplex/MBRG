@@ -11,6 +11,7 @@ import { createImportSession } from '../core/import-session';
 import { STRINGS } from '../core/strings';
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import { mountAccount } from './account-control';
+import { wireBackLink } from './back-nav';
 import { ACCOUNT_CSS } from './account-style';
 import { mountImportConvert } from './import-convert';
 import { mountImportForm } from './import-form';
@@ -73,8 +74,8 @@ export function showImport(reimportMapId?: string): void {
   const topbar = h('header', 'create-topbar', page);
   const topLeft = h('div', 'create-topbar-left', topbar);
   const backLink = h('a', 'create-back', topLeft) as HTMLAnchorElement;
-  backLink.setAttribute('href', '?maps=1');
-  backLink.textContent = STRINGS.importBackMaps;
+  backLink.textContent = STRINGS.createBack;
+  wireBackLink(backLink, { fallback: '?maps=1' });
   h('h1', 'create-heading', topLeft).textContent = titleText;
 
   const { net } = playNets();
@@ -233,7 +234,7 @@ export function showImport(reimportMapId?: string): void {
         return;
       }
       if (!cfg.value.signIn || cfg.value.userMaps !== true) {
-        renderGate(STRINGS.importUnavailable, { label: STRINGS.createBack, href: '?start=1' });
+        renderGate(STRINGS.importUnavailable);
         return;
       }
       const me = await net.me();

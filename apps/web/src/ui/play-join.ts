@@ -6,6 +6,7 @@ import { checkName, joinFailure } from '../core/play-forms';
 import { matchLink, personalLink, savePlayer } from '../core/play-token';
 import type { PlayerCredentials, StorageLike } from '../core/play-token';
 import { STRINGS } from '../core/strings';
+import { createBackLink } from './back-nav';
 import type { PlayNet } from './live-net';
 import { button, h, linkRow, openCard } from './play-dom';
 
@@ -39,6 +40,7 @@ export function personalBlock(parent: HTMLElement, pageUrl: string, matchId: str
 /** The join screen of a lobby or a running match. */
 export function showJoin(deps: JoinDeps): void {
   const card = openCard(STRINGS.joinTitle, deps.account === undefined ? STRINGS.joinText : STRINGS.joinTextAccount);
+  card.prepend(createBackLink('hud-btn'));
   if (deps.host) {
     h('p', 'hud-note', card).textContent = STRINGS.joinHostNote;
     h('div', 'hud-title', card).textContent = STRINGS.shareTitle;
@@ -124,4 +126,5 @@ export function showClosed(sentence: string, watch: (() => void) | undefined): v
   const create = h('a', 'hud-btn', row);
   create.setAttribute('href', '?create=1');
   create.textContent = STRINGS.closedCreate;
+  row.append(createBackLink('hud-btn'));
 }

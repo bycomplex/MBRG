@@ -9,6 +9,7 @@ import { STRINGS } from '../core/strings';
 import { ACCOUNT_CSS } from './account-style';
 import { mountAccount } from './account-control';
 import { buildBrandLogo } from './brand-logo-svg';
+import { wireBackLink } from './back-nav';
 import { LANDING_CSS } from './landing-style';
 import { PANEL_CSS } from './live-panel-style';
 import { mountCreate } from './play-create';
@@ -248,7 +249,7 @@ export function showCreate(): void {
     activeLayer = nextLayer;
   };
 
-  el('div', 'landing-veil', stage).setAttribute('aria-hidden', 'true');
+  el('div', 'landing-veil create-veil', stage).setAttribute('aria-hidden', 'true');
 
   const page = el('div', 'create-page', stage);
   const topbar = el('header', 'create-topbar', page);
@@ -257,6 +258,7 @@ export function showCreate(): void {
   back.className = 'create-back';
   back.setAttribute('href', '?start=1');
   back.textContent = STRINGS.createBack;
+  wireBackLink(back);
   topLeft.append(back);
   el('h1', 'create-heading', topLeft).textContent = STRINGS.createTitle;
 

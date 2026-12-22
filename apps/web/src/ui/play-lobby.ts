@@ -12,6 +12,7 @@ import type { PlayerCredentials } from '../core/play-token';
 import { STRINGS, fillTemplate } from '../core/strings';
 import type { LiveNet, PlayNet } from './live-net';
 import { createAvatarNode, patchAvatarNode } from './avatar';
+import { createBackLink } from './back-nav';
 import { createRoster } from './lobby-roster';
 import { personalBlock } from './play-join';
 import { button, h, linkRow, openCard } from './play-dom';
@@ -51,7 +52,9 @@ export function showLobby(deps: LobbyDeps): void {
   const veil = h('div', 'hud-lobby-veil');
   veil.setAttribute('aria-hidden', 'true');
   const topbar = h('header', 'hud-lobby-topbar');
-  h('span', 'hud-lobby-brand', topbar).textContent = STRINGS.hudBrand;
+  const topbarLeft = h('div', 'hud-lobby-chips', topbar);
+  topbarLeft.append(createBackLink('hud-btn'));
+  h('span', 'hud-lobby-brand', topbarLeft).textContent = STRINGS.hudBrand;
   const chips = h('div', 'hud-lobby-chips', topbar);
   const openChip = h('span', 'hud-lobby-chip live', chips);
   openChip.textContent = STRINGS.lobbyOpen;
@@ -257,6 +260,7 @@ export interface WaitDeps {
  */
 export function showClientOnlyWait(deps: WaitDeps): void {
   const card = openCard(STRINGS.lobbyTitle, STRINGS.clientOnlyLobbyText);
+  card.prepend(createBackLink('hud-btn'));
   const notice = h('div', 'hud-note', card);
   notice.setAttribute('role', 'status');
   let model: LobbyModel = emptyLobby;

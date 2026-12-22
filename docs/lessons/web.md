@@ -34,6 +34,7 @@ Read before touching the viewer, labels, the live model or the interface.
 - Private maps (052 M2): a private match's files come from `/matches/:id/map` (`mapSourceOf`), never `/maps/u-…`; thumbnails cache by match; no `u-` id on screen (`mapDisplayName`). Lobby and join need no sign-in.
 - Avatars & Profile (049): web uses a lazy `no-referrer` avatar slot + Variant A profile modal / phone bottom sheet with cached `loadMapPreview` thumbnails.
 - Faction flags (050): viewer loads the atlas once (verified/decoded, silent swatch fallback), shows Option 3 flag frame hugging each flag's own opaque atlas bounds (up to 24x16 inner in a 28x20 slot; 2 px faction-colour border, 3 px radius; square/2:1/pennant keep their shape), eliminated grayscale, mixed-map aligned 28x20 swatch, legacy 12x12 on flagless maps, duel callout and round-capture caption both sides (up to 42x28 inner in a 46x32 slot).
+- Library/no-sea maps & terra seams: when a map has no `sea` entries, `mapThemeFor` paints `outside` with `SEA` and `coast` borders (viewer, captures, minimap); `snapMapEdges` rounds `terraBands`/`tableFade` inwards to device pixels (`dpr`) so fractional cameras never reveal a canvas seam.
 
 ## Open
 - No connecting-state timeout, no live-net read timeouts, no SSE parser line cap (user's order, spec 008).
