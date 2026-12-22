@@ -572,18 +572,40 @@ export const LANDING_CSS = `
   gap: 12px;
 }
 .hud[data-layout="phone"] .create-topbar {
-  padding: 10px 12px;
-  flex-wrap: wrap;
-  gap: 10px;
+  padding: 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
 }
 .hud[data-layout="phone"] .create-topbar-left {
   flex: 1 1 auto;
+  min-width: 0;
+  gap: 8px;
 }
 .hud[data-layout="phone"] .create-back {
   min-height: 44px;
+  padding: 0 10px;
+  flex: none;
 }
 .hud[data-layout="phone"] .create-heading {
-  font-size: 20px;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.hud[data-layout="phone"] .create-topbar .account {
+  flex: none;
+}
+.hud[data-layout="phone"] .create-topbar .account-chip {
+  max-width: 112px;
+  min-height: 40px;
+}
+.hud[data-layout="phone"] .create-topbar .account-signin {
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
 }
 .hud[data-layout="phone"] .create-layout {
   grid-template-columns: minmax(0, 1fr);
