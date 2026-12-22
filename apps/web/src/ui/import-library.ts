@@ -83,6 +83,8 @@ export interface DrawnPreview {
 }
 
 const DEG_RAD = Math.PI / 180;
+// Mirrors INSET_MARGIN_SHARE in tools/build-map/src/importer/views.ts (not imported to keep @mbrg/build-map out of first load).
+const INSET_MARGIN_SHARE = 0.05;
 
 function wrapLonDeg(lon: number, lon0: number): number {
   let r = (((lon - lon0) % 360) + 360) % 360;
@@ -209,19 +211,16 @@ function boxOfRings(rings: readonly (readonly [number, number][])[]): ProjectedB
   return { minX, maxX, minY, maxY };
 }
 
-/** Projects a LibraryMap (including inset positions relative to params.side) into canvas pixel space. */
-export function layoutLibraryPreview(
-  map: LibraryMap,
-  width: number,
-  height: number,
-  grouping: 'zones' | 'regions',
-  padding = 18,
-): DrawnPreview {
+/** Places a LibraryMap (main body + insets) into the importer's side x side pixel space. */
+export function placeLibraryMap(map: LibraryMap): {
+  readonly polygons: { readonly name: string; readonly color: string; readonly outer: [number, number][]; readonly holes: [number, number][][] }[];
+  readonly insetRects: InsetFrameRect[];
+} | null {
   const { mainZones, insetGroups } = matchInsetZoneKeys(map);
   const mainRange = zoneRange(mainZones.length > 0 ? mainZones : map.zones);
-  if (mainRange === null) return { polygons: [], insetRects: [] };
+  if (mainRange === null) return null;
 
-  const colors = zoneColorMap(map, grouping);
+  const colors = zoneColorMap(map, 'zones');
   const mainLon0 = centerLonOf(mainRange);
   const mainLat0 = (mainRange.south + mainRange.north) / 2;
   const mainProj = makeProjector(map.params.projection, mainLon0, mainLat0);
@@ -251,7 +250,7 @@ export function layoutLibraryPreview(
   const frameWest = (mb.minX + mb.maxX - mainFrameSide) / 2;
   const frameNorth = (mb.minY + mb.maxY + mainFrameSide) / 2;
   const pixel = mainFrameSide / map.params.side;
-  const marginPlane = marginRatio * mainFrameSide;
+  const insetMarginPlane = Math.min(marginRatio, INSET_MARGIN_SHARE) * mainFrameSide;
 
   // Map everything into the importer's side x side pixel space first so insets match their real placement.
   const placedPolys: { name: string; color: string; outer: [number, number][]; holes: [number, number][][] }[] = [];
@@ -282,10 +281,10 @@ export function layoutLibraryPreview(
     const rings: [number, number][][] = [];
     for (const item of projected) for (const p of item.polys) rings.push(p.outer);
     const ib = boxOfRings(rings);
-    const iWest = ib.minX - marginPlane;
-    const iNorth = ib.maxY + marginPlane;
-    const iw = Math.max(1, (ib.maxX + marginPlane - iWest) / pixel);
-    const ih = Math.max(1, (iNorth - (ib.minY - marginPlane)) / pixel);
+    const iWest = ib.minX - insetMarginPlane;
+    const iNorth = ib.maxY + insetMarginPlane;
+    const iw = Math.max(1, (ib.maxX + insetMarginPlane - iWest) / pixel);
+    const ih = Math.max(1, (iNorth - (ib.minY - insetMarginPlane)) / pixel);
     rawInsetRects.push({ x: group.at[0], y: group.at[1], w: iw, h: ih });
 
     for (const item of projected) {
@@ -300,6 +299,27 @@ export function layoutLibraryPreview(
       }
     }
   }
+
+  return { polygons: placedPolys, insetRects: rawInsetRects };
+}
+
+/** Projects a LibraryMap (including inset positions relative to params.side) into canvas pixel space. */
+export function layoutLibraryPreview(
+  map: LibraryMap,
+  width: number,
+  height: number,
+  grouping: 'zones' | 'regions',
+  padding = 18,
+): DrawnPreview {
+  const placed = placeLibraryMap(map);
+  if (placed === null) return { polygons: [], insetRects: [] };
+
+  const colors = zoneColorMap(map, grouping);
+  const keyByName = new Map<string, string>();
+  for (const z of map.zones) keyByName.set(z.name, z.key);
+
+  const placedPolys = placed.polygons;
+  const rawInsetRects = placed.insetRects;
 
   const contentRings: [number, number][][] = placedPolys.map((p) => p.outer);
   for (const rect of rawInsetRects) {
@@ -319,7 +339,7 @@ export function layoutLibraryPreview(
 
   const polygons: ScreenPolygon[] = placedPolys.map((p) => ({
     name: p.name,
-    color: p.color,
+    color: colors.get(keyByName.get(p.name) ?? '') ?? p.color,
     outer: p.outer.map(([x, y]) => [x * scale + ox, y * scale + oy]),
     holes: p.holes.map((ring) => ring.map(([x, y]) => [x * scale + ox, y * scale + oy])),
   }));
