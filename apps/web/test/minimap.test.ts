@@ -117,4 +117,10 @@ describe('FR-359 the picture of the minimap', () => {
     const colors2 = new Map([[1, rgb(200, 10, 20)], [2, rgb(1, 2, 3)]]);
     expect(px(minimapPixels(index, { w: 4, h: 2 }, other, colors2, theme), 1)).toStrictEqual([1, 2, 3, 255]);
   });
+
+  it('fills outside pixels with theme.outside when provided (maps without sea entries)', () => {
+    const withOutside = minimapPixels(index, { w: 4, h: 2 }, new Map([[10, 1]]), colors, { ...theme, outside: theme.sea });
+    expect(px(withOutside, 0)).toStrictEqual([0, 0, 255, 255]);
+    expect(px(withOutside, 4)).toStrictEqual([0, 0, 255, 255]);
+  });
 });

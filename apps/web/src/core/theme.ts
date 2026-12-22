@@ -118,3 +118,24 @@ export function toMapTheme(theme: Theme): MapTheme {
     territoryLine: theme.territoryLine,
   };
 }
+
+/** Whether a fill-class table contains at least one sea zone entry. */
+export function hasSeaEntries(fills: readonly FillClass[]): boolean {
+  return fills.includes('sea');
+}
+
+/**
+ * The theme as the rendering part reads it for a specific map. When a map has no sea entries
+ * (for example map-library maps where water is entry kind `outside`), `outside` uses the sea
+ * colour and its `outer` border matches a coast. Maps with sea zones stay unchanged.
+ */
+export function mapThemeFor(theme: Theme, fills: readonly FillClass[]): MapTheme {
+  if (hasSeaEntries(fills)) return toMapTheme(theme);
+  return {
+    sea: theme.sea,
+    outside: theme.sea,
+    border: { ...theme.border, outer: theme.border.coast },
+    width: { ...theme.width, outer: theme.width.coast },
+    territoryLine: theme.territoryLine,
+  };
+}

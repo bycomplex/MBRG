@@ -42,24 +42,31 @@ describe('FR-368 the bands outside the map', () => {
     expect(terraBands({ x: 1024, y: 512, scale: 1 }, { width: 800, height: 600 }, image)).toStrictEqual([]);
   });
 
-  it('FR-368 over 300 cameras the bands and the map on screen cover the viewport exactly once: no gap, no overlap, nothing outside', () => {
-    const next = lcg(20261027);
-    for (let i = 0; i < 300; i++) {
-      const viewport = { width: 200 + Math.floor(next() * 1800), height: 200 + Math.floor(next() * 900) };
-      const camera: Camera = { x: -500 + next() * 3000, y: -500 + next() * 2000, scale: 0.05 + next() * 3 };
-      const bands = terraBands(camera, viewport, image);
-      const visible = imageOnScreen(camera, viewport);
-      const total = bands.reduce((sum, b) => sum + area(b), 0) + area(visible);
-      expect(total, `camera ${i}`).toBeCloseTo(viewport.width * viewport.height, 4);
-      for (const band of bands) {
-        expect(band.x).toBeGreaterThanOrEqual(-1e-9);
-        expect(band.y).toBeGreaterThanOrEqual(-1e-9);
-        expect(band.x + band.w).toBeLessThanOrEqual(viewport.width + 1e-9);
-        expect(band.y + band.h).toBeLessThanOrEqual(viewport.height + 1e-9);
-        expect(area(band)).toBeGreaterThan(0);
-        expect(overlap(band, visible), `camera ${i}`).toBeLessThan(1e-6);
+  it('FR-368 over 300 fractional cameras and DPRs 1, 1.25, 1.5, 2 the bands align to device pixels and overlap the map edge inwards with no gap', () => {
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      const next = lcg(20261027 + Math.round(dpr * 100));
+      for (let i = 0; i < 300; i++) {
+        const viewport = { width: 200 + Math.floor(next() * 1800), height: 200 + Math.floor(next() * 900) };
+        const camera: Camera = { x: -500 + next() * 3000, y: -500 + next() * 2000, scale: 0.05 + next() * 3 };
+        const bands = terraBands(camera, viewport, image, dpr);
+        const visible = imageOnScreen(camera, viewport);
+        const total = bands.reduce((sum, b) => sum + area(b), 0) + area(visible);
+        // Because bands round inwards by < 1 device px on each visible edge, total is always >= viewport area (never a gap!).
+        expect(total, `dpr ${dpr} camera ${i}`).toBeGreaterThanOrEqual(viewport.width * viewport.height - 1e-6);
+        for (const band of bands) {
+          expect(band.x).toBeGreaterThanOrEqual(-1e-9);
+          expect(band.y).toBeGreaterThanOrEqual(-1e-9);
+          expect(band.x + band.w).toBeLessThanOrEqual(viewport.width + 1e-9);
+          expect(band.y + band.h).toBeLessThanOrEqual(viewport.height + 1e-9);
+          expect(area(band)).toBeGreaterThan(0);
+          // Every edge that lies strictly inside the viewport is snapped to a device pixel.
+          if (band.x > 0) expect(band.x * dpr).toBeCloseTo(Math.round(band.x * dpr), 6);
+          if (band.y > 0) expect(band.y * dpr).toBeCloseTo(Math.round(band.y * dpr), 6);
+          if (band.x + band.w < viewport.width) expect((band.x + band.w) * dpr).toBeCloseTo(Math.round((band.x + band.w) * dpr), 6);
+          if (band.y + band.h < viewport.height) expect((band.y + band.h) * dpr).toBeCloseTo(Math.round((band.y + band.h) * dpr), 6);
+        }
+        for (let a = 0; a < bands.length; a++) for (let b = a + 1; b < bands.length; b++) expect(overlap(bands[a]!, bands[b]!), `camera ${i}`).toBeLessThan(1e-6);
       }
-      for (let a = 0; a < bands.length; a++) for (let b = a + 1; b < bands.length; b++) expect(overlap(bands[a]!, bands[b]!), `camera ${i}`).toBeLessThan(1e-6);
     }
   });
 

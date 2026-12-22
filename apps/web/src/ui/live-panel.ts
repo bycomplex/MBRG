@@ -709,7 +709,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
           text.textContent = entry.victim === undefined ? STRINGS.hudChronicleRevealing : fillTemplate(STRINGS.hudChroniclePending, { victim: entry.victim });
           item.className = 'pending';
         } else {
-          text.textContent = fillTemplate(STRINGS.hudChronicleApplied, { victim: entry.victim, absorber: entry.absorber, count: entry.taken });
+          text.textContent = fillTemplate(entry.taken === 1 ? STRINGS.hudChronicleAppliedOne : STRINGS.hudChronicleApplied, { victim: entry.victim, absorber: entry.absorber, count: entry.taken });
           for (const line of winners?.get(entry.round) ?? []) winnersBlock(text, line);
         }
         return item;

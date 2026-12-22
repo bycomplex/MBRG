@@ -26,6 +26,7 @@ import {
   type LibraryZone,
 } from '../core/map-library';
 import { STRINGS, fillTemplate } from '../core/strings';
+import { dropCurrentScreenFromTrail } from './back-nav';
 import { loadLibraryBytes, type PlayNet } from './live-net';
 import { button, h } from './play-dom';
 import { randomUint32 } from './web-crypto';
@@ -1323,6 +1324,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       const createLink = h('a', 'hud-btn primary', actions) as HTMLAnchorElement;
       createLink.setAttribute('href', `?create=1&map=${savedMap.id}`);
       createLink.textContent = STRINGS.libCreateMatchBtn;
+      createLink.addEventListener('click', () => dropCurrentScreenFromTrail());
     }
     button(actions, STRINGS.libImportAnotherBtn, () => {
       selectedMap = undefined;

@@ -51,6 +51,18 @@ describe('FR-408 the round banner', () => {
     expect(view?.duel.detail).toBe(fillTemplate(STRINGS.bannerDuelDetail, { absorber: 'Sur', count: 3, value: 63 }));
   });
 
+  it('uses singular territorio when exactly 1 territory is absorbed', () => {
+    const held = new Map<number, ReadonlyMap<number, number>>([
+      [3, new Map([[1, 9], [2, 7]])],
+    ]);
+    const single = model({ records: new Map([[3, { eliminated: 4, absorber: 9, transferred: [1] }]]), held });
+    let state = bannerNext(bannerStart, input(2, 2), 0);
+    state = bannerNext(state, input(3, 3), 5000);
+    const view = bannerView(state, single, NAMES, 5000, false);
+    expect(view?.line).toBe('Norte cae y Sur absorbe 1 territorio.');
+    expect(view?.duel.detail).toBe('Sur absorbe +1 territorio · controla el 50% del mapa');
+  });
+
   it('FR-408 with reduced motion it shows without fade', () => {
     const state = bannerNext(bannerNext(bannerStart, input(2, 2), 0), input(3, 3), 10);
     expect(bannerView(state, model(), NAMES, 10, true)?.fade).toBe(false);

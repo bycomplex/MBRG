@@ -8,6 +8,7 @@ import { cssVariables } from '../core/hud-tokens';
 import { formatBytes } from '../core/import-form-model';
 import { STRINGS, fillTemplate } from '../core/strings';
 import { mountAccount } from './account-control';
+import { wireBackLink } from './back-nav';
 import { ACCOUNT_CSS } from './account-style';
 import { LANDING_CSS } from './landing-style';
 import { pageServerOrigin } from './live-config';
@@ -67,8 +68,8 @@ export function showMyMaps(): void {
   const topbar = h('header', 'create-topbar', page);
   const topLeft = h('div', 'create-topbar-left', topbar);
   const backLink = h('a', 'create-back', topLeft) as HTMLAnchorElement;
-  backLink.setAttribute('href', '?start=1');
   backLink.textContent = STRINGS.createBack;
+  wireBackLink(backLink);
   h('h1', 'create-heading', topLeft).textContent = STRINGS.myMapsTitle;
 
   const topRight = h('div', 'mymaps-topbar-right', topbar);
@@ -255,7 +256,7 @@ export function showMyMaps(): void {
         return;
       }
       if (!cfg.value.signIn || cfg.value.userMaps !== true) {
-        renderGate(STRINGS.importUnavailable, { label: STRINGS.createBack, href: '?start=1' });
+        renderGate(STRINGS.importUnavailable);
         return;
       }
       const me = await net.me();

@@ -144,6 +144,7 @@ export const STRINGS = {
   hudBackToLive: 'Volver al directo',
   hudChronicle: 'Crónica',
   hudChronicleApplied: '{victim} cae y {absorber} absorbe {count} territorios.',
+  hudChronicleAppliedOne: '{victim} cae y {absorber} absorbe 1 territorio.',
   hudChroniclePending: 'Cae {victim}. Falta saber quién la absorbe.',
   hudChronicleRevealing: 'Se está revelando la víctima…',
   hudColTerritories: 'Terr.',
@@ -328,6 +329,7 @@ export const STRINGS = {
   bannerDuelEyebrow: 'Ronda {round}',
   bannerDuelArrow: '→',
   bannerDuelDetail: '{absorber} absorbe +{count} territorios · controla el {value}% del mapa',
+  bannerDuelDetailOne: '{absorber} absorbe +1 territorio · controla el {value}% del mapa',
   // Start menu landing (spec 030).
   landingBrand: 'FactionFall',
   landingSubtitle: 'MAP BATTLE ROYALE',
@@ -349,7 +351,7 @@ export const STRINGS = {
   landingAtlasCaption: '{name} · Ronda {round}',
   landingMapDev: 'Europa Occidental',
   // Dedicated create screen (spec 046 FR-795..FR-798).
-  createBack: 'Inicio',
+  createBack: 'Volver',
   createCatalogHeading: 'Elige un mapa del atlas',
   createCatalogCount: '{count} mapas',
   createCatalogCountOne: '1 mapa',
