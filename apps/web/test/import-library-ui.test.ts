@@ -86,6 +86,10 @@ class FakeEl {
     return this.attrs.get(name) ?? null;
   }
 
+  removeAttribute(name: string): void {
+    this.attrs.delete(name);
+  }
+
   addEventListener(type: string, fn: Listener): void {
     const list = this.listeners.get(type) ?? [];
     list.push(fn);
@@ -1034,8 +1038,20 @@ describe('map library UI: Regiones tab', () => {
     findOne(s1.parent, (el) => el.dataset.continent === 'Europa')!.click();
     findOne(s1.parent, (el) => el.id === 'lib-reg-continue')!.click();
     await flush(10);
-    expect(allText(s1.parent)).toContain(STRINGS.libLoadError);
+    expect(allText(s1.parent)).toContain('Europa');
+    expect(allText(s1.parent)).toContain('No se ha podido descargar «Europa»');
 
+    // Picking a different region hides/clears the sticky error.
+    findOne(s1.parent, (el) => el.dataset.regionId === 'eu-east')!.click();
+    const errAlert = findOne(s1.parent, (el) => el.getAttribute('role') === 'alert');
+    expect(errAlert?.hidden).toBe(true);
+
+    // Retry from a fresh failure on Europa still works and only re-fetches missing part.
+    failWest = true;
+    findOne(s1.parent, (el) => el.dataset.regionId === 'eu')!.click();
+    findOne(s1.parent, (el) => el.id === 'lib-reg-continue')!.click();
+    await flush(10);
+    expect(allText(s1.parent)).toContain('No se ha podido descargar «Europa»');
     findOne(s1.parent, (el) => el.textContent === STRINGS.createRetry)!.click();
     await flush(10);
     expect(findOne(s1.parent, (el) => el.id === 'lib-map-name')!.value).toBe('Europa');
@@ -1154,8 +1170,148 @@ describe('map library UI: Regiones tab', () => {
     vi.advanceTimersByTime(4000);
     expect(note.hidden).toBe(false);
     expect(note.textContent).toBe(STRINGS.libSlowConversionNote);
+    const pct = findOne(parent, (el) => el.className === 'conv-prog-pct hud-num')!;
+    const bar = findOne(parent, (el) => el.getAttribute('role') === 'progressbar')!;
+    expect(pct.textContent).toBe(STRINGS.libStageInProgress);
+    expect(bar.getAttribute('aria-valuenow')).toBeNull();
 
     resolveRun({ ok: true, package: fakePkg() });
     await flush(10);
+  });
+
+  it('keeps continent button instances (preserving focus) when switching continents', async () => {
+    const { parent } = setupRegions();
+    await flush();
+    findOne(parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+
+    const euBtnBefore = findOne(parent, (el) => el.dataset.continent === 'Europa')!;
+    euBtnBefore.click();
+    const euBtnAfter = findOne(parent, (el) => el.dataset.continent === 'Europa')!;
+    expect(euBtnAfter).toBe(euBtnBefore);
+    expect(euBtnAfter.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows unavailable message with reload when cached index has no regions', async () => {
+    let calls = 0;
+    const { parent } = setupRegions({
+      loadBytes: (url) => {
+        if (url === LIBRARY_INDEX_URL) {
+          calls++;
+          if (calls === 1) return Promise.resolve(encodeJson({ v: 1, countries: SAMPLE_INDEX.countries }));
+          return Promise.resolve(encodeJson({ v: 1, ...REGION_INDEX }));
+        }
+        return Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null);
+      },
+    });
+    await flush();
+    findOne(parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+
+    expect(allText(parent)).toContain(STRINGS.libRegionsUnavailable);
+    expect(allText(parent)).not.toContain(STRINGS.libEmptyRegionsSearch);
+
+    findOne(parent, (el) => el.textContent === STRINGS.libRegionsReload)!.click();
+    await flush();
+    expect(findAll(parent, (el) => el.className === 'reg-cont-btn').length).toBeGreaterThan(0);
+  });
+
+  it('advances download counter and handles cancel and tab change while parts are downloading', async () => {
+    // 1) Counter advances 1 de 3 -> 2 de 3 -> 3 de 3
+    let resolveEast1!: (v: Uint8Array | null) => void;
+    let resolveWest1!: (v: Uint8Array | null) => void;
+    const s1 = setupRegions({
+      loadBytes: (url) => {
+        if (url === libraryRegionUrl('eu-east')) return new Promise((r) => (resolveEast1 = r));
+        if (url === libraryRegionUrl('eu-west')) return new Promise((r) => (resolveWest1 = r));
+        return Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null);
+      },
+    });
+    await flush();
+    findOne(s1.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findOne(s1.parent, (el) => el.dataset.continent === 'Europa')!.click();
+    findOne(s1.parent, (el) => el.id === 'lib-reg-continue')!.click();
+    await flush(6);
+    expect(allText(s1.parent)).toContain('1 de 3');
+    resolveEast1(FILES[libraryRegionUrl('eu-east')]!());
+    await flush(6);
+    expect(allText(s1.parent)).toContain('2 de 3');
+    resolveWest1(FILES[libraryRegionUrl('eu-west')]!());
+    await flush(10);
+    expect(findOne(s1.parent, (el) => el.id === 'lib-map-name')!.value).toBe('Europa');
+
+    // 2) Cancel while parts are downloading ignores late part responses
+    let resolveEast2!: (v: Uint8Array | null) => void;
+    let resolveWest2!: (v: Uint8Array | null) => void;
+    const s2 = setupRegions({
+      loadBytes: (url) => {
+        if (url === libraryRegionUrl('eu-east')) return new Promise((r) => (resolveEast2 = r));
+        if (url === libraryRegionUrl('eu-west')) return new Promise((r) => (resolveWest2 = r));
+        return Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null);
+      },
+    });
+    await flush();
+    findOne(s2.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findOne(s2.parent, (el) => el.dataset.continent === 'Europa')!.click();
+    findOne(s2.parent, (el) => el.id === 'lib-reg-continue')!.click();
+    await flush(6);
+    expect(allText(s2.parent)).toContain('1 de 3');
+    findOne(s2.parent, (el) => el.textContent === STRINGS.libCancelBtn)!.click();
+    await flush();
+    resolveEast2(FILES[libraryRegionUrl('eu-east')]!());
+    resolveWest2(FILES[libraryRegionUrl('eu-west')]!());
+    await flush(10);
+    expect(findOne(s2.parent, (el) => el.id === 'lib-map-name')).toBeUndefined();
+    expect(findOne(s2.parent, (el) => el.id === 'lib-reg-continue')).toBeDefined();
+
+    // 3) Tab change while parts are downloading ignores late responses and clears loading state
+    let resolveEast3!: (v: Uint8Array | null) => void;
+    let resolveWest3!: (v: Uint8Array | null) => void;
+    const s3 = setupRegions({
+      loadBytes: (url) => {
+        if (url === libraryRegionUrl('eu-east')) return new Promise((r) => (resolveEast3 = r));
+        if (url === libraryRegionUrl('eu-west')) return new Promise((r) => (resolveWest3 = r));
+        return Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null);
+      },
+    });
+    await flush();
+    findOne(s3.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findOne(s3.parent, (el) => el.dataset.continent === 'Europa')!.click();
+    findOne(s3.parent, (el) => el.id === 'lib-reg-continue')!.click();
+    await flush(6);
+    findOne(s3.parent, (el) => el.id === 'lib-tab-invented')!.click();
+    await flush();
+    resolveEast3(FILES[libraryRegionUrl('eu-east')]!());
+    resolveWest3(FILES[libraryRegionUrl('eu-west')]!());
+    await flush(10);
+    expect(findOne(s3.parent, (el) => el.id === 'lib-map-name')).toBeUndefined();
+    findOne(s3.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    expect(findOne(s3.parent, (el) => el.id === 'lib-reg-continue')).toBeDefined();
+    expect(allText(s3.parent)).not.toContain('Descargando mapa');
+  });
+
+  it('clears sticky region error when switching tabs', async () => {
+    const s = setupRegions({
+      loadBytes: (url) => {
+        if (url === libraryRegionUrl('eu')) return Promise.resolve(null);
+        return Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null);
+      },
+    });
+    await flush();
+    findOne(s.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findOne(s.parent, (el) => el.dataset.continent === 'Europa')!.click();
+    findOne(s.parent, (el) => el.id === 'lib-reg-continue')!.click();
+    await flush(10);
+    expect(allText(s.parent)).toContain('No se ha podido descargar «Europa»');
+    findOne(s.parent, (el) => el.id === 'lib-tab-countries')!.click();
+    await flush();
+    findOne(s.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    expect(allText(s.parent)).not.toContain('No se ha podido descargar «Europa»');
   });
 });

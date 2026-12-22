@@ -550,7 +550,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   let loadingCountry = false;
   let loadingRegion = false;
   let countryErrorId: string | undefined;
-  let regionError: { id: string; mode: LibraryRegionMode } | undefined;
+  let regionError: { id: string; name: string; mode: LibraryRegionMode } | undefined;
   let regionProgress = { done: 0, total: 1 };
   let searchQuery = '';
   let regionSearchQuery = '';
@@ -754,7 +754,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       if (myReq !== regionReqId) return;
       loadingRegion = false;
       if (!canPaintStep1Regions()) return;
-      regionError = { id, mode };
+      const errName = regions?.find((r) => r.id === id)?.name ?? regionCache.get(id)?.name ?? id;
+      regionError = { id, name: errName, mode };
       render();
     };
 
@@ -900,7 +901,11 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     clearSlowTimer();
     cancelSlowTimer = after(4000, () => {
       cancelSlowTimer = undefined;
-      if (!disposed && creating) slowNote.hidden = false;
+      if (!disposed && creating) {
+        slowNote.hidden = false;
+        pctText.textContent = STRINGS.libStageInProgress;
+        track.removeAttribute('aria-valuenow');
+      }
     });
 
     const ul = h('ul', 'conv-stage-list', card);
@@ -1233,6 +1238,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       regionReqId++;
       loadingCountry = false;
       loadingRegion = false;
+      regionError = undefined;
       activeTab = next;
       renderStep1(refocus ? `tab-${next}` : undefined);
     };
@@ -1456,15 +1462,33 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       regionLoadingLabelEl = undefined;
       regionLoadingFillEl = undefined;
 
-      if (regionError !== undefined) {
-        const retry = regionError;
+      const allRegions = regions ?? [];
+      if (regions !== undefined && allRegions.length === 0) {
         const alert = h('div', 'import-alert lib-error-row', pane);
         alert.setAttribute('role', 'alert');
-        h('span', '', alert).textContent = STRINGS.libLoadError;
-        button(alert, STRINGS.createRetry, () => openRegion(retry.id, retry.mode), 'hud-btn');
+        h('span', '', alert).textContent = STRINGS.libRegionsUnavailable;
+        button(alert, STRINGS.libRegionsReload, loadIndex, 'hud-btn');
+        return;
       }
 
-      const allRegions = regions ?? [];
+      let regionErrorAlert: HTMLElement | undefined;
+      const clearRegionError = (): void => {
+        regionError = undefined;
+        if (regionErrorAlert !== undefined) {
+          regionErrorAlert.hidden = true;
+        }
+      };
+
+      if (regionError !== undefined) {
+        const retry = regionError;
+        regionErrorAlert = h('div', 'import-alert lib-error-row', pane);
+        regionErrorAlert.setAttribute('role', 'alert');
+        h('span', '', regionErrorAlert).textContent = fillTemplate(STRINGS.libRegionLoadError, {
+          name: retry.name,
+        });
+        button(regionErrorAlert, STRINGS.createRetry, () => openRegion(retry.id, retry.mode), 'hud-btn');
+      }
+
       const conts = continentsOf(allRegions);
       if (selectedContinent === '' || !conts.includes(selectedContinent)) {
         selectedContinent = conts[0] ?? '';
@@ -1576,28 +1600,34 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         }
       };
 
-      const renderContinents = (hideBar: boolean): void => {
+      const continentButtons = new Map<string, HTMLButtonElement>();
+      for (const cont of conts) {
+        const btn = button(
+          contBar,
+          cont,
+          () => {
+            clearRegionError();
+            selectedContinent = cont;
+            fillRegions(false);
+          },
+          'reg-cont-btn',
+        );
+        btn.dataset.continent = cont;
+        btn.setAttribute('aria-pressed', String(cont === selectedContinent));
+        continentButtons.set(cont, btn);
+      }
+
+      const updateContinents = (hideBar: boolean): void => {
         contBar.hidden = hideBar || conts.length === 0;
-        contBar.replaceChildren();
         if (contBar.hidden) return;
-        for (const cont of conts) {
-          const btn = button(
-            contBar,
-            cont,
-            () => {
-              selectedContinent = cont;
-              fillRegions(false);
-            },
-            'reg-cont-btn',
-          );
-          btn.dataset.continent = cont;
+        for (const [cont, btn] of continentButtons) {
           btn.setAttribute('aria-pressed', String(cont === selectedContinent));
         }
       };
 
       const fillRegions = (scrollModeOnPick: boolean): void => {
         const q = regionSearchQuery.trim();
-        renderContinents(q !== '');
+        updateContinents(q !== '');
         const visible =
           q === ''
             ? regionsInContinent(allRegions, selectedContinent)
@@ -1624,6 +1654,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
             cardsWrap,
             '',
             () => {
+              clearRegionError();
               selectedRegionId = entry.id;
               if (isWholeContinentEntry(entry)) selectedRegionMode = 'countries';
               for (const [cid, cbtn] of cardButtons) {
