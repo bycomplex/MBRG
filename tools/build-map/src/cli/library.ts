@@ -9,7 +9,9 @@ import { cpus } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { buildCountry, type CountryReport } from '../library/country';
+import { buildCountry, type CountryReport, type LibraryContext } from '../library/country';
+import { LIBRARY_CONTEXT_FILE, buildLibraryContext, readContextPolygons } from '../library/context';
+import { appendHoleFills, extractHoleFills } from '../library/fills';
 import {
   buildRegionContinent,
   buildRegionSubregion,
@@ -21,7 +23,7 @@ import {
   type RegionCountry,
   type RegionReport,
 } from '../library/region';
-import { extractZones, type RawZone } from '../library/zones';
+import { applyZoneOverrides, extractZones, type RawZone } from '../library/zones';
 
 export interface LibraryCliDeps {
   root: string;
@@ -35,14 +37,19 @@ type WorkerLine =
 
 interface RegionGroupsFile {
   v: 1;
+  /** Territories intentionally left out of every region (named in each map's leftOut); still in the reviewed table. */
+  excludeCountries?: Record<string, string>;
+  /** Reviewed raw-zone assignments (for example Crimea pending decision); applied before countries are prepared. */
+  zoneOverrides?: Record<string, { zones: string[]; adm0: string; note?: string }>;
   continents: {
     id: string;
     name: string;
     /** Restrict a country's zones in every region of this continent by their raw source region name (European Russia in Europe). */
     countryZoneFilters?: Record<string, { regions: string[] }>;
-    /** Countries present only in the whole continent map (all zones), outside every subregion (Russia in Asia). */
+    /** Countries present only in the whole continent map (all zones), outside every subregion (Russia in Asia, Pacific islands in Oceania). */
     extraCountries?: Record<string, string>;
-    subregions: { id: string; name: string; countries: Record<string, string> }[];
+    aliases?: string[];
+    subregions: { id: string; name: string; aliases?: string[]; countries: Record<string, string> }[];
   }[];
 }
 
@@ -52,6 +59,8 @@ interface RegionIndexEntry {
   continent: string;
   modes: { countries: number; provinces?: number };
   bytes: number;
+  aliases?: string[];
+  countries?: string[];
 }
 
 const DEFAULT_OUT = 'apps/web/public/library';
@@ -175,6 +184,12 @@ async function runWorkerSelf(args: string[], root: string): Promise<number> {
   const regionsTable = existsSync(regionsPath) ? (JSON.parse(readFileSync(regionsPath, 'utf8')) as Record<string, Record<string, string>>) : {};
   const sourceJson = JSON.parse(readFileSync(parsed.source, 'utf8')) as unknown;
   const zonesByIso = extractZones(sourceJson, 4);
+  appendHoleFills(zonesByIso, extractHoleFills(sourceJson));
+  const groups = regionGroupsOf(parsed.names);
+  applyZoneOverrides(zonesByIso, groups?.zoneOverrides);
+  const contextPath = join(parsed.out, LIBRARY_CONTEXT_FILE);
+  const contextBytes = existsSync(contextPath) ? new Uint8Array(readFileSync(contextPath)) : undefined;
+  const context: LibraryContext | undefined = contextBytes === undefined ? undefined : { bytes: contextBytes, polygons: readContextPolygons(contextBytes) };
   const ids = parsed.ids ?? Object.keys(names).sort();
   const countriesDir = join(parsed.out, 'countries');
   mkdirSync(countriesDir, { recursive: true });
@@ -208,7 +223,7 @@ async function runWorkerSelf(args: string[], root: string): Promise<number> {
       continue;
     }
     try {
-      const outcome = buildCountry({ id, name, zones }, { regions: regionsTable[id] ?? {} });
+      const outcome = buildCountry({ id, name, zones }, { regions: regionsTable[id] ?? {}, ...(context === undefined ? {} : { context }) });
       const ms = Date.now() - started;
       if (!outcome.ok) {
         emit({ kind: 'country', report: outcome.report, ms });
@@ -276,6 +291,12 @@ function runRegionWorker(opts: Options & { continent: string }): number {
   const sourceJson = JSON.parse(readFileSync(opts.source, 'utf8')) as unknown;
   // Region maps include every named source country, even those with fewer than four provinces (Luxembourg, Kiribati...).
   const zonesByIso = extractZones(sourceJson, 1);
+  appendHoleFills(zonesByIso, extractHoleFills(sourceJson));
+  applyZoneOverrides(zonesByIso, groups.zoneOverrides);
+  const excludedCountries = new Set(Object.keys(groups.excludeCountries ?? {}));
+  const contextPath = join(opts.out, LIBRARY_CONTEXT_FILE);
+  const contextBytes = existsSync(contextPath) ? new Uint8Array(readFileSync(contextPath)) : undefined;
+  const context: LibraryContext | undefined = contextBytes === undefined ? undefined : { bytes: contextBytes, polygons: readContextPolygons(contextBytes) };
   const emit = (line: WorkerLine): void => {
     process.stdout.write(JSON.stringify(line) + '\n');
   };
@@ -340,11 +361,13 @@ function runRegionWorker(opts: Options & { continent: string }): number {
   const extraCountryIds = new Set(Object.keys(continent.extraCountries ?? {}));
 
   let step: number;
+  let rotation: number;
   let rotated: { id: string; name: string; zones: RawZone[] }[];
   let continentOmit: Set<string>;
   try {
     const prep = prepareContinent([...prepared, ...extraPrepared], countryOf, extraCountryIds);
     step = prep.step;
+    rotation = prep.rotation;
     rotated = prep.subregions;
     continentOmit = prep.omitKeys;
   } catch (error) {
@@ -367,6 +390,9 @@ function runRegionWorker(opts: Options & { continent: string }): number {
         rawZones: zones,
         countryOf,
         step,
+        ...(context === undefined ? {} : { context }),
+        ...(rotation === 0 ? {} : { rotation }),
+        ...(excludedCountries.size === 0 ? {} : { excludedCountries }),
       });
       const ms = Date.now() - started;
       if (!outcome.report.ok) {
@@ -419,6 +445,9 @@ function runRegionWorker(opts: Options & { continent: string }): number {
       omitKeys: continentOmit,
       extraCountryIds,
       grid: step,
+      ...(context === undefined ? {} : { context }),
+      ...(rotation === 0 ? {} : { rotation }),
+      ...(excludedCountries.size === 0 ? {} : { excludedCountries }),
     });
     const ms = Date.now() - started;
     if (!outcome.report.ok) {
@@ -545,6 +574,15 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
   const countriesDir = join(opts.out, 'countries');
   if (existsSync(countriesDir)) rmSync(countriesDir, { recursive: true, force: true });
   mkdirSync(countriesDir, { recursive: true });
+  const worldProvinces = join(deps.root, 'tools', 'build-map', 'data', 'world-countries', 'natural-earth', 'provinces.json');
+  const worldOther = join(deps.root, 'tools', 'build-map', 'data', 'world-countries', 'natural-earth', 'other-land.json');
+  if (existsSync(worldProvinces) && existsSync(worldOther)) {
+    const built = buildLibraryContext(
+      JSON.parse(readFileSync(worldProvinces, 'utf8')) as unknown,
+      JSON.parse(readFileSync(worldOther, 'utf8')) as unknown,
+    );
+    writeFileSync(join(opts.out, LIBRARY_CONTEXT_FILE), built.bytes);
+  }
 
   const workerCount = Math.max(1, Math.min(opts.workers, ids.length));
   const chunks: string[][] = Array.from({ length: workerCount }, () => []);
@@ -595,6 +633,8 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
           continent: continent.name,
           modes: { countries: line.report.countriesZones, provinces: line.report.provincesZones },
           bytes: line.report.bytes,
+          ...(sub.aliases === undefined || sub.aliases.length === 0 ? {} : { aliases: sub.aliases }),
+          countries: Object.values(sub.countries),
         });
       }
       const continentLine = regionById.get(continent.id);
@@ -605,6 +645,11 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
           continent: continent.name,
           modes: { countries: continentLine.report.countriesZones },
           bytes: continentBytes,
+          ...(continent.aliases === undefined || continent.aliases.length === 0 ? {} : { aliases: continent.aliases }),
+          countries: [
+            ...continent.subregions.flatMap((sub) => Object.values(sub.countries)),
+            ...Object.values(continent.extraCountries ?? {}),
+          ],
         });
       }
     }

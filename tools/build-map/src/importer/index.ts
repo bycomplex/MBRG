@@ -10,6 +10,7 @@ export { convertMap } from './import';
 export type { ConvertInput, Converted, ImportDetails, ImportError, ImportFailure, ImportOutcome, ImportStage } from './import';
 export { DRAFT_PARAMS, inspectSource, summariseSource, VALUE_TYPES, type PropertySummary, type SourceSummary } from './inspect';
 export { ACCEPTED_CRS, readSource, readSources, SOURCE_CAPS, type SourceCaps, type SourceInput } from './read-source';
+export { rotateContextBytes, rotatePolygons, wrapRotatedLon } from './rotate-context';
 export { viewerLimits, type ViewerWarning } from './report';
 export type { Extent } from './types';
 export type { CurationError, ImportFeature, ReadSource, SourceError } from './types';

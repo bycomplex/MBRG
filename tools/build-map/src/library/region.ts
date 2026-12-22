@@ -3,16 +3,29 @@
 // descriptor reuses the subregion files and plans only the countries mode. Pure and deterministic.
 
 import { isValidName } from '@mbrg/shared';
-import type { InsetEntry, Params } from '../importer/curation';
+import type { InsetEntry, Params, SeaEntry } from '../importer/curation';
 import { convertMap, type ImportError } from '../importer/import';
 import type { ImportFeature } from '../importer/types';
 import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type LonLat } from './encoding';
-import { LIBRARY_DEFAULTS, featuresOf, landKeysByNumbering, makeCuration, planInsets, resolveZoneNames, type QPolygon, type WZone } from './country';
+import {
+  LIBRARY_DEFAULTS,
+  featuresOf,
+  landKeysByNumbering,
+  makeCuration,
+  planInsets,
+  prepareLibraryConversion,
+  resolveZoneNames,
+  type LibraryContext,
+  type QPolygon,
+  type WZone,
+} from './country';
+import { rotateLibraryContext } from './context';
 import { bboxOf, clusterZones, dropFarPieces, type RawZone } from './zones';
 
 const CLUSTER_DEGREES = 2;
 const MERGE_DEGREES = 5.5;
-const MERGE_MIN_ZONES = 2;
+/** Region maps merge even single-zone clusters within 5.5 degrees (Fiji stays in the Melanesia main frame). */
+const MERGE_MIN_ZONES = 1;
 const MARGIN_MAX = 0.5;
 const SAME_SIDE_DELTA = 2;
 const MAX_NAME_CODE_POINTS = 80;
@@ -32,6 +45,7 @@ export interface StoredRegionZone {
 export interface StoredRegionMode {
   params: Params;
   insets: InsetEntry[];
+  seas?: SeaEntry[];
   exclude: string[];
   omit: string[];
   leftOut: string[];
@@ -47,6 +61,8 @@ export interface StoredRegion {
   zones?: StoredRegionZone[];
   grid?: number;
   geometry?: [number, string[][]][];
+  /** Longitude rotation applied to the stored geometry and to the shared context before conversion, degrees. */
+  rotation?: number;
   modes: { countries: StoredRegionMode; provinces?: StoredRegionMode };
 }
 
@@ -139,7 +155,11 @@ export function prepareRegionZones(countries: readonly RegionCountry[], zonesByC
 
 /** Keys of far parts of a country left out of the countries mode: provinces outside the region main cluster of a country whose main body lies in it. */
 export function omittedZoneKeys(rawZones: readonly RawZone[], countryOf: ReadonlyMap<string, string>, preserve: ReadonlySet<string> = new Set()): Set<string> {
-  const clusters = clusterZones(rawZones.map((z) => ({ polygons: z.polygons })), CLUSTER_DEGREES, { threshold: MERGE_DEGREES, minSize: MERGE_MIN_ZONES });
+  const clusters = clusterZones(rawZones.map((z) => ({ polygons: z.polygons })), CLUSTER_DEGREES, {
+    threshold: MERGE_DEGREES,
+    minSize: MERGE_MIN_ZONES,
+    order: 'area',
+  });
   const mainKeys = new Set<string>(clusters[0]?.indices.map((i) => rawZones[i]!.key) ?? []);
   const inMainByCountry = new Map<string, number>();
   for (const zone of rawZones) {
@@ -184,6 +204,7 @@ export interface SolveResult {
   ok: boolean;
   params: Params;
   insets: InsetEntry[];
+  seas: SeaEntry[];
   excluded: Set<string>;
   attempts: number;
   error?: string;
@@ -197,11 +218,18 @@ export function solveMode(
   sourceBytes: Uint8Array,
   baseExcluded: ReadonlySet<string>,
   baseParams: Params,
+  context?: LibraryContext,
 ): SolveResult {
   const excluded = new Set(baseExcluded);
   let params: Params = { ...baseParams };
   let insets: InsetEntry[] = [];
-  const planAt = (margin: number) => planInsets(zones, features, excluded, { ...params, margin });
+  let seas: SeaEntry[] = [];
+  const planAt = (margin: number) =>
+    planInsets(zones, features, excluded, { ...params, margin }, {
+      ...(context === undefined ? {} : { context }),
+      clusterOrder: 'area',
+      mergeMinZones: MERGE_MIN_ZONES,
+    });
   const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((k) => b.has(k));
   let planned = planAt(params.margin);
   if (planned.error === undefined && (planned.excluded.size > excluded.size || planned.worst > SAME_SIDE_DELTA)) {
@@ -236,14 +264,41 @@ export function solveMode(
       }
     }
   }
-  if (planned.error !== undefined) return { ok: false, params, insets, excluded, attempts: 0, error: planned.error, errors: [] };
+  if (planned.error !== undefined) return { ok: false, params, insets, seas, excluded, attempts: 0, error: planned.error, errors: [] };
   for (const key of planned.excluded) excluded.add(key);
   insets = planned.insets;
 
   for (let attempt = 1; attempt <= 64; attempt++) {
-    const curation = makeCuration(zones, excluded, params, insets);
-    const outcome = convertMap({ curation, primary: { file: 'country.geojson', bytes: sourceBytes }, context: [] });
-    if (outcome.ok) return { ok: true, params, insets, excluded, attempts: attempt, errors: [] };
+    const prepared = prepareLibraryConversion(features, zones, excluded, params, insets, context);
+    if (!prepared.ok) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: prepared.error, errors: [] };
+    params = prepared.value.params;
+    seas = prepared.value.seas;
+    const curation = prepared.value.curation;
+    const outcome = convertMap({ curation, primary: { file: 'country.geojson', bytes: sourceBytes }, context: prepared.value.contextInput });
+    if (outcome.ok) {
+      if (outcome.details.bridges.length === 0) return { ok: true, params, insets, seas, excluded, attempts: attempt, errors: [] };
+      // A bridge line (FR-602) would join disconnected land across sea or other land. The map must be connected
+      // through its own seas and borders instead, so the territory that needed the bridge is left out and listed.
+      const keyOf = landKeysByNumbering(features, curation);
+      let removed = false;
+      for (const bridge of outcome.details.bridges) {
+        const key = keyOf.get(bridge.from);
+        if (key !== undefined && !excluded.has(key)) {
+          excluded.add(key);
+          removed = true;
+        }
+      }
+      if (!removed) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: 'bridges', errors: [] };
+      const replanned = planInsets(zones, features, excluded, params, {
+        ...(context === undefined ? {} : { context }),
+        clusterOrder: 'area',
+        mergeMinZones: MERGE_MIN_ZONES,
+      });
+      if (replanned.error !== undefined) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `plan:${replanned.error}`, errors: [] };
+      for (const key of replanned.excluded) excluded.add(key);
+      insets = replanned.insets;
+      continue;
+    }
     let changed = false;
     const errors = outcome.errors;
     const excludedBefore = excluded.size;
@@ -251,17 +306,13 @@ export function solveMode(
     if (outcome.stage === 'pixels') {
       const below = errors.filter((e): e is Extract<ImportError, { kind: 'territory-below-min-size' }> => e.kind === 'territory-below-min-size');
       if (below.length > 0) {
-        const zero = below.filter((e) => e.largest === 0);
-        for (const e of zero) excluded.add(e.territory);
-        const positive = below.filter((e) => e.largest >= 1);
-        if (positive.length > 0) {
-          const newMin = Math.min(...positive.map((e) => e.largest));
-          if (newMin >= 1 && newMin < params.minPieceSize) {
-            params = { ...params, minPieceSize: newMin };
-            changed = true;
-          }
-        }
-        if (zero.length > 0) changed = true;
+        // Readability rule of region maps: a land territory is kept only if its largest 4-connected piece has at
+        // least params.minPieceSize pixels (default 40, about 6x6 px at 2048). Below that it is left out and listed.
+        const zoneKeys = new Set(zones.map((z) => z.key));
+        const unknown = below.filter((e) => !zoneKeys.has(e.territory));
+        for (const e of below) if (zoneKeys.has(e.territory)) excluded.add(e.territory);
+        if (unknown.length > 0) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `pixels:${errorKinds(unknown)}`, errors: unknown };
+        changed = true;
       }
       const unreachable = errors.filter((e): e is Extract<ImportError, { kind: 'unreachable-exclave' }> => e.kind === 'unreachable-exclave');
       if (unreachable.length > 0) {
@@ -279,7 +330,7 @@ export function solveMode(
           changed = true;
         }
       }
-      if (!changed) return { ok: false, params, insets, excluded, attempts: attempt, error: `pixels:${errorKinds(errors)}`, errors };
+      if (!changed) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `pixels:${errorKinds(errors)}`, errors };
     } else if (outcome.stage === 'projection') {
       const tooWide = errors.filter((e): e is Extract<ImportError, { kind: 'selection-too-wide' }> => e.kind === 'selection-too-wide');
       if (tooWide.length > 0) {
@@ -306,21 +357,53 @@ export function solveMode(
             changed = true;
           }
         }
-        if (!changed) return { ok: false, params, insets, excluded, attempts: attempt, error: `projection:${errorKinds(errors)}`, errors };
+        if (!changed) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `projection:${errorKinds(errors)}`, errors };
       }
+    } else if (outcome.stage === 'self-check' && errors.some((e) => e.kind === 'disconnected-map')) {
+      // Readability exclusions can leave a few readable pieces of a country isolated inside grey other land;
+      // without a sea contact they would need a bridge line, so those pieces are left out too and listed.
+      const keyOf = landKeysByNumbering(features, curation);
+      const landCount = keyOf.size;
+      let progress = false;
+      for (const e of errors) {
+        if (e.kind !== 'disconnected-map') continue;
+        let main = 0;
+        e.groups.forEach((g, i) => {
+          const land = g.filter((id) => id <= landCount).length;
+          const best = e.groups[main]!.filter((id) => id <= landCount).length;
+          if (land > best) main = i;
+        });
+        e.groups.forEach((g, i) => {
+          if (i === main) return;
+          for (const idValue of g) {
+            if (idValue > landCount) continue;
+            const key = keyOf.get(idValue);
+            if (key !== undefined && !excluded.has(key)) {
+              excluded.add(key);
+              progress = true;
+            }
+          }
+        });
+      }
+      if (!progress) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `self-check:${errorKinds(errors)}`, errors };
+      changed = true;
     } else {
-      return { ok: false, params, insets, excluded, attempts: attempt, error: `${outcome.stage}:${errorKinds(errors)}`, errors };
+      return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `${outcome.stage}:${errorKinds(errors)}`, errors };
     }
     const excludedChanged = excluded.size !== excludedBefore;
     if (excludedChanged) {
-      const replanned = planInsets(zones, features, excluded, params);
-      if (replanned.error !== undefined) return { ok: false, params, insets, excluded, attempts: attempt, error: `plan:${replanned.error}`, errors };
+      const replanned = planInsets(zones, features, excluded, params, {
+        ...(context === undefined ? {} : { context }),
+        clusterOrder: 'area',
+        mergeMinZones: MERGE_MIN_ZONES,
+      });
+      if (replanned.error !== undefined) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `plan:${replanned.error}`, errors };
       for (const key of replanned.excluded) excluded.add(key);
       insets = replanned.insets;
       void paramsBefore;
     }
   }
-  return { ok: false, params, insets, excluded, attempts: 64, error: 'too-many-attempts', errors: [] };
+  return { ok: false, params, insets, seas, excluded, attempts: 64, error: 'too-many-attempts', errors: [] };
 }
 
 export interface SubregionBuildInput {
@@ -332,6 +415,11 @@ export interface SubregionBuildInput {
   rawZones: readonly RawZone[];
   countryOf: ReadonlyMap<string, string>;
   step: number;
+  context?: LibraryContext;
+  /** Longitude rotation used for the prepared zones, degrees (absent: none). */
+  rotation?: number;
+  /** ISO codes intentionally left out of the mode plans (reviewed table). */
+  excludedCountries?: ReadonlySet<string>;
 }
 
 export interface SubregionBuildOutcome {
@@ -353,6 +441,7 @@ function storedMode(result: SolveResult, zones: readonly WZone[], excluded: Read
   return {
     params: result.params,
     insets: result.insets,
+    ...(result.seas.length === 0 ? {} : { seas: result.seas }),
     exclude: [...excluded],
     omit: [...omit],
     leftOut: [...leftOut],
@@ -361,13 +450,18 @@ function storedMode(result: SolveResult, zones: readonly WZone[], excluded: Read
 
 /** Builds one subregion file: provinces once, plus the plans of both modes (countries and provinces). */
 export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuildOutcome {
+  const rotation = input.rotation ?? 0;
+  const context = input.context === undefined ? undefined : rotateLibraryContext(input.context, rotation);
+  const excludedCountries = input.excludedCountries ?? new Set<string>();
   const zones = input.rawZones.map((z) => quantizeWZone(z, input.step));
   const { features, geojson } = featuresOf(zones);
   const sourceBytes = new TextEncoder().encode(JSON.stringify(geojson));
-  const baseExcluded = new Set(zones.filter((z) => z.polygons.length === 0).map((z) => z.key));
+  const baseExcluded = new Set(
+    zones.filter((z) => z.polygons.length === 0 || excludedCountries.has(input.countryOf.get(z.key) ?? '')).map((z) => z.key),
+  );
 
   // Provinces mode: every province is a zone and a faction.
-  const provincesResult = solveMode(zones, features, sourceBytes, baseExcluded, LIBRARY_DEFAULTS);
+  const provincesResult = solveMode(zones, features, sourceBytes, baseExcluded, LIBRARY_DEFAULTS, context);
   if (!provincesResult.ok) {
     const report: RegionReport = {
       id: input.id, name: input.name, continent: input.continent, ok: false,
@@ -402,8 +496,10 @@ export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuild
   }
   const mergedFeatures = featuresOf(merged);
   const mergedSource = new TextEncoder().encode(JSON.stringify(mergedFeatures.geojson));
-  const mergedBaseExcluded = new Set(merged.filter((z) => z.polygons.length === 0).map((z) => z.key));
-  const countriesResult = solveMode(merged, mergedFeatures.features, mergedSource, mergedBaseExcluded, LIBRARY_DEFAULTS);
+  const mergedBaseExcluded = new Set(
+    merged.filter((z) => z.polygons.length === 0 || excludedCountries.has(z.key)).map((z) => z.key),
+  );
+  const countriesResult = solveMode(merged, mergedFeatures.features, mergedSource, mergedBaseExcluded, LIBRARY_DEFAULTS, context);
   if (!countriesResult.ok) {
     const report: RegionReport = {
       id: input.id, name: input.name, continent: input.continent, ok: false,
@@ -434,6 +530,7 @@ export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuild
     zones: storedZones,
     grid: input.step,
     geometry,
+    ...(rotation === 0 ? {} : { rotation }),
     modes: {
       countries: storedMode(countriesResult, merged, countriesResult.excluded, omitKeys, extraLeftOut),
       provinces: storedMode(provincesResult, zones, provincesResult.excluded, new Set(), []),
@@ -471,10 +568,18 @@ export interface ContinentBuildInput {
   /** Countries only in the whole continent (Russia in Asia): their zones are stored in the descriptor. */
   extraCountryIds?: ReadonlySet<string>;
   grid?: number;
+  context?: LibraryContext;
+  /** Longitude rotation used for the zones, degrees (absent: none). */
+  rotation?: number;
+  /** ISO codes intentionally left out (reviewed table). */
+  excludedCountries?: ReadonlySet<string>;
 }
 
 /** Builds a whole-continent descriptor (countries mode only), reusing the subregion files. */
 export function buildRegionContinent(input: ContinentBuildInput): { stored: StoredRegion; bytes: Uint8Array; report: RegionReport } {
+  const rotation = input.rotation ?? 0;
+  const context = input.context === undefined ? undefined : rotateLibraryContext(input.context, rotation);
+  const excludedCountries = input.excludedCountries ?? new Set<string>();
   const countries = input.countries;
   const countryName = new Map(input.countries.map((c) => [c.id, c.name]));
   const omitKeys = input.omitKeys;
@@ -497,8 +602,10 @@ export function buildRegionContinent(input: ContinentBuildInput): { stored: Stor
   }
   const mergedFeatures = featuresOf(merged);
   const mergedSource = new TextEncoder().encode(JSON.stringify(mergedFeatures.geojson));
-  const baseExcluded = new Set(merged.filter((z) => z.polygons.length === 0).map((z) => z.key));
-  const result = solveMode(merged, mergedFeatures.features, mergedSource, baseExcluded, LIBRARY_DEFAULTS);
+  const baseExcluded = new Set(
+    merged.filter((z) => z.polygons.length === 0 || excludedCountries.has(z.key)).map((z) => z.key),
+  );
+  const result = solveMode(merged, mergedFeatures.features, mergedSource, baseExcluded, LIBRARY_DEFAULTS, context);
   if (!result.ok) {
     const report: RegionReport = {
       id: input.id, name: input.name, continent: input.continent, ok: false,
@@ -516,6 +623,7 @@ export function buildRegionContinent(input: ContinentBuildInput): { stored: Stor
     continent: input.continent,
     countries: countries.map((c) => ({ id: c.id, name: c.name })),
     parts: [...input.parts],
+    ...(rotation === 0 ? {} : { rotation }),
     ...(extraZones.length === 0
       ? {}
       : {
@@ -558,6 +666,8 @@ export interface ContinentPreparation {
   subregions: { id: string; name: string; zones: RawZone[] }[];
   omitKeys: Set<string>;
   step: number;
+  /** Longitude rotation applied to every zone of the continent, degrees (0 when unrotated). */
+  rotation: number;
 }
 
 /** Rotates a continent's zones together, computes the shared grid step and the far parts left out of countries mode. */
@@ -569,24 +679,29 @@ export function prepareContinent(
   const all: RawZone[] = [];
   for (const sub of subregions) for (const zone of sub.zones) all.push(zone);
   // The whole continent shares one rotation constant and one grid, so countries across subregions keep shared borders.
-  const rotated = rotateWith(all);
+  const rotationResult = rotateWithShift(all);
+  const rotated = rotationResult.zones;
   const rotatedByKey = new Map(rotated.map((z) => [z.key, z]));
   const out = subregions.map((sub) => ({
     id: sub.id,
     name: sub.name,
     zones: sub.zones.map((z) => rotatedByKey.get(z.key)!),
   }));
-  const clusters = clusterZones(rotated.map((z) => ({ polygons: z.polygons })), CLUSTER_DEGREES, { threshold: MERGE_DEGREES, minSize: MERGE_MIN_ZONES });
+  const clusters = clusterZones(rotated.map((z) => ({ polygons: z.polygons })), CLUSTER_DEGREES, {
+    threshold: MERGE_DEGREES,
+    minSize: MERGE_MIN_ZONES,
+    order: 'area',
+  });
   const mainIndices = clusters[0]?.indices ?? [];
   const mainPolys = mainIndices.flatMap((i) => rotated[i]!.polygons);
   const mainBox = bboxOf(mainPolys);
   const span = mainBox === null ? 1 : Math.max(mainBox.east - mainBox.west, mainBox.north - mainBox.south);
   const step = niceStep(span / 4096);
-  return { subregions: out, omitKeys: omittedZoneKeys(rotated, countryOf, preserve), step };
+  return { subregions: out, omitKeys: omittedZoneKeys(rotated, countryOf, preserve), step, rotation: rotationResult.shift };
 }
 
 /** Same rigid longitude rotation as country.ts, applied to the whole continent together. */
-function rotateWith(zones: RawZone[]): RawZone[] {
+function rotateWithShift(zones: RawZone[]): { zones: RawZone[]; shift: number } {
   let west = Infinity;
   let east = -Infinity;
   let sumSin = 0;
@@ -602,7 +717,7 @@ function rotateWith(zones: RawZone[]): RawZone[] {
       }
     }
   }
-  if (!(east - west > 180)) return zones;
+  if (!(east - west > 180)) return { zones, shift: 0 };
   let shift = -(Math.atan2(sumSin, sumCos) * 180) / Math.PI;
   shift = ((shift % 360) + 360) % 360;
   const wrap = (lon: number): number => {
@@ -611,13 +726,16 @@ function rotateWith(zones: RawZone[]): RawZone[] {
     while (value <= -180) value += 360;
     return value;
   };
-  return zones.map((zone) => ({
-    ...zone,
-    polygons: zone.polygons.map((polygon) => ({
-      outer: polygon.outer.map(([lon, lat]) => [wrap(lon), lat] as LonLat),
-      holes: polygon.holes.map((hole) => hole.map(([lon, lat]) => [wrap(lon), lat] as LonLat)),
+  return {
+    shift,
+    zones: zones.map((zone) => ({
+      ...zone,
+      polygons: zone.polygons.map((polygon) => ({
+        outer: polygon.outer.map(([lon, lat]) => [wrap(lon), lat] as LonLat),
+        holes: polygon.holes.map((hole) => hole.map(([lon, lat]) => [wrap(lon), lat] as LonLat)),
+      })),
     })),
-  }));
+  };
 }
 
 

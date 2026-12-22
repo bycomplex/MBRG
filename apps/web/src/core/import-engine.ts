@@ -7,6 +7,7 @@ import {
   parseCuration,
   planCuration,
   readSource,
+  rotateContextBytes,
   summariseSource,
   usedProperties,
   viewerLimits,
@@ -43,14 +44,24 @@ async function bytesOf(request: JobRequest): Promise<Uint8Array | JobFailure> {
   return looksLikeImage(bytes) ? { ok: false, problem: 'image-not-supported' } : bytes;
 }
 
-/** The curation text of a request, checked; members the browser form never writes are refused (FR-958). */
-function curationOf(text: string): Curation | JobFailure {
+/** The curation text of a request, checked; members the browser form never writes are refused (FR-958). Library maps may carry one context. */
+function curationOf(text: string, allowContext = false): Curation | JobFailure {
   const parsed = parseCuration(new TextEncoder().encode(text), 'curation.json');
   if (!parsed.ok) return failed('curation', parsed.errors);
-  const check = checkBrowserCuration(parsed.value);
+  const check = checkBrowserCuration(parsed.value, allowContext);
   if (check.errors.length > 0) return failed('curation', check.errors);
   if (check.sideTooLarge !== undefined) return { ok: false, problem: 'side-too-large', ...check.sideTooLarge };
   return parsed.value;
+}
+
+async function contextOf(request: JobRequest & { job: 'convert' }, curation: Curation): Promise<{ name: string; bytes: Uint8Array }[] | JobFailure> {
+  if (curation.context.length === 0) return [];
+  const file = request.context;
+  if (file === undefined) return failed('curation', [{ kind: 'invalid-curation', path: 'context' }]);
+  if (file.size > BROWSER_CAPS.bytes) return { ok: false, problem: 'file-too-large', bytes: file.size, cap: BROWSER_CAPS.bytes };
+  const raw = new Uint8Array(await file.arrayBuffer());
+  const bytes = request.contextRotation === undefined ? raw : rotateContextBytes(raw, request.contextRotation);
+  return [{ name: curation.context[0]!, bytes }];
 }
 
 function sourceOf(name: string, bytes: Uint8Array, used: string[]): ReadSource | JobFailure {
@@ -120,14 +131,16 @@ async function prepare(request: JobRequest & { job: 'prepare' }, post: Post): Pr
 
 async function convert(request: JobRequest & { job: 'convert' }, post: Post): Promise<ConvertResult> {
   post({ type: 'stage', stage: 'reading' });
-  const curation = curationOf(request.curation);
+  const curation = curationOf(request.curation, request.context !== undefined);
   if ('ok' in curation) return curation;
+  const contexts = await contextOf(request, curation);
+  if (!Array.isArray(contexts)) return contexts;
   const bytes = await bytesOf(request);
   if (!(bytes instanceof Uint8Array)) return bytes;
   const converted = convertMap({
     curation,
     primary: { file: request.name, bytes },
-    context: [],
+    context: contexts.map((c) => ({ file: c.name, bytes: c.bytes })),
     caps,
     onStage: (stage) => post({ type: 'stage', stage }),
   });

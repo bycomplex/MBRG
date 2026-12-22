@@ -231,7 +231,11 @@ describe('spec 052 map library readers and search', () => {
     expect(expectFail((raw) => raw.geometry.push([0, []]))).toContain('country.geometry');
     expect(expectFail((raw) => raw.exclude.push('NO-EXISTE'))).toContain('country.exclude');
     expect(expectFail((raw) => (raw.params.side = 1))).toBe('country.params.side');
-    expect(expectFail((raw) => (raw.params.tiling = { zones: {} }))).toBe('country.params.tiling');
+    expect(expectFail((raw) => (raw.params.tiling = 5))).toBe('country.params.tiling');
+    // Region plans store tiling as a plain object after JSON serialisation (`{ zones: {} }`), which is valid.
+    const tiled = rawEs();
+    tiled.params.tiling = { zones: {} };
+    expect(parseLibraryCountry(tiled).ok).toBe(true);
     expect(expectFail((raw) => (raw.insets[0].at = [1.5, 2]))).toContain('country.insets[0].at');
     for (const bad of [0, -0.1, 1.01, '0.5']) {
       expect(expectFail((raw) => (raw.insets[0].scale = bad)), String(bad)).toBe('country.insets[0].scale');

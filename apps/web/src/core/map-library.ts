@@ -1,15 +1,18 @@
 // Spec 052 map library (delivery 1): pure types, readers and validators for the offline country library,
 // accent-insensitive search, and the conversion request for the existing worker (`runJob` convert).
 // No DOM, no I/O, no clock and no randomness.
-import { isValidName } from '@mbrg/shared';
+import { isValidColor, isValidName } from '@mbrg/shared';
 import type { Filter, InsetEntry } from '@mbrg/build-map/importer';
 import { distinctFactionColors } from './colors';
-import type { ImportParams } from './import-curation';
+import type { ImportParams, ImportTiling } from './import-curation';
 import type { JobRequest } from './import-messages';
 
 /** Base path of the static library under the web app public folder. */
 export const LIBRARY_BASE = '/library';
 export const LIBRARY_INDEX_URL = `${LIBRARY_BASE}/index.json`;
+/** Shared simplified world-land context file, loaded only by maps that draw grey neighbours. */
+export const LIBRARY_CONTEXT_URL = `${LIBRARY_BASE}/context.geojson`;
+export const LIBRARY_CONTEXT_NAME = 'context.geojson';
 
 /** URL of one country file (id is two uppercase letters). */
 export function libraryCountryUrl(id: string): string {
@@ -21,9 +24,9 @@ export function libraryRegionUrl(id: string): string {
   return `${LIBRARY_BASE}/regions/${id}.json`;
 }
 
-/** URL of one small SVG outline thumbnail of a region mode (`countries` or `provinces`). */
+/** URL of one small PNG thumbnail of a region mode (only the countries mode has a thumbnail). */
 export function libraryRegionThumbUrl(id: string, mode: LibraryRegionMode): string {
-  return `${LIBRARY_BASE}/thumbs/${id}-${mode}.svg`;
+  return `${LIBRARY_BASE}/thumbs/${id}-${mode}.png`;
 }
 
 export type LibraryPoint = [number, number];
@@ -53,6 +56,17 @@ export interface LibraryMap {
   readonly regions: string[];
   readonly params: ImportParams;
   readonly insets: InsetEntry[];
+  /** Automatic sea seeds of this map; absent means no sea (old maps or landlocked). */
+  readonly seas?: LibrarySea[];
+  /** Longitude rotation of the stored geometry; the shared context is rotated by the same amount before conversion. */
+  readonly rotation?: number;
+}
+
+/** One sea seed as stored in a library map or region mode plan. */
+export interface LibrarySea {
+  readonly name: string;
+  readonly lon: number;
+  readonly lat: number;
 }
 
 export interface LibraryIndexEntry {
@@ -73,6 +87,10 @@ export interface LibraryRegionIndexEntry {
   readonly modes: { readonly countries: number; readonly provinces?: number };
   /** Uncompressed bytes a browser fetches for this region (region descriptor + reused part files). */
   readonly bytes: number;
+  /** Extra search terms from the reviewed region table (Spanish aliases, without accents or case when searched). */
+  readonly aliases?: readonly string[];
+  /** Spanish names of the countries in this region, for country-name search. */
+  readonly countries?: readonly string[];
 }
 
 export interface LibraryIndex {
@@ -84,6 +102,7 @@ export interface LibraryIndex {
 export interface LibraryRegionModePlan {
   readonly params: ImportParams;
   readonly insets: InsetEntry[];
+  readonly seas?: LibrarySea[];
   readonly exclude: string[];
   readonly omit: string[];
   readonly leftOut: string[];
@@ -102,6 +121,8 @@ export interface LibraryRegion {
   /** Subregion ids this continent descriptor reuses; empty for a subregion file. */
   readonly parts: string[];
   readonly zones: LibraryRegionZone[];
+  /** Longitude rotation of the stored geometry; the shared context is rotated by the same amount before conversion. */
+  readonly rotation?: number;
   readonly modes: { readonly countries: LibraryRegionModePlan; readonly provinces?: LibraryRegionModePlan };
 }
 
@@ -111,12 +132,16 @@ export interface LibraryRequestOptions {
   /** Request name (source label) passed to the convert job. */
   readonly name: string;
   readonly grouping: 'zones' | 'regions';
+  /** Shared context bytes (fetch `LIBRARY_CONTEXT_URL` once); when present and the map has sea, grey neighbours are drawn. */
+  readonly context?: Blob;
 }
 
 export interface LibraryRegionRequestOptions {
   readonly name: string;
   /** `countries`: one zone and one faction per country (whole continents and subregions); `provinces`: one faction per province (subregions only). */
   readonly mode: LibraryRegionMode;
+  /** Shared context bytes (fetch `LIBRARY_CONTEXT_URL` once); optional, needed for grey neighbours. */
+  readonly context?: Blob;
 }
 
 type ConvertRequest = Extract<JobRequest, { job: 'convert' }>;
@@ -257,7 +282,9 @@ export function parseLibraryIndex(raw: unknown): LibraryRead<LibraryIndex> {
       const item: unknown = regionList[i];
       const path = `index.regions[${i}]`;
       if (!isRec(item)) return fail(path);
-      for (const key of Object.keys(item)) if (!['id', 'name', 'continent', 'modes', 'bytes'].includes(key)) return fail(`${path}.${key}`);
+      for (const key of Object.keys(item)) {
+        if (!['id', 'name', 'continent', 'modes', 'bytes', 'aliases', 'countries'].includes(key)) return fail(`${path}.${key}`);
+      }
       const id = own(item, 'id');
       const name = own(item, 'name');
       const continent = own(item, 'continent');
@@ -274,12 +301,26 @@ export function parseLibraryIndex(raw: unknown): LibraryRead<LibraryIndex> {
       const modeProvinces = own(modes, 'provinces');
       if (Object.hasOwn(modes, 'provinces') && (!isInt(modeProvinces) || modeProvinces < 1)) return fail(`${path}.modes.provinces`);
       if (!isInt(bytes) || bytes < 0) return fail(`${path}.bytes`);
+      let aliases: string[] | undefined;
+      if (Object.hasOwn(item, 'aliases')) {
+        const rawAliases = own(item, 'aliases');
+        if (!Array.isArray(rawAliases) || !rawAliases.every((entry) => typeof entry === 'string' && isValidName(entry))) return fail(`${path}.aliases`);
+        aliases = [...(rawAliases as string[])];
+      }
+      let countryNames: string[] | undefined;
+      if (Object.hasOwn(item, 'countries')) {
+        const rawCountries = own(item, 'countries');
+        if (!Array.isArray(rawCountries) || !rawCountries.every((entry) => typeof entry === 'string' && isValidName(entry))) return fail(`${path}.countries`);
+        countryNames = [...(rawCountries as string[])];
+      }
       regions.push({
         id,
         name,
         continent,
         modes: { countries: modeCountries, ...(typeof modeProvinces === 'number' ? { provinces: modeProvinces } : {}) },
         bytes,
+        ...(aliases === undefined ? {} : { aliases }),
+        ...(countryNames === undefined ? {} : { countries: countryNames }),
       });
     }
   }
@@ -342,6 +383,37 @@ function parseInset(value: unknown, path: string): LibraryRead<InsetEntry> {
   };
 }
 
+function parseTiling(value: unknown): LibraryRead<ImportTiling> {
+  if (!isRec(value)) return fail('country.params.tiling');
+  const allowed = ['targetTiles', 'tileKm', 'openTileKm', 'farTileKm', 'coastBandKm', 'reachKm', 'maxTiles', 'zones'];
+  for (const key of Object.keys(value)) if (!allowed.includes(key)) return fail(`country.params.tiling.${key}`);
+  const out: ImportTiling = {};
+  for (const key of ['targetTiles', 'maxTiles'] as const) {
+    if (!Object.hasOwn(value, key)) continue;
+    const n = own(value, key);
+    if (!isInt(n) || n < 1 || n > 100_000) return fail(`country.params.tiling.${key}`);
+    out[key] = n;
+  }
+  for (const key of ['tileKm', 'openTileKm', 'farTileKm', 'coastBandKm', 'reachKm'] as const) {
+    if (!Object.hasOwn(value, key)) continue;
+    const n = own(value, key);
+    if (!isNum(n) || n <= 0) return fail(`country.params.tiling.${key}`);
+    out[key] = n;
+  }
+  if (Object.hasOwn(value, 'zones')) {
+    const zones = own(value, 'zones');
+    if (!isRec(zones)) return fail('country.params.tiling.zones');
+    const parsed: Record<string, number> = {};
+    for (const name of Object.keys(zones)) {
+      const n = zones[name];
+      if (!isNum(n) || n < 0) return fail(`country.params.tiling.zones.${name}`);
+      parsed[name] = n;
+    }
+    out.zones = parsed;
+  }
+  return { ok: true, value: out };
+}
+
 function parseParams(value: unknown): LibraryRead<ImportParams> {
   if (!isRec(value)) return fail('country.params');
   const allowed = ['side', 'margin', 'minPieceSize', 'projection', 'gapFill', 'contextGap', 'exclaveReach', 'enclosedReach', 'tiling'];
@@ -376,8 +448,32 @@ function parseParams(value: unknown): LibraryRead<ImportParams> {
     out.enclosedReach = enclosedReach;
   }
   if (Object.hasOwn(value, 'tiling')) {
-    if (own(value, 'tiling') !== false) return fail('country.params.tiling');
-    out.tiling = false;
+    const rawTiling = own(value, 'tiling');
+    if (rawTiling === false) out.tiling = false;
+    else {
+      const parsed = parseTiling(rawTiling);
+      if (!parsed.ok) return parsed;
+      out.tiling = parsed.value;
+    }
+  }
+  return { ok: true, value: out };
+}
+
+function parseSeaList(value: unknown, path: string): LibraryRead<LibrarySea[]> {
+  if (!Array.isArray(value)) return fail(path);
+  const out: LibrarySea[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const item: unknown = value[i];
+    const ipath = `${path}[${i}]`;
+    if (!isRec(item)) return fail(ipath);
+    for (const key of Object.keys(item)) if (!['name', 'lon', 'lat'].includes(key)) return fail(`${ipath}.${key}`);
+    const name = own(item, 'name');
+    const lon = own(item, 'lon');
+    const lat = own(item, 'lat');
+    if (typeof name !== 'string' || !isValidName(name)) return fail(`${ipath}.name`);
+    if (!isNum(lon) || lon < -180 || lon > 180) return fail(`${ipath}.lon`);
+    if (!isNum(lat) || lat < -90 || lat > 90) return fail(`${ipath}.lat`);
+    out.push({ name, lon, lat });
   }
   return { ok: true, value: out };
 }
@@ -392,7 +488,7 @@ export function readLibraryCountry(bytes: Uint8Array): LibraryRead<LibraryMap> {
 export function parseLibraryCountry(raw: unknown): LibraryRead<LibraryMap> {
   if (!isRec(raw)) return fail('country');
   for (const key of Object.keys(raw)) {
-    if (!['v', 'id', 'name', 'zones', 'grid', 'geometry', 'params', 'insets', 'exclude'].includes(key)) return fail(`country.${key}`);
+    if (!['v', 'id', 'name', 'zones', 'grid', 'geometry', 'params', 'insets', 'seas', 'exclude', 'rotation'].includes(key)) return fail(`country.${key}`);
   }
   if (own(raw, 'v') !== 1) return fail('country.v');
   const id = own(raw, 'id');
@@ -493,6 +589,18 @@ export function parseLibraryCountry(raw: unknown): LibraryRead<LibraryMap> {
     if (!inset.ok) return inset;
     insets.push(inset.value);
   }
+  let rotation: number | undefined;
+  if (Object.hasOwn(raw, 'rotation')) {
+    const value = own(raw, 'rotation');
+    if (!isNum(value)) return fail('country.rotation');
+    rotation = value;
+  }
+  let seas: LibrarySea[] = [];
+  if (Object.hasOwn(raw, 'seas')) {
+    const parsedSeas = parseSeaList(own(raw, 'seas'), 'country.seas');
+    if (!parsedSeas.ok) return parsedSeas;
+    seas = parsedSeas.value;
+  }
   return {
     ok: true,
     value: {
@@ -508,6 +616,8 @@ export function parseLibraryCountry(raw: unknown): LibraryRead<LibraryMap> {
       regions,
       params: params.value,
       insets,
+      ...(seas.length === 0 ? {} : { seas }),
+      ...(rotation === undefined ? {} : { rotation }),
     },
   };
 }
@@ -520,7 +630,7 @@ function parseStringList(value: unknown, path: string): LibraryRead<string[]> {
 function parseRegionMode(value: unknown, path: string): LibraryRead<LibraryRegionModePlan> {
   if (!isRec(value)) return fail(path);
   for (const key of Object.keys(value)) {
-    if (!['params', 'insets', 'exclude', 'omit', 'leftOut'].includes(key)) return fail(`${path}.${key}`);
+    if (!['params', 'insets', 'seas', 'exclude', 'omit', 'leftOut'].includes(key)) return fail(`${path}.${key}`);
   }
   const params = parseParams(own(value, 'params'));
   if (!params.ok) return params;
@@ -532,6 +642,12 @@ function parseRegionMode(value: unknown, path: string): LibraryRead<LibraryRegio
     if (!inset.ok) return inset;
     insets.push(inset.value);
   }
+  let seas: LibrarySea[] = [];
+  if (Object.hasOwn(value, 'seas')) {
+    const parsedSeas = parseSeaList(own(value, 'seas'), `${path}.seas`);
+    if (!parsedSeas.ok) return parsedSeas;
+    seas = parsedSeas.value;
+  }
   const exclude = parseStringList(own(value, 'exclude'), `${path}.exclude`);
   if (!exclude.ok) return exclude;
   let omit: LibraryRead<string[]> = { ok: true, value: [] };
@@ -540,7 +656,17 @@ function parseRegionMode(value: unknown, path: string): LibraryRead<LibraryRegio
   let leftOut: LibraryRead<string[]> = { ok: true, value: [] };
   if (Object.hasOwn(value, 'leftOut')) leftOut = parseStringList(own(value, 'leftOut'), `${path}.leftOut`);
   if (!leftOut.ok) return leftOut;
-  return { ok: true, value: { params: params.value, insets, exclude: exclude.value, omit: omit.value, leftOut: leftOut.value } };
+  return {
+    ok: true,
+    value: {
+      params: params.value,
+      insets,
+      ...(seas.length === 0 ? {} : { seas }),
+      exclude: exclude.value,
+      omit: omit.value,
+      leftOut: leftOut.value,
+    },
+  };
 }
 
 /** Reads and validates one region file (UTF-8 JSON). */
@@ -553,7 +679,7 @@ export function readLibraryRegion(bytes: Uint8Array): LibraryRead<LibraryRegion>
 export function parseLibraryRegion(raw: unknown): LibraryRead<LibraryRegion> {
   if (!isRec(raw)) return fail('region');
   for (const key of Object.keys(raw)) {
-    if (!['v', 'id', 'name', 'continent', 'countries', 'parts', 'zones', 'grid', 'geometry', 'modes'].includes(key)) return fail(`region.${key}`);
+    if (!['v', 'id', 'name', 'continent', 'countries', 'parts', 'zones', 'grid', 'geometry', 'rotation', 'modes'].includes(key)) return fail(`region.${key}`);
   }
   if (own(raw, 'v') !== 1) return fail('region.v');
   const id = own(raw, 'id');
@@ -577,6 +703,12 @@ export function parseLibraryRegion(raw: unknown): LibraryRead<LibraryRegion> {
     countryIds.add(cid);
     if (typeof cname !== 'string' || !isValidName(cname)) return fail(`${path}.name`);
     countries.push({ id: cid, name: cname });
+  }
+  let rotation: number | undefined;
+  if (Object.hasOwn(raw, 'rotation')) {
+    const value = own(raw, 'rotation');
+    if (!isNum(value)) return fail('region.rotation');
+    rotation = value;
   }
   let parts: string[] = [];
   if (Object.hasOwn(raw, 'parts')) {
@@ -669,6 +801,7 @@ export function parseLibraryRegion(raw: unknown): LibraryRead<LibraryRegion> {
     countries,
     parts,
     zones: zones.map((zone) => ({ key: zone.key, name: zone.name, country: zone.country, polygons: zone.polygons })),
+    ...(rotation === undefined ? {} : { rotation }),
     modes: {
       countries: countriesMode.value,
       ...(provincesMode !== undefined || parts.length === 0 ? { provinces: provincesMode?.value } : {}),
@@ -703,6 +836,8 @@ export function regionLibraryMap(regions: readonly LibraryRegion[], regionId: st
       regions: [],
       params: plan.params,
       insets: plan.insets,
+      ...(plan.seas === undefined ? {} : { seas: plan.seas }),
+      ...(target.rotation === undefined ? {} : { rotation: target.rotation }),
     };
   }
   const omit = new Set(plan.omit);
@@ -721,6 +856,8 @@ export function regionLibraryMap(regions: readonly LibraryRegion[], regionId: st
     regions: [],
     params: plan.params,
     insets: plan.insets,
+    ...(plan.seas === undefined ? {} : { seas: plan.seas }),
+    ...(target.rotation === undefined ? {} : { rotation: target.rotation }),
   };
 }
 
@@ -731,7 +868,11 @@ export function libraryRegionRequest(
   options: LibraryRegionRequestOptions,
 ): ConvertRequest {
   const map = regionLibraryMap(regions, regionId, options.mode);
-  return libraryRequest(map, { name: options.name, grouping: 'zones' });
+  return libraryRequest(map, {
+    name: options.name,
+    grouping: 'zones',
+    ...(options.context === undefined ? {} : { context: options.context }),
+  });
 }
 
 /** Zones the generator left out of the map, in file order. */
@@ -758,11 +899,21 @@ export function searchLibraryCountries(countries: readonly LibraryIndexEntry[], 
   return countries.filter((entry) => normalize(entry.name).includes(needle));
 }
 
-/** Accent- and case-insensitive region search over Spanish name and continent; an empty query returns every entry in order. */
+/** Accent- and case-insensitive region search: name matches first, then aliases, then countries contained; an empty query returns every entry in order. */
 export function searchLibraryRegions(regions: readonly LibraryRegionIndexEntry[], query: string): LibraryRegionIndexEntry[] {
   const needle = normalize(query.trim());
   if (needle === '') return [...regions];
-  return regions.filter((entry) => normalize(`${entry.name} ${entry.continent}`).includes(needle));
+  const rank = (entry: LibraryRegionIndexEntry): number => {
+    if (normalize(entry.name).includes(needle)) return 0;
+    if ((entry.aliases ?? []).some((alias) => normalize(alias).includes(needle))) return 1;
+    if ((entry.countries ?? []).some((country) => normalize(country).includes(needle))) return 2;
+    return -1;
+  };
+  return regions
+    .map((entry, index) => ({ entry, index, rank: rank(entry) }))
+    .filter((item) => item.rank >= 0)
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((item) => item.entry);
 }
 
 /** Same suffix rule as the generator: repeated names get " (2)", " (3)" within the 80-code-point limit. */
@@ -826,9 +977,11 @@ export function libraryRequest(map: LibraryMap, options: LibraryRequestOptions):
     factions = playable.map((zone, i) => ({ key: zone.key, name: names[i]!, color: colors[i]! }));
     factionBy = { property: 'key' };
   }
+  const seas = (map.seas ?? []).map((sea) => ({ name: sea.name, lon: sea.lon, lat: sea.lat }));
+  const useContext = options.context !== undefined && seas.length > 0;
   const curation = {
     primary: `${map.id}.geojson`,
-    context: [],
+    context: useContext ? [LIBRARY_CONTEXT_NAME] : [],
     columns: { key: 'key', name: ['name'] },
     select: [],
     exclude: [...map.exclude],
@@ -837,12 +990,19 @@ export function libraryRequest(map: LibraryMap, options: LibraryRequestOptions):
     territoryNames: {},
     factions,
     factionBy,
-    seas: [],
+    seas,
     insets: map.insets,
   };
   let requestName = options.name.trim();
   if (requestName === '') requestName = `${map.id}.geojson`;
   if (IMAGE_NAME.test(requestName)) requestName += '.geojson';
   const file = new Blob([JSON.stringify(geoJsonOf(map))], { type: 'application/geo+json' });
-  return { job: 'convert', file, name: requestName, curation: JSON.stringify(curation) };
+  return {
+    job: 'convert',
+    file,
+    name: requestName,
+    curation: JSON.stringify(curation),
+    ...(useContext ? { context: options.context } : {}),
+    ...(useContext && map.rotation !== undefined ? { contextRotation: map.rotation } : {}),
+  };
 }
