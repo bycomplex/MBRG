@@ -156,6 +156,7 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
     canvas.height = PREVIEW_H;
 
     const mapFoot = h('div', 'conv-prev-head conv-prev-foot', mapCol);
+    mapFoot.hidden = seaEntries.length === 0;
     const seaInfo = h('span', 'import-field-hint', mapFoot);
     seaInfo.textContent = STRINGS.convPreviewSeaHint;
 

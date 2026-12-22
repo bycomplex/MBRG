@@ -384,7 +384,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
+    a.setAttribute('href', url);
     a.download = curationDownloadName(state.mapName);
     a.click();
     URL.revokeObjectURL(url);

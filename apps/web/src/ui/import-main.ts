@@ -136,7 +136,8 @@ export function showImport(reimportMapId?: string): void {
       onBackForm: showStep1,
       onBackPrepare: showStep2,
       onUploaded: () => {
-        window.location.assign(`${window.location.pathname}?maps=1`);
+        window.history.replaceState(null, '', `${window.location.pathname}?maps=1`);
+        void import('./my-maps').then((m) => m.showMyMaps());
       },
     });
   };

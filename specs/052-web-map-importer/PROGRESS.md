@@ -229,3 +229,8 @@
 - Tests: `npm run typecheck`, `server/private-map-m3-e2e` (1), `server/viewer-live` (7), `web/{strings-language,import-form-ui,importer-bundle}`: green.
 - Untested: Firefox hand run (T3.9); live Discord OAuth + Coolify deploy check (with switch off, then on).
 - Next: review and CI on PR into `main` (`feat(web): web map importer and own maps UI (spec 052 M3)`).
+
+## 2026-12-22 — M3 review fixes (PR #136)
+- Branch `feat/052-m3-ui`. Fixed the three FR-161 anti-spoiler navigation findings flagged by the cross-family review (GLM-5.3): `ui/account-control.ts` now renders "Mis mapas" as an `<a href="?maps=1">` menu item (with flex/no-underline alignment in `ui/account-style.ts`), `ui/import-main.ts` switches to `?maps=1` via `history.replaceState` + lazy `import('./my-maps')`, and `ui/import-prepare.ts` sets the draft download link via `setAttribute('href', url)`. Also hid the sea-zone preview hint in `ui/import-convert.ts` when `seaEntries.length === 0`.
+- Verified with `npm run typecheck` and the 11 affected web test files (including `anti-spoiler.test.ts`).
+- Next: wait for PR #136 CI green, then user approval before merge and deploy.

@@ -117,10 +117,11 @@ export function mountAccount(parent: HTMLElement, deps: AccountDeps): void {
       openProfileModal({ net: deps.net, host: root, trigger: chip });
     });
     if (userMaps) {
-      item(STRINGS.accountMyMaps, () => {
-        closeMenu();
-        window.location.assign(`${window.location.pathname}?maps=1`);
-      });
+      const link = h('a', 'account-item', menu) as HTMLAnchorElement;
+      link.setAttribute('role', 'menuitem');
+      link.setAttribute('href', '?maps=1');
+      link.textContent = STRINGS.accountMyMaps;
+      link.addEventListener('click', () => closeMenu());
     }
     item(STRINGS.accountSignOut, () => {
       closeMenu();
