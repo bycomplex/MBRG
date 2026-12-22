@@ -69,6 +69,12 @@ function kinds(state: ImportState, prepared: PreparedMap): string[] {
 const landOf = (prepared: PreparedMap, index = 0): PreparedTerritory => prepared.territories.filter((t) => t.type === 'land')[index]!;
 
 describe('FR-959 prepareState materialises the derived map for local editing', () => {
+  it('keeps the excluded zones as the keys the worker found for their names', () => {
+    const { state, prepared } = fixture();
+    expect(prepareState({ ...state, exclude: ['Ceuta'] }, { ...prepared, exclude: ['U1'] }).exclude).toStrictEqual(['U1']);
+    expect(prepareState({ ...state, exclude: ['U2'] }, prepared).exclude).toStrictEqual(['U2']);
+  });
+
   it('lists every derived faction, writes each territory name and each land unit faction, and keeps the curation sound', () => {
     const f = fixture();
     expect(f.state.factions.map((faction) => [faction.key, faction.name])).toStrictEqual([

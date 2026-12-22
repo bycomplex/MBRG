@@ -98,6 +98,20 @@ describe('FR-962 Spanish error mapping covers every error kind', () => {
     expect(item.detail).toMatch(/WGS84 \/ EPSG:4326\.\)$/);
   });
 
+  it('names the territory that is too small, and says it can be left out', () => {
+    const item = importErrorItem('territory-below-min-size', { territory: 'ESP-5815', name: 'Ceuta', pixels: 1, largest: 1 });
+    expect(item.title).toBe('Ceuta es demasiado pequeño para este detalle');
+    expect(item.detail).toContain('excluye esta zona');
+    expect(importErrorItem('territory-below-min-size').title).toBe('Un territorio es demasiado pequeño para este detalle');
+  });
+
+  it('names the islands out of reach and gives the option that joins them', () => {
+    const item = importErrorItem('unreachable-exclave', { territories: [27, 28], names: ['Las Palmas', 'Tenerife'], reach: 64 });
+    expect(item.title).toBe('Las Palmas, Tenerife: demasiado lejos del resto del mapa');
+    expect(item.detail).toContain('Alcance para unir exclaves');
+    expect(importErrorItem('unreachable-exclave').title).toBe('Un territorio aislado no puede unirse a su vecino');
+  });
+
   it('maps every JobFailure problem, upload failure, stage, and ViewerWarning cleanly', () => {
     const failures: JobFailure[] = [
       { ok: false, problem: 'file-too-large', bytes: 50 * 1024 * 1024, cap: 40 * 1024 * 1024 },

@@ -234,3 +234,10 @@
 - Branch `feat/052-m3-ui`. Fixed the three FR-161 anti-spoiler navigation findings flagged by the cross-family review (GLM-5.3): `ui/account-control.ts` now renders "Mis mapas" as an `<a href="?maps=1">` menu item (with flex/no-underline alignment in `ui/account-style.ts`), `ui/import-main.ts` switches to `?maps=1` via `history.replaceState` + lazy `import('./my-maps')`, and `ui/import-prepare.ts` sets the draft download link via `setAttribute('href', url)`. Also hid the sea-zone preview hint in `ui/import-convert.ts` when `seaEntries.length === 0`.
 - Verified with `npm run typecheck` and the 11 affected web test files (including `anti-spoiler.test.ts`).
 - Next: wait for PR #136 CI green, then user approval before merge and deploy.
+
+## 2026-12-22 — M3 visual feedback and real-map fixes (PR #136)
+- Branch `feat/052-m3-ui`. User feedback: aligned field text (14 px), select chevron away from the edge, equal "Ligero/Normal/Detallado" buttons, Roman step numbers, centred link buttons in "Mis mapas". Root cause of the odd type: `--hud-display`/`--hud-body` were never defined, so whole `font:` rules were dropped; `hud-tokens.test.ts` now guards it. "Mis mapas" top bar wraps on phones.
+- Found with the real Spanish provinces: zones can be excluded by name (the worker resolves names to keys in `prepare`); "too small" and "too far" errors name the territory; the exclave reach field allows the importer's 1024 px (500 could not reach the Canaries at 2048 px).
+- `bridgeExclaves` looks only at border pixels: Spain at 2048 px with reach 1024 converts in 1.8 s instead of 25.4 s; same pixels as the old search on 1,500 random rasters.
+- Tests: `npm run typecheck` and the affected web, build-map and M3 end-to-end files green; full suite in CI. Untested: Firefox, a real import against production.
+- Next: user approval, then merge and deploy check with `MBRG_USER_MAPS` off.

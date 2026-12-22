@@ -54,6 +54,15 @@ describe('FR-602 an exclave group is bridged to the nearest territories of the m
     expect(links(r.pixels, r.width)).toStrictEqual(['1-3']);
   });
 
+  it('FR-602 searches a long reach over a full-size raster within the test timeout', () => {
+    const width = 2048;
+    const pixels = new Uint32Array(width * width);
+    for (let y = 0; y < 1200; y++) pixels.fill(y < 600 ? 1 : 2, y * width, (y + 1) * width);
+    for (let y = 1900; y < 2040; y++) pixels.fill(3, y * width + 200, y * width + 1400);
+    const result = bridgeExclaves({ width, pixels, landIds: [1, 2, 3], seaIds: [], reach: 1024, links: 3 });
+    expect(result).toMatchObject({ ok: true, bridges: [{ from: 3, to: 2, distance: 701 }] });
+  });
+
   it('FR-602 changes nothing when the map is connected', () => {
     const rows = paint(12, [0, 0, 2, 11, '1'], [3, 5, 4, 6, '3']);
     const r = input(rows);

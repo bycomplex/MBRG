@@ -2,6 +2,7 @@
 // is checked against the contrast rule with an independent computation (WCAG relative luminance, literal sRGB constants).
 import { describe, expect, it } from 'vitest';
 import { PAIRS, TOKENS, contrastRatio, cssVariables } from '../src/core/hud-tokens';
+import { pageCss } from '../src/core/table';
 
 /** Independent reference: WCAG 2.x relative luminance of #rrggbb, written out channel by channel. */
 function luminance(hex: string): number {
@@ -51,5 +52,22 @@ describe('NFR-65 the contrast of the visual tokens', () => {
       expect(css, name).toContain(`--hud-${kebab}:${value};`);
     }
     expect(css.match(/--hud-/g)?.length).toBe(Object.keys(TOKENS).length);
+  });
+});
+
+describe('CSS variables of the screens', () => {
+  // `font: 600 13px var(--hud-display)` with an undefined variable drops the whole declaration without any error (spec 052 M3).
+  const sheets = import.meta.glob<string>('../src/ui/*-style.ts', { query: '?raw', import: 'default', eager: true });
+
+  it('a --hud variable read without a fallback is one of the tokens', () => {
+    expect(Object.keys(sheets).length).toBeGreaterThan(4);
+    const defined = cssVariables() + pageCss();
+    const missing = Object.entries(sheets).flatMap(([file, css]) =>
+      [...css.matchAll(/var\((--hud-[a-z0-9-]+)\)/g)]
+        .map((m) => m[1] as string)
+        .filter((name) => !defined.includes(`${name}:`) && !css.includes(`${name}:`))
+        .map((name) => `${file} ${name}`),
+    );
+    expect([...new Set(missing)]).toStrictEqual([]);
   });
 });

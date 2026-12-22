@@ -309,7 +309,7 @@ export function mountImportForm(parent: HTMLElement, deps: ImportFormDeps): void
   });
 
   const advNumRow2 = h('div', 'import-row-2', advBody);
-  const exclaveInput = numField(advNumRow2, 'import-adv-exclave', STRINGS.importAdvExclaveLabel, 0, 500, (v) => {
+  const exclaveInput = numField(advNumRow2, 'import-adv-exclave', STRINGS.importAdvExclaveLabel, 0, 1024, (v) => {
     const params = { ...state.params };
     if (v === undefined) delete params.exclaveReach;
     else params.exclaveReach = v;

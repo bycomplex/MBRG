@@ -106,6 +106,23 @@ describe('FR-959 prepare', () => {
     expect(result.prepared.territories.every((t) => t.faction === undefined)).toBe(true);
     expect(result.prepared.errors[0]).toStrictEqual({ kind: 'missing-faction', unit: 'U00001' });
   });
+
+  it('FR-958: leaves out a zone written by its name, whatever the case, and gives back its key', async () => {
+    const from = smallImport();
+    const result = await fake().session.run(request('prepare', { ...from.curation, exclude: ['uNiT 00002', 'U00003'] }, from));
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(result.prepared.errors).toStrictEqual([]);
+    expect(result.prepared.exclude).toStrictEqual(['U00002', 'U00003']);
+    expect(result.prepared.territories).toHaveLength(58);
+  });
+
+  it('FR-958: still reports a zone the file does not have', async () => {
+    const from = smallImport();
+    const result = await fake().session.run(request('prepare', { ...from.curation, exclude: ['Atlantis'] }, from));
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(result.prepared.errors).toContainEqual(expect.objectContaining({ kind: 'unknown-unit', unit: 'Atlantis' }));
+    expect(result.prepared.exclude).toBeUndefined();
+  });
 });
 
 describe('FR-961 convert', () => {

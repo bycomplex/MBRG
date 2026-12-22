@@ -79,7 +79,7 @@ export function showImport(reimportMapId?: string): void {
   const base = pageServerOrigin();
   mountAccount(topbar, { net, base, placement: 'inline' });
 
-  const content = h('div', '', page);
+  const content = h('div', 'import-content', page);
   const session = createImportSession(spawnImportWorker);
 
   const renderGate = (message: string, action?: { label: string; href?: string; onClick?: () => void }): void => {
@@ -106,15 +106,15 @@ export function showImport(reimportMapId?: string): void {
   const renderStepper = (active: 1 | 2 | 3): HTMLElement => {
     const nav = h('nav', 'import-steps', content);
     nav.setAttribute('aria-label', STRINGS.importStepsLabel);
-    const items: [1 | 2 | 3, string][] = [
-      [1, STRINGS.importStep1],
-      [2, STRINGS.importStep2],
-      [3, STRINGS.importStep3],
+    const items: [1 | 2 | 3, string, string][] = [
+      [1, STRINGS.importStepNum1, STRINGS.importStep1],
+      [2, STRINGS.importStepNum2, STRINGS.importStep2],
+      [3, STRINGS.importStepNum3, STRINGS.importStep3],
     ];
-    for (const [num, label] of items) {
+    for (const [num, roman, label] of items) {
       const cls = num < active ? 'import-step is-done' : num === active ? 'import-step is-active' : 'import-step';
       const item = h('div', cls, nav);
-      h('span', 'import-step-num', item).textContent = String(num);
+      h('span', 'import-step-num', item).textContent = roman;
       h('span', '', item).textContent = label;
     }
     return nav;

@@ -571,7 +571,7 @@ describe('FR-608 the pixel steps of an import, end to end', () => {
     expect(entry(4).neighbors.some((n) => seaIds.has(n))).toBe(false);
     ex.curation.params.exclaveReach = 3;
     const far = core(ex);
-    expect(far.ok ? [] : far.errors).toStrictEqual([{ kind: 'unreachable-exclave', territories: [4], reach: 3 }]);
+    expect(far.ok ? [] : far.errors).toStrictEqual([{ kind: 'unreachable-exclave', territories: [4], names: ['Enclave'], reach: 3 }]);
     ex.curation.params.exclaveReach = 0;
     const off = core(ex);
     expect(off.ok ? [] : off.errors.map((e) => e.kind)).toStrictEqual(['disconnected-map']);

@@ -13,6 +13,11 @@ export const IMPORT_CSS = `
   position: relative;
   z-index: 1;
 }
+.import-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 .import-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -26,7 +31,7 @@ export const IMPORT_CSS = `
   gap: 8px;
   min-height: 40px;
   padding: 6px 8px;
-  font: 600 12.5px/1.15 var(--hud-display);
+  font: 600 12.5px/1.15 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.1em;
   color: var(--hud-muted);
   border-bottom: 2px solid transparent;
@@ -44,9 +49,12 @@ export const IMPORT_CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  font: 700 11px/1 var(--hud-body);
+  box-sizing: border-box;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 5px;
+  font: 700 12px/1 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  letter-spacing: 0;
   border: 1px solid currentColor;
   flex: none;
 }
@@ -77,7 +85,7 @@ export const IMPORT_CSS = `
   min-width: 0;
 }
 .import-section-label {
-  font: 600 12px/1.2 var(--hud-display);
+  font: 600 12px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.14em;
   color: var(--hud-gilt);
   margin: 0;
@@ -109,7 +117,7 @@ export const IMPORT_CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 14px 16px;
+  padding: 14px;
   background: var(--hud-umber);
   border: 1px solid var(--hud-gilt-dim);
 }
@@ -134,30 +142,38 @@ export const IMPORT_CSS = `
 .import-select {
   width: 100%;
   min-height: 40px;
-  padding: 0 12px;
-  background: var(--hud-umber);
+  padding: 0 38px 0 14px;
+  appearance: none;
+  text-overflow: ellipsis;
+  background-color: var(--hud-umber);
+  background-image: linear-gradient(45deg, transparent 50%, var(--hud-gilt) 50%), linear-gradient(-45deg, transparent 50%, var(--hud-gilt) 50%);
+  background-position: right 19px center, right 14px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
   color: var(--hud-text);
   border: 0;
   border-radius: 0;
   box-shadow: inset 0 0 0 1px var(--hud-gilt-dim);
-  font: 14px/1.3 var(--hud-body);
+  font: 14px/1.3 var(--hud-body, Spectral, Georgia, serif);
   cursor: pointer;
 }
+/* every box of the form starts its text at the same 14 px */
+.import-page .hud-input { padding: 0 14px; }
+.import-page a.hud-btn { justify-content: center; }
 .import-choices {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  flex-wrap: wrap;
 }
 .import-choice {
-  flex: 1 1 0;
   min-width: 0;
-  min-height: 42px;
-  padding: 4px 8px;
+  min-height: 46px;
+  padding: 4px 6px;
   border: 0;
   background: var(--hud-wood2);
   color: var(--hud-text);
   box-shadow: inset 0 0 0 1px var(--hud-gilt-dim);
-  font: 500 13px/1.2 var(--hud-body);
+  font: 500 13px/1.2 var(--hud-body, Spectral, Georgia, serif);
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -191,7 +207,7 @@ export const IMPORT_CSS = `
 }
 .import-adv-summary::-webkit-details-marker { display: none; }
 .import-adv-title {
-  font: 600 13px/1.2 var(--hud-display);
+  font: 600 13px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.12em;
   color: var(--hud-gilt);
 }
@@ -201,7 +217,7 @@ export const IMPORT_CSS = `
   margin-top: 2px;
 }
 .import-adv-cue {
-  font: 600 11.5px/1 var(--hud-display);
+  font: 600 11.5px/1 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.1em;
   color: var(--hud-gilt);
   white-space: nowrap;
@@ -252,7 +268,7 @@ export const IMPORT_CSS = `
 }
 .import-cols-table th {
   text-align: left;
-  font: 600 11px/1.2 var(--hud-display);
+  font: 600 11px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.08em;
   color: var(--hud-muted);
   padding: 4px 6px 6px 0;
@@ -318,7 +334,7 @@ export const IMPORT_CSS = `
 @media (max-width: 900px) {
   .import-page { padding: 10px 10px 24px; gap: 10px; }
   .import-step { flex-direction: column; gap: 3px; font-size: 10.5px; letter-spacing: 0.04em; padding: 6px 4px; }
-  .import-step-num { width: 18px; height: 18px; font-size: 10px; }
+  .import-step-num { min-width: 22px; height: 20px; font-size: 11px; }
   .import-grid { grid-template-columns: 1fr; }
   .import-main { border-right: 0; border-bottom: 1px solid var(--hud-gilt-dim); padding: 12px; gap: 14px; }
   .import-side { padding: 12px; }
@@ -354,7 +370,7 @@ export const IMPORT_CSS = `
   flex-wrap: wrap;
 }
 .prep-map-title {
-  font: 600 15px/1.2 var(--hud-display);
+  font: 600 15px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.06em;
   color: var(--hud-gilt);
 }
@@ -395,7 +411,7 @@ export const IMPORT_CSS = `
   border-radius: 50%;
   background: var(--hud-text);
   color: var(--hud-on-gilt);
-  font: 600 11px/1 var(--hud-body);
+  font: 600 11px/1 var(--hud-body, Spectral, Georgia, serif);
   font-variant-numeric: lining-nums;
   font-style: normal;
   box-shadow: 0 0 0 2px var(--hud-umber);
@@ -436,7 +452,7 @@ export const IMPORT_CSS = `
   border-bottom: 2px solid transparent;
   background: none;
   color: var(--hud-muted);
-  font: 600 11.5px/1.1 var(--hud-display);
+  font: 600 11.5px/1.1 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.06em;
   cursor: pointer;
 }
@@ -473,7 +489,7 @@ export const IMPORT_CSS = `
   background: none;
   padding: 0;
   color: var(--hud-muted);
-  font: 12px var(--hud-body);
+  font: 12px var(--hud-body, Spectral, Georgia, serif);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -510,7 +526,7 @@ export const IMPORT_CSS = `
   background: transparent;
   border: 1px solid transparent;
   color: var(--hud-text);
-  font: 13.5px var(--hud-body);
+  font: 13.5px var(--hud-body, Spectral, Georgia, serif);
 }
 .prep-inline-in:hover, .prep-inline-in:focus {
   background: var(--hud-umber);
@@ -566,7 +582,7 @@ export const IMPORT_CSS = `
   border: 0;
   background: none;
   color: var(--hud-gilt);
-  font: 600 13px var(--hud-body);
+  font: 600 13px var(--hud-body, Spectral, Georgia, serif);
   min-width: 22px;
   cursor: pointer;
   padding: 4px;
@@ -630,7 +646,7 @@ export const IMPORT_CSS = `
 }
 .conv-card-h2 {
   margin: 0;
-  font: 700 20px/1.2 var(--hud-display);
+  font: 700 20px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.08em;
   color: var(--hud-gilt);
 }
@@ -693,8 +709,8 @@ export const IMPORT_CSS = `
   flex-direction: column;
   gap: 2px;
 }
-.conv-stat-k { font: 600 10.5px/1.2 var(--hud-display); letter-spacing: 0.1em; color: var(--hud-muted); }
-.conv-stat-v { font: 700 17px/1.15 var(--hud-display); color: var(--hud-gilt); }
+.conv-stat-k { font: 600 10.5px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.1em; color: var(--hud-muted); }
+.conv-stat-v { font: 700 17px/1.15 var(--hud-display, 'Cormorant SC', Georgia, serif); color: var(--hud-gilt); }
 .conv-notice-box {
   padding: 12px 14px;
   background: var(--hud-warn-bg, #261d11);
@@ -703,7 +719,7 @@ export const IMPORT_CSS = `
   flex-direction: column;
   gap: 8px;
 }
-.conv-notice-title { font: 700 12.5px/1.2 var(--hud-display); letter-spacing: 0.12em; color: var(--hud-gilt); }
+.conv-notice-title { font: 700 12.5px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.12em; color: var(--hud-gilt); }
 .conv-notice-list { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--hud-text); }
 .conv-quota-line {
   padding: 10px 12px;
@@ -725,7 +741,7 @@ export const IMPORT_CSS = `
   flex-direction: column;
   gap: 14px;
 }
-.conv-err-title { margin: 0; font: 700 20px/1.2 var(--hud-display); letter-spacing: 0.08em; color: var(--hud-ember); }
+.conv-err-title { margin: 0; font: 700 20px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.08em; color: var(--hud-ember); }
 .conv-err-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .conv-err-list li {
   padding: 10px 12px;

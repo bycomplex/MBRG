@@ -54,7 +54,7 @@ describe('FR-957 FR-958 import form model', () => {
     expect(DETAIL_OPTIONS.map((d) => [d.side, d.label, d.px])).toStrictEqual([
       [1024, 'Ligero', '1024 px'],
       [2048, 'Normal', '2048 px'],
-      [4096, 'Muy detallado', '4096 px'],
+      [4096, 'Detallado', '4096 px'],
     ]);
   });
 

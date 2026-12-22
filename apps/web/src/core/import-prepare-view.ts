@@ -156,6 +156,8 @@ export function prepareWarningText(error: PrepareError, state: ImportState): str
       return fillTemplate(STRINGS.prepWarnMissingFaction, { text: error.unit });
     case 'sea-with-faction':
       return fillTemplate(STRINGS.prepWarnSeaWithFaction, { text: error.unit });
+    case 'unknown-unit':
+      return fillTemplate(STRINGS.prepWarnUnknownUnit, { text: error.unit });
     default:
       return fillTemplate(STRINGS.prepWarnGeneric, { kind: error.kind });
   }

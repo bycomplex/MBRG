@@ -206,14 +206,16 @@ export function importErrorItem(kind: string, data?: Readonly<Record<string, unk
     case 'territory-below-min-size':
     case 'vanished-entry':
       return {
-        title: STRINGS.impErrTitleSmallPiece,
+        title: typeof data?.name === 'string' && data.name !== '' ? fillTemplate(STRINGS.impErrTitleSmallPieceNamed, { name: data.name }) : STRINGS.impErrTitleSmallPiece,
         detail: fillTemplate(STRINGS.impErrDetailSmallPiece, { text: tech }),
       };
-    case 'unreachable-exclave':
+    case 'unreachable-exclave': {
+      const names = Array.isArray(data?.names) ? data.names.filter((n) => typeof n === 'string' && n !== '') : [];
       return {
-        title: STRINGS.impErrTitleExclave,
+        title: names.length > 0 ? fillTemplate(STRINGS.impErrTitleExclaveNamed, { name: names.join(', ') }) : STRINGS.impErrTitleExclave,
         detail: fillTemplate(STRINGS.impErrDetailExclave, { text: tech }),
       };
+    }
     case 'unknown-sea':
     case 'too-many-tiles':
     case 'tile-name-too-long':

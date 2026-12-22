@@ -31,6 +31,11 @@ export const MY_MAPS_CSS = `
   font-size: 13px;
   color: var(--hud-muted);
 }
+.mymaps-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 .mymaps-list {
   display: flex;
   flex-direction: column;
@@ -68,13 +73,13 @@ export const MY_MAPS_CSS = `
 }
 .mymaps-name {
   margin: 0;
-  font: 700 18px/1.15 var(--hud-display);
+  font: 700 18px/1.15 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.06em;
   color: var(--hud-gilt);
 }
 .mymaps-tag {
   padding: 2px 7px;
-  font: 600 10.5px/1.2 var(--hud-display);
+  font: 600 10.5px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.1em;
   background: var(--hud-wood2);
   border: 1px solid var(--hud-gilt-dim);
@@ -108,6 +113,7 @@ export const MY_MAPS_CSS = `
   gap: 8px;
   min-width: 168px;
 }
+.mymaps-page a.hud-btn { justify-content: center; }
 .mymaps-actions .hud-btn { width: 100%; text-decoration: none; box-sizing: border-box; }
 .mymaps-empty {
   max-width: 520px;
@@ -125,7 +131,7 @@ export const MY_MAPS_CSS = `
 }
 .mymaps-empty-title {
   margin: 0;
-  font: 700 21px/1.2 var(--hud-display);
+  font: 700 21px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.08em;
   color: var(--hud-gilt);
 }
@@ -144,7 +150,7 @@ export const MY_MAPS_CSS = `
   margin-bottom: 18px;
 }
 .create-catalog-link {
-  font: 600 12px/1 var(--hud-display);
+  font: 600 12px/1 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.1em;
   color: var(--hud-gilt);
   text-decoration: none;
@@ -164,7 +170,7 @@ export const MY_MAPS_CSS = `
 .create-badge-priv {
   flex: none;
   padding: 1px 6px;
-  font: 600 10px/1.2 var(--hud-display);
+  font: 600 10px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
   letter-spacing: 0.08em;
   background: var(--hud-umber);
   border: 1px solid var(--hud-gilt-dim);
@@ -188,7 +194,7 @@ export const MY_MAPS_CSS = `
   background: none;
   padding: 0;
   color: var(--hud-ember);
-  font: 500 11.5px var(--hud-body);
+  font: 500 11.5px var(--hud-body, Spectral, Georgia, serif);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -201,6 +207,8 @@ export const MY_MAPS_CSS = `
 }
 
 .hud[data-layout="phone"] .mymaps-page { padding: 10px 10px 24px; gap: 10px; }
+.hud[data-layout="phone"] .mymaps-page .create-topbar { flex-wrap: wrap; gap: 10px; }
+.hud[data-layout="phone"] .mymaps-page .create-topbar-left { flex: 1 1 100%; }
 .hud[data-layout="phone"] .mymaps-topbar-right { width: 100%; justify-content: space-between; }
 .hud[data-layout="phone"] .mymaps-topbar-right .hud-btn.primary { flex: 1; }
 .hud[data-layout="phone"] .mymaps-row { grid-template-columns: 1fr; }

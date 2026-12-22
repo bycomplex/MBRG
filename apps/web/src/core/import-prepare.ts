@@ -54,7 +54,7 @@ export function prepareState(state: ImportState, prepared: PreparedMap): ImportS
       units[unitKey] = { ...(units[unitKey] ?? {}), faction: territory.faction };
     }
   }
-  return { ...state, units, territoryNames, factions };
+  return { ...state, ...(prepared.exclude === undefined ? {} : { exclude: [...prepared.exclude] }), units, territoryNames, factions };
 }
 
 /** FR-959 (2): assigns a faction to every land territory of `territories`; a sea territory is left alone (FR-960). */

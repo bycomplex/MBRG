@@ -313,7 +313,11 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
     reach: params.exclaveReach ?? DEFAULT_EXCLAVE_REACH,
     links: EXCLAVE_LINKS,
   });
-  if (!bridged.ok) return { ok: false, stage: 'pixels', errors: bridged.errors, preview: previewOf(pixels) };
+  if (!bridged.ok) {
+    const nameOf = new Map(territories.map((t) => [t.id, t.name]));
+    const errors = bridged.errors.map((e) => ({ ...e, names: e.territories.map((id) => nameOf.get(id) ?? String(id)) }));
+    return { ok: false, stage: 'pixels', errors, preview: previewOf(pixels) };
+  }
   if (bridged.bridges.length > 0) {
     const again = cleanPieces(params.side, pixels, numbering.pieceEntries, territories, params.minPieceSize);
     if (!again.ok) return { ok: false, stage: 'pixels', errors: again.errors, preview: previewOf(pixels) };

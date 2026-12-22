@@ -49,6 +49,8 @@ export interface PreparedMap {
   /** The excluded, unselected and unowned land, drawn as background. */
   other: Rings;
   extent: Extent | null;
+  /** Only when the request left zones out by name: the same list with their keys, which is what the curation needs. */
+  exclude?: string[];
   errors: CurationStageError[];
 }
 

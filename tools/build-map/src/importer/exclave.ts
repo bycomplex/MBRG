@@ -39,6 +39,8 @@ export interface UnreachableExclave {
   kind: 'unreachable-exclave';
   /** The land territories of the group, in id order. */
   territories: number[];
+  /** Their names, in the same order, when the caller knows them. */
+  names?: string[];
   reach: number;
 }
 
@@ -176,10 +178,20 @@ function bridgeGroup(input: ExclaveInput, own: Uint8Array, mainLand: Uint8Array,
   const reach2 = reach * reach;
   // the rim of the group: its pixels with a different value in the 8-neighbourhood
   const rim: number[] = [];
+  // the columns of the main group's border pixels, row by row: the pixel of a territory nearest to one outside it is always on
+  // its border, so the inside is never looked at (a long reach over a whole raster would take tens of seconds)
+  const border: number[] = [];
+  const rowStart = new Uint32Array(width + 1);
   for (let p = 0; p < total; p++) {
     const v = pixels[p]!;
-    if (v >= own.length || own[v] === 0) continue;
     const x = p % width;
+    if (x === 0) rowStart[p / width] = border.length;
+    if (v >= own.length) continue;
+    if (mainLand[v] === 1) {
+      if ((x > 0 && pixels[p - 1] !== v) || (x < width - 1 && pixels[p + 1] !== v) || (p >= width && pixels[p - width] !== v) || (p + width < total && pixels[p + width] !== v)) border.push(x);
+      continue;
+    }
+    if (own[v] === 0) continue;
     const y = (p - x) / width;
     let edge = false;
     for (let dy = -1; dy <= 1 && !edge; dy++) {
@@ -195,22 +207,29 @@ function bridgeGroup(input: ExclaveInput, own: Uint8Array, mainLand: Uint8Array,
     }
     if (edge) rim.push(p);
   }
+  rowStart[width] = border.length;
   // the nearest pair of pixels to each territory of the main group
   const best = new Map<number, { d2: number; a: number; b: number }>();
   for (const a of rim) {
     const ax = a % width;
     const ay = (a - ax) / width;
-    for (let dy = -reach; dy <= reach; dy++) {
-      const y = ay + dy;
-      if (y < 0 || y >= width) continue;
-      for (let dx = -reach; dx <= reach; dx++) {
+    for (let y = Math.max(0, ay - reach); y <= Math.min(width - 1, ay + reach); y++) {
+      const dy = y - ay;
+      const end = rowStart[y + 1]!;
+      // the first border column of the row within the reach
+      let i = rowStart[y]!;
+      for (let high = end; i < high; ) {
+        const mid = (i + high) >> 1;
+        if (border[mid]! < ax - reach) i = mid + 1;
+        else high = mid;
+      }
+      for (; i < end; i++) {
+        const dx = border[i]! - ax;
+        if (dx > reach) break;
         const d2 = dx * dx + dy * dy;
         if (d2 > reach2) continue;
-        const x = ax + dx;
-        if (x < 0 || x >= width) continue;
-        const b = y * width + x;
+        const b = y * width + border[i]!;
         const v = pixels[b]!;
-        if (v >= mainLand.length || mainLand[v] === 0) continue;
         const current = best.get(v);
         if (current === undefined || d2 < current.d2) best.set(v, { d2, a, b });
       }

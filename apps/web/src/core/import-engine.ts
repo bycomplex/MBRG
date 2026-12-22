@@ -67,6 +67,19 @@ async function inspect(request: JobRequest, post: Post): Promise<InspectResult> 
   return 'ok' in source ? source : { ok: true, summary: summariseSource(source) };
 }
 
+const folded = (text: string): string => text.normalize('NFC').toLowerCase();
+
+/** FR-958: people write the names of the zones they leave out; every entry that is no key becomes the keys of the zones so named. */
+function excludedKeys(exclude: readonly string[], units: readonly { key: string; sourceName: string | undefined }[]): string[] {
+  const keys = new Set(units.map((u) => u.key));
+  const out = exclude.flatMap((entry) => {
+    if (keys.has(entry)) return [entry];
+    const named = units.filter((u) => u.sourceName !== undefined && folded(u.sourceName) === folded(entry)).map((u) => u.key);
+    return named.length > 0 ? named : [entry];
+  });
+  return [...new Set(out)];
+}
+
 async function prepare(request: JobRequest & { job: 'prepare' }, post: Post): Promise<PrepareResult> {
   post({ type: 'stage', stage: 'reading' });
   const curation = curationOf(request.curation);
@@ -77,7 +90,12 @@ async function prepare(request: JobRequest & { job: 'prepare' }, post: Post): Pr
   const source = sourceOf(request.name, bytes, usedProperties(curation));
   if ('ok' in source) return source;
   post({ type: 'stage', stage: 'curation' });
-  const { plan, errors } = planCuration(source.features, curation);
+  let planned = planCuration(source.features, curation);
+  const { selected, other } = planned.plan.selection;
+  const exclude = excludedKeys(curation.exclude, [...selected, ...other]);
+  const renamed = exclude.join('\n') !== curation.exclude.join('\n');
+  if (renamed) planned = planCuration(source.features, { ...curation, exclude });
+  const { plan, errors } = planned;
   const tolerance = toleranceOf(source.extent);
   const prepared: PreparedMap = {
     territories: plan.territories.map((t) => {
@@ -94,6 +112,7 @@ async function prepare(request: JobRequest & { job: 'prepare' }, post: Post): Pr
     factions: plan.factions,
     other: ringsOf(plan.selection.other.flatMap((u) => u.polygons), tolerance),
     extent: source.extent,
+    ...(renamed ? { exclude } : {}),
     errors,
   };
   return { ok: true, prepared };

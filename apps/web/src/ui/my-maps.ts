@@ -83,7 +83,7 @@ export function showMyMaps(): void {
 
   const problem = h('div', 'hud-messages', page);
   problem.setAttribute('role', 'alert');
-  const body = h('div', '', page);
+  const body = h('div', 'mymaps-body', page);
 
   let maps: OwnMap[] = [];
 
