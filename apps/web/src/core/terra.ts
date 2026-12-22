@@ -11,17 +11,33 @@ export interface ScreenRect {
 }
 
 /**
- * The parts of the viewport that the image does not cover, as at most four rectangles of screen pixels that do not overlap: above
- * the map, below it, and left and right of it between those two. A viewport wholly inside the map has none; a map that is not on
- * screen at all gives the whole viewport as one band.
+ * Snaps the visible map rectangle edges inwards to device pixels so the surrounding dark bands
+ * slightly overlap the map edge and never leave a sub-pixel seam showing the canvas underneath.
  */
-export function terraBands(camera: Camera, viewport: Viewport, image: ImageSize): ScreenRect[] {
+export function snapMapEdges(
+  camera: Camera,
+  viewport: Viewport,
+  image: ImageSize,
+  dpr = 1,
+): { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number; readonly raw: { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number } } {
+  const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   const a = mapToScreen(camera, { x: 0, y: 0 }, viewport);
   const b = mapToScreen(camera, { x: image.w, y: image.h }, viewport);
-  const left = Math.max(0, a.sx);
-  const top = Math.max(0, a.sy);
-  const right = Math.min(viewport.width, b.sx);
-  const bottom = Math.min(viewport.height, b.sy);
+  const left = a.sx > 0 ? Math.min(viewport.width, Math.ceil(a.sx * ratio) / ratio) : 0;
+  const top = a.sy > 0 ? Math.min(viewport.height, Math.ceil(a.sy * ratio) / ratio) : 0;
+  const right = b.sx < viewport.width ? Math.max(0, Math.floor(b.sx * ratio) / ratio) : viewport.width;
+  const bottom = b.sy < viewport.height ? Math.max(0, Math.floor(b.sy * ratio) / ratio) : viewport.height;
+  return { left, top, right, bottom, raw: { x0: a.sx, y0: a.sy, x1: b.sx, y1: b.sy } };
+}
+
+/**
+ * The parts of the viewport that the image does not cover, as at most four rectangles of screen pixels that do not overlap: above
+ * the map, below it, and left and right of it between those two. Edges are rounded inwards to device pixels (`dpr`) so no sub-pixel
+ * seam shows between the map and the dark bands. A viewport wholly inside the map has none; a map that is not on screen at all
+ * gives the whole viewport as one band.
+ */
+export function terraBands(camera: Camera, viewport: Viewport, image: ImageSize, dpr = 1): ScreenRect[] {
+  const { left, top, right, bottom } = snapMapEdges(camera, viewport, image, dpr);
   const whole: ScreenRect = { x: 0, y: 0, w: viewport.width, h: viewport.height };
   if (right <= left || bottom <= top) return [whole];
   const bands: ScreenRect[] = [
