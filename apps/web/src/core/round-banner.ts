@@ -71,7 +71,7 @@ export function bannerView(state: BannerState, model: LiveModel, factions: reado
   const victimName = nameOf(record.eliminated);
   const absorberName = nameOf(record.absorber);
   const taken = record.transferred.length;
-  const line = fillTemplate(STRINGS.hudChronicleApplied, { victim: victimName, absorber: absorberName, count: taken });
+  const line = fillTemplate(taken === 1 ? STRINGS.hudChronicleAppliedOne : STRINGS.hudChronicleApplied, { victim: victimName, absorber: absorberName, count: taken });
   const owners = model.held?.get(state.round);
   let controlPct: number | undefined;
   if (owners !== undefined && owners.size > 0) {
@@ -79,7 +79,7 @@ export function bannerView(state: BannerState, model: LiveModel, factions: reado
     for (const owner of owners.values()) if (owner === record.absorber) owned++;
     controlPct = Math.round((owned / owners.size) * 100);
   }
-  const detail = controlPct === undefined ? line : fillTemplate(STRINGS.bannerDuelDetail, { absorber: absorberName, count: taken, value: controlPct });
+  const detail = controlPct === undefined ? line : fillTemplate(taken === 1 ? STRINGS.bannerDuelDetailOne : STRINGS.bannerDuelDetail, { absorber: absorberName, count: taken, value: controlPct });
   return {
     title: fillTemplate(STRINGS.bannerRound, { round: state.round }),
     line,
