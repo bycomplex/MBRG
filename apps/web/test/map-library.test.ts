@@ -1,0 +1,359 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { isValidColor, isValidName, checkPackage } from '@mbrg/shared';
+import { parseCuration, type Curation } from '@mbrg/build-map/importer';
+import { checkBrowserCuration } from '../src/core/import-curation';
+import { runJob } from '../src/core/import-engine';
+import type { JobRequest, JobResults } from '../src/core/import-messages';
+import {
+  excludedZoneNames,
+  libraryCountryUrl,
+  libraryRequest,
+  parseLibraryCountry,
+  parseLibraryIndex,
+  readLibraryCountry,
+  readLibraryIndex,
+  searchLibraryCountries,
+  type LibraryMap,
+} from '../src/core/map-library';
+import { inventedMap } from '../src/core/invented-map';
+import { parsePackage } from '../src/core/package';
+import { inflateStream } from '../src/ui/load';
+
+const LIBRARY = new URL('../public/library/', import.meta.url);
+const readLibrary = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(name, LIBRARY)));
+
+async function convertToPackage(request: Extract<JobRequest, { job: 'convert' }>): Promise<Extract<JobResults['convert'], { ok: true }>> {
+  let done: JobResults['convert'] | undefined;
+  await runJob(request, (message) => {
+    if (message.type === 'done') done = message.result as JobResults['convert'];
+  });
+  if (done === undefined) throw new Error('the convert job produced no result');
+  if (!done.ok) throw new Error(`convert failed: ${JSON.stringify(done)}`);
+  return done;
+}
+
+async function expectValidPackage(request: Extract<JobRequest, { job: 'convert' }>): Promise<{ territories: number; factions: number; width: number }> {
+  const result = await convertToPackage(request);
+  const files = result.package.files;
+  const decoded = await parsePackage(
+    {
+      map: new TextDecoder().decode(files['map.json']),
+      presentation: new TextDecoder().decode(files['presentation.json']),
+      image: files['ids.png'],
+    },
+    inflateStream,
+  );
+  expect(decoded.ok).toBe(true);
+  if (!decoded.ok) throw new Error(JSON.stringify(decoded));
+  const errors = checkPackage(decoded.value.map, decoded.value.presentation, decoded.value.width, decoded.value.height, decoded.value.values);
+  expect(errors).toStrictEqual([]);
+  return { territories: result.package.territories, factions: result.package.factions, width: result.package.width };
+}
+
+function validMap(): LibraryMap {
+  const bytes = readLibrary('countries/ES.json');
+  const parsed = readLibraryCountry(bytes);
+  if (!parsed.ok) throw new Error(parsed.error);
+  return parsed.value;
+}
+
+function rawEs(): Record<string, any> {
+  return JSON.parse(new TextDecoder().decode(readLibrary('countries/ES.json'))) as Record<string, any>;
+}
+
+describe('spec 052 map library readers and search', () => {
+  it('reads and validates the generated index and searches without accents or case', () => {
+    const index = readLibraryIndex(readLibrary('index.json'));
+    expect(index.ok).toBe(true);
+    if (!index.ok) return;
+    expect(index.value.countries.length).toBeGreaterThanOrEqual(150);
+    const es = index.value.countries.find((c) => c.id === 'ES');
+    expect(es).toMatchObject({ id: 'ES', name: 'España', zones: 52, regions: 19 });
+    expect(es!.bytes).toBe(readLibrary('countries/ES.json').length);
+    expect(searchLibraryCountries(index.value.countries, 'ESPANA').map((c) => c.id)).toContain('ES');
+    expect(searchLibraryCountries(index.value.countries, 'mexico').map((c) => c.id)).toContain('MX');
+    expect(searchLibraryCountries(index.value.countries, '  francia ').map((c) => c.id)).toContain('FR');
+    expect(searchLibraryCountries(index.value.countries, 'zzzz')).toStrictEqual([]);
+    expect(searchLibraryCountries(index.value.countries, '  ').length).toBe(index.value.countries.length);
+    expect(libraryCountryUrl('ES')).toBe('/library/countries/ES.json');
+  });
+
+  it('rejects a malformed index', () => {
+    expect(parseLibraryIndex(null).ok).toBe(false);
+    expect(parseLibraryIndex({ v: 2, countries: [] }).ok).toBe(false);
+    expect(parseLibraryIndex({ v: 1, countries: 'x' }).ok).toBe(false);
+    const entry = { id: 'ES', name: 'España', zones: 4, regions: 2, bytes: 10 };
+    expect(parseLibraryIndex({ v: 1, countries: [entry] }).ok).toBe(true);
+    expect(parseLibraryIndex({ v: 1, countries: [entry, entry] }).ok).toBe(false);
+    expect(parseLibraryIndex({ v: 1, countries: [{ ...entry, id: 'esp' }] }).ok).toBe(false);
+    expect(parseLibraryIndex({ v: 1, countries: [{ ...entry, name: ' España' }] }).ok).toBe(false);
+    expect(parseLibraryIndex({ v: 1, countries: [{ ...entry, zones: 1 }] }).ok).toBe(false);
+    expect(parseLibraryIndex({ v: 1, countries: [{ ...entry, regions: 4 }] }).ok).toBe(false);
+    expect(parseLibraryIndex({ v: 1, countries: [{ ...entry, bytes: -1 }] }).ok).toBe(false);
+    expect(readLibraryIndex(new TextEncoder().encode('{')).ok).toBe(false);
+    expect(readLibraryIndex(Uint8Array.of(0xff)).ok).toBe(false);
+  });
+
+  it('decodes the Spain file with its zones, regions, inset and closed rings', () => {
+    const map = validMap();
+    expect(map.id).toBe('ES');
+    expect(map.name).toBe('España');
+    expect(map.zones).toHaveLength(52);
+    expect(map.exclude).toStrictEqual([]);
+    expect(map.regions).toHaveLength(19);
+    expect(map.insets).toHaveLength(1);
+    expect(map.params).toMatchObject({ side: 2048, projection: 'laea', tiling: false });
+    expect(map.params.margin).toBeGreaterThanOrEqual(0.02);
+    expect(map.params.minPieceSize).toBeGreaterThanOrEqual(1);
+    expect(map.params.minPieceSize).toBeLessThanOrEqual(40);
+    expect(map.zones.some((z) => z.name === 'Madrid')).toBe(true);
+    const madrid = map.zones.find((z) => z.name === 'Madrid')!;
+    expect(madrid.region).toBe('Madrid');
+    expect(madrid.polygons.length).toBeGreaterThan(0);
+    for (const polygon of madrid.polygons) {
+      expect(polygon.outer.length).toBeGreaterThanOrEqual(4);
+      expect(polygon.outer[0]).toStrictEqual(polygon.outer.at(-1));
+    }
+  });
+
+  it('reports excluded zones by name and reads countries without regions', () => {
+    const sc = readLibraryCountry(readLibrary('countries/SC.json'));
+    expect(sc.ok).toBe(true);
+    if (!sc.ok) return;
+    expect(sc.value.exclude.length).toBeGreaterThan(0);
+    expect(excludedZoneNames(sc.value)).toContain('Islas Exteriores');
+    expect(sc.value.zones.length - sc.value.exclude.length).toBe(sc.value.zones.filter((z) => !sc.value.exclude.includes(z.key)).length);
+    const id = readLibraryCountry(readLibrary('countries/ID.json'));
+    expect(id.ok).toBe(true);
+    if (!id.ok) return;
+    expect(id.value.regions).toStrictEqual([]);
+    expect(id.value.zones.every((z) => z.region === undefined)).toBe(true);
+  });
+
+  it('uses Spanish region names and keeps US, PT, EC, FR and MY complete with a raised margin where needed', () => {
+    const regionOf = (id: string): string[] => {
+      const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
+      if (!read.ok) throw new Error(`${id}: ${read.error}`);
+      return [...read.value.regions];
+    };
+    expect(regionOf('ES')).toEqual(expect.arrayContaining(['Canarias', 'Navarra', 'Comunidad Valenciana']));
+    expect(regionOf('ES')).not.toContain('Canary Is.');
+    expect(regionOf('IT')).toEqual(expect.arrayContaining(['Sicilia', 'Apulia', 'Piamonte', 'Cerdeña']));
+    expect(regionOf('US')).toEqual(expect.arrayContaining(['Oeste', 'Medio Oeste', 'Nordeste', 'Sur']));
+    expect(regionOf('FR')).toEqual(expect.arrayContaining(['Guayana Francesa', 'Altos de Francia', 'Isla de Francia']));
+    for (const id of ['US', 'PT', 'EC', 'FR']) {
+      const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
+      if (!read.ok) throw new Error(`${id}: ${read.error}`);
+      expect(read.value.exclude, id).toStrictEqual([]);
+      expect(read.value.params.margin, id).toBeGreaterThan(0.02);
+      expect(read.value.params.margin, id).toBeLessThanOrEqual(0.5);
+      expect(read.value.insets.length, id).toBeGreaterThan(0);
+    }
+    const my = readLibraryCountry(readLibrary('countries/MY.json'));
+    if (!my.ok) throw new Error(my.error);
+    expect(my.value.exclude).toStrictEqual([]);
+    expect(my.value.insets.length).toBe(0);
+    const insetOf = (id: string, key: string): [number, number] => {
+      const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
+      if (!read.ok) throw new Error(`${id}: ${read.error}`);
+      const inset = read.value.insets.find((entry) => entry.select.some((filter) => 'in' in filter && filter.in.map(String).includes(key)));
+      if (inset === undefined) throw new Error(`${id}: no inset for ${key}`);
+      return inset.at;
+    };
+    const esInset = insetOf('ES', 'ESP-5842');
+    expect(esInset[0]).toBeLessThan(1024);
+    expect(esInset[1]).toBeGreaterThan(1024);
+    const hawaii = insetOf('US', 'USA-3517');
+    expect(hawaii[0]).toBeLessThan(512);
+    expect(hawaii[1]).toBeGreaterThan(512);
+    const alaska = insetOf('US', 'USA-3563');
+    expect(alaska[0]).toBeLessThan(1024);
+    expect(alaska[1]).toBeLessThan(512);
+    const azores = insetOf('PT', 'PRT-735');
+    expect(azores[0]).toBeLessThan(512);
+    expect(insetOf('EC', 'ECU-1270')[0]).toBeLessThan(512);
+  });
+
+  it('has no repeated zone names in any country, restores Spain at the base margin and raises only six countries above 0.05', () => {
+    const index = readLibraryIndex(readLibrary('index.json'));
+    if (!index.ok) throw new Error(index.error);
+    const raised: string[] = [];
+    for (const entry of index.value.countries) {
+      const parsed = readLibraryCountry(readLibrary(`countries/${entry.id}.json`));
+      expect(parsed.ok, entry.id).toBe(true);
+      if (!parsed.ok) continue;
+      const names = parsed.value.zones.map((zone) => zone.name);
+      expect(new Set(names).size, `${entry.id} repeated zone names`).toBe(names.length);
+      for (const name of names) expect(isValidName(name), `${entry.id}: ${name}`).toBe(true);
+      if (parsed.value.params.margin > 0.05) raised.push(entry.id);
+    }
+    expect(raised.sort()).toStrictEqual(['EC', 'FR', 'MU', 'PT', 'SB', 'US']);
+    const es = readLibraryCountry(readLibrary('countries/ES.json'));
+    if (!es.ok) throw new Error(es.error);
+    expect(es.value.params.margin).toBe(0.02);
+    expect(es.value.insets).toHaveLength(1);
+    expect(es.value.insets[0]!.at).toStrictEqual([932, 1584]);
+    const lv = readLibraryCountry(readLibrary('countries/LV.json'));
+    if (!lv.ok) throw new Error(lv.error);
+    expect(lv.value.zones.filter((zone) => zone.name === 'Valmiera')).toHaveLength(1);
+    const ar = readLibraryCountry(readLibrary('countries/AR.json'));
+    if (!ar.ok) throw new Error(ar.error);
+    expect(ar.value.zones.map((zone) => zone.name)).toContain('Buenos Aires (ciudad)');
+  });
+
+  it('rejects malformed country files with a path-like error', () => {
+    const expectFail = (change: (raw: Record<string, any>) => void): string => {
+      const raw = rawEs();
+      change(raw);
+      const parsed = parseLibraryCountry(raw);
+      expect(parsed.ok).toBe(false);
+      return parsed.ok ? '' : parsed.error;
+    };
+    expect(expectFail((raw) => (raw.v = 2))).toBe('country.v');
+    expect(expectFail((raw) => (raw.zones[1].k = raw.zones[0].k))).toContain('country.zones[1].k');
+    expect(expectFail((raw) => (raw.zones[0].n = ' Nombre'))).toContain('country.zones[0].n');
+    expect(expectFail((raw) => (raw.geometry[0][1][0][0] = '!!!!'))).toContain('country.geometry[0][1][0][0]');
+    expect(expectFail((raw) => raw.geometry.push([0, []]))).toContain('country.geometry');
+    expect(expectFail((raw) => raw.exclude.push('NO-EXISTE'))).toContain('country.exclude');
+    expect(expectFail((raw) => (raw.params.side = 1))).toBe('country.params.side');
+    expect(expectFail((raw) => (raw.params.tiling = { zones: {} }))).toBe('country.params.tiling');
+    expect(expectFail((raw) => (raw.insets[0].at = [1.5, 2]))).toContain('country.insets[0].at');
+    expect(expectFail((raw) => raw.geometry.shift())).toContain('country.geometry[zone:');
+    expect(expectFail((raw) => (raw.extra = 1))).toContain('country');
+  });
+
+  it('keeps checkBrowserCuration rejecting context, flags and tiling names while allowing insets', () => {
+    const base = {
+      primary: 'p.geojson',
+      context: [],
+      columns: { key: 'code', name: ['name'] },
+      select: [],
+      exclude: [],
+      params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea' },
+      units: {},
+      territoryNames: {},
+      factions: [],
+      seas: [],
+      insets: [],
+    };
+    const check = (change: (value: Record<string, any>) => void): string[] => {
+      const value = JSON.parse(JSON.stringify(base)) as Record<string, any>;
+      change(value);
+      const parsed = parseCuration(new TextEncoder().encode(JSON.stringify(value)), 'c.json');
+      if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+      return checkBrowserCuration(parsed.value as Curation).errors.map((e) => e.path);
+    };
+    expect(check((v) => (v.context = ['other.geojson']))).toContain('context');
+    expect(check((v) => (v.flags = { catalogue: 'flags', mapping: {} }))).toContain('flags');
+    expect(check((v) => (v.params.tiling = { zones: {}, names: { file: 'n.json', nameProperty: ['name'] } }))).toContain('params.tiling.names');
+    expect(check((v) => (v.insets = [{ select: [{ property: 'key', in: ['A'] }], at: [0, 0] }]))).not.toContain('insets');
+  });
+});
+
+describe('spec 052 libraryRequest', () => {
+  it('builds the convert request for zones and regions with unique faction names and colours', async () => {
+    const map = validMap();
+    const zones = libraryRequest(map, { name: 'Mi España', grouping: 'zones' });
+    expect(zones.job).toBe('convert');
+    expect(zones.name).toBe('Mi España');
+    expect(zones.file).toBeInstanceOf(Blob);
+    expect(zones.file.size).toBeGreaterThan(1000);
+    const parsedZones = parseCuration(new TextEncoder().encode(zones.curation), 'curation.json');
+    expect(parsedZones.ok).toBe(true);
+    if (!parsedZones.ok) return;
+    expect(parsedZones.value.params.tiling).toBe(false);
+    expect(parsedZones.value.insets).toStrictEqual(map.insets);
+    expect(parsedZones.value.exclude).toStrictEqual(map.exclude);
+    expect(parsedZones.value.factions).toHaveLength(52);
+    expect(new Set(parsedZones.value.factions.map((f) => f.name)).size).toBe(52);
+    expect(new Set(parsedZones.value.factions.map((f) => f.color)).size).toBe(52);
+    for (const faction of parsedZones.value.factions) {
+      expect(isValidName(faction.name)).toBe(true);
+      expect(isValidColor(faction.color)).toBe(true);
+    }
+    expect(parsedZones.value.factionBy).toStrictEqual({ property: 'key' });
+    const geojson = JSON.parse(await zones.file.text()) as { type: string; features: { properties: Record<string, unknown> }[] };
+    expect(geojson.type).toBe('FeatureCollection');
+    expect(geojson.features).toHaveLength(52);
+    expect(geojson.features[0]!.properties.key).toBe(map.zones[0]!.key);
+
+    const regions = libraryRequest(map, { name: 'España por regiones', grouping: 'regions' });
+    const parsedRegions = parseCuration(new TextEncoder().encode(regions.curation), 'curation.json');
+    expect(parsedRegions.ok).toBe(true);
+    if (!parsedRegions.ok) return;
+    expect(parsedRegions.value.factions).toHaveLength(19);
+    expect(parsedRegions.value.factions.map((f) => f.name)).toStrictEqual(map.regions);
+    expect(new Set(parsedRegions.value.factions.map((f) => f.color)).size).toBe(19);
+    expect(parsedRegions.value.factionBy).toStrictEqual({ property: 'region' });
+  });
+
+  it('keeps excluded zones in the source and curation exclude, and refuses regions on a map without them', async () => {
+    const sc = readLibraryCountry(readLibrary('countries/SC.json'));
+    if (!sc.ok) throw new Error(sc.error);
+    const request = libraryRequest(sc.value, { name: 'Seychelles', grouping: 'zones' });
+    const parsed = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.exclude).toStrictEqual(sc.value.exclude);
+    expect(parsed.value.factions).toHaveLength(sc.value.zones.length - sc.value.exclude.length);
+    const geojson = JSON.parse(await request.file.text()) as { features: { properties: { key: string } }[] };
+    expect(geojson.features).toHaveLength(sc.value.zones.length);
+    for (const key of sc.value.exclude) expect(geojson.features.filter((f) => f.properties.key === key)).toHaveLength(1);
+    const id = readLibraryCountry(readLibrary('countries/ID.json'));
+    if (!id.ok) throw new Error(id.error);
+    expect(() => libraryRequest(id.value, { name: 'Indonesia', grouping: 'regions' })).toThrow(RangeError);
+  });
+
+  it('suffixes duplicate faction names and sanitises image-like request names', () => {
+    const map = validMap();
+    const zones = map.zones.map((zone, index) => (index < 2 ? { ...zone, name: 'Mismo' } : zone));
+    const dup: LibraryMap = { ...map, zones };
+    const request = libraryRequest(dup, { name: 'Mapa.png', grouping: 'zones' });
+    expect(request.name).toBe('Mapa.png.geojson');
+    const parsed = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const names = parsed.value.factions.map((f) => f.name);
+    expect(names[0]).toBe('Mismo');
+    expect(names[1]).toBe('Mismo (2)');
+    expect(new Set(names).size).toBe(names.length);
+    const unnamed = libraryRequest(dup, { name: '  ', grouping: 'zones' });
+    expect(unnamed.name).toBe('ES.geojson');
+  });
+});
+
+describe('spec 052 real conversions through runJob', () => {
+  it(
+    'converts Spain (zones and regions) and checks the package',
+    async () => {
+      const es = validMap();
+      const zones = await expectValidPackage(libraryRequest(es, { name: 'España', grouping: 'zones' }));
+      expect(zones).toStrictEqual({ territories: 52, factions: 52, width: 2048 });
+      const regions = await expectValidPackage(libraryRequest(es, { name: 'España regiones', grouping: 'regions' }));
+      expect(regions).toStrictEqual({ territories: 52, factions: 19, width: 2048 });
+    },
+    120_000,
+  );
+
+  it(
+    'converts an island country with an inset (Indonesia) and checks the package',
+    async () => {
+      const id = readLibraryCountry(readLibrary('countries/ID.json'));
+      if (!id.ok) throw new Error(id.error);
+      const result = await expectValidPackage(libraryRequest(id.value, { name: 'Indonesia', grouping: 'zones' }));
+      expect(result).toStrictEqual({ territories: 33, factions: 33, width: 2048 });
+    },
+    120_000,
+  );
+
+  it(
+    'converts an invented map and checks the package',
+    async () => {
+      const invented = inventedMap(4821, 36);
+      const result = await expectValidPackage(libraryRequest(invented, { name: 'Inventado 4821', grouping: 'zones' }));
+      expect(result).toStrictEqual({ territories: 36, factions: 36, width: 2048 });
+    },
+    120_000,
+  );
+});

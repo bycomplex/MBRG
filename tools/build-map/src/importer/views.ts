@@ -10,6 +10,9 @@ import type { Unit } from './units';
 
 const RAD = Math.PI / 180;
 
+/** Spec 052 map library: the inset padding is capped at 5% (unchanged for existing curations up to 5%) so a larger main margin can shrink the main body without growing insets. */
+const INSET_MARGIN_SHARE = 0.05;
+
 /** FR-600, FR-601: where a polygon of a view comes from: a unit of the primary source, or a feature of a context file. */
 export type ItemOrigin = { unit: string } | { file: string; feature: number };
 
@@ -415,9 +418,10 @@ function insetView(index: number, units: Unit[], at: readonly [number, number], 
       }
     }
   }
-  // the main scale: one pixel is mainFrame.side / W plane units; the margin is a share of the main frame side
+  // the main scale: one pixel is mainFrame.side / W plane units; the margin is capped at 5% of the image
+  // (spec 052 map library: a larger main margin shrinks the main body without growing the inset frames)
   const pixel = mainFrame.side / params.side;
-  const margin = params.margin * mainFrame.side;
+  const margin = Math.min(params.margin, INSET_MARGIN_SHARE) * mainFrame.side;
   const west = minX - margin;
   const north = maxY + margin;
   const w = Math.max(1, Math.ceil((maxX + margin - west) / pixel));

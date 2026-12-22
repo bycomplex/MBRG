@@ -14,6 +14,8 @@ import { mountAccount } from './account-control';
 import { ACCOUNT_CSS } from './account-style';
 import { mountImportConvert } from './import-convert';
 import { mountImportForm } from './import-form';
+import { mountImportLibrary, type LibraryAdvancedHandoff } from './import-library';
+import { IMPORT_LIBRARY_CSS } from './import-library-style';
 import { mountImportPrepare } from './import-prepare';
 import { IMPORT_CSS } from './import-style';
 import { spawnImportWorker } from './import-worker';
@@ -39,7 +41,7 @@ function installImportStyles(): void {
   if (document.getElementById('import-style') === null) {
     const style = document.createElement('style');
     style.id = 'import-style';
-    style.textContent = IMPORT_CSS;
+    style.textContent = IMPORT_CSS + IMPORT_LIBRARY_CSS;
     document.head.append(style);
   }
 }
@@ -77,12 +79,15 @@ export function showImport(reimportMapId?: string): void {
 
   const { net } = playNets();
   const base = pageServerOrigin();
-  mountAccount(topbar, { net, base, placement: 'inline' });
+  const topRight = h('div', 'lib-topbar-actions', topbar);
+  const ownFileSlot = h('div', '', topRight);
+  mountAccount(topRight, { net, base, placement: 'inline' });
 
   const content = h('div', 'import-content', page);
   const session = createImportSession(spawnImportWorker);
 
   const renderGate = (message: string, action?: { label: string; href?: string; onClick?: () => void }): void => {
+    ownFileSlot.replaceChildren();
     content.replaceChildren();
     const gate = h('div', 'import-gate', content);
     h('p', 'import-gate-text', gate).textContent = message;
@@ -164,6 +169,7 @@ export function showImport(reimportMapId?: string): void {
   };
 
   const showStep1 = (): void => {
+    ownFileSlot.replaceChildren();
     content.replaceChildren();
     renderStepper(1);
     mountImportForm(content, {
@@ -194,7 +200,31 @@ export function showImport(reimportMapId?: string): void {
     });
   };
 
+  let disposeLibrary: (() => void) | undefined;
+
+  const showLibrary = (): void => {
+    disposeLibrary?.();
+    content.replaceChildren();
+    disposeLibrary = mountImportLibrary(content, {
+      session,
+      net,
+      authBase: base,
+      ownFileSlot,
+      onOpenAdvanced: (handoff?: LibraryAdvancedHandoff) => {
+        disposeLibrary?.();
+        disposeLibrary = undefined;
+        if (handoff !== undefined) {
+          file = handoff.file;
+          summary = handoff.summary;
+          state = handoff.state;
+        }
+        showStep1();
+      },
+    });
+  };
+
   const boot = (): void => {
+    ownFileSlot.replaceChildren();
     content.replaceChildren();
     h('p', 'hud-note', content).textContent = STRINGS.createLoading;
     void net.config().then(async (cfg) => {
@@ -221,8 +251,10 @@ export function showImport(reimportMapId?: string): void {
             state = { ...state, mapName: existing.name };
           }
         }
+        showStep1();
+        return;
       }
-      showStep1();
+      showLibrary();
     });
   };
 

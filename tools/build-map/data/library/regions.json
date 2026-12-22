@@ -1,0 +1,316 @@
+{
+  "AZ": {
+    "Ganja-Gazakh Economic Region": "Región Económica de Ganya-Gazaj",
+    "Kalbajar-Lachin Economic Region": "Región Económica de Kalbajar-Lachín",
+    "Naxçıvan Autonomous Republic": "República Autónoma de Najchiván",
+    "Shaki-Zaqatala Economic Region": "Región Económica de Sheki-Zaqatala",
+    "Guba-Khachmaz Economic Region": "Región Económica de Guba-Jachmaz",
+    "Aran Economic Region": "Región Económica de Aran",
+    "Lankaran Economic Region": "Región Económica de Lankaran",
+    "Yukhari Garabakh Economic Region": "Región Económica de Alto Karabaj",
+    "Absheron Economic Region": "Región Económica de Absheron",
+    "Daghlig Shirvan Economic Region": "Región Económica de Shirvan Montañoso"
+  },
+  "BA": {
+    "Federacija Bosna i Hercegovina": "Federación de Bosnia y Herzegovina",
+    "Repuplika Srpska": "República Srpska"
+  },
+  "BE": {
+    "Flemish": "Flandes",
+    "Walloon": "Valonia",
+    "Capital Region": "Región de Bruselas-Capital"
+  },
+  "BF": {
+    "Est": "Este",
+    "Cascades": "Cascadas",
+    "Sud-Ouest": "Suroeste",
+    "Sahel": "Sahel",
+    "Nord": "Norte",
+    "Boucle du Mouhoun": "Bucle del Mouhoun",
+    "Hauts-Bassins": "Altas Cuencas",
+    "Centre-Est": "Centro-Este",
+    "Centre-Sud": "Centro-Sur",
+    "Centre-Ouest": "Centro-Oeste",
+    "Plateau-Central": "Meseta Central",
+    "Centre": "Centro",
+    "Centre-Nord": "Centro-Norte"
+  },
+  "BT": {
+    "Eastern": "Este",
+    "Southern": "Sur",
+    "Western": "Oeste",
+    "Central": "Centro"
+  },
+  "CA": {
+    "Western Canada": "Canadá Occidental",
+    "Eastern Canada": "Canadá Oriental",
+    "Northern Canada": "Canadá del Norte"
+  },
+  "CV": {
+    "Ilhas de Sotavento": "Islas de Sotavento",
+    "Ilhas de Barlavento": "Islas de Barlovento"
+  },
+  "ES": {
+    "Ceuta": "Ceuta",
+    "Melilla": "Melilla",
+    "Foral de Navarra": "Navarra",
+    "País Vasco": "País Vasco",
+    "Aragón": "Aragón",
+    "Cataluña": "Cataluña",
+    "Extremadura": "Extremadura",
+    "Andalucía": "Andalucía",
+    "Galicia": "Galicia",
+    "Castilla y León": "Castilla y León",
+    "Valenciana": "Comunidad Valenciana",
+    "Murcia": "Murcia",
+    "Asturias": "Asturias",
+    "Cantabria": "Cantabria",
+    "Canary Is.": "Canarias",
+    "Islas Baleares": "Islas Baleares",
+    "La Rioja": "La Rioja",
+    "Castilla-La Mancha": "Castilla-La Mancha",
+    "Madrid": "Madrid"
+  },
+  "FR": {
+    "Guyane française": "Guayana Francesa",
+    "Hauts-de-France": "Altos de Francia",
+    "Grand Est": "Gran Este",
+    "Provence-Alpes-Côte-d'Azur": "Provenza-Alpes-Costa Azul",
+    "Auvergne-Rhône-Alpes": "Auvernia-Ródano-Alpes",
+    "Nouvelle-Aquitaine": "Nueva Aquitania",
+    "Occitanie": "Occitania",
+    "Bourgogne-Franche-Comté": "Borgoña-Franco Condado",
+    "Pays de la Loire": "Países del Loira",
+    "Bretagne": "Bretaña",
+    "Normandie": "Normandía",
+    "Martinique": "Martinica",
+    "Guadeloupe": "Guadalupe",
+    "Réunion": "Reunión",
+    "Mayotte": "Mayotte",
+    "Corse": "Córcega",
+    "Centre-Val de Loire": "Centro-Valle del Loira",
+    "Île-de-France": "Isla de Francia"
+  },
+  "GB": {
+    "Northern Ireland": "Irlanda del Norte",
+    "West Wales and the Valleys": "Gales Occidental y los Valles",
+    "North West": "Noroeste",
+    "West Midlands": "Midlands Occidentales",
+    "South West": "Suroeste",
+    "Eastern": "Oriental",
+    "North East": "Nordeste",
+    "South Western": "Suroeste de Inglaterra",
+    "Yorkshire and the Humber": "Yorkshire y Humber",
+    "East Midlands": "Midlands Orientales",
+    "East": "Este",
+    "South East": "Sudeste",
+    "East Wales": "Gales Oriental",
+    "Highlands and Islands": "Tierras Altas e Islas",
+    "North Eastern": "Nordeste de Inglaterra",
+    "Greater London": "Gran Londres"
+  },
+  "GN": {
+    "Faranah": "Faranah",
+    "Kindia": "Kindia",
+    "Mamou": "Mamou",
+    "Nzérékoré": "Nzérékoré",
+    "Kankan": "Kankan",
+    "Boke": "Boké",
+    "Labé": "Labé",
+    "Conakry": "Conakry"
+  },
+  "GW": {
+    "Leste": "Este",
+    "Sul": "Sur",
+    "Norte": "Norte",
+    "Bissau": "Bissau"
+  },
+  "HK": {
+    "The New Territories": "Nuevos Territorios",
+    "Hong Kong Island": "Isla de Hong Kong",
+    "Kowloon": "Kowloon"
+  },
+  "HU": {
+    "Northern Great Plain": "Gran Llanura Septentrional",
+    "Great Southern Plain": "Gran Llanura Meridional",
+    "Western Transdanubia": "Transdanubia Occidental",
+    "Southern Transdanubia": "Transdanubia Meridional",
+    "Northern Hungary": "Hungría Septentrional",
+    "Central Transdanubia": "Transdanubia Central",
+    "Central Hungary": "Hungría Central"
+  },
+  "IE": {
+    "Border": "Frontera",
+    "Dublin": "Dublín",
+    "Mid-East": "Medio Este",
+    "South-East": "Sudeste",
+    "South-West": "Sudoeste",
+    "Mid-West": "Medio Oeste",
+    "West": "Oeste",
+    "Midlands": "Tierras Medias"
+  },
+  "IQ": {
+    "Kurdistan": "Kurdistán",
+    "Iraq": "Irak"
+  },
+  "IT": {
+    "Valle d'Aosta": "Valle de Aosta",
+    "Piemonte": "Piamonte",
+    "Lombardia": "Lombardía",
+    "Trentino-Alto Adige": "Trentino-Alto Adigio",
+    "Liguria": "Liguria",
+    "Emilia-Romagna": "Emilia-Romaña",
+    "Marche": "Marcas",
+    "Veneto": "Véneto",
+    "Friuli-Venezia Giulia": "Friuli-Venecia Julia",
+    "Abruzzo": "Abruzos",
+    "Molise": "Molise",
+    "Apulia": "Apulia",
+    "Basilicata": "Basilicata",
+    "Calabria": "Calabria",
+    "Campania": "Campania",
+    "Lazio": "Lacio",
+    "Toscana": "Toscana",
+    "Sicily": "Sicilia",
+    "Sardegna": "Cerdeña",
+    "Umbria": "Umbría"
+  },
+  "KN": {
+    "Nevis": "Nieves",
+    "Saint Kitts": "San Cristóbal"
+  },
+  "LK": {
+    "Næ̆gĕnahira paḷāta": "Provincia Oriental",
+    "Uturu paḷāta": "Provincia del Norte",
+    "Vayamba paḷāta": "Provincia del Centro Norte",
+    "Basnāhira paḷāta": "Provincia Occidental",
+    "Dakuṇu paḷāta": "Provincia del Sur",
+    "Sabaragamuva paḷāta": "Provincia de Sabaragamuwa",
+    "Ūva paḷāta": "Provincia de Uva",
+    "Madhyama paḷāta": "Provincia Central",
+    "Uturumæ̆da paḷāta": "Provincia del Noroeste"
+  },
+  "LV": {
+    "Vidzeme": "Vidzeme",
+    "Riga": "Riga",
+    "Latgale": "Latgale",
+    "Zemgale": "Zemgale",
+    "Kurzeme": "Kurzeme"
+  },
+  "MT": {
+    "Malta Xlokk": "Sureste de Malta",
+    "Malta Majjistral": "Noroeste de Malta",
+    "Gozo": "Gozo"
+  },
+  "MV": {
+    "South": "Sur",
+    "South Central": "Centro Sur",
+    "North Central": "Centro Norte",
+    "North": "Norte",
+    "Upper North": "Norte Superior",
+    "Upper South": "Sur Superior",
+    "Central": "Centro",
+    "Malé": "Malé"
+  },
+  "NP": {
+    "Mid-Western": "Medio Oeste",
+    "Far-Western": "Extremo Oeste",
+    "West": "Oeste",
+    "Central": "Centro",
+    "East": "Este"
+  },
+  "PH": {
+    "Autonomous Region in Muslim Mindanao (ARMM)": "Región Autónoma de Mindanao Musulmán (ARMM)",
+    "Davao (Region XI)": "Davao (Región XI)",
+    "Zamboanga Peninsula (Region IX)": "Península de Zamboanga (Región IX)",
+    "MIMAROPA (Region IV-B)": "MIMAROPA (Región IV-B)",
+    "Dinagat Islands (Region XIII)": "Islas Dinagat (Región XIII)",
+    "Northern Mindanao (Region X)": "Mindanao del Norte (Región X)",
+    "SOCCSKSARGEN (Region XII)": "SOCCSKSARGEN (Región XII)",
+    "Eastern Visayas (Region VIII)": "Visayas Orientales (Región VIII)",
+    "Central Luzon (Region III)": "Luzón Central (Región III)",
+    "CALABARZON (Region IV-A)": "CALABARZON (Región IV-A)",
+    "Bicol (Region V)": "Bícol (Región V)",
+    "National Capital Region": "Región de la Capital Nacional",
+    "Ilocos (Region I)": "Ilocos (Región I)",
+    "Cagayan Valley (Region II)": "Valle del Cagayán (Región II)",
+    "Central Visayas (Region VII)": "Visayas Centrales (Región VII)",
+    "Western Visayas (Region VI)": "Visayas Occidentales (Región VI)",
+    "Cordillera Administrative Region (CAR)": "Región Administrativa de la Cordillera (CAR)"
+  },
+  "RU": {
+    "Siberian": "Siberia",
+    "Northwestern": "Noroeste",
+    "Volga": "Volga",
+    "Central": "Centro",
+    "Far Eastern": "Extremo Oriente",
+    "Urals": "Urales"
+  },
+  "SD": {
+    "Darfur": "Darfur",
+    "Kassala": "Kasala",
+    "Blue Nile": "Nilo Azul",
+    "Northern": "Norte",
+    "Kordofan": "Kordofán",
+    "Khartum": "Jartum"
+  },
+  "SI": {
+    "Obalno-kraška": "Obalno-kraška",
+    "Pomurska": "Pomurska",
+    "Gorenjska": "Gorenjska",
+    "Goriška": "Goriška",
+    "Podravska": "Podravska",
+    "Koroška": "Koroška",
+    "Savinjska": "Savinjska",
+    "Spodnjeposavska": "Spodnjeposavska",
+    "Jugovzhodna Slovenija": "Jugovzhodna Slovenija",
+    "Notranjsko-kraška": "Notranjsko-kraška",
+    "Osrednjeslovenska": "Osrednjeslovenska",
+    "Zasavska": "Zasavska"
+  },
+  "SS": {
+    "Equatoria": "Ecuatoria",
+    "Bahr al Ghazal": "Bahr el Gazal",
+    "Upper Nile": "Alto Nilo"
+  },
+  "TH": {
+    "Northeastern": "Nordeste",
+    "Eastern": "Este",
+    "Southern": "Sur",
+    "Northern": "Norte",
+    "Western": "Oeste",
+    "Central": "Centro"
+  },
+  "TJ": {
+    "Khudzhand": "Khudzhand",
+    "Kurgan Tyube": "Kurgan-Tyube",
+    "Dushanbe": "Dushambé",
+    "Kulyab": "Kuliab"
+  },
+  "TW": {
+    "Taiwan Province": "Provincia de Taiwán",
+    "Special Municipalities": "Municipios Especiales",
+    "Fujian Province": "Provincia de Fujian"
+  },
+  "UG": {
+    "Western": "Oeste",
+    "Central": "Centro",
+    "Eastern": "Este",
+    "Northern": "Norte"
+  },
+  "US": {
+    "West": "Oeste",
+    "Midwest": "Medio Oeste",
+    "Northeast": "Nordeste",
+    "South": "Sur"
+  },
+  "XK": {
+    "Đakovica": "Đakovica",
+    "Prizren": "Prizren",
+    "Gnjilane": "Gnjilane",
+    "Uroševac": "Uroševac",
+    "Kosovska Mitrovica": "Kosovska Mitrovica",
+    "Pristina": "Pristina",
+    "Peć": "Peć"
+  }
+}
