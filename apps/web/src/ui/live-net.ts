@@ -589,3 +589,17 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
     },
   };
 }
+
+/** Fetches static library bytes from the viewer's own origin; returns null on HTTP or network error. */
+export async function loadLibraryBytes(
+  url: string,
+  fetchImpl: (target: string) => Promise<Pick<Response, 'ok' | 'arrayBuffer'>> = (target) => fetch(target),
+): Promise<Uint8Array | null> {
+  try {
+    const response = await fetchImpl(url);
+    if (!response.ok) return null;
+    return new Uint8Array(await response.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
