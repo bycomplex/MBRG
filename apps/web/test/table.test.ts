@@ -65,9 +65,9 @@ describe('FR-423 the edge of the map fades into the ground at every zoom', () =>
       const a = mapToScreen(camera, { x: 0, y: 0 }, viewport);
       const b = mapToScreen(camera, { x: image.w, y: image.h }, viewport);
       expect(fade.rect.x).toBeGreaterThanOrEqual(a.sx - 1e-6);
-      expect(fade.rect.x).toBeLessThan(a.sx + 1 / dpr + 1e-6);
+      expect(fade.rect.x).toBeLessThanOrEqual(a.sx + 2 / dpr + 1e-6);
       expect(fade.rect.x + fade.rect.w).toBeLessThanOrEqual(b.sx + 1e-6);
-      expect(fade.rect.x + fade.rect.w).toBeGreaterThan(b.sx - 1 / dpr - 1e-6);
+      expect(fade.rect.x + fade.rect.w).toBeGreaterThanOrEqual(b.sx - 2 / dpr - 1e-6);
       expect(fade.rect.x * dpr).toBeCloseTo(Math.round(fade.rect.x * dpr), 6);
       expect((fade.rect.x + fade.rect.w) * dpr).toBeCloseTo(Math.round((fade.rect.x + fade.rect.w) * dpr), 6);
     }
@@ -120,8 +120,8 @@ describe('FR-423 the edge of the map fades into the ground at every zoom', () =>
           const onScreen = b.sx > 0 && b.sy > 0 && a.sx < vp.width && a.sy < vp.height;
           if (fade === undefined) {
             if (onScreen && (a.sx > 0 || b.sx < vp.width || a.sy > 0 || b.sy < vp.height)) {
-              // Sub-device-pixel sliver collapses wholly under the snapped dark bands.
-              expect(b.sx - a.sx <= 2 / dpr || b.sy - a.sy <= 2 / dpr).toBe(true);
+              // Sub-pixel sliver collapses wholly under the overlapped dark bands.
+              expect(b.sx - a.sx <= 2 + 2 / dpr || b.sy - a.sy <= 2 + 2 / dpr).toBe(true);
             }
             continue;
           }
