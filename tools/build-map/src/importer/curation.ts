@@ -91,6 +91,8 @@ export interface InsetEntry {
   at: [number, number];
   /** FR-601: the name of an entry of `seas`: all the water inside the rectangle belongs to that zone. */
   sea?: string;
+  /** Spec 052 map library: draw scale relative to the main pixel scale, in (0, 1]; absent means 1 (byte-identical to before). */
+  scale?: number;
 }
 
 /** Spec 050 FR-909: optional curated flag mapping (faction key -> flag key) and its catalogue folder relative to the curation. */
@@ -528,7 +530,7 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
           return;
         }
         const before = problems.paths.length;
-        noUnknown(entry, ['select', 'at', 'sea'], path, problems);
+        noUnknown(entry, ['select', 'at', 'sea', 'scale'], path, problems);
         const filters = Object.hasOwn(entry, 'select') ? readFilters(own(entry, 'select'), at(path, 'select'), problems) : (problems.add(at(path, 'select')), []);
         const position = own(entry, 'at');
         if (!Array.isArray(position) || position.length !== 2) problems.add(at(path, 'at'));
@@ -538,7 +540,20 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
           });
         const sea = Object.hasOwn(entry, 'sea') ? own(entry, 'sea') : undefined;
         if (Object.hasOwn(entry, 'sea') && (typeof sea !== 'string' || !seas.some((s) => s.name === sea))) problems.add(at(path, 'sea'));
-        if (problems.paths.length === before) insets.push({ select: filters, at: position as [number, number], ...(typeof sea === 'string' ? { sea } : {}) });
+        let scale: number | undefined;
+        if (Object.hasOwn(entry, 'scale')) {
+          const value = own(entry, 'scale');
+          if (!isFinite_(value) || value <= 0 || value > 1) problems.add(at(path, 'scale'));
+          else scale = value;
+        }
+        if (problems.paths.length === before) {
+          insets.push({
+            select: filters,
+            at: position as [number, number],
+            ...(typeof sea === 'string' ? { sea } : {}),
+            ...(scale === undefined ? {} : { scale }),
+          });
+        }
       });
     }
   }

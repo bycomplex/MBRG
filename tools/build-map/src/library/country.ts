@@ -10,7 +10,7 @@ import { numberMap } from '../importer/numbering';
 import { polygonsOf } from '../importer/pixels';
 import type { ImportFeature } from '../importer/types';
 import type { Unit } from '../importer/units';
-import { buildViews } from '../importer/views';
+import { INSET_MARGIN_SHARE, buildViews } from '../importer/views';
 import { rasterize } from '../core/rasterize';
 import type { SourcePolygon } from '../core/types';
 import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type GridPoint, type LonLat } from './encoding';
@@ -28,6 +28,9 @@ const MERGE_MIN_ZONES = 2;
 const MARGIN_MAX = 0.5;
 /** At the base margin an inset may sit up to this many compass sectors (90 degrees) off its real direction. */
 const SAME_SIDE_DELTA = 2;
+/** Spec 052 map library: an inset is shrunk only as much as needed to fit (largest scale first), never below this. */
+const INSET_SCALE_MIN = 0.1;
+const INSET_SCALE_STEP = 0.01;
 const MAX_NAME_CODE_POINTS = 80;
 
 /** One zone entry of the stored country file. */
@@ -98,14 +101,14 @@ export interface BuildCountryOptions {
   regions?: Readonly<Record<string, string>>;
 }
 
-interface QPolygon {
+export interface QPolygon {
   gridOuter: GridPoint[];
   gridHoles: GridPoint[][];
   outer: LonLat[];
   holes: LonLat[][];
 }
 
-interface WZone {
+export interface WZone {
   key: string;
   name: string;
   region?: string;
@@ -265,7 +268,7 @@ function geometryOf(polygons: readonly QPolygon[]): Record<string, unknown> {
   return { type: 'MultiPolygon', coordinates: polygons.map((p) => [p.outer, ...p.holes]) };
 }
 
-function featuresOf(zones: readonly WZone[]): { features: ImportFeature[]; geojson: Record<string, unknown> } {
+export function featuresOf(zones: readonly WZone[]): { features: ImportFeature[]; geojson: Record<string, unknown> } {
   const features: ImportFeature[] = [];
   const gjFeatures: Record<string, unknown>[] = [];
   zones.forEach((zone, index) => {
@@ -282,11 +285,11 @@ function featuresOf(zones: readonly WZone[]): { features: ImportFeature[]; geojs
   return { features, geojson: { type: 'FeatureCollection', features: gjFeatures } };
 }
 
-function excludedList(zones: readonly WZone[], excluded: ReadonlySet<string>): string[] {
+export function excludedList(zones: readonly WZone[], excluded: ReadonlySet<string>): string[] {
   return zones.filter((z) => excluded.has(z.key)).map((z) => z.key);
 }
 
-function makeCuration(zones: readonly WZone[], excluded: ReadonlySet<string>, params: Params, insets: InsetEntry[]): Curation {
+export function makeCuration(zones: readonly WZone[], excluded: ReadonlySet<string>, params: Params, insets: InsetEntry[]): Curation {
   const playable = zones.filter((z) => !excluded.has(z.key));
   const names = uniqueFactionNames(playable.map((z) => z.name));
   const factions = playable.map((zone, i) => ({ key: zone.key, name: names[i]! }));
@@ -329,6 +332,7 @@ interface InsetPlacement {
   h: number;
   at: [number, number];
   delta: number;
+  scale: number;
 }
 
 interface PlanOutcome {
@@ -345,7 +349,7 @@ function selectFilter(keys: readonly string[]): Filter[] {
   return [{ property: 'key', in: [...keys] }];
 }
 
-function planInsets(
+export function planInsets(
   zones: readonly WZone[],
   features: readonly ImportFeature[],
   baseExcluded: ReadonlySet<string>,
@@ -404,13 +408,16 @@ function planInsets(
     prefix[(y + h) * stride + x + w]! - prefix[y * stride + x + w]! - prefix[(y + h) * stride + x]! + prefix[y * stride + x]!;
 
   const sizeCache = new Map<string, { w: number; h: number } | null>();
-  const sizeOf = (keys: readonly string[]): { w: number; h: number } | null => {
+  const planeCache = new Map<string, { width: number; height: number } | null>();
+  const mainPixel = mainView.frame.side / side;
+  /** Cached inset plane size (with its capped margin) at scale 1: the projection is built once per group. */
+  const planeSizeOf = (keys: readonly string[]): { width: number; height: number } | null => {
     const cacheKey = keys.join('|');
-    const cached = sizeCache.get(cacheKey);
+    const cached = planeCache.get(cacheKey);
     if (cached !== undefined) return cached;
     const groupUnits = keys.map((k) => unitsByKey.get(k)).filter((u): u is Unit => u !== undefined);
     if (groupUnits.length !== keys.length) {
-      sizeCache.set(cacheKey, null);
+      planeCache.set(cacheKey, null);
       return null;
     }
     const built = buildViews({
@@ -418,10 +425,47 @@ function planInsets(
       params,
       insets: [{ select: selectFilter(keys), at: [0, 0] }],
     });
-    let result: { w: number; h: number } | null = null;
+    let result: { width: number; height: number } | null = null;
     if (built.ok && built.value.insets.length === 1) {
-      const rect = built.value.insets[0]!.rect;
-      if (rect.w <= side && rect.h <= side) result = { w: rect.w, h: rect.h };
+      const inset = built.value.insets[0]!;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const unit of groupUnits) {
+        for (const polygon of unit.polygons) {
+          for (const ring of [polygon.outer, ...polygon.holes]) {
+            for (const [lon, lat] of ring.coords) {
+              const [x, y] = inset.plane(lon, lat);
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+      }
+      if (minX <= maxX) {
+        const margin = Math.min(params.margin, INSET_MARGIN_SHARE) * mainView.frame.side;
+        const west = minX - margin;
+        const north = maxY + margin;
+        result = { width: maxX + margin - west, height: north - (minY - margin) };
+      }
+    }
+    planeCache.set(cacheKey, result);
+    return result;
+  };
+  const sizeOf = (keys: readonly string[], scale = 1): { w: number; h: number } | null => {
+    const cacheKey = `${keys.join('|')}@${scale}`;
+    const cached = sizeCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+    const plane = planeSizeOf(keys);
+    let result: { w: number; h: number } | null = null;
+    if (plane !== null) {
+      const localPixel = mainPixel / scale;
+      const w = Math.max(1, Math.ceil(plane.width / localPixel));
+      const h = Math.max(1, Math.ceil(plane.height / localPixel));
+      if (w <= side && h <= side) result = { w, h };
     }
     sizeCache.set(cacheKey, result);
     return result;
@@ -483,7 +527,7 @@ function planInsets(
   };
 
   const placed: InsetPlacement[] = [];
-  const findSpot = (w: number, h: number, desired: [number, number] | null): { at: [number, number]; delta: number } | null => {
+  const findSpot = (w: number, h: number, desired: [number, number] | null, maxDelta: number): { at: [number, number]; delta: number } | null => {
     const maxX = side - w;
     const maxY = side - h;
     if (maxX < 0 || maxY < 0) return null;
@@ -505,6 +549,7 @@ function planInsets(
         const dy = y + h / 2 - cy;
         const sector = sectorOf(dx, dy);
         const delta = desiredSector < 0 || sector < 0 ? 0 : Math.min((sector - desiredSector + 8) % 8, (desiredSector - sector + 8) % 8);
+        if (delta > maxDelta) continue;
         const dist = dx * dx + dy * dy;
         if (delta < bestDelta || (delta === bestDelta && (dist < bestDist || (dist === bestDist && (best === null || y < best.at[1] || (y === best.at[1] && x < best.at[0])))))) {
           best = { at: [x, y], delta };
@@ -516,18 +561,45 @@ function planInsets(
     return best;
   };
 
+  /** The largest shrink (never below INSET_SCALE_MIN) that lets the inset fit in its real direction. */
+  const placeWithScale = (keys: readonly string[], desired: [number, number] | null): InsetPlacement | null => {
+    const steps = Math.round((1 - INSET_SCALE_MIN) / INSET_SCALE_STEP);
+    // Keep the real compass sector whenever any scale can; a same-side fallback is the last resort.
+    const maxDeltas = desired === null ? [0] : [0, 1, SAME_SIDE_DELTA];
+    for (const maxDelta of maxDeltas) {
+      // A smaller rectangle always fits at least as well as a larger one, so binary-search the largest scale.
+      let lo = 0;
+      let hi = steps;
+      let best: InsetPlacement | null = null;
+      while (lo <= hi) {
+        const step = (lo + hi) >> 1;
+        const scale = Number((1 - step * INSET_SCALE_STEP).toFixed(2));
+        const size = sizeOf(keys, scale);
+        const spot = size === null ? null : findSpot(size.w, size.h, desired, maxDelta);
+        if (spot === null) {
+          lo = step + 1;
+        } else {
+          best = { keys: [...keys], w: size!.w, h: size!.h, at: spot.at, delta: spot.delta, scale };
+          hi = step - 1;
+        }
+      }
+      if (best !== null) return best;
+    }
+    return null;
+  };
+
   for (;;) {
     if (pending.length === 0) break;
     sortPending();
     const next = pending.shift()!;
-    const spot = findSpot(next.w, next.h, desiredDirection(next.keys));
-    if (spot !== null) {
-      placed.push({ keys: orderKeys(next.keys), w: next.w, h: next.h, at: spot.at, delta: spot.delta });
+    const placedChoice = placeWithScale(next.keys, desiredDirection(next.keys));
+    if (placedChoice !== null) {
+      placed.push({ ...placedChoice, keys: orderKeys(placedChoice.keys) });
       continue;
     }
     if (next.keys.length > 1) {
       for (const key of next.keys) {
-        const single = sizeOf([key]);
+        const single = sizeOf([key], 1);
         if (single === null) excluded.add(key);
         else pending.push({ keys: [key], ...single });
       }
@@ -536,7 +608,11 @@ function planInsets(
     excluded.add(next.keys[0]!);
   }
 
-  const insets: InsetEntry[] = placed.map((p) => ({ select: selectFilter(p.keys), at: p.at }));
+  const insets: InsetEntry[] = placed.map((p) => ({
+    select: selectFilter(p.keys),
+    at: p.at,
+    ...(p.scale === 1 ? {} : { scale: p.scale }),
+  }));
   const miss = placed.reduce((n, p) => n + p.delta, 0);
   const worst = placed.reduce((n, p) => Math.max(n, p.delta), 0);
   if (placed.length > 0) {
@@ -549,7 +625,7 @@ function planInsets(
   return { insets, excluded, miss, worst };
 }
 
-function landKeysByNumbering(features: readonly ImportFeature[], curation: Curation): Map<number, string> {
+export function landKeysByNumbering(features: readonly ImportFeature[], curation: Curation): Map<number, string> {
   const checked = checkCuration(features, curation);
   const out = new Map<number, string>();
   if (!checked.ok) return out;
@@ -569,7 +645,7 @@ function landKeysByNumbering(features: readonly ImportFeature[], curation: Curat
  * by one constant (circular mean) so its vertices sit in one usual range; geometry, shared borders and distances
  * stay identical because rotation is rigid.
  */
-function rotateZones(zones: RawZone[]): RawZone[] {
+export function rotateZones(zones: RawZone[]): RawZone[] {
   let west = Infinity;
   let east = -Infinity;
   let sumSin = 0;

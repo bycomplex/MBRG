@@ -58,7 +58,7 @@ describe('map library preview inset placement matches buildViews', () => {
           projection: map.params.projection,
           tiling: map.params.tiling === false ? false : undefined,
         },
-        insets: map.insets.map((inset) => ({ select: inset.select, at: inset.at })),
+        insets: map.insets.map((inset) => ({ select: inset.select, at: inset.at, ...(inset.scale === undefined ? {} : { scale: inset.scale }) })),
       });
       expect(built.ok, `${map.id} buildViews`).toBe(true);
       if (!built.ok) continue;

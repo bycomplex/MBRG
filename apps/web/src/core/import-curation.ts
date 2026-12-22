@@ -234,6 +234,11 @@ export function checkBrowserCuration(curation: Curation): BrowserCurationCheck {
   if (curation.flags !== undefined) errors.push({ kind: 'invalid-curation', path: 'flags' });
   const tiling = curation.params.tiling;
   if (tiling !== false && tiling !== undefined && tiling.names !== undefined) errors.push({ kind: 'invalid-curation', path: 'params.tiling.names' });
+  curation.insets.forEach((inset, index) => {
+    if (inset.scale !== undefined && (!Number.isFinite(inset.scale) || inset.scale <= 0 || inset.scale > 1)) {
+      errors.push({ kind: 'invalid-curation', path: `insets[${index}].scale` });
+    }
+  });
   if (curation.params.side > SIDE_MAX) return { errors, sideTooLarge: { side: curation.params.side, cap: SIDE_MAX } };
   return { errors };
 }

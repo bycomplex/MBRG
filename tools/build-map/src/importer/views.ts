@@ -11,7 +11,7 @@ import type { Unit } from './units';
 const RAD = Math.PI / 180;
 
 /** Spec 052 map library: the inset padding is capped at 5% (unchanged for existing curations up to 5%) so a larger main margin can shrink the main body without growing insets. */
-const INSET_MARGIN_SHARE = 0.05;
+export const INSET_MARGIN_SHARE = 0.05;
 
 /** FR-600, FR-601: where a polygon of a view comes from: a unit of the primary source, or a feature of a context file. */
 export type ItemOrigin = { unit: string } | { file: string; feature: number };
@@ -339,6 +339,8 @@ export interface InsetView extends View {
   rect: Rect;
   /** The selected units drawn in it. */
   units: Unit[];
+  /** Draw scale relative to the main pixel scale: 1 draws at the main scale, < 1 shrinks the inset. */
+  scale?: number;
 }
 
 /** FR-600, FR-601: the main view and the insets of one import. */
@@ -395,7 +397,7 @@ function ranges(units: readonly Unit[]): { west: number; east: number; shiftedWe
 }
 
 /** The inset's own projection, frame and rectangle, or null when its units have no vertex. */
-function insetView(index: number, units: Unit[], at: readonly [number, number], params: Params, mainFrame: Frame): InsetView | null {
+function insetView(index: number, units: Unit[], at: readonly [number, number], params: Params, mainFrame: Frame, scale = 1): InsetView | null {
   const r = ranges(units);
   if (r === null) return null;
   const lon0 = centerLongitude(r.west, r.east, r.shiftedWest, r.shiftedEast);
@@ -418,9 +420,10 @@ function insetView(index: number, units: Unit[], at: readonly [number, number], 
       }
     }
   }
-  // the main scale: one pixel is mainFrame.side / W plane units; the margin is capped at 5% of the image
+  // the main scale: one pixel is mainFrame.side / W plane units; `scale` shrinks the inset by drawing it at
+  // pixel / scale plane units per pixel (absent or 1 keeps the main scale). The margin is capped at 5% of the image
   // (spec 052 map library: a larger main margin shrinks the main body without growing the inset frames)
-  const pixel = mainFrame.side / params.side;
+  const pixel = mainFrame.side / params.side / scale;
   const margin = Math.min(params.margin, INSET_MARGIN_SHARE) * mainFrame.side;
   const west = minX - margin;
   const north = maxY + margin;
@@ -443,6 +446,7 @@ function insetView(index: number, units: Unit[], at: readonly [number, number], 
     ringToUV: (coords) => projectRing(coords).map(([px, py]) => [(px - west) / pixel, (north - py) / pixel]),
     rect: { x: at[0], y: at[1], w, h },
     units,
+    scale,
   };
 }
 
@@ -456,7 +460,7 @@ export interface ViewsInput {
   /** Other land and context items: drawn in every view, checked for the antimeridian (an inset only on the rows it covers). */
   others?: readonly ViewItem[];
   params: Params;
-  insets: readonly { select: readonly Filter[]; at: readonly [number, number] }[];
+  insets: readonly { select: readonly Filter[]; at: readonly [number, number]; scale?: number }[];
 }
 
 /**
@@ -492,7 +496,7 @@ export function buildViews(input: ViewsInput): Result<ViewSet, ViewError | Inset
   const insets: InsetView[] = [];
   if (main.ok) {
     input.insets.forEach((inset, i) => {
-      const view = insetView(i, taken[i]!, inset.at, params, main.value.frame);
+      const view = insetView(i, taken[i]!, inset.at, params, main.value.frame, inset.scale ?? 1);
       if (view === null) return;
       insets.push(view);
       const { rect } = view;

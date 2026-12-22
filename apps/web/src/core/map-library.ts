@@ -227,7 +227,7 @@ function parseSelect(value: unknown, path: string): LibraryRead<Filter> {
 
 function parseInset(value: unknown, path: string): LibraryRead<InsetEntry> {
   if (!isRec(value)) return fail(path);
-  for (const key of Object.keys(value)) if (key !== 'select' && key !== 'at' && key !== 'sea') return fail(`${path}.${key}`);
+  for (const key of Object.keys(value)) if (key !== 'select' && key !== 'at' && key !== 'sea' && key !== 'scale') return fail(`${path}.${key}`);
   const selectRaw = own(value, 'select');
   if (!Array.isArray(selectRaw)) return fail(`${path}.select`);
   const select: Filter[] = [];
@@ -240,9 +240,16 @@ function parseInset(value: unknown, path: string): LibraryRead<InsetEntry> {
   if (!Array.isArray(at) || at.length !== 2 || !isInt(at[0]) || !isInt(at[1])) return fail(`${path}.at`);
   const sea = own(value, 'sea');
   if (Object.hasOwn(value, 'sea') && typeof sea !== 'string') return fail(`${path}.sea`);
+  const scale = own(value, 'scale');
+  if (Object.hasOwn(value, 'scale') && (!isNum(scale) || scale <= 0 || scale > 1)) return fail(`${path}.scale`);
   return {
     ok: true,
-    value: { select, at: [at[0], at[1]], ...(typeof sea === 'string' ? { sea } : {}) },
+    value: {
+      select,
+      at: [at[0], at[1]],
+      ...(typeof sea === 'string' ? { sea } : {}),
+      ...(typeof scale === 'number' ? { scale } : {}),
+    },
   };
 }
 

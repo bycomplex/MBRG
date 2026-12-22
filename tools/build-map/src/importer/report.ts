@@ -328,7 +328,10 @@ export function formatImportReport(input: ImportReportInput): string {
     `frame: west=${main.frame.west} north=${main.frame.north} side=${main.frame.side}`,
     `pixelSideKm: ${(main.frame.side / input.width) * 6371}`,
     `insets: ${views.insets.length}`,
-    ...views.insets.map((inset) => `  - inset=${inset.index} x=${inset.rect.x} y=${inset.rect.y} w=${inset.rect.w} h=${inset.rect.h}`),
+    ...views.insets.map(
+      (inset) =>
+        `  - inset=${inset.index} x=${inset.rect.x} y=${inset.rect.y} w=${inset.rect.w} h=${inset.rect.h}${(inset.scale ?? 1) === 1 ? '' : ` scale=${inset.scale}`}`,
+    ),
     `factions: ${numbering.factions.length}`,
     `landTerritories: ${numbering.land.length}`,
     `multiUnitTerritories: ${details.curation.territories.filter((t) => t.units.length > 1).length}`,

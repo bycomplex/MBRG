@@ -403,6 +403,33 @@ describe('FR-601 the insets', () => {
     expect(viewErrors({ selected: [spain, band], params: params({ side: W, projection: 'equal-earth' }), insets: pick })).toContainEqual({ kind: 'antimeridian-edge', unit: 'BAND' });
   });
 
+  it('FR-601 draws an inset at an optional scale in (0, 1] and leaves it byte-identical when absent or 1', () => {
+    const absent = views();
+    const explicitOne = views({ insets: [{ select: isCanaries, at: [10, 300], scale: 1 }] });
+    expect(absent.insets[0]!.scale).toBe(1);
+    expect(explicitOne.insets[0]!.rect).toStrictEqual(absent.insets[0]!.rect);
+    expect(explicitOne.insets[0]!.toUV(-16, 28.3)).toStrictEqual(absent.insets[0]!.toUV(-16, 28.3));
+    expect(explicitOne.insets[0]!.frame).toStrictEqual(absent.insets[0]!.frame);
+    expect(explicitOne.insets[0]!.side).toBe(absent.insets[0]!.side);
+    // a smaller scale shrinks the rectangle and the inset's raster, centered on the same projection
+    const half = views({ insets: [{ select: isCanaries, at: [10, 300], scale: 0.5 }] }).insets[0]!;
+    expect(half.scale).toBe(0.5);
+    expect(half.rect.w).toBeLessThan(absent.insets[0]!.rect.w);
+    expect(half.rect.h).toBeLessThan(absent.insets[0]!.rect.h);
+    expect(half.rect.w).toBeLessThanOrEqual(Math.ceil(absent.insets[0]!.rect.w / 2));
+    expect(half.side).toBe(Math.max(half.rect.w, half.rect.h));
+    expect({ lon0: half.lon0, lat0: half.lat0 }).toStrictEqual({ lon0: absent.insets[0]!.lon0, lat0: absent.insets[0]!.lat0 });
+    const [ua, va] = absent.insets[0]!.toUV(-16, 28.3);
+    const [ub, vb] = half.toUV(-16, 28.3);
+    expect(ub).toBeCloseTo(ua / 2, 12);
+    expect(vb).toBeCloseTo(va / 2, 12);
+    const pixel = absent.main.frame.side / W;
+    const [ax, ay] = half.plane(-16, 28.3);
+    const [bx, by] = half.plane(-17, 28);
+    expect((ub - half.toUV(-17, 28)[0]) * (pixel / 0.5)).toBeCloseTo(ax - bx, 12);
+    expect((half.toUV(-17, 28)[1] - vb) * (pixel / 0.5)).toBeCloseTo(ay - by, 12);
+  });
+
   it('FR-601 fails unit-in-two-insets and empty-inset', () => {
     const both = viewErrors({ insets: [{ select: isCanaries, at: [10, 10] }, { select: isCanaries, at: [10, 200] }] });
     expect(both).toStrictEqual([{ kind: 'unit-in-two-insets', unit: 'IC' }]);

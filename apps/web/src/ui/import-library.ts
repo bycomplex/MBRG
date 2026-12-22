@@ -145,11 +145,11 @@ function centerLonOf(r: { west: number; east: number; shiftedWest: number; shift
   return wrapLonDeg(mid, 0);
 }
 
-function matchInsetZoneKeys(map: LibraryMap): { mainZones: LibraryZone[]; insetGroups: { zones: LibraryZone[]; at: readonly [number, number] }[] } {
+function matchInsetZoneKeys(map: LibraryMap): { mainZones: LibraryZone[]; insetGroups: { zones: LibraryZone[]; at: readonly [number, number]; scale?: number }[] } {
   const excluded = new Set(map.exclude);
   const playable = map.zones.filter((z) => !excluded.has(z.key));
   const used = new Set<string>();
-  const insetGroups: { zones: LibraryZone[]; at: readonly [number, number] }[] = [];
+  const insetGroups: { zones: LibraryZone[]; at: readonly [number, number]; scale?: number }[] = [];
 
   for (const inset of map.insets) {
     const matched: LibraryZone[] = [];
@@ -169,7 +169,7 @@ function matchInsetZoneKeys(map: LibraryMap): { mainZones: LibraryZone[]; insetG
         used.add(zone.key);
       }
     }
-    if (matched.length > 0) insetGroups.push({ zones: matched, at: inset.at });
+    if (matched.length > 0) insetGroups.push({ zones: matched, at: inset.at, ...(inset.scale === undefined ? {} : { scale: inset.scale }) });
   }
 
   const mainZones = playable.filter((z) => !used.has(z.key));
@@ -279,10 +279,11 @@ export function placeLibraryMap(map: LibraryMap): {
     const rings: [number, number][][] = [];
     for (const item of projected) for (const p of item.polys) rings.push(p.outer);
     const ib = boxOfRings(rings);
+    const insetPixel = pixel / (group.scale ?? 1);
     const iWest = ib.minX - insetMarginPlane;
     const iNorth = ib.maxY + insetMarginPlane;
-    const iw = Math.max(1, (ib.maxX + insetMarginPlane - iWest) / pixel);
-    const ih = Math.max(1, (iNorth - (ib.minY - insetMarginPlane)) / pixel);
+    const iw = Math.max(1, (ib.maxX + insetMarginPlane - iWest) / insetPixel);
+    const ih = Math.max(1, (iNorth - (ib.minY - insetMarginPlane)) / insetPixel);
     rawInsetRects.push({ x: group.at[0], y: group.at[1], w: iw, h: ih });
 
     for (const item of projected) {
@@ -290,8 +291,8 @@ export function placeLibraryMap(map: LibraryMap): {
         placedPolys.push({
           key: item.zone.key,
           name: item.zone.name,
-          outer: p.outer.map(([x, y]) => [group.at[0] + (x - iWest) / pixel, group.at[1] + (iNorth - y) / pixel]),
-          holes: p.holes.map((ring) => ring.map(([x, y]) => [group.at[0] + (x - iWest) / pixel, group.at[1] + (iNorth - y) / pixel])),
+          outer: p.outer.map(([x, y]) => [group.at[0] + (x - iWest) / insetPixel, group.at[1] + (iNorth - y) / insetPixel]),
+          holes: p.holes.map((ring) => ring.map(([x, y]) => [group.at[0] + (x - iWest) / insetPixel, group.at[1] + (iNorth - y) / insetPixel])),
         });
       }
     }

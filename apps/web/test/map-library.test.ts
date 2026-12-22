@@ -131,7 +131,7 @@ describe('spec 052 map library readers and search', () => {
     expect(id.value.zones.every((z) => z.region === undefined)).toBe(true);
   });
 
-  it('uses Spanish region names and keeps US, PT, EC, FR and MY complete with a raised margin where needed', () => {
+  it('uses Spanish region names and keeps US, PT, EC, FR and MY complete at the base margin with smaller insets where needed', () => {
     const regionOf = (id: string): string[] => {
       const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
       if (!read.ok) throw new Error(`${id}: ${read.error}`);
@@ -146,9 +146,16 @@ describe('spec 052 map library readers and search', () => {
       const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
       if (!read.ok) throw new Error(`${id}: ${read.error}`);
       expect(read.value.exclude, id).toStrictEqual([]);
-      expect(read.value.params.margin, id).toBeGreaterThan(0.02);
-      expect(read.value.params.margin, id).toBeLessThanOrEqual(0.5);
+      expect(read.value.params.margin, id).toBe(0.02);
       expect(read.value.insets.length, id).toBeGreaterThan(0);
+      expect(read.value.insets.some((inset) => inset.scale !== undefined && inset.scale < 1), id).toBe(true);
+    }
+    for (const id of ['MU', 'SB']) {
+      const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
+      if (!read.ok) throw new Error(`${id}: ${read.error}`);
+      expect(read.value.exclude, id).toStrictEqual([]);
+      expect(read.value.params.margin, id).toBe(0.02);
+      expect(read.value.insets.some((inset) => inset.scale !== undefined && inset.scale < 1), id).toBe(true);
     }
     const my = readLibraryCountry(readLibrary('countries/MY.json'));
     if (!my.ok) throw new Error(my.error);
@@ -162,7 +169,7 @@ describe('spec 052 map library readers and search', () => {
       return inset.at;
     };
     const esInset = insetOf('ES', 'ESP-5842');
-    expect(esInset[0]).toBeLessThan(1024);
+    expect(esInset[0]).toBeLessThan(512);
     expect(esInset[1]).toBeGreaterThan(1024);
     const hawaii = insetOf('US', 'USA-3517');
     expect(hawaii[0]).toBeLessThan(512);
@@ -175,7 +182,7 @@ describe('spec 052 map library readers and search', () => {
     expect(insetOf('EC', 'ECU-1270')[0]).toBeLessThan(512);
   });
 
-  it('has no repeated zone names in any country, restores Spain at the base margin and raises only six countries above 0.05', () => {
+  it('has no repeated zone names in any country, keeps every margin near 0.02 and only shrinks insets within (0, 1]', () => {
     const index = readLibraryIndex(readLibrary('index.json'));
     if (!index.ok) throw new Error(index.error);
     const raised: string[] = [];
@@ -187,13 +194,20 @@ describe('spec 052 map library readers and search', () => {
       expect(new Set(names).size, `${entry.id} repeated zone names`).toBe(names.length);
       for (const name of names) expect(isValidName(name), `${entry.id}: ${name}`).toBe(true);
       if (parsed.value.params.margin > 0.05) raised.push(entry.id);
+      for (const inset of parsed.value.insets) {
+        if (inset.scale !== undefined) {
+          expect(inset.scale, entry.id).toBeGreaterThan(0);
+          expect(inset.scale, entry.id).toBeLessThanOrEqual(1);
+        }
+      }
     }
-    expect(raised.sort()).toStrictEqual(['EC', 'FR', 'MU', 'PT', 'SB', 'US']);
+    expect(raised).toStrictEqual([]);
     const es = readLibraryCountry(readLibrary('countries/ES.json'));
     if (!es.ok) throw new Error(es.error);
     expect(es.value.params.margin).toBe(0.02);
     expect(es.value.insets).toHaveLength(1);
-    expect(es.value.insets[0]!.at).toStrictEqual([932, 1584]);
+    expect(es.value.insets[0]!.scale).toBeGreaterThan(0);
+    expect(es.value.insets[0]!.scale).toBeLessThanOrEqual(1);
     const lv = readLibraryCountry(readLibrary('countries/LV.json'));
     if (!lv.ok) throw new Error(lv.error);
     expect(lv.value.zones.filter((zone) => zone.name === 'Valmiera')).toHaveLength(1);
@@ -219,6 +233,9 @@ describe('spec 052 map library readers and search', () => {
     expect(expectFail((raw) => (raw.params.side = 1))).toBe('country.params.side');
     expect(expectFail((raw) => (raw.params.tiling = { zones: {} }))).toBe('country.params.tiling');
     expect(expectFail((raw) => (raw.insets[0].at = [1.5, 2]))).toContain('country.insets[0].at');
+    for (const bad of [0, -0.1, 1.01, '0.5']) {
+      expect(expectFail((raw) => (raw.insets[0].scale = bad)), String(bad)).toBe('country.insets[0].scale');
+    }
     expect(expectFail((raw) => raw.geometry.shift())).toContain('country.geometry[zone:');
     expect(expectFail((raw) => (raw.extra = 1))).toContain('country');
   });
@@ -248,6 +265,13 @@ describe('spec 052 map library readers and search', () => {
     expect(check((v) => (v.flags = { catalogue: 'flags', mapping: {} }))).toContain('flags');
     expect(check((v) => (v.params.tiling = { zones: {}, names: { file: 'n.json', nameProperty: ['name'] } }))).toContain('params.tiling.names');
     expect(check((v) => (v.insets = [{ select: [{ property: 'key', in: ['A'] }], at: [0, 0] }]))).not.toContain('insets');
+    expect(check((v) => (v.insets = [{ select: [{ property: 'key', in: ['A'] }], at: [0, 0], scale: 0.5 }]))).not.toContain('insets');
+    const parsedBase = parseCuration(new TextEncoder().encode(JSON.stringify(base)), 'c.json');
+    if (!parsedBase.ok) throw new Error(JSON.stringify(parsedBase.errors));
+    for (const scale of [0, -0.5, 1.5]) {
+      const bad: Curation = { ...parsedBase.value, insets: [{ select: [], at: [0, 0], scale }] };
+      expect(checkBrowserCuration(bad).errors.map((e) => e.path)).toContain('insets[0].scale');
+    }
   });
 });
 
