@@ -13,6 +13,7 @@ import type { LabelBox, LayoutParams } from './label-layout';
 import { arcRadius, arcSearch, squaredDistanceMap, straightFootprint } from './label-shape';
 import type { ArcFrame, DistanceMap, Footprint, InLandFrame, StraightFrame } from './label-shape';
 import type { PieceIndex } from './regions';
+import { cs } from './shape-params';
 import type { ShapeParams } from './shape-params';
 
 /** The centred candidate: a horizontal 005 box or a straight frame. */
@@ -346,7 +347,13 @@ export function centredCandidate(
   const { box, map, sums } = c;
   const { w: mw, d2 } = map;
   const bound = box.xmax - box.xmin + 1 + (box.ymax - box.ymin + 1);
-  const topH = Math.min(top ?? bound, bound);
+  const bw = box.xmax - box.xmin + 1;
+  const bh = box.ymax - box.ymin + 1;
+  // The grown footprint lies inside the region's bounding box widened by a generous lattice slack; its frame
+  // diagonal sqrt(w^2 + h^2) cannot exceed that box diagonal. This only bounds the search, never the result.
+  const diag = Math.sqrt((bw + 32) * (bw + 32) + (bh + 32) * (bh + 32));
+  const boxCap = Math.floor(diag / Math.sqrt(1 + aspect * aspect));
+  let topH = Math.min(top ?? bound, bound, boxCap);
   if (topH < 1) return undefined;
   const disc = discOf(c, cp, k).cells;
 
@@ -366,6 +373,14 @@ export function centredCandidate(
     const w = h * aspect;
     const thr = thresholds ? distanceThreshold(Math.min(h, w), margin, 0) : 0;
     if (disc.length === 0 || d2[disc[0]!]! < thr) return;
+    const { c: cosA, s: sinA } = cs(angle);
+    const lu = w / 2 + margin;
+    const lv = h / 2 + margin;
+    const ex = lu * Math.abs(cosA) + lv * Math.abs(sinA);
+    const ey = lu * Math.abs(sinA) + lv * Math.abs(cosA);
+    // A straight footprint can never fit in the region's box when its own bounding box is larger (generous slack).
+    if (Math.floor(ex + 1e-6) - Math.ceil(-ex - 1e-6) > bw - 1 + 3) return;
+    if (Math.floor(ey + 1e-6) - Math.ceil(-ey - 1e-6) > bh - 1 + 3) return;
     const fp = footprintAt(angle, h);
     for (let i = 0; i < disc.length; i++) {
       const cell = disc[i]!;
@@ -608,7 +623,12 @@ export function arcCandidate(
   if (axis.arcs.length === 0) return undefined;
   const { box, sums } = c;
   const bound = box.xmax - box.xmin + 1 + (box.ymax - box.ymin + 1);
-  const topH = Math.min(top ?? bound, bound, axis.heightBound);
+  const bw = box.xmax - box.xmin + 1;
+  const bh = box.ymax - box.ymin + 1;
+  const diag = Math.sqrt((bw + 32) * (bw + 32) + (bh + 32) * (bh + 32));
+  // The arc band has length w and thickness h + 2M, so its diameter is at most w + h + 2M.
+  const boxCap = Math.floor((diag - 2 * margin) / (aspect + 1));
+  const topH = Math.min(top ?? bound, bound, axis.heightBound, boxCap);
   const lo = Math.max(1, minHeight);
   if (lo > topH) return undefined;
   const disc = discOf(c, cp, k);

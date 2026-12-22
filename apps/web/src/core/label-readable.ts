@@ -274,15 +274,82 @@ function resolveRoleGroup(
     a.fallback !== b.fallback ? (b.fallback ? 1 : 0) - (a.fallback ? 1 : 0) : b.priority !== a.priority ? b.priority - a.priority : a.idx - b.idx,
   );
 
+  interface Placed {
+    readonly entry: Entry;
+    candIndex: number;
+    cand: { readonly draw: AnyLabelDraw; readonly rect: ScreenRect };
+  }
   const grid = new Map<number, ScreenRect[]>();
   const accepted = new Map<number, AnyLabelDraw>();
+  const placed: Placed[] = [];
+  const accept = (entry: Entry, candIndex: number): void => {
+    const cand = entry.candidates[candIndex]!;
+    gridInsert(grid, cand.rect);
+    accepted.set(entry.idx, cand.draw);
+    placed.push({ entry, candIndex, cand });
+  };
   for (const entry of entries) {
-    for (const cand of entry.candidates) {
-      if (!gridHits(grid, cand.rect)) {
-        gridInsert(grid, cand.rect);
-        accepted.set(entry.idx, cand.draw);
+    let done = false;
+    for (let ci = 0; ci < entry.candidates.length; ci++) {
+      if (!gridHits(grid, entry.candidates[ci]!.rect)) {
+        accept(entry, ci);
+        done = true;
         break;
       }
+    }
+    if (done) continue;
+    if (role !== 'faction') continue;
+    // The label lost every own form: try a shorter form of a colliding neighbour on its own axis (a later tier of
+    // the same close placement), deterministically in placement order.
+    for (let ci = 0; ci < entry.candidates.length && !done; ci++) {
+      const cand = entry.candidates[ci]!;
+      const conflicts: number[] = [];
+      for (let pi = 0; pi < placed.length; pi++) if (overlaps(placed[pi]!.cand.rect, cand.rect)) conflicts.push(pi);
+      if (conflicts.length === 0) {
+        accept(entry, ci);
+        done = true;
+        break;
+      }
+      const updated = new Map<number, { readonly candIndex: number; readonly cand: { readonly draw: AnyLabelDraw; readonly rect: ScreenRect } }>();
+      let possible = true;
+      for (const pi of conflicts) {
+        const p = placed[pi]!;
+        let picked = -1;
+        for (let bj = p.candIndex + 1; bj < p.entry.candidates.length; bj++) {
+          const bc = p.entry.candidates[bj]!;
+          if (overlaps(bc.rect, cand.rect)) continue;
+          let clash = false;
+          for (let q = 0; q < placed.length; q++) {
+            if (q === pi) continue;
+            const other = updated.get(q)?.cand.rect ?? placed[q]!.cand.rect;
+            if (overlaps(bc.rect, other)) {
+              clash = true;
+              break;
+            }
+          }
+          if (!clash) {
+            picked = bj;
+            break;
+          }
+        }
+        if (picked < 0) {
+          possible = false;
+          break;
+        }
+        updated.set(pi, { candIndex: picked, cand: p.entry.candidates[picked]! });
+      }
+      if (!possible) continue;
+      for (const [pi, change] of updated) {
+        const p = placed[pi]!;
+        p.candIndex = change.candIndex;
+        p.cand = change.cand;
+        accepted.set(p.entry.idx, change.cand.draw);
+      }
+      accept(entry, ci);
+      // Rebuild the spatial grid with the shortened neighbour rectangles.
+      grid.clear();
+      for (const p of placed) gridInsert(grid, p.cand.rect);
+      done = true;
     }
   }
   return accepted;
@@ -614,6 +681,10 @@ export interface ReadableFactionTiers {
   readonly piecesByFaction: ReadonlyMap<number, readonly number[]>;
   /** Factions placed with the far style at every zoom because close would lose their base-zoom name. */
   readonly fallback?: ReadonlySet<number>;
+  /** Underlying close-rule tiers of every laid-out faction (kept so a fallback state can reuse them next round). */
+  readonly closeTiers?: ReadonlyMap<number, readonly LabelTier[]>;
+  /** Far-placement tiers computed for fallback factions (kept for reuse across rounds). */
+  readonly farTiers?: ReadonlyMap<number, readonly LabelTier[]>;
 }
 
 const sameAspectSet = (name: string, aspectOf: ReadonlyMap<string, number>): number | undefined => {
@@ -710,14 +781,31 @@ export function placeReadableFactions(
 ): ReadableFactionTiers {
   const main = mainRegions(regionsOf(p, owners));
   const tiers = new Map<number, readonly LabelTier[]>();
+  const closeMap = new Map<number, readonly LabelTier[]>();
+  const farMap = new Map<number, readonly LabelTier[]>();
   const fallback = new Set<number>();
   const piecesByFaction = new Map<number, readonly number[]>();
   const minHeight = scope?.minHeight ?? 0;
   const stopHeight = baseTierHeight(p.width, p.height);
   const baseScales = BASE_VIEWPORTS.map((vp) => fitScale({ w: p.width, h: p.height }, vp));
-  const closeVisibleAt = (list: readonly LabelTier[], i: number): boolean =>
+  const visibleAt = (list: readonly LabelTier[], i: number): boolean =>
     list.some((tier) => tier.height * baseScales[i]! >= READABLE_PARAMS.minPx);
-  const farVisibleAt = (list: readonly LabelTier[], i: number): boolean => closeVisibleAt(list, i);
+  const farFor = (faction: number): readonly LabelTier[] => {
+    const cached = farMap.get(faction);
+    if (cached !== undefined) return cached;
+    const region = main.get(faction)!;
+    const name = names.get(faction)!;
+    let far: readonly LabelTier[] | undefined;
+    if (previous?.farTiers !== undefined) far = previous.farTiers.get(faction);
+    if (far === undefined && previous?.fallback?.has(faction) === true) {
+      const prevPieces = previous.piecesByFaction.get(faction);
+      const prevTiers = previous.tiers.get(faction);
+      if (prevPieces !== undefined && prevTiers !== undefined && samePieces(prevPieces, region.pieces)) far = prevTiers;
+    }
+    if (far === undefined) far = computeFarFactionTiers(p, region.pieces, name, aspectOf, params, sp, cp);
+    farMap.set(faction, far);
+    return far;
+  };
   for (const faction of Array.from(main.keys()).sort((a, b) => a - b)) {
     const name = names.get(faction);
     if (name === undefined) continue;
@@ -731,12 +819,10 @@ export function placeReadableFactions(
       continue;
     }
     const prevPieces = previous?.piecesByFaction.get(faction);
-    const prevTiers = previous?.tiers.get(faction);
     const previousFallback = previous?.fallback?.has(faction) === true;
     let close: readonly LabelTier[] | undefined;
-    if (!previousFallback && prevPieces !== undefined && prevTiers !== undefined && samePieces(prevPieces, region.pieces)) {
-      close = prevTiers;
-    }
+    const prevClose = previous?.closeTiers?.get(faction) ?? (!previousFallback ? previous?.tiers.get(faction) : undefined);
+    if (prevPieces !== undefined && prevClose !== undefined && samePieces(prevPieces, region.pieces)) close = prevClose;
     if (close === undefined && territoryReuse !== undefined && region.pieces.length === 1) {
       const piece = region.pieces[0]!;
       const entry = p.entryOf[piece]!;
@@ -745,25 +831,84 @@ export function placeReadableFactions(
       }
     }
     if (close === undefined) close = computeRegionTiers(p, region.pieces, name, aspectOf, 'territory', params, sp, cp, 0, stopHeight);
-    let chosen: readonly LabelTier[] = close;
-    const closeOk = baseScales.map((_, i) => closeVisibleAt(close!, i));
+    closeMap.set(faction, close);
+    const closeOk = baseScales.map((_, i) => visibleAt(close!, i));
     if (closeOk.some((ok) => !ok) && minAspect !== undefined) {
       const farCap = factionHeightCap(BigInt(region.size), minAspect, cp.factionAreaShare);
       if (baseScales.some((scale, i) => !closeOk[i] && farCap * scale >= READABLE_PARAMS.minPx)) {
-        const far = computeFarFactionTiers(p, region.pieces, name, aspectOf, params, sp, cp);
-        if (baseScales.some((_, i) => !closeOk[i] && farVisibleAt(far, i))) {
+        const far = farFor(faction);
+        if (baseScales.some((_, i) => !closeOk[i] && visibleAt(far, i))) fallback.add(faction);
+      }
+    }
+  }
+  // Base-zoom collision decision (fixed reference viewports, independent of the live camera): a faction that would
+  // lose its base-zoom name to an overlap first tries the resolver's shorter forms (own and neighbour, same axis);
+  // if it is still hidden, its original far placement is kept at every zoom. Repeat to a deterministic fixed point.
+  const resolveBase = (vp: Viewport): Set<number> => {
+    const camera: Camera = { x: p.width / 2, y: p.height / 2, scale: fitScale({ w: p.width, h: p.height }, vp) };
+    const draws: ReadableDraw[] = [];
+    const order: number[] = [];
+    for (const faction of [...closeMap.keys()].sort((a, b) => a - b)) {
+      const list = fallback.has(faction) ? farFor(faction) : closeMap.get(faction)!;
+      const primary = list[0];
+      if (primary === undefined) continue;
+      const base = drawFromTier(primary, 'faction', 1);
+      if (base === undefined) continue;
+      draws.push({
+        ...base,
+        id: faction,
+        tiers: list,
+        ...(fallback.has(faction) ? { fallback: true as const } : {}),
+      });
+      order.push(faction);
+    }
+    const accepted = resolveRoleGroup(draws, 'faction', camera, vp, READABLE_PARAMS, (d) => d.tiers, 1);
+    const out = new Set<number>();
+    for (const idx of accepted.keys()) {
+      const faction = order[idx];
+      if (faction !== undefined) out.add(faction);
+    }
+    return out;
+  };
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < BASE_VIEWPORTS.length; i++) {
+      const vp = BASE_VIEWPORTS[i]!;
+      const accepted = resolveBase(vp);
+      for (const faction of [...closeMap.keys()].sort((a, b) => a - b)) {
+        if (fallback.has(faction)) continue;
+        const close = closeMap.get(faction)!;
+        if (!visibleAt(close, i) || accepted.has(faction)) continue;
+        const name = names.get(faction)!;
+        const region = main.get(faction)!;
+        const minAspect = sameAspectSet(name, aspectOf);
+        if (minAspect === undefined) continue;
+        const farCap = factionHeightCap(BigInt(region.size), minAspect, cp.factionAreaShare);
+        if (farCap * baseScales[i]! < READABLE_PARAMS.minPx) continue;
+        const far = farFor(faction);
+        if (visibleAt(far, i)) {
           fallback.add(faction);
-          chosen = far;
+          changed = true;
         }
       }
     }
+  }
+  for (const [faction, close] of closeMap) {
+    let chosen = fallback.has(faction) ? farFor(faction) : close;
     if (minHeight > 1) {
       chosen = chosen.filter((tier) => tier.height >= minHeight);
       if (chosen.length === 0) continue;
     }
     tiers.set(faction, chosen);
   }
-  return { tiers, piecesByFaction, ...(fallback.size > 0 ? { fallback } : {}) };
+  return {
+    tiers,
+    piecesByFaction,
+    ...(fallback.size > 0 ? { fallback } : {}),
+    closeTiers: closeMap,
+    ...(farMap.size > 0 ? { farTiers: farMap } : {}),
+  };
 }
 
 /** Builds FactionBoxes from readable faction tiers so reveal-tour framing (`framingBoxOf`) stays intact. */

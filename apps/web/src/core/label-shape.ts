@@ -282,6 +282,52 @@ function orderedRuns(runs: number[][]): Int32Array {
   return out;
 }
 
+/** Bounding box of a straight footprint relative to its centre cell (conservative superset of its unit cells). */
+function straightExtents(angle: number, w: number, h: number, margin: number): { lx: number; hx: number; ly: number; hy: number } {
+  const { c, s } = cs(angle);
+  const lu = w / 2 + margin;
+  const lv = h / 2 + margin;
+  const ex = lu * Math.abs(c) + lv * Math.abs(s);
+  const ey = lu * Math.abs(s) + lv * Math.abs(c);
+  return { lx: -ex, hx: ex, ly: -ey, hy: ey };
+}
+
+/** Bounding box of an arc footprint relative to its centre cell (the convex hull of the expanded sector). */
+function arcExtents(frame: ArcFrame, margin: number): { lx: number; hx: number; ly: number; hy: number } {
+  const { c, s } = cs(frame.angle);
+  const sigma = frame.bend > 0 ? 1 : -1;
+  const r = frame.radius;
+  const ox = -sigma * (r * s); // circle centre relative to the frame centre
+  const oy = -sigma * (r * c);
+  const dirx = sigma * s;
+  const diry = sigma * c;
+  const phi = (frame.w + 2 * margin) / (2 * r);
+  const k = cosK(phi);
+  const sinPhi = Math.sqrt(Math.max(0, 1 - k * k));
+  const inner = r - frame.h / 2 - margin;
+  const outer = r + frame.h / 2 + margin;
+  let lx = Infinity;
+  let hx = -Infinity;
+  let ly = Infinity;
+  let hy = -Infinity;
+  const add = (x: number, y: number): void => {
+    lx = Math.min(lx, x);
+    hx = Math.max(hx, x);
+    ly = Math.min(ly, y);
+    hy = Math.max(hy, y);
+  };
+  for (const turn of [1, -1]) {
+    const rx = dirx * k - turn * (diry * sinPhi);
+    const ry = diry * k + turn * (dirx * sinPhi);
+    add(ox + inner * rx, oy + inner * ry);
+    add(ox + outer * rx, oy + outer * ry);
+  }
+  for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    if (ax * dirx + ay * diry >= k - 1e-9) add(ox + outer * ax, oy + outer * ay);
+  }
+  return { lx, hx, ly, hy };
+}
+
 /** The footprint of a straight frame of angle `angle`, length w and height h (rows analytic, ends decided exactly). */
 export function straightFootprint(angle: number, w: number, h: number, margin: number): Footprint {
   const { c, s } = cs(angle);
@@ -341,30 +387,22 @@ export function arcFootprint(frame: ArcFrame, margin: number): Footprint {
   const diry = sigma * c;
   const phi = (frame.w + 2 * margin) / (2 * r);
   const k = cosK(phi);
-  const sinPhi = Math.sqrt(Math.max(0, 1 - k * k));
+  const { lx, hx, ly, hy } = arcExtents(frame, margin);
   const inner = r - frame.h / 2 - margin;
   const outer = r + frame.h / 2 + margin;
-  let lx = Infinity;
-  let hx = -Infinity;
-  let ly = Infinity;
-  let hy = -Infinity;
-  const add = (x: number, y: number): void => {
-    lx = Math.min(lx, x);
-    hx = Math.max(hx, x);
-    ly = Math.min(ly, y);
-    hy = Math.max(hy, y);
-  };
-  for (const turn of [1, -1]) {
-    const rx = dirx * k - turn * (diry * sinPhi);
-    const ry = diry * k + turn * (dirx * sinPhi);
-    add(ox + inner * rx, oy + inner * ry);
-    add(ox + outer * rx, oy + outer * ry);
-  }
-  for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-    if (ax * dirx + ay * diry >= k - 1e-9) add(ox + outer * ax, oy + outer * ay);
-  }
   const runs: number[][] = [];
   const border: Array<readonly [number, number]> = [];
+  // Classification uses squared distances instead of Math.sqrt per cell: strict inside, strict outside and the thin
+  // edge band are decided by the same EDGE_SLACK inequalities (only the rare near-edge cells need no radius at all).
+  const k2 = k * k;
+  const innerStrictE = inner + EDGE_SLACK;
+  const outerStrictE = outer - EDGE_SLACK;
+  const innerOutE = inner - EDGE_SLACK;
+  const outerOutE = outer + EDGE_SLACK;
+  const innerStrict2 = innerStrictE > 0 ? innerStrictE * innerStrictE : -1;
+  const outerStrict2 = outerStrictE > 0 ? outerStrictE * outerStrictE : -1;
+  const innerOut2 = innerOutE > 0 ? innerOutE * innerOutE : -1;
+  const outerOut2 = outerOutE > 0 ? outerOutE * outerOutE : -1;
   for (let dy = Math.ceil(ly - BOX_PAD); dy <= Math.floor(hy + BOX_PAD); dy++) {
     let start = 0;
     let open = false;
@@ -373,13 +411,32 @@ export function arcFootprint(frame: ArcFrame, margin: number): Footprint {
       let state = 0; // 0 outside, 1 inside, 2 near an edge
       if (dx <= Math.floor(hx + BOX_PAD)) {
         const vx = dx - ox;
-        const a = Math.sqrt(vx * vx + vy * vy);
-        const slack = sigma * (vx * s + vy * c) - k * a;
-        const dIn = a - inner;
-        const dOut = outer - a;
-        if (dIn < -EDGE_SLACK || dOut < -EDGE_SLACK || slack < -EDGE_SLACK) state = 0;
-        else if (dIn > EDGE_SLACK && dOut > EDGE_SLACK && slack > EDGE_SLACK) state = 1;
-        else state = 2;
+        const v2 = vx * vx + vy * vy;
+        const dot = sigma * (vx * s + vy * c);
+        if (!(k > 0)) {
+          const a = Math.sqrt(v2);
+          const slack = dot - k * a;
+          const dIn = a - inner;
+          const dOut = outer - a;
+          if (dIn < -EDGE_SLACK || dOut < -EDGE_SLACK || slack < -EDGE_SLACK) state = 0;
+          else if (dIn > EDGE_SLACK && dOut > EDGE_SLACK && slack > EDGE_SLACK) state = 1;
+          else state = 2;
+        } else {
+          const outside =
+            (innerOut2 >= 0 && v2 < innerOut2) ||
+            (outerOut2 >= 0 && v2 > outerOut2) ||
+            (dot + EDGE_SLACK <= 0 || (dot + EDGE_SLACK) * (dot + EDGE_SLACK) < k2 * v2);
+          if (outside) {
+            state = 0;
+          } else {
+            const inside =
+              (innerStrict2 < 0 || v2 > innerStrict2) &&
+              (outerStrict2 >= 0 && v2 < outerStrict2) &&
+              dot - EDGE_SLACK > 0 &&
+              (dot - EDGE_SLACK) * (dot - EDGE_SLACK) > k2 * v2;
+            state = inside ? 1 : 2;
+          }
+        }
       }
       if (state === 2) border.push([dx, dy]);
       if (state === 1 && !open) {
@@ -537,16 +594,26 @@ export function arcSearch(
     return true;
   };
 
+  // The set occupies the map window minus its one-cell ring: a footprint whose bounding box is wider or taller than
+  // the set's box (with a generous two-cell slack for rounding) can never lie inside the set. This only rejects heights
+  // that cannot fit; the exact fit test is unchanged.
+  const maxSpanX = mw - 3 + 3;
+  const maxSpanY = mh - 3 + 3;
+  const spanFits = (e: { lx: number; hx: number; ly: number; hy: number }): boolean =>
+    Math.floor(e.hx + 1e-6) - Math.ceil(e.lx - 1e-6) <= maxSpanX && Math.floor(e.hy + 1e-6) - Math.ceil(e.ly - 1e-6) <= maxSpanY;
   /** The frame of a shape at height h with the radius of an inscribed disc, or undefined when the arc does not exist. */
   const protoAt = (shape: Shape, h: number): { proto: ShapedFrame; rho: number } | undefined => {
     const w = h * aspect;
     if (shape.shape === 'straight') {
+      if (!spanFits(straightExtents(shape.angle, w, h, margin))) return undefined;
       return { proto: { shape: 'straight', cx: 0, cy: 0, angle: shape.angle, h, w }, rho: Math.min(w, h) / 2 + margin };
     }
     const radius = arcRadius(extent, shape.bend);
     const arc: ArcFrame = { shape: 'arc', cx: 0, cy: 0, angle: shape.angle, h, w, bend: shape.bend, radius };
     if (!arcExists(arc, extent, margin)) return undefined;
     if (o.limit !== undefined && !arcWithinLimit(arc, extent, o.limit)) return undefined;
+    const ext = arcExtents(arc, margin);
+    if (!spanFits({ lx: ext.lx - BOX_PAD, hx: ext.hx + BOX_PAD, ly: ext.ly - BOX_PAD, hy: ext.hy + BOX_PAD })) return undefined;
     const phi = (w + 2 * margin) / (2 * radius);
     return { proto: arc, rho: Math.max(0, Math.min(h / 2 + margin, radius * (phi - (phi * phi * phi) / 6))) };
   };

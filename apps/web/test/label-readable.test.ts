@@ -164,6 +164,24 @@ describe('spec 032 FR-620 no overlapping on-screen footprints within the same ro
     const resolved = resolveFrameLabels([big, guada], cam(1), VP, READABLE_PARAMS);
     expect(resolved.map((d) => d.text)).toStrictEqual(['Madrid', 'Gua.']);
   });
+
+  it('FR-620 tries a shorter form of a colliding neighbour on the same axis before hiding the new label', () => {
+    // Madrid wins the order (taller) and starts with a long form (480..560) that blocks Guadalajara (540..640);
+    // its shorter tier on the same axis (480..530) leaves room, so both stay visible.
+    const madrid: LabelDraw & { tiers?: readonly LabelTier[] } = {
+      ...boxLabel('Madrid', 480, 490, 24, 80, 'faction'),
+      tiers: [
+        { text: 'Madrid', box: { x0: 480, y0: 490, h: 24, w: 80 }, height: 24 },
+        { text: 'Mad.', box: { x0: 480, y0: 490, h: 24, w: 50 }, height: 24 },
+      ],
+    };
+    const guada: LabelDraw & { tiers?: readonly LabelTier[] } = {
+      ...boxLabel('Guadalajara', 540, 492, 16, 100, 'faction'),
+      tiers: [{ text: 'Guadalajara', box: { x0: 540, y0: 492, h: 16, w: 100 }, height: 16 }],
+    };
+    const resolved = resolveFrameLabels([madrid, guada], cam(1), VP, READABLE_PARAMS);
+    expect(resolved.map((d) => d.text)).toStrictEqual(['Mad.', 'Guadalajara']);
+  });
 });
 
 describe('spec 032 FR-621 label layer enforces maxPx cap on screen for horizontal, straight and arc frames', () => {

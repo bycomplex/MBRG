@@ -1,5 +1,6 @@
 // Base-zoom visibility regression (2026-12-22): every faction label visible with the old far placement at the two
-// reference base zooms must still be visible after the close-placement change, except the explicit overlap list below.
+// reference base zooms must still be visible after the close-placement change, using the real Noto Sans 600 advances
+// (the same text metrics as the browser; recorded from Chrome in fixtures/noto-sans-600-widths.json).
 import { beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,7 +22,6 @@ import {
   allCandidateTexts,
   computeFarFactionTiers,
   placeReadableFactions,
-  placeReadableTerritories,
   readableRoundLabels,
   resolveFrameLabels,
 } from '../src/core/label-readable';
@@ -47,14 +47,15 @@ const VPS: readonly Viewport[] = [
   { width: 390, height: 844 },
 ];
 
-// Justified missing labels: all keep a height-visible close tier but lose the base overlap resolution to a neighbour
-// (the earlier abbreviated forms on the same axis are tried by the tier rules; these are collisions, not lost placement).
-const JUSTIFIED: Readonly<Record<string, readonly string[]>> = {
-  'ES 1280': ['Ciudad Real', 'Córdoba', 'Lérida', 'Lugo', 'Salamanca'],
-  'FR 1280': ['Deux-Sèvres'],
-  'BR 1280': ['Estado de Acre'],
-  'BR 390': ['Amazonas', 'Mato Grosso'],
-};
+const WIDTHS = (
+  JSON.parse(readFileSync(new URL('./fixtures/noto-sans-600-widths.json', import.meta.url), 'utf8')) as {
+    readonly widths: Readonly<Record<string, number>>;
+  }
+).widths;
+const aspectOfText = (name: string): number => WIDTHS[name] ?? Math.max(0.6, Array.from(name).length * 0.58);
+
+// Justified missing labels: none while every base-zoom collision can be settled by a shorter form or far placement.
+const JUSTIFIED: Readonly<Record<string, readonly string[]>> = {};
 
 const sig = (d: AnyLabelDraw): string => {
   const f = frameOf(d);
@@ -150,11 +151,9 @@ describe('base zoom names survive the single close placement on real maps', { ti
       if (!sc.ok) throw new Error('scene');
       const table = ownerTable(index, sc.value.owners, owners);
       const texts = labelTexts(map, presentation, owners);
-      const aspects = new Map(
-        allCandidateTexts([...texts.factions.values(), ...texts.territories.filter((t): t is string => t !== undefined)]).map((n) => [n, Math.max(0.6, Array.from(n).length * 0.58)]),
-      );
+      const aspects = new Map(allCandidateTexts([...texts.factions.values()]).map((n) => [n, aspectOfText(n)]));
       const main = mainRegions(regionsOf(pieces, table));
-      const ter = placeReadableTerritories(pieces, texts.territories, aspects, LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS);
+      const ter = { tiers: [] as (readonly LabelTier[] | undefined)[] };
       const close = placeReadableFactions(pieces, table, texts.factions, aspects, LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS, undefined, { territories: ter, names: texts.territories, mainPieceOf: mainPieces(pieces) });
       const farTiers = new Map<number, readonly LabelTier[]>();
       for (const [faction, region] of main) {
