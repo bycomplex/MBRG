@@ -33,7 +33,7 @@ import { STRINGS } from '../core/strings';
 import type { FactionName, TourReport } from '../core/live-view';
 import { checkPackage, packageErrorMessage, parsePackage } from '../core/package';
 import type { PackageData } from '../core/package';
-import { THEME } from '../core/theme';
+import { THEME, hasSeaEntries, mapThemeFor } from '../core/theme';
 import { probeCapabilities } from '../render/renderer';
 import { now } from './clock';
 import { watchMotion } from './motion';
@@ -163,7 +163,9 @@ export function startLiveScene(matchId: string, player?: PlayerCredentials, spec
     if (owners === undefined || owners === miniOwners) return built.panel.setMinimap(undefined, rect);
     miniOwners = owners;
     const size = minimapSize(image, 220);
-    const pixels = minimapPixels(view.index, size, owners, built.colors, { sea: THEME.sea, land: THEME.background });
+    const mapTheme = mapThemeFor(THEME, view.index.fills);
+    const outside = hasSeaEntries(view.index.fills) ? undefined : mapTheme.outside;
+    const pixels = minimapPixels(view.index, size, owners, built.colors, { sea: mapTheme.sea, land: THEME.background, outside });
     built.panel.setMinimap({ pixels, width: size.w, height: size.h }, rect);
   };
 

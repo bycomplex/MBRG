@@ -53,7 +53,7 @@ export function minimapPixels(
   size: { w: number; h: number },
   owners: Owners,
   colors: ReadonlyMap<number, Rgb>,
-  theme: { readonly sea: Rgb; readonly land: Rgb },
+  theme: { readonly sea: Rgb; readonly land: Rgb; readonly outside?: Rgb },
 ): Uint8ClampedArray {
   const out = new Uint8ClampedArray(size.w * size.h * 4);
   for (let j = 0; j < size.h; j++) {
@@ -62,7 +62,15 @@ export function minimapPixels(
       const sx = Math.min(index.width - 1, Math.floor(((i + 0.5) * index.width) / size.w));
       const cell = index.cells[sy * index.width + sx] as number;
       const fill = index.fills[cell];
-      if (fill === 'outside') continue;
+      if (fill === 'outside') {
+        if (theme.outside === undefined) continue;
+        const o = (j * size.w + i) * 4;
+        out[o] = theme.outside[0];
+        out[o + 1] = theme.outside[1];
+        out[o + 2] = theme.outside[2];
+        out[o + 3] = 255;
+        continue;
+      }
       const color = fill === 'sea' ? theme.sea : (colors.get(owners.get(index.ids[cell] as number) as number) ?? theme.land);
       const o = (j * size.w + i) * 4;
       out[o] = color[0];
