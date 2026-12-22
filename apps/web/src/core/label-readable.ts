@@ -2,18 +2,19 @@
 // Pure, deterministic, ASCII-only.
 import type { Camera, Viewport } from './camera';
 import type { CentreParams } from './centre-params';
+import { axisAngle, axisExtent } from './label-axis';
 import { centredInLand } from './label-centred';
-import { factionHeightCap } from './label-centre';
 import type { Counts } from './label-counts';
 import { LABEL_HALO, LABEL_INK, frameOf, labelsAt } from './label-frame';
 import type { AnyLabelDraw, FactionLabelInput, LabelRole, RoundLabels, TerritoryLabelInput } from './label-frame';
 import type { LabelTexts } from './label-input';
 import type { FactionBoxes, FactionLabel, LabelBox, LayoutParams } from './label-layout';
+import { arcExists, arcWithinLimit, inArc, inStraight } from './label-shape';
 import type { InLandFrame, ShapedFrame } from './label-shape';
 import { abbreviateName } from './label-abbreviate';
-import { smoothstep } from './lines';
 import { mainPieces, mainRegions, regionsOf } from './regions';
 import type { PieceIndex } from './regions';
+import { cs } from './shape-params';
 import type { ShapeParams } from './shape-params';
 
 export interface ReadableParams {
@@ -23,30 +24,13 @@ export interface ReadableParams {
   readonly maxViewportFraction: number;
   /** Minimum clear gap in CSS pixels between adjacent drawn labels of the same role (FR-620). */
   readonly minGapPx: number;
-  /** Scale where faction labels begin transitioning from far (faction) style to close (territory) style (spec 037 FR-708). */
-  readonly closeStart?: number;
-  /** Scale where faction labels use close (territory) style exclusively (spec 037 FR-708). */
-  readonly closeFull?: number;
 }
 
 export const READABLE_PARAMS: ReadableParams = {
   minPx: 9,
   maxViewportFraction: 0.25,
   minGapPx: 4,
-  closeStart: 0.85,
-  closeFull: 1.0,
 };
-
-/** Blend factor in [0, 1] from far faction style (0) to close territory-style (1) at `scale` (spec 037 FR-708). */
-export function factionCloseBlend(
-  scale: number,
-  detail = 1,
-  params: ReadableParams = READABLE_PARAMS,
-): number {
-  const start = (params.closeStart ?? 0.85) * detail;
-  const full = (params.closeFull ?? 1.0) * detail;
-  return smoothstep(start, full, scale);
-}
 
 /** One precomputed in-land display tier for a label (ordered fullest -> shortest). */
 export interface LabelTier {
@@ -60,8 +44,6 @@ export interface LabelTier {
 export type ReadableDraw = AnyLabelDraw & {
   readonly id?: number;
   readonly tiers?: readonly LabelTier[];
-  /** Close-zoom (territory-rule) tiers for faction labels (spec 037 FR-707). */
-  readonly closeTiers?: readonly LabelTier[];
   /** When true, bypasses the role's scale fade (spec 039 FR-728). */
   readonly pinned?: true;
 };
@@ -233,21 +215,6 @@ function gridInsert(grid: Map<number, ScreenRect[]>, rect: ScreenRect): void {
   }
 }
 
-function sameTierDraw(a: AnyLabelDraw, b: AnyLabelDraw): boolean {
-  if (a.text !== b.text || a.role !== b.role) return false;
-  const fa = frameOf(a);
-  const fb = frameOf(b);
-  return (
-    fa.shape === fb.shape &&
-    fa.cx === fb.cx &&
-    fa.cy === fb.cy &&
-    fa.h === fb.h &&
-    fa.w === fb.w &&
-    fa.angle === fb.angle &&
-    fa.curvature === fb.curvature
-  );
-}
-
 function resolveRoleGroup(
   draws: readonly ReadableDraw[],
   role: LabelRole,
@@ -318,43 +285,22 @@ function resolveRoleGroup(
  * Resolves screen-space overlaps among labels of the same role (FR-620), picking the fullest non-overlapping tier
  * per label (FR-623) and hiding labels that still collide or fall below minPx (FR-624). Culls to the viewport
  * and uses a 64 px spatial hash grid for O(1) overlap queries (NFR-151). Different roles remain independent.
- * At close zoom (spec 037 FR-708), faction labels smoothly transition from far `tiers` to close `closeTiers`.
+ * Each label has one placement at every zoom: only its display tier (text and fitted height) can change.
  */
 export function resolveFrameLabels(
   draws: readonly ReadableDraw[],
   camera: Camera,
   viewport: Viewport,
   params: ReadableParams = READABLE_PARAMS,
-  detail = 1,
 ): AnyLabelDraw[] {
-  const closeT = factionCloseBlend(camera.scale, detail, params);
-  const farFactions =
-    closeT < 1
-      ? resolveRoleGroup(draws, 'faction', camera, viewport, params, (d) => d.tiers, 1 - closeT)
-      : undefined;
-  const closeFactions =
-    closeT > 0
-      ? resolveRoleGroup(draws, 'faction', camera, viewport, params, (d) => d.closeTiers ?? d.tiers, closeT)
-      : undefined;
+  const factions = resolveRoleGroup(draws, 'faction', camera, viewport, params, (d) => d.tiers, 1);
   const territories = resolveRoleGroup(draws, 'territory', camera, viewport, params, (d) => d.tiers, 1);
 
   const out: AnyLabelDraw[] = [];
   for (let idx = 0; idx < draws.length; idx++) {
     const d = draws[idx]!;
-    if (d.role === 'faction') {
-      const f = farFactions?.get(idx);
-      const c = closeFactions?.get(idx);
-      if (f !== undefined && c !== undefined && sameTierDraw(f, c)) {
-        const merged: ReadableDraw = d.pinned === true ? { ...c, factor: d.factor, pinned: true } : { ...c, factor: d.factor };
-        out.push(merged);
-      } else {
-        if (f !== undefined) out.push(f);
-        if (c !== undefined) out.push(c);
-      }
-    } else {
-      const t = territories.get(idx);
-      if (t !== undefined) out.push(t);
-    }
+    const picked = d.role === 'faction' ? factions.get(idx) : territories.get(idx);
+    if (picked !== undefined) out.push(picked);
   }
   return out;
 }
@@ -382,11 +328,160 @@ export function minVisibleHeight(scale: number, minPx: number = READABLE_PARAMS.
   return h;
 }
 
+type RegionMember = (piece: number) => boolean;
+
+function regionMember(pieces: readonly number[]): RegionMember {
+  if (pieces.length === 1) {
+    const only = pieces[0]!;
+    return (piece) => piece === only;
+  }
+  const set = new Set<number>(pieces);
+  return (piece) => set.has(piece);
+}
+
+function cellMember(p: PieceIndex, member: RegionMember, x: number, y: number): boolean {
+  if (x < 0 || y < 0 || x >= p.width || y >= p.height) return false;
+  const piece = p.pieceOf[y * p.width + x]!;
+  return piece >= 0 && member(piece);
+}
+
+interface ReferencePlacement {
+  readonly shape: InLandFrame['shape'];
+  readonly cx: number;
+  readonly cy: number;
+  readonly angle: number;
+  readonly bend: number;
+  readonly radius: number;
+  readonly extent: number;
+  readonly limit: number;
+}
+
+function referenceOf(frame: InLandFrame, cp: CentreParams, role: LabelRole): ReferencePlacement {
+  if (frame.shape === 'horizontal') {
+    const b = frame.box;
+    return { shape: 'horizontal', cx: b.x0 + b.w / 2, cy: b.y0 + b.h / 2, angle: 0, bend: 0, radius: 0, extent: 0, limit: 0 };
+  }
+  if (frame.shape === 'straight') {
+    return { shape: 'straight', cx: frame.cx, cy: frame.cy, angle: frame.angle, bend: 0, radius: 0, extent: 0, limit: 0 };
+  }
+  return { shape: 'arc', cx: frame.cx, cy: frame.cy, angle: frame.angle, bend: frame.bend, radius: frame.radius, extent: 0, limit: cp.arcTangentLimit[role] };
+}
+
+function frameAtReference(ref: ReferencePlacement, aspect: number, h: number): InLandFrame {
+  const w = h * aspect;
+  if (ref.shape === 'horizontal') {
+    return { shape: 'horizontal', box: { x0: ref.cx - w / 2, y0: ref.cy - h / 2, h, w } };
+  }
+  if (ref.shape === 'straight') {
+    return { shape: 'straight', cx: ref.cx, cy: ref.cy, angle: ref.angle, h, w };
+  }
+  return { shape: 'arc', cx: ref.cx, cy: ref.cy, angle: ref.angle, h, w, bend: ref.bend, radius: ref.radius };
+}
+
+function frameFitsInLand(p: PieceIndex, member: RegionMember, frame: InLandFrame, margin: number, ref: ReferencePlacement): boolean {
+  if (frame.shape === 'horizontal' || frame.shape === 'straight') {
+    const cx = frame.shape === 'horizontal' ? frame.box.x0 + frame.box.w / 2 : frame.cx;
+    const cy = frame.shape === 'horizontal' ? frame.box.y0 + frame.box.h / 2 : frame.cy;
+    const angle = frame.shape === 'horizontal' ? 0 : frame.angle;
+    const w = frame.shape === 'horizontal' ? frame.box.w : frame.w;
+    const h = frame.shape === 'horizontal' ? frame.box.h : frame.h;
+    const straight = { shape: 'straight' as const, cx, cy, angle, h, w };
+    const { c, s } = cs(angle);
+    const lu = w / 2 + margin;
+    const lv = h / 2 + margin;
+    const xr = Math.abs(c) * lu + Math.abs(s) * lv;
+    const yr = Math.abs(s) * lu + Math.abs(c) * lv;
+    const x0 = Math.floor(cx - xr - 0.5) - 1;
+    const x1 = Math.ceil(cx + xr - 0.5) + 1;
+    const y0 = Math.floor(cy - yr - 0.5) - 1;
+    const y1 = Math.ceil(cy + yr - 0.5) + 1;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (inStraight(straight, margin, x + 0.5, y + 0.5) && !cellMember(p, member, x, y)) return false;
+      }
+    }
+    return true;
+  }
+  if (!arcExists(frame, ref.extent, margin)) return false;
+  if (!arcWithinLimit(frame, ref.extent, ref.limit)) return false;
+  const reach = frame.w / 2 + frame.h / 2 + margin + 2;
+  const x0 = Math.floor(frame.cx - reach - 0.5) - 1;
+  const x1 = Math.ceil(frame.cx + reach - 0.5) + 1;
+  const y0 = Math.floor(frame.cy - reach - 0.5) - 1;
+  const y1 = Math.ceil(frame.cy + reach - 0.5) + 1;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (inArc(frame, margin, x + 0.5, y + 0.5) && !cellMember(p, member, x, y)) return false;
+    }
+  }
+  return true;
+}
+
+/** Largest whole height at the same centre and axis as `ref` whose frame fits inside the region and beats `bestHeight`. */
+function fitAtReference(
+  p: PieceIndex,
+  pieces: readonly number[],
+  member: RegionMember,
+  ref: ReferencePlacement,
+  aspect: number,
+  margin: number,
+  maxHeight: number,
+  bestHeight: number,
+): { readonly frame: InLandFrame; readonly height: number } | undefined {
+  let bx0 = p.width;
+  let by0 = p.height;
+  let bx1 = -1;
+  let by1 = -1;
+  for (const piece of pieces) {
+    bx0 = Math.min(bx0, p.box[4 * piece]!);
+    by0 = Math.min(by0, p.box[4 * piece + 1]!);
+    bx1 = Math.max(bx1, p.box[4 * piece + 2]!);
+    by1 = Math.max(by1, p.box[4 * piece + 3]!);
+  }
+  const bw = bx1 - bx0 + 1;
+  const bh = by1 - by0 + 1;
+  let bound = maxHeight;
+  if (ref.shape !== 'arc') {
+    const { c, s } = cs(ref.angle);
+    const ac = Math.abs(c);
+    const as = Math.abs(s);
+    const marginTerm = 2 * margin * (ac + as);
+    const xDen = ac * aspect + as;
+    const yDen = as * aspect + ac;
+    const xCap = xDen > 0 ? (bw + 2 - marginTerm) / xDen : Infinity;
+    const yCap = yDen > 0 ? (bh + 2 - marginTerm) / yDen : Infinity;
+    bound = Math.min(bound, Math.floor(Math.min(xCap, yCap)));
+  } else {
+    const diag = Math.sqrt((bw + 2) * (bw + 2) + (bh + 2) * (bh + 2));
+    bound = Math.min(bound, Math.floor(diag + 2));
+  }
+  const lo = Math.max(1, bestHeight + 1);
+  const hi = Math.min(maxHeight, bound);
+  if (lo > hi) return undefined;
+  const fits = (h: number): boolean => frameFitsInLand(p, member, frameAtReference(ref, aspect, h), margin, ref);
+  if (!fits(lo)) return undefined;
+  let best = lo;
+  if (fits(hi)) {
+    best = hi;
+  } else {
+    let a = lo;
+    let b = hi - 1;
+    while (a < b) {
+      const mid = Math.ceil((a + b) / 2);
+      if (fits(mid)) a = mid;
+      else b = mid - 1;
+    }
+    best = a;
+  }
+  return { frame: frameAtReference(ref, aspect, best), height: best };
+}
+
 /**
  * Computes strictly-growing in-land tiers (fullest -> shortest) for one region. Never places off-land boxes
- * or leader lines (FR-624). When `minHeight > 1` on a faction label (spec 047 FR-812), candidates whose
- * area-share cap falls below `min(minHeight, threshold)` are skipped unless a later candidate could be affected
- * by the 0.92 aspect step rule.
+ * or leader lines (FR-624). The first fitting form sets one reference placement (centre and axis or arc);
+ * every shorter tier keeps that placement and only grows in height along the same axis. When `minHeight > 1`
+ * (spec 047 fixed-camera capture), tiers below the visible height are left out while selection state stays as
+ * in the full layout, so the drawn labels are identical.
  */
 export function computeRegionTiers(
   p: PieceIndex,
@@ -401,46 +496,41 @@ export function computeRegionTiers(
 ): readonly LabelTier[] {
   const names = abbreviateName(fullName);
   const tiers: LabelTier[] = [];
+  const threshold = TIER_THRESHOLD[role];
+  const member = regionMember(pieces);
   let bestHeight = 0;
   let lastAspect = Infinity;
-  const threshold = TIER_THRESHOLD[role];
-  const pruneFaction = role === 'faction' && minHeight > 1;
-  let area = 0n;
-  if (pruneFaction) {
-    let total = 0;
-    for (const piece of pieces) total += p.size[piece]!;
-    area = BigInt(total);
+  let index = 0;
+  let ref: ReferencePlacement | undefined;
+  for (; index < names.length; index++) {
+    const cand = names[index]!;
+    const aspect = aspectOf.get(cand);
+    if (!isAspect(aspect)) continue;
+    const found = centredInLand(p, pieces, aspect, role, params, sp, cp);
+    const h = frameHeight(found.frame);
+    if (found.frame === undefined || h <= 0) continue;
+    ref = referenceOf(found.frame, cp, role);
+    bestHeight = h;
+    lastAspect = aspect;
+    if (minHeight <= 1 || h >= minHeight) tiers.push(toTier(cand, found.frame));
+    break;
   }
-  const pruneCap = Math.min(minHeight, threshold);
-
-  for (let i = 0; i < names.length; i++) {
+  if (ref === undefined || bestHeight >= threshold) return tiers;
+  if (ref.shape === 'arc') {
+    const theta = axisAngle(p, pieces);
+    ref = { ...ref, extent: axisExtent(p, pieces, theta) };
+  }
+  for (let i = index + 1; i < names.length; i++) {
     const cand = names[i]!;
     const aspect = aspectOf.get(cand);
     if (!isAspect(aspect)) continue;
-    if (i > 0 && aspect >= lastAspect * 0.92) continue;
-    if (pruneFaction) {
-      const cap = factionHeightCap(area, aspect, cp.factionAreaShare);
-      if (cap < pruneCap) {
-        let blocksLater = false;
-        const band = aspect * 0.92;
-        for (let j = i + 1; j < names.length; j++) {
-          const nextAspect = aspectOf.get(names[j]!);
-          if (isAspect(nextAspect) && nextAspect >= band && factionHeightCap(area, nextAspect, cp.factionAreaShare) >= minHeight) {
-            blocksLater = true;
-            break;
-          }
-        }
-        if (!blocksLater) continue;
-      }
-    }
-    const found = centredInLand(p, pieces, aspect, role, params, sp, cp);
-    const h = frameHeight(found.frame);
-    if (found.frame !== undefined && h > bestHeight) {
-      tiers.push(toTier(cand, found.frame));
-      bestHeight = h;
-      lastAspect = aspect;
-      if (bestHeight >= threshold) break;
-    }
+    if (aspect >= lastAspect * 0.92) continue;
+    const fitted = fitAtReference(p, pieces, member, ref, aspect, params.margin, params.maxHeight, bestHeight);
+    if (fitted === undefined) continue;
+    bestHeight = fitted.height;
+    lastAspect = aspect;
+    if (minHeight <= 1 || bestHeight >= minHeight) tiers.push(toTier(cand, fitted.frame));
+    if (bestHeight >= threshold) break;
   }
   return tiers;
 }
@@ -460,12 +550,10 @@ export interface ReadableTerritoryTiers {
 
 export interface ReadableFactionTiers {
   readonly tiers: ReadonlyMap<number, readonly LabelTier[]>;
-  /** Close-zoom (territory-rule) tiers per faction (spec 037 FR-707, FR-709, FR-710). */
-  readonly closeTiers?: ReadonlyMap<number, readonly LabelTier[]>;
   readonly piecesByFaction: ReadonlyMap<number, readonly number[]>;
 }
 
-/** Optional territory data for O(1) close-tier reuse on single-territory factions (spec 037 FR-709). */
+/** Optional territory data for O(1) tier reuse on single-territory factions (spec 037 FR-709). */
 export interface TerritoryTierReuse {
   readonly territories: ReadableTerritoryTiers;
   readonly names: readonly (string | undefined)[];
@@ -477,16 +565,11 @@ const samePieces = (a: readonly number[], b: readonly number[]): boolean =>
 
 /**
  * Spec 040: what a layout must cover when only part of it is drawn (a capture draws one fixed camera). A region outside
- * `region` gets no tiers (it has no draw, so it can neither be drawn nor take a place from a drawn label), and the faction
- * tiers of a kind the camera never reads (`far`, `close`) are left out. Absent = everything.
+ * `region` gets no tiers (it has no draw, so it can neither be drawn nor take a place from a drawn label). Absent = everything.
  */
 export interface LayoutScope {
   /** True when a region made of these pieces may be drawn. */
   readonly region: (pieces: readonly number[]) => boolean;
-  /** False when the far (faction-style) tiers of the factions are never read: the camera is at or past `closeFull`. */
-  readonly far: boolean;
-  /** False when the close-zoom tiers of the factions are never read: the camera is below `closeStart`. */
-  readonly close: boolean;
   /** Spec 044: false for a territory entry whose label is never drawn (a capture draws faction names only); absent = every entry. */
   readonly territory?: (entry: number) => boolean;
   /** Spec 047: smallest whole label height `h >= 1` with `h * camera.scale >= minPx`; absent = no height pruning. */
@@ -501,13 +584,7 @@ const SCOPE_PAD_PX = 32;
  * meets the view widened by `SCOPE_PAD_PX` (a label lies on its region's land and `resolveRoleGroup` drops every candidate
  * whose padded rectangle is outside the view, so an out-of-scope region has no draw that could be seen or could block one).
  */
-export function layoutScopeOf(
-  p: PieceIndex,
-  camera: Camera,
-  viewport: Viewport,
-  detail: number,
-  params: ReadableParams = READABLE_PARAMS,
-): LayoutScope {
+export function layoutScopeOf(p: PieceIndex, camera: Camera, viewport: Viewport): LayoutScope {
   const pad = SCOPE_PAD_PX / camera.scale;
   const halfW = viewport.width / 2 / camera.scale + pad;
   const halfH = viewport.height / 2 / camera.scale + pad;
@@ -520,8 +597,7 @@ export function layoutScopeOf(
     // The box is inclusive: the unit at x1 ends at x1 + 1.
     return p.box[at]! < right && p.box[at + 2]! + 1 > left && p.box[at + 1]! < bottom && p.box[at + 3]! + 1 > top;
   };
-  const blend = factionCloseBlend(camera.scale, detail, params);
-  return { region: (pieces) => pieces.some(meets), far: blend < 1, close: blend > 0 };
+  return { region: (pieces) => pieces.some(meets) };
 }
 
 /** Computes territory tiers once per map load (no off-land, no leader lines). */
@@ -546,7 +622,7 @@ export function placeReadableTerritories(
   return { tiers };
 }
 
-/** Computes far and close faction tiers for one state, reusing unchanged factions and single-territory tiers (FR-623, FR-707, FR-709, NFR-184). */
+/** Computes the single close-rule placement tiers of every faction, reusing unchanged factions and single-territory tiers (FR-623, FR-707, FR-709, NFR-184). */
 export function placeReadableFactions(
   p: PieceIndex,
   owners: ArrayLike<number>,
@@ -561,57 +637,37 @@ export function placeReadableFactions(
 ): ReadableFactionTiers {
   const main = mainRegions(regionsOf(p, owners));
   const tiers = new Map<number, readonly LabelTier[]>();
-  const closeTiers = new Map<number, readonly LabelTier[]>();
   const piecesByFaction = new Map<number, readonly number[]>();
+  const minHeight = scope?.minHeight ?? 0;
   for (const faction of Array.from(main.keys()).sort((a, b) => a - b)) {
     const name = names.get(faction);
     if (name === undefined) continue;
     const region = main.get(faction)!;
     piecesByFaction.set(faction, region.pieces);
     if (scope !== undefined && !scope.region(region.pieces)) continue;
-    // Spec 047 FR-811: when only far tiers are read and a minimum visible height is known, skip factions whose
-    // largest possible far-zoom height (shortest candidate aspect) falls below it.
-    if (scope !== undefined && scope.far && !scope.close && scope.minHeight !== undefined && scope.minHeight > 1) {
-      let minAspect = Infinity;
-      for (const cand of abbreviateName(name)) {
-        const a = aspectOf.get(cand);
-        if (isAspect(a) && a < minAspect) minAspect = a;
-      }
-      if (!Number.isFinite(minAspect) || factionHeightCap(BigInt(region.size), minAspect, cp.factionAreaShare) < scope.minHeight) {
-        continue;
-      }
-    }
     const prevPieces = previous?.piecesByFaction.get(faction);
     const prevTiers = previous?.tiers.get(faction);
-    const prevClose = previous?.closeTiers?.get(faction);
-    if (prevPieces !== undefined && prevTiers !== undefined && prevClose !== undefined && samePieces(prevPieces, region.pieces)) {
+    if (prevPieces !== undefined && prevTiers !== undefined && samePieces(prevPieces, region.pieces)) {
       tiers.set(faction, prevTiers);
-      closeTiers.set(faction, prevClose);
-    } else {
-      const farMinHeight = scope !== undefined && !scope.close ? (scope.minHeight ?? 0) : 0;
-      const farOf = (): readonly LabelTier[] =>
-        computeRegionTiers(p, region.pieces, name, aspectOf, 'faction', params, sp, cp, farMinHeight);
-      let reusedClose: readonly LabelTier[] | undefined;
-      if (territoryReuse !== undefined && region.pieces.length === 1) {
-        const piece = region.pieces[0]!;
-        const entry = p.entryOf[piece]!;
-        if (entry > 0 && territoryReuse.mainPieceOf[entry] === piece && territoryReuse.names[entry] === name) {
-          reusedClose = territoryReuse.territories.tiers[entry];
-        }
-      }
-      const closeOf = (): readonly LabelTier[] =>
-        reusedClose ?? computeRegionTiers(p, region.pieces, name, aspectOf, 'territory', params, sp, cp);
-      // A scope leaves out the kind the camera never reads, unless the kind it reads came out empty: the draw of a region
-      // takes its first tier from the other kind then (`readableRoundLabels`), so that one is computed too.
-      let far = scope === undefined || scope.far ? farOf() : undefined;
-      let close = scope === undefined || scope.close ? closeOf() : undefined;
-      if (far === undefined && close!.length === 0) far = farOf();
-      if (close === undefined && far!.length === 0) close = closeOf();
-      if (far !== undefined) tiers.set(faction, far);
-      if (close !== undefined) closeTiers.set(faction, close);
+      continue;
     }
+    let reused: readonly LabelTier[] | undefined;
+    if (territoryReuse !== undefined && region.pieces.length === 1) {
+      const piece = region.pieces[0]!;
+      const entry = p.entryOf[piece]!;
+      if (entry > 0 && territoryReuse.mainPieceOf[entry] === piece && territoryReuse.names[entry] === name) {
+        reused = territoryReuse.territories.tiers[entry];
+      }
+    }
+    let made =
+      reused ?? computeRegionTiers(p, region.pieces, name, aspectOf, 'territory', params, sp, cp, minHeight);
+    if (minHeight > 1) {
+      if (reused !== undefined) made = made.filter((tier) => tier.height >= minHeight);
+      if (made.length === 0) continue;
+    }
+    tiers.set(faction, made);
   }
-  return { tiers, closeTiers, piecesByFaction };
+  return { tiers, piecesByFaction };
 }
 
 /** Builds FactionBoxes from readable faction tiers so reveal-tour framing (`framingBoxOf`) stays intact. */
@@ -633,7 +689,7 @@ export function factionBoxesOf(
   return { index: p, params: { margin: params.margin, maxHeight: params.maxHeight }, labels, recomputed: [] };
 }
 
-/** Builds RoundLabels and ReadableDraw[] (with far and close tiers attached, zero off-land boxes or leader lines). */
+/** Builds RoundLabels and ReadableDraw[] (with their tiers attached, zero off-land boxes or leader lines). */
 export function readableRoundLabels(
   texts: LabelTexts,
   table: ArrayLike<number>,
@@ -643,11 +699,10 @@ export function readableRoundLabels(
 ): { readonly labels: RoundLabels; readonly draws: ReadableDraw[] } {
   const factions: FactionLabelInput[] = [];
   const draws: ReadableDraw[] = [];
-  const factionIds = [...new Set([...factionsLayout.tiers.keys(), ...(factionsLayout.closeTiers?.keys() ?? [])])].sort((a, b) => a - b);
+  const factionIds = [...factionsLayout.tiers.keys()].sort((a, b) => a - b);
   for (const faction of factionIds) {
     const tiers = factionsLayout.tiers.get(faction);
-    const closeTiers = factionsLayout.closeTiers?.get(faction);
-    const primary = tiers?.[0] ?? closeTiers?.[0];
+    const primary = tiers?.[0];
     if (primary === undefined) continue;
     const aspect = aspectOf.get(primary.text) ?? 1;
     factions.push({
@@ -663,7 +718,6 @@ export function readableRoundLabels(
         ...base,
         id: faction,
         ...(tiers !== undefined ? { tiers } : {}),
-        ...(closeTiers !== undefined ? { closeTiers } : {}),
       });
     }
   }
@@ -714,9 +768,8 @@ export function readableCounts(
 }
 
 /**
- * Builds step labels at `scale` using each label's active tier (FR-627, spec 037 FR-711): keeps abbreviated labels
- * visible mid-step instead of blinking out on tiers[0], uses close faction tiers at close zoom, and crossfades
- * smoothly when display forms change.
+ * Builds step labels at `scale` using each label's active tier (FR-627): keeps abbreviated labels visible mid-step
+ * instead of blinking out on tiers[0], and crossfades smoothly when display forms or unions change between rounds.
  */
 export function stepReadableLabels(
   earlier: ReadableFactionTiers,
@@ -728,12 +781,10 @@ export function stepReadableLabels(
   scale: number,
   forward: number,
   minPx: number = READABLE_PARAMS.minPx,
-  detail = 1,
 ): AnyLabelDraw[] {
   const out: AnyLabelDraw[] = [];
-  const useClose = factionCloseBlend(scale, detail) >= 0.5;
-  const earlierMap = useClose && earlier.closeTiers !== undefined ? earlier.closeTiers : earlier.tiers;
-  const laterMap = useClose && later.closeTiers !== undefined ? later.closeTiers : later.tiers;
+  const earlierMap = earlier.tiers;
+  const laterMap = later.tiers;
   const factionIds = [...new Set([...earlierMap.keys(), ...laterMap.keys()])].sort((a, b) => a - b);
 
   for (const id of factionIds) {
@@ -805,13 +856,11 @@ export function upgradeTourDraws(
   scale: number,
   minPx: number = READABLE_PARAMS.minPx,
   roundLabels?: RoundLabels,
-  detail = 1,
 ): AnyLabelDraw[] {
-  const useClose = factionCloseBlend(scale, detail) >= 0.5;
   const byId = new Map<string, readonly LabelTier[]>();
   const byText = new Map<string, readonly LabelTier[]>();
   for (const d of currentDraws) {
-    const picked = d.role === 'faction' && useClose && d.closeTiers !== undefined ? d.closeTiers : d.tiers;
+    const picked = d.tiers;
     if (picked === undefined || picked.length === 0) continue;
     if (d.id !== undefined) byId.set(`${d.role}:${d.id}`, picked);
     byText.set(`${d.role}:${d.text}`, picked);

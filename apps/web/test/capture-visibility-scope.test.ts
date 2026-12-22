@@ -110,7 +110,7 @@ describe('spec 047 FR-811 minVisibleHeight: exact integer floor for minPx / scal
 });
 
 describe('spec 047 FR-810 FR-811 captureVisibilityScope: territory skip and minHeight', () => {
-  const base: LayoutScope = { region: () => true, far: true, close: false, territory: (e) => e === 1 };
+  const base: LayoutScope = { region: () => true, territory: (e) => e === 1 };
 
   it('FR-810 skips all territories when scale <= fadeStart * detail, and preserves predicate above it', () => {
     const atFade = captureVisibilityScope(base, LABEL_PARAMS.fadeStart, 1);
@@ -204,7 +204,7 @@ describe('spec 047 FR-810..FR-813 exact capture equivalence across real maps', {
     const detail = detailFactor({ w: w.width, h: w.height }, viewport);
     const { draws } = readableRoundLabels(w.texts, w.table, made.factions, made.territories, aspects);
     const contextual = applyLabelContext(draws, { table: w.table, texts: w.texts, scale: camera.scale, detail, capture: { lit: new Set(lit), ...(quiet ? { pinAlways: true } : {}) } });
-    const resolved = resolveFrameLabels(contextual, camera, viewport, READABLE_PARAMS, detail);
+    const resolved = resolveFrameLabels(contextual, camera, viewport, READABLE_PARAMS);
     if (quiet) return captureLabelStrength(resolved, camera.scale, detail);
     const fade = scaledFade(LABEL_PARAMS, detail);
     return resolved.filter((d) => drawable(d, camera.scale, { ...fade, minPx: READABLE_PARAMS.minPx }));
@@ -224,7 +224,7 @@ describe('spec 047 FR-810..FR-813 exact capture equivalence across real maps', {
       ];
       let compared = 0;
       for (const c of cameras) {
-        const base = layoutScopeOf(w.pieces, c.camera, viewport, detail);
+        const base = layoutScopeOf(w.pieces, c.camera, viewport);
         const terrScope = captureTerritoryScope(base, w.table, w.texts);
         const visScope = captureVisibilityScope(terrScope, c.camera.scale, detail);
         const reference = layoutOf(w, terrScope, aspects);
@@ -248,7 +248,7 @@ describe('spec 047 FR-810..FR-813 exact capture equivalence across real maps', {
     const aspects = aspectsOf(w.texts.factions.values());
     const detail = detailFactor({ w: w.width, h: w.height }, viewport);
     const cam: Camera = { x: w.width / 2, y: w.height / 2, scale: viewport.width / w.width };
-    const base = layoutScopeOf(w.pieces, cam, viewport, detail);
+    const base = layoutScopeOf(w.pieces, cam, viewport);
     const terrScope = captureTerritoryScope(base, w.table, w.texts);
     const visScope = captureVisibilityScope(terrScope, cam.scale, detail);
     const pruned = layoutOf(w, visScope, aspects);

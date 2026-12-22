@@ -16,7 +16,7 @@ import {
   READABLE_PARAMS,
   allCandidateTexts,
   clampScreenHeight,
-  factionCloseBlend,
+  computeRegionTiers,
   placeReadableFactions,
   placeReadableTerritories,
   readableRoundLabels,
@@ -28,6 +28,7 @@ import {
 } from '../src/core/label-readable';
 import type { LabelTier, ReadableDraw } from '../src/core/label-readable';
 import { parsePackage } from '../src/core/package';
+import { gridOf } from './helpers/grids';
 import { buildPieceIndex, mainPieces } from '../src/core/regions';
 import { sceneAt } from '../src/core/scene';
 import { SHAPE_PARAMS } from '../src/core/shape-params';
@@ -532,96 +533,57 @@ describe('spec 032 FR-620 FR-626 real maps in maps/ (zero overlaps at fit scale,
   }, 30000);
 });
 
-describe('spec 037 FR-707..FR-712 province-style faction labels at close zoom', () => {
-  it('FR-708 factionCloseBlend returns 0 below closeStart, 1 at/above closeFull, smoothstep between, and scales by detailFactor', () => {
-    expect(factionCloseBlend(0.5, 1)).toBe(0);
-    expect(factionCloseBlend(0.85, 1)).toBe(0);
-    const mid = factionCloseBlend(0.925, 1);
-    expect(mid).toBeCloseTo(0.5, 6);
-    expect(factionCloseBlend(1.0, 1)).toBe(1);
-    expect(factionCloseBlend(1.4, 1)).toBe(1);
-
-    // Mobile detailFactor = 0.3 -> closeStart = 0.255, closeFull = 0.30
-    expect(factionCloseBlend(0.25, 0.3)).toBe(0);
-    expect(factionCloseBlend(0.2775, 0.3)).toBeCloseTo(0.5, 6);
-    expect(factionCloseBlend(0.3, 0.3)).toBe(1);
-    expect(factionCloseBlend(0.38, 0.3)).toBe(1);
-  });
-
-  it('FR-708 resolveFrameLabels selects far tiers <= closeStart, close tiers >= closeFull, crossfades between, and deduplicates identical tiers', () => {
-    const farTier: LabelTier = { text: 'Argelia', box: { x0: 460, y0: 490, h: 18, w: 80 }, height: 18 };
-    const closeTier: LabelTier = {
+// Updated for label stability (user feedback on Argentina): the old FR-708/FR-711 tests pinned the far/close tier
+// crossfade (two placements changing centre, angle and size through 0.85..1.0). Factions now keep the close placement at
+// every zoom, so those tests assert one constant placement instead.
+describe('spec 037 FR-707..FR-712 one faction placement at every zoom', () => {
+  it('FR-708 resolveFrameLabels keeps one placement at every zoom and never crossfades far/close styles', () => {
+    const tier: LabelTier = {
       text: 'Argelia',
       frame: { shape: 'straight', cx: 500, cy: 500, angle: 30, h: 36, w: 160 },
       height: 36,
     };
-    const sameTier: LabelTier = { text: 'Chad', box: { x0: 660, y0: 490, h: 20, w: 60 }, height: 20 };
-    const draws: ReadableDraw[] = [
-      { ...boxLabel('Argelia', 460, 490, 18, 80, 'faction'), id: 1, tiers: [farTier], closeTiers: [closeTier] },
-      { ...boxLabel('Chad', 660, 490, 20, 60, 'faction'), id: 2, tiers: [sameTier], closeTiers: [sameTier] },
-    ];
+    const draws: ReadableDraw[] = [{ ...boxLabel('Argelia', 460, 490, 18, 80, 'faction'), id: 1, tiers: [tier] }];
 
-    // Far zoom (scale 0.8 <= 0.85): far style only
-    const far = resolveFrameLabels(draws, cam(0.8), VP, READABLE_PARAMS, 1);
-    expect(far).toHaveLength(2);
-    expect(frameOf(far[0]!).shape).toBe('horizontal');
-    expect(far[0]!.factor).toBe(1);
-
-    // Close zoom (scale 1.2 >= 1.0): close style only
-    const close = resolveFrameLabels(draws, cam(1.2), VP, READABLE_PARAMS, 1);
-    expect(close).toHaveLength(2);
-    expect(frameOf(close[0]!).shape).toBe('straight');
-    expect(frameOf(close[0]!).angle).toBe(30);
-    expect(close[0]!.factor).toBe(1);
-
-    // Mid-transition (scale 0.925 -> closeT = 0.5): Argelia crossfades (2 draws at 0.5 each), Chad deduplicated (1 draw at factor 1)
-    const blend = resolveFrameLabels(draws, cam(0.925), VP, READABLE_PARAMS, 1);
-    const argelia = blend.filter((d) => d.text === 'Argelia');
-    const chad = blend.filter((d) => d.text === 'Chad');
-    expect(argelia).toHaveLength(2);
-    expect(argelia.map((d) => [frameOf(d).shape, Number(d.factor.toFixed(2))])).toStrictEqual([
-      ['horizontal', 0.5],
-      ['straight', 0.5],
-    ]);
-    expect(chad).toHaveLength(1);
-    expect(chad[0]!.factor).toBe(1);
-
-    // Mobile detailFactor = 0.3 at scale 0.38 (>= 0.30): uses close style!
-    const mobileClose = resolveFrameLabels(draws, cam(0.38), VP, READABLE_PARAMS, 0.3);
-    const mobArg = mobileClose.find((d) => d.text === 'Argelia');
-    expect(mobArg).toBeDefined();
-    expect(frameOf(mobArg!).shape).toBe('straight');
+    for (const scale of [0.5, 0.8, 0.85, 0.9, 0.925, 0.95, 1, 1.2]) {
+      const resolved = resolveFrameLabels(draws, cam(scale), VP, READABLE_PARAMS);
+      expect(resolved).toHaveLength(1);
+      expect(resolved[0]!.text).toBe('Argelia');
+      expect(frameOf(resolved[0]!).shape).toBe('straight');
+      expect(frameOf(resolved[0]!).angle).toBe(30);
+      expect(frameOf(resolved[0]!).cx).toBe(500);
+      expect(frameOf(resolved[0]!).cy).toBe(500);
+      expect(resolved[0]!.factor).toBe(1);
+    }
   });
 
-  it('FR-711 stepReadableLabels and upgradeTourDraws use close tiers at close zoom and far tiers at far zoom', () => {
-    const farTiers: LabelTier[] = [{ text: 'Serbia', box: { x0: 100, y0: 100, h: 16, w: 64 }, height: 16 }];
-    const closeTiers: LabelTier[] = [
+  it('FR-711 stepReadableLabels and upgradeTourDraws use the single placement at every zoom', () => {
+    const tiers: LabelTier[] = [
       { text: 'Serbia', frame: { shape: 'straight', cx: 132, cy: 120, angle: -45, h: 28, w: 112 }, height: 28 },
     ];
-    const earlier = { tiers: new Map([[1, farTiers]]), closeTiers: new Map([[1, closeTiers]]), piecesByFaction: new Map([[1, [0]]]) };
-    const later = { tiers: new Map([[1, farTiers]]), closeTiers: new Map([[1, closeTiers]]), piecesByFaction: new Map([[1, [0]]]) };
+    const earlier = { tiers: new Map([[1, tiers]]), piecesByFaction: new Map([[1, [0]]]) };
+    const later = { tiers: new Map([[1, tiers]]), piecesByFaction: new Map([[1, [0]]]) };
     const territories = { tiers: [undefined] };
     const table = new Uint8Array([0, 1]);
     const aspects = new Map([['Serbia', 4]]);
 
-    const stepFar = stepReadableLabels(earlier, later, territories, table, { eliminated: 2, absorber: 3 }, aspects, 0.7, 0.5, READABLE_PARAMS.minPx, 1);
-    expect(stepFar).toHaveLength(1);
-    expect(frameOf(stepFar[0]!).shape).toBe('horizontal');
-
-    const stepClose = stepReadableLabels(earlier, later, territories, table, { eliminated: 2, absorber: 3 }, aspects, 1.2, 0.5, READABLE_PARAMS.minPx, 1);
-    expect(stepClose).toHaveLength(1);
-    expect(frameOf(stepClose[0]!).shape).toBe('straight');
+    for (const scale of [0.7, 1.2]) {
+      const step = stepReadableLabels(earlier, later, territories, table, { eliminated: 2, absorber: 3 }, aspects, scale, 0.5, READABLE_PARAMS.minPx);
+      expect(step).toHaveLength(1);
+      expect(frameOf(step[0]!).shape).toBe('straight');
+      expect(frameOf(step[0]!).angle).toBe(-45);
+    }
 
     const tourDraw = boxLabel('Serbia', 100, 100, 16, 64, 'faction', 0.4);
-    const currentDraws: ReadableDraw[] = [{ ...tourDraw, id: 1, factor: 1, tiers: farTiers, closeTiers }];
-    const tourFar = upgradeTourDraws([tourDraw], currentDraws, 0.7, READABLE_PARAMS.minPx, undefined, 1);
-    expect(frameOf(tourFar[0]!).shape).toBe('horizontal');
-    const tourClose = upgradeTourDraws([tourDraw], currentDraws, 1.2, READABLE_PARAMS.minPx, undefined, 1);
-    expect(frameOf(tourClose[0]!).shape).toBe('straight');
-    expect(tourClose[0]!.factor).toBeCloseTo(0.4, 6);
+    const currentDraws: ReadableDraw[] = [{ ...tourDraw, id: 1, factor: 1, tiers }];
+    for (const scale of [0.7, 1.2]) {
+      const tour = upgradeTourDraws([tourDraw], currentDraws, scale, READABLE_PARAMS.minPx);
+      expect(frameOf(tour[0]!).shape).toBe('straight');
+      expect(tour[0]!.factor).toBeCloseTo(0.4, 6);
+    }
   });
 
-  it('FR-707 FR-709 FR-710 single-territory factions reuse territory tiers identically and multi-territory unions compute close tiers on maps/world-countries', async () => {
+  it('FR-707 FR-709 FR-710 single-territory factions reuse territory tiers identically and multi-territory unions compute one placement on maps/world-countries', async () => {
     const dir = fileURLToPath(new URL('../../../maps/world-countries', import.meta.url));
     const parsed = await parsePackage(
       {
@@ -665,22 +627,117 @@ describe('spec 037 FR-707..FR-712 province-style faction labels at close zoom', 
       { territories: ter, names: texts.territories, mainPieceOf },
     );
 
-    // Single-territory country (Algeria = id 50): closeTiers is the exact same array reference as territory tiers (FR-709).
+    // Single-territory country (Algeria = id 50): its tiers are the exact same array reference as territory tiers (FR-709).
     const algEntry = index.indexOf.get(50)!;
     const algFaction = table[algEntry]!;
     expect(fac.piecesByFaction.get(algFaction)).toHaveLength(1);
-    expect(fac.closeTiers?.get(algFaction)).toBe(ter.tiers[algEntry]);
+    expect(fac.tiers.get(algFaction)).toBe(ter.tiers[algEntry]);
 
     // Multi-territory union (Serbia = id 159 absorbed Hungary = id 76 on seed 10 round 46):
-    // has multiple pieces, single closeTiers entry computed on the union (FR-710).
+    // has multiple pieces and one tier list computed on the union (FR-710).
     const srbEntry = index.indexOf.get(159)!;
     const hunEntry = index.indexOf.get(76)!;
     const srbFaction = table[srbEntry]!;
     expect(table[hunEntry]).toBe(srbFaction);
     expect(fac.piecesByFaction.get(srbFaction)!.length).toBeGreaterThanOrEqual(2);
-    const srbClose = fac.closeTiers?.get(srbFaction);
-    expect(srbClose).toBeDefined();
-    expect(srbClose!.length).toBeGreaterThan(0);
-    expect(srbClose).not.toBe(ter.tiers[srbEntry]);
+    const srbTiers = fac.tiers.get(srbFaction);
+    expect(srbTiers).toBeDefined();
+    expect(srbTiers!.length).toBeGreaterThan(0);
+    expect(srbTiers).not.toBe(ter.tiers[srbEntry]);
   }, 30000);
+});
+
+describe('label placement stability across zoom (one-territory and multi-territory factions)', () => {
+  const aspectOfText = (n: string): number => Math.max(0.6, Array.from(n).length * 0.58);
+  const tierFrame = (tier: LabelTier, role: 'faction' | 'territory' = 'faction') =>
+    frameOf(
+      tier.frame !== undefined
+        ? { text: tier.text, role, frame: tier.frame, factor: 1, ink: LABEL_INK, halo: LABEL_HALO }
+        : { text: tier.text, role, box: tier.box!, factor: 1, ink: LABEL_INK, halo: LABEL_HALO },
+    );
+
+  it('keeps constant centre, angle and continuous linear size through the old blend zone for one-territory and multi-territory factions', () => {
+    // entry 1: single-territory faction 1; entries 2 and 3 (touching): multi-territory faction 2.
+    const grid = gridOf(
+      220,
+      130,
+      (x, y) => (x >= 10 && x < 90 && y >= 20 && y < 110 ? 1 : x >= 105 && x < 145 && y >= 20 && y < 110 ? 2 : x >= 145 && x < 190 && y >= 20 && y < 110 ? 3 : 0),
+      { 1: 'land', 2: 'land', 3: 'land' },
+    );
+    const p = buildPieceIndex(grid);
+    const names = new Map([[1, 'Uno'], [2, 'Dos Tres']]);
+    const territoryNames = [undefined, 'Uno', 'Dos Tres', 'Dos Tres'];
+    const owners = Uint16Array.of(0, 1, 2, 2);
+    const aspects = new Map(
+      allCandidateTexts([...names.values(), ...territoryNames.filter((t): t is string => t !== undefined)]).map((n) => [n, aspectOfText(n)]),
+    );
+    const territories = placeReadableTerritories(p, territoryNames, aspects, LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS);
+    const factions = placeReadableFactions(p, owners, names, aspects, LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS, undefined, {
+      territories,
+      names: territoryNames,
+      mainPieceOf: mainPieces(p),
+    });
+    expect(factions.piecesByFaction.get(1)).toHaveLength(1);
+    expect(factions.piecesByFaction.get(2)!.length).toBeGreaterThanOrEqual(2);
+    expect(factions.tiers.get(1)).toBe(territories.tiers[1]);
+    const { draws } = readableRoundLabels(
+      { factions: names, territories: territoryNames as (string | undefined)[] },
+      owners,
+      factions,
+      territories,
+      aspects,
+    );
+    const vp: Viewport = { width: 1280, height: 720 };
+    for (const faction of [1, 2]) {
+      const draw = draws.find((d) => d.role === 'faction' && d.id === faction);
+      expect(draw).toBeDefined();
+      expect(draw!.tiers).toHaveLength(1);
+      const center = { x: faction === 1 ? 50 : 147.5, y: 65 };
+      const camera = { x: center.x, y: center.y };
+      let previousHeight = 0;
+      let reference: ReturnType<typeof tierFrame> | undefined;
+      // 101 samples through the old 0.85..1.0 blend band, from 0.5 to 1.5.
+      for (let i = 0; i <= 100; i++) {
+        const scale = 0.5 + i * 0.01;
+        const resolved = resolveFrameLabels([draw!], { ...camera, scale }, vp, READABLE_PARAMS);
+        expect(resolved, `faction ${faction} scale ${scale}`).toHaveLength(1);
+        const frame = frameOf(resolved[0]!);
+        reference ??= frame;
+        expect(frame.cx, `centre x faction ${faction} scale ${scale}`).toBeCloseTo(reference.cx, 9);
+        expect(frame.cy, `centre y faction ${faction} scale ${scale}`).toBeCloseTo(reference.cy, 9);
+        expect(frame.angle, `angle faction ${faction} scale ${scale}`).toBe(reference.angle);
+        expect(frame.shape, `shape faction ${faction} scale ${scale}`).toBe(reference.shape);
+        expect(frame.h, `map height faction ${faction} scale ${scale}`).toBe(reference.h);
+        const screenH = frame.h * scale;
+        expect(screenH).toBeGreaterThanOrEqual(READABLE_PARAMS.minPx);
+        expect(screenH).toBeLessThanOrEqual(vp.height * READABLE_PARAMS.maxViewportFraction);
+        const expectedStep = reference.h * 0.01;
+        if (i > 0) expect(screenH - previousHeight, `size step faction ${faction} scale ${scale}`).toBeCloseTo(expectedStep, 6);
+        previousHeight = screenH;
+      }
+    }
+  });
+
+  it('gives every abbreviation tier the same centre, shape and axis as the reference, with growing heights and shorter text', () => {
+    const grid = gridOf(80, 80, (x, y) => (x >= 25 && x < 55 && y >= 25 && y < 55 ? 1 : 0), { 1: 'land' });
+    const p = buildPieceIndex(grid);
+    const name = 'Santa Cruz de Tenerife';
+    const aspects = new Map(allCandidateTexts([name]).map((n) => [n, aspectOfText(n)]));
+    const tiers = computeRegionTiers(p, [0], name, aspects, 'territory', LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS);
+    expect(tiers.length).toBeGreaterThan(1);
+    expect(tiers[0]!.text).toBe(name);
+    const reference = tierFrame(tiers[0]!, 'territory');
+    let previousHeight = 0;
+    for (const tier of tiers) {
+      const frame = tierFrame(tier, 'territory');
+      expect(frame.shape).toBe(reference.shape);
+      expect(frame.cx).toBeCloseTo(reference.cx, 9);
+      expect(frame.cy).toBeCloseTo(reference.cy, 9);
+      expect(frame.angle).toBe(reference.angle);
+      expect(frame.curvature).toBeCloseTo(reference.curvature, 12);
+      expect(tier.height).toBeGreaterThan(previousHeight);
+      previousHeight = tier.height;
+    }
+    expect(tiers.at(-1)!.text.length).toBeLessThan(name.length);
+  });
 });

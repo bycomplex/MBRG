@@ -16,7 +16,6 @@ import { LABEL_PARAMS } from '../src/core/label-params';
 import {
   READABLE_PARAMS,
   allCandidateTexts,
-  factionCloseBlend,
   layoutScopeOf,
   placeReadableFactions,
   placeReadableTerritories,
@@ -54,10 +53,9 @@ const layout = (scope?: LayoutScope): { territories: ReadableTerritoryTiers; fac
 };
 
 const drawnWith = (made: { territories: ReadableTerritoryTiers; factions: ReadableFactionTiers }, camera: Camera, viewport: Viewport) =>
-  resolveFrameLabels(readableRoundLabels(world.texts, world.table, made.factions, made.territories, world.aspects).draws, camera, viewport, READABLE_PARAMS, detailFactor({ w: world.width, h: world.height }, viewport));
+  resolveFrameLabels(readableRoundLabels(world.texts, world.table, made.factions, made.territories, world.aspects).draws, camera, viewport, READABLE_PARAMS);
 
-const scopeFor = (camera: Camera, viewport: Viewport): LayoutScope =>
-  layoutScopeOf(world.pieces, camera, viewport, detailFactor({ w: world.width, h: world.height }, viewport));
+const scopeFor = (camera: Camera, viewport: Viewport): LayoutScope => layoutScopeOf(world.pieces, camera, viewport);
 
 const countTiers = (made: { territories: ReadableTerritoryTiers; factions: ReadableFactionTiers }): number =>
   made.territories.tiers.filter((t) => t !== undefined).length + made.factions.tiers.size;
@@ -125,23 +123,22 @@ describe('spec 040 FR-740 layoutScopeOf: the regions a fixed camera can draw', (
     const camera: Camera = { x: 2000, y: 1000, scale: 2 };
     // The view spans x in [1750, 2250]; the margin adds 16 map units at scale 2. Fake a one-piece index.
     const fake = { box: new Int32Array([2250, 900, 2260, 1000, 2280, 900, 2290, 1000]) } as unknown as PieceIndex;
-    const near = layoutScopeOf(fake, camera, viewport, 1);
+    const near = layoutScopeOf(fake, camera, viewport);
     expect(near.region([0])).toBe(true); // starts at 2250 < 2250 + 16
     expect(near.region([1])).toBe(false); // starts at 2280 > 2266
   });
 
-  it('FR-741 the far and close flags follow the close-zoom blend of the camera', () => {
+  // Updated: far/close flags were removed with the two-tier design; the scope now only culls by region (and capture-only
+  // territory/minHeight predicates). These tests assert one tier list at all zooms instead of far/close kind selection.
+  it('FR-741 the scope covers the same in-view regions at every zoom (no far/close tier kinds)', () => {
     const viewport: Viewport = { width: 1600, height: 900 };
-    const at = (scale: number): LayoutScope => scopeFor({ x: 0, y: 0, scale }, viewport);
-    const detail = detailFactor({ w: world.width, h: world.height }, viewport);
-    for (const scale of [0.2, 0.85, 0.9, 0.95, 1, 1.5]) {
-      const blend = factionCloseBlend(scale, detail);
-      expect(at(scale).far).toBe(blend < 1);
-      expect(at(scale).close).toBe(blend > 0);
+    const at = (scale: number): LayoutScope => scopeFor({ ...world.focus, scale }, viewport);
+    for (const scale of [0.2, 0.5, 0.85, 0.9, 1, 1.5]) {
+      const scope = at(scale);
+      expect(scope.region([world.mainPieceOf[1]!])).toBe(true);
+      expect(scope).not.toHaveProperty('far');
+      expect(scope).not.toHaveProperty('close');
     }
-    expect(at(0.2)).toMatchObject({ far: true, close: false });
-    expect(at(2)).toMatchObject({ far: false, close: true });
-    expect(at(0.5 * 1.9 * detail)).toMatchObject({ far: true });
   });
 });
 
@@ -173,60 +170,42 @@ describe('spec 040 FR-742 the scoped layout draws exactly what the whole layout 
     expect(countTiers(near)).toBeGreaterThan(0);
   });
 
-  it('FR-741 a camera past the close zoom lays out no far tier unless the close tiers are empty, and one below it no close tier unless the far tiers are empty', () => {
-    const closeScope = scopeFor({ ...world.focus, scale: 1.4 }, viewport);
-    expect(closeScope).toMatchObject({ far: false, close: true });
-    const closeOnly = layout(closeScope).factions;
-    for (const faction of closeOnly.piecesByFaction.keys()) {
-      const close = closeOnly.closeTiers?.get(faction);
-      const far = closeOnly.tiers.get(faction);
-      if (close === undefined && far === undefined) continue; // out of scope
-      expect(close).toBeDefined();
-      expect(far !== undefined).toBe(close!.length === 0);
-    }
-    const farScope = scopeFor({ ...world.focus, scale: 0.4 }, viewport);
-    expect(farScope).toMatchObject({ far: true, close: false });
-    const farOnly = layout(farScope).factions;
-    for (const faction of farOnly.piecesByFaction.keys()) {
-      const close = farOnly.closeTiers?.get(faction);
-      const far = farOnly.tiers.get(faction);
-      if (close === undefined && far === undefined) continue;
-      expect(far).toBeDefined();
-      expect(close !== undefined).toBe(far!.length === 0);
-    }
-  });
-
-  it('FR-741 the kind a camera does not read is computed when the kind it reads is empty, and the drawing is still the whole layout', () => {
-    // With the label aspects stretched 16 times a faction has no far tier but still has a close one.
-    const stretched = new Map([...world.aspects].map(([name, aspect]) => [name, aspect * 16]));
+  it('FR-741 every in-scope faction has one tier list, equal to the whole layout, at far, blend and close zooms', () => {
     const { pieces, table, texts, mainPieceOf } = world;
     const run = (scope?: LayoutScope) => {
+      const territories = placeReadableTerritories(pieces, texts.territories, world.aspects, LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS, scope);
+      const factions = placeReadableFactions(pieces, table, texts.factions, world.aspects, LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS, undefined, { territories, names: texts.territories, mainPieceOf }, scope);
+      return { territories, factions };
+    };
+    const whole = run();
+    const stretched = new Map([...world.aspects].map(([name, aspect]) => [name, aspect * 1000]));
+    const runStretched = (scope?: LayoutScope) => {
       const territories = placeReadableTerritories(pieces, texts.territories, stretched, LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS, scope);
       const factions = placeReadableFactions(pieces, table, texts.factions, stretched, LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS, undefined, { territories, names: texts.territories, mainPieceOf }, scope);
       return { territories, factions };
     };
-    const whole = run();
-    const farEmpty = [...whole.factions.tiers].filter(([faction, far]) => far.length === 0 && (whole.factions.closeTiers?.get(faction)?.length ?? 0) > 0).map(([faction]) => faction);
+    const wholeStretched = runStretched();
+    const farEmpty = [...wholeStretched.factions.tiers].filter(([, t]) => t.length === 0).map(([faction]) => faction);
     expect(farEmpty.length).toBeGreaterThan(0);
-    const farOnly: LayoutScope = { region: () => true, far: true, close: false };
-    const scoped = run(farOnly);
-    for (const [faction] of scoped.factions.tiers) {
-      expect(scoped.factions.closeTiers?.has(faction)).toBe(farEmpty.includes(faction));
-    }
     const camera: Camera = { x: world.width / 2, y: world.height / 2, scale: 0.4 };
-    const draws = (made: typeof whole) =>
-      resolveFrameLabels(readableRoundLabels(texts, table, made.factions, made.territories, stretched).draws, camera, viewport, READABLE_PARAMS, detailFactor({ w: world.width, h: world.height }, viewport));
-    expect(draws(scoped)).toStrictEqual(draws(whole));
+    const draws = (made: typeof whole, aspects: ReadonlyMap<string, number>) =>
+      resolveFrameLabels(readableRoundLabels(texts, table, made.factions, made.territories, aspects).draws, camera, viewport, READABLE_PARAMS);
+    expect(draws(run({ region: () => true }), world.aspects)).toStrictEqual(draws(whole, world.aspects));
+    expect(draws(runStretched({ region: () => true }), stretched)).toStrictEqual(draws(wholeStretched, stretched));
+    for (const scale of [0.4, 0.92, 1.4]) {
+      const scoped = layout(scopeFor({ ...world.focus, scale }, viewport)).factions;
+      for (const [faction, tiers] of scoped.tiers) {
+        expect(tiers).toStrictEqual(whole.factions.tiers.get(faction));
+      }
+    }
   });
 
-  it('FR-740 a small view lays out fewer faction tiers of both kinds than the whole map', () => {
+  it('FR-740 a small view lays out fewer factions than the whole map', () => {
     const small: Viewport = { width: 300, height: 200 };
     const { region } = scopeFor({ ...world.focus, scale: 4 }, small);
-    const scoped = layout({ region, far: true, close: true });
+    const scoped = layout({ region });
     expect(scoped.factions.tiers.size).toBeGreaterThan(0);
     expect(scoped.factions.tiers.size).toBeLessThan(world.full.factions.tiers.size);
-    expect(scoped.factions.closeTiers!.size).toBeGreaterThan(0);
-    expect(scoped.factions.closeTiers!.size).toBeLessThan(world.full.factions.closeTiers!.size);
   });
 
   it('FR-741 the tiers of an in-scope region are the very ones the whole layout computes', () => {
@@ -250,10 +229,10 @@ describe('spec 040 FR-742 the scoped layout draws exactly what the whole layout 
 describe('spec 040 FR-743 only capture mode asks for a scope', () => {
   const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
-  it('FR-743 no scope given = the whole layout: every region has both kinds of tiers', () => {
+  it('FR-743 no scope given = the whole layout: every region has its single placement tiers', () => {
     const { factions } = world.full;
     expect(factions.tiers.size).toBeGreaterThan(10);
-    expect(factions.closeTiers?.size).toBe(factions.tiers.size);
+    expect(factions.piecesByFaction.size).toBeGreaterThanOrEqual(factions.tiers.size);
   });
 
   it('FR-740 capture mode sets layoutForCamera and no other scene does', () => {
