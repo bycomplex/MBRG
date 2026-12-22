@@ -719,7 +719,7 @@ describe('label placement stability across zoom (one-territory and multi-territo
   });
 
   it('gives every abbreviation tier the same centre, shape and axis as the reference, with growing heights and shorter text', () => {
-    const grid = gridOf(80, 80, (x, y) => (x >= 25 && x < 55 && y >= 25 && y < 55 ? 1 : 0), { 1: 'land' });
+    const grid = gridOf(120, 120, (x, y) => (x >= 30 && x < 90 && y >= 30 && y < 90 ? 1 : 0), { 1: 'land' });
     const p = buildPieceIndex(grid);
     const name = 'Santa Cruz de Tenerife';
     const aspects = new Map(allCandidateTexts([name]).map((n) => [n, aspectOfText(n)]));
@@ -739,5 +739,48 @@ describe('label placement stability across zoom (one-territory and multi-territo
       previousHeight = tier.height;
     }
     expect(tiers.at(-1)!.text.length).toBeLessThan(name.length);
+  });
+
+  it('keeps one draw and the same centre, shape and axis when zoom switches between several abbreviation tiers', () => {
+    const grid = gridOf(120, 120, (x, y) => (x >= 30 && x < 90 && y >= 30 && y < 90 ? 1 : 0), { 1: 'land' });
+    const p = buildPieceIndex(grid);
+    const name = 'Santa Cruz de Tenerife';
+    const aspects = new Map(allCandidateTexts([name]).map((n) => [n, aspectOfText(n)]));
+    const tiers = computeRegionTiers(p, [0], name, aspects, 'territory', LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS, 0, 1000);
+    expect(tiers.length).toBeGreaterThan(1);
+    const primary = tiers[0]!;
+    const draw: ReadableDraw = {
+      text: primary.text,
+      role: 'faction',
+      ...(primary.frame !== undefined ? { frame: primary.frame } : { box: primary.box! }),
+      factor: 1,
+      ink: LABEL_INK,
+      halo: LABEL_HALO,
+      id: 1,
+      tiers,
+    };
+    const vp: Viewport = { width: 1280, height: 720 };
+    const center = tierFrame(primary, 'territory');
+    const camera = { x: center.cx, y: center.cy };
+    let reference: ReturnType<typeof tierFrame> | undefined;
+    const texts = new Set<string>();
+    let samples = 0;
+    for (let i = 0; i <= 150; i++) {
+      const scale = 0.15 + i * 0.01;
+      const resolved = resolveFrameLabels([draw], { ...camera, scale }, vp, READABLE_PARAMS);
+      if (resolved.length === 0) continue;
+      expect(resolved, `scale ${scale}`).toHaveLength(1);
+      const frame = frameOf(resolved[0]!);
+      reference ??= frame;
+      expect(frame.cx, `centre x scale ${scale}`).toBeCloseTo(reference.cx, 9);
+      expect(frame.cy, `centre y scale ${scale}`).toBeCloseTo(reference.cy, 9);
+      expect(frame.angle, `angle scale ${scale}`).toBe(reference.angle);
+      expect(frame.shape, `shape scale ${scale}`).toBe(reference.shape);
+      expect(frame.curvature, `curvature scale ${scale}`).toBeCloseTo(reference.curvature, 12);
+      texts.add(resolved[0]!.text);
+      samples++;
+    }
+    expect(samples).toBeGreaterThan(10);
+    expect(texts.size).toBeGreaterThan(1);
   });
 });

@@ -13,7 +13,6 @@ import { CENTRE_PARAMS } from '../src/core/centre-params';
 import { detailFactor, scaledFade } from '../src/core/detail-scale';
 import { buildEntryIndex, factionIndexOf, ownerTable } from '../src/core/entries';
 import { applyLabelContext, captureLabelStrength, captureTerritoryScope, captureVisibilityScope } from '../src/core/label-context';
-import { factionHeightCap } from '../src/core/label-centre';
 import { drawable } from '../src/core/label-frame';
 import { labelTexts } from '../src/core/label-input';
 import type { LabelTexts } from '../src/core/label-input';
@@ -21,7 +20,6 @@ import { LABEL_PARAMS } from '../src/core/label-params';
 import {
   READABLE_PARAMS,
   allCandidateTexts,
-  computeRegionTiers,
   layoutScopeOf,
   minVisibleHeight,
   placeReadableFactions,
@@ -130,65 +128,100 @@ describe('spec 047 FR-810 FR-811 captureVisibilityScope: territory skip and minH
   });
 });
 
-describe('spec 047 FR-812 per-tier minHeight pruning edge cases', () => {
-  // Synthetic 160x160 land block: area = 25600 pixels.
+describe('spec 047 FR-812 production capture pruning with several abbreviation tiers', () => {
+  // Synthetic land square inside a 1024 x 1024 image (base reference height target 24 map units); owners [0, 1]: faction 1.
   const makeSquare = (side: number): PieceIndex => {
-    const w = side + 4;
-    const h = side + 4;
+    const w = 1024;
+    const h = 1024;
     const cells = new Uint16Array(w * h);
     for (let y = 2; y < 2 + side; y++) for (let x = 2; x < 2 + side; x++) cells[y * w + x] = 1;
     return buildPieceIndex({ width: w, height: h, cells, fills: ['sea', 'land'] });
   };
+  const owners = Uint16Array.of(0, 1);
+  const layout = (pieces: PieceIndex, name: string, aspects: ReadonlyMap<string, number>, minHeight?: number) =>
+    placeReadableFactions(
+      pieces,
+      owners,
+      new Map([[1, name]]),
+      aspects,
+      LABEL_PARAMS,
+      SHAPE_PARAMS,
+      CENTRE_PARAMS,
+      undefined,
+      undefined,
+      minHeight === undefined ? undefined : { region: () => true, minHeight },
+    );
 
-  it('FR-812 skips long candidates below minHeight while keeping the visible short tier identical', () => {
-    const pieces = makeSquare(160); // area = 25600
+  it('FR-812 close production tiers have several forms on one axis and scope minHeight prunes only invisible tiers identically', () => {
+    const pieces = makeSquare(60);
     const name = 'República Democrática del Congo';
-    const aspects = aspectsOf([name]);
-    const unscoped = computeRegionTiers(pieces, [0], name, aspects, 'faction', LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS);
+    const aspects = new Map<string, number>([
+      [name, 7],
+      ['R. D. Congo', 3.4],
+      ['R. D. Con.', 3],
+      ['RDC', 1.7],
+    ]);
+    const whole = layout(pieces, name, aspects);
+    const tiers = whole.tiers.get(1)!;
+    expect(tiers.length).toBeGreaterThan(1);
+    const reference = tiers[0]!;
+    const refFrame = reference.frame;
+    if (refFrame !== undefined) {
+      for (const tier of tiers) {
+        if (tier.frame !== undefined) {
+          expect(tier.frame.cx).toBeCloseTo(refFrame.cx, 9);
+          expect(tier.frame.cy).toBeCloseTo(refFrame.cy, 9);
+          expect(tier.frame.angle).toBe(refFrame.angle);
+        }
+      }
+    }
     const minH = 24;
-    const pruned = computeRegionTiers(pieces, [0], name, aspects, 'faction', LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS, minH);
-    const visibleUnscoped = unscoped.filter((t) => t.height >= minH);
-    const visiblePruned = pruned.filter((t) => t.height >= minH);
-    expect(visiblePruned).toStrictEqual(visibleUnscoped);
-    expect(visiblePruned.length).toBeGreaterThan(0);
-    expect(pruned.length).toBeLessThan(unscoped.length);
+    const pruned = layout(pieces, name, aspects, minH);
+    const scopedTiers = pruned.tiers.get(1) ?? [];
+    expect(scopedTiers).toStrictEqual(tiers.filter((tier) => tier.height >= minH));
+    expect(scopedTiers.length).toBeGreaterThan(0);
+    expect(scopedTiers.length).toBeLessThan(tiers.length);
   });
 
-  it('FR-812 preserves the early stop at TIER_THRESHOLD (36) when minHeight > 36', () => {
-    // Area = 100000: full name "Alpha Beta" (aspect 5.8) has cap = floor(sqrt(10000/5.8)) = 41 >= 36 -> breaks at tier 0!
-    // If minHeight = 45 > 36 and tier 0 were skipped, tier 1 ("AB") would be computed with height >= 45 (wrong!).
-    const pieces = makeSquare(320); // area = 102400
+  it('FR-812 exact geometric pruning skips a region too small for any candidate at minHeight, and keeps one that fits', () => {
     const name = 'Alpha Beta';
     const aspects = new Map<string, number>([
-      ['Alpha Beta', 5.8],
-      ['A. Beta', 4.0],
+      [name, 5.8],
+      ['A. Beta', 4],
       ['A. Bet.', 3.6],
       ['AB', 1.2],
     ]);
-    const capFull = factionHeightCap(102400n, 5.8, CENTRE_PARAMS.factionAreaShare);
-    expect(capFull).toBeGreaterThanOrEqual(36);
-    expect(capFull).toBeLessThan(45);
-    const unscoped = computeRegionTiers(pieces, [0], name, aspects, 'faction', LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS);
-    const pruned = computeRegionTiers(pieces, [0], name, aspects, 'faction', LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS, 45);
-    expect(pruned.filter((t) => t.height >= 45)).toStrictEqual(unscoped.filter((t) => t.height >= 45));
-    expect(unscoped.filter((t) => t.height >= 45)).toHaveLength(0);
+    const small = makeSquare(8); // 64 units < 24 * 24 * 1.2
+    const prunedSmall = layout(small, name, aspects, 24);
+    expect(prunedSmall.tiers.size).toBe(0);
+    const fullSmall = layout(small, name, aspects);
+    for (const tier of fullSmall.tiers.get(1) ?? []) expect(tier.height * (9 / 24)).toBeLessThan(READABLE_PARAMS.minPx);
+    const big = makeSquare(80); // 6400 units, enough for a 24-unit label
+    const prunedBig = layout(big, name, aspects, 24);
+    expect(prunedBig.tiers.get(1)?.length ?? 0).toBeGreaterThan(0);
   });
 
-  it('FR-812 does not skip a candidate when the next candidate sits within the 0.92 aspect band across minHeight', () => {
-    const pieces = makeSquare(160); // area = 25600
-    // Full name aspect 4.5 -> cap = floor(sqrt(2560/4.5)) = 23 < 24; next candidate aspect 4.2 >= 4.5*0.92 (4.14) -> cap = 24 >= 24.
-    const name = 'Alpha Beta';
+  it('FR-812 scoped capture renders the same faction labels as the full layout at the fixed camera', () => {
+    const pieces = makeSquare(60);
+    const name = 'República Democrática del Congo';
     const aspects = new Map<string, number>([
-      ['Alpha Beta', 4.5],
-      ['A. Beta', 4.2],
-      ['A. Bet.', 3.0],
-      ['AB', 1.2],
+      [name, 7],
+      ['R. D. Congo', 3.4],
+      ['R. D. Con.', 3],
+      ['RDC', 1.7],
     ]);
-    expect(factionHeightCap(25600n, 4.5, CENTRE_PARAMS.factionAreaShare)).toBe(23);
-    expect(factionHeightCap(25600n, 4.2, CENTRE_PARAMS.factionAreaShare)).toBe(24);
-    const unscoped = computeRegionTiers(pieces, [0], name, aspects, 'faction', LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS);
-    const pruned = computeRegionTiers(pieces, [0], name, aspects, 'faction', LABEL_PARAMS, SHAPE_PARAMS, CENTRE_PARAMS, 24);
-    expect(pruned.filter((t) => t.height >= 24)).toStrictEqual(unscoped.filter((t) => t.height >= 24));
+    const full = layout(pieces, name, aspects);
+    const minH = 24;
+    const pruned = layout(pieces, name, aspects, minH);
+    const texts: LabelTexts = { factions: new Map([[1, name]]), territories: [undefined] };
+    const table = Uint16Array.of(0, 1);
+    const emptyTer = { tiers: [] };
+    const camera: Camera = { x: pieces.width / 2, y: pieces.height / 2, scale: 9 / minH };
+    const vp: Viewport = { width: 1280, height: 720 };
+    const drawn = (fac: typeof full) =>
+      resolveFrameLabels(readableRoundLabels(texts, table, fac, emptyTer, aspects).draws, camera, vp, READABLE_PARAMS);
+    expect(drawn(pruned)).toStrictEqual(drawn(full));
+    expect(drawn(pruned).length).toBeGreaterThan(0);
   });
 });
 
