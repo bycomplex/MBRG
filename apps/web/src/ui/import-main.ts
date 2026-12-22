@@ -200,13 +200,19 @@ export function showImport(reimportMapId?: string): void {
     });
   };
 
+  let disposeLibrary: (() => void) | undefined;
+
   const showLibrary = (): void => {
+    disposeLibrary?.();
     content.replaceChildren();
-    mountImportLibrary(content, {
+    disposeLibrary = mountImportLibrary(content, {
       session,
       net,
+      authBase: base,
       ownFileSlot,
       onOpenAdvanced: (handoff?: LibraryAdvancedHandoff) => {
+        disposeLibrary?.();
+        disposeLibrary = undefined;
         if (handoff !== undefined) {
           file = handoff.file;
           summary = handoff.summary;

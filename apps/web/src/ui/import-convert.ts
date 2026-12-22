@@ -48,11 +48,25 @@ function hexRgb(hex: string): [number, number, number] {
   return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 }
 
+function isUncertainUploadOutcome(outcome: string): boolean {
+  return (
+    outcome === 'network' ||
+    outcome === 'retry' ||
+    outcome === 'unavailable' ||
+    outcome === 'validator-timeout' ||
+    outcome === 'fatal'
+  );
+}
+
 export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps): void {
   const host = h('div', '', parent);
   let cancelled = false;
 
-  const renderErrors = (title: string, items: readonly ImportErrorItem[], canRetryUpload?: () => void): void => {
+  const renderErrors = (
+    title: string,
+    items: readonly ImportErrorItem[],
+    options?: { canRetryUpload?: () => void; uncertain?: boolean },
+  ): void => {
     host.replaceChildren();
     const card = h('section', 'conv-err-card', host);
     card.setAttribute('role', 'alert');
@@ -63,12 +77,23 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
       h('strong', '', li).textContent = item.title;
       h('span', '', li).textContent = item.detail;
     }
-    h('p', 'import-field-hint', card).textContent = STRINGS.convErrNoQuotaNote;
+    const note = h('p', 'import-field-hint', card);
+    note.textContent = options?.uncertain === true ? STRINGS.convUploadUncertainNote : STRINGS.convErrNoQuotaNote;
     const actions = h('div', 'conv-card-actions', card);
+    if (options?.uncertain === true) {
+      const mapsLink = h('a', 'hud-btn', actions) as HTMLAnchorElement;
+      mapsLink.setAttribute('href', '?maps=1');
+      mapsLink.textContent = STRINGS.importBackMaps;
+    }
     button(actions, STRINGS.convBackForm, deps.onBackForm);
-    button(actions, STRINGS.convBackPrepare, deps.onBackPrepare, canRetryUpload === undefined ? 'hud-btn primary' : 'hud-btn');
-    if (canRetryUpload !== undefined) {
-      button(actions, STRINGS.createRetry, canRetryUpload, 'hud-btn primary');
+    button(
+      actions,
+      STRINGS.convBackPrepare,
+      deps.onBackPrepare,
+      options?.canRetryUpload === undefined ? 'hud-btn primary' : 'hud-btn',
+    );
+    if (options?.canRetryUpload !== undefined) {
+      button(actions, STRINGS.createRetry, options.canRetryUpload, 'hud-btn primary');
     }
   };
 
@@ -214,7 +239,10 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
         uploadBtn.textContent = uploadLabel;
         if (!res.ok) {
           const items = uploadFailureItems(res.outcome, res.items, res.retryAfter);
-          renderErrors(STRINGS.convUploadErrTitle, items, () => renderPreview(pkg));
+          renderErrors(STRINGS.convUploadErrTitle, items, {
+            canRetryUpload: () => renderPreview(pkg),
+            uncertain: isUncertainUploadOutcome(res.outcome),
+          });
           return;
         }
         deps.onUploaded(res.value);

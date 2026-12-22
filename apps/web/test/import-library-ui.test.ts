@@ -16,6 +16,9 @@ import { randomSeed } from '../src/ui/web-crypto';
 // Minimal in-memory DOM shim for testing mountImportLibrary in Node without jsdom.
 type Listener = (ev: Record<string, unknown>) => void;
 
+const focusedEls: FakeEl[] = [];
+const canvasLog: { kind: string; args: unknown[] }[] = [];
+
 class FakeEl {
   tagName: string;
   className = '';
@@ -87,7 +90,9 @@ class FakeEl {
     this.dispatch('click');
   }
 
-  focus(): void {}
+  focus(): void {
+    focusedEls.push(this);
+  }
 
   getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
     return { left: 0, top: 0, width: this.width, height: this.height };
@@ -99,8 +104,8 @@ class FakeEl {
       fillRect: () => {},
       strokeRect: () => {},
       beginPath: () => {},
-      moveTo: () => {},
-      lineTo: () => {},
+      moveTo: (x: number, y: number) => canvasLog.push({ kind: 'M', args: [Math.round(x), Math.round(y)] }),
+      lineTo: (x: number, y: number) => canvasLog.push({ kind: 'L', args: [Math.round(x), Math.round(y)] }),
       closePath: () => {},
       fill: () => {},
       stroke: () => {},
@@ -276,6 +281,8 @@ describe('map library UI', () => {
   const prevDoc = globalThis.document;
 
   beforeEach(() => {
+    focusedEls.length = 0;
+    canvasLog.length = 0;
     (globalThis as unknown as { document: { createElement: (tag: string) => FakeEl } }).document = {
       createElement: (tag: string) => new FakeEl(tag),
     };
@@ -326,15 +333,16 @@ describe('map library UI', () => {
           return Promise.resolve(null);
         }),
     );
-    mountImportLibrary(parent as unknown as HTMLElement, {
+    const dispose = mountImportLibrary(parent as unknown as HTMLElement, {
       session,
       net,
+      authBase: 'https://example.test',
       loadBytes,
       randomSeed: () => seeds[seedIdx++ % seeds.length]!,
       ownFileSlot: ownFileSlot as unknown as HTMLElement,
       onOpenAdvanced,
     });
-    return { parent, ownFileSlot, onOpenAdvanced, session, runCalls, cancel, uploadOwnMap, loadBytes };
+    return { parent, ownFileSlot, onOpenAdvanced, session, runCalls, cancel, uploadOwnMap, loadBytes, dispose };
   }
 
   it('shows only two tabs, featured cards without duplicates, and accent-insensitive search', async () => {
@@ -382,43 +390,121 @@ describe('map library UI', () => {
     expect(findAll(parent, (el) => el.className === 'lib-card')).toHaveLength(3);
   });
 
-  it('shows regions grouping and excluded zones warning when present, hides regions otherwise', async () => {
+  it('uses ul/li around catalog buttons (never role=listitem on button)', async () => {
     const { parent } = setup();
+    await flush();
+    const list = findOne(parent, (el) => el.tagName === 'UL' && el.className === 'lib-catalog')!;
+    expect(list).toBeDefined();
+    const items = findAll(list, (el) => el.tagName === 'LI');
+    expect(items).toHaveLength(1);
+    const btn = findOne(items[0]!, (el) => el.tagName === 'BUTTON')!;
+    expect(btn.getAttribute('role')).toBeNull();
+  });
+
+  it('ignores late index, country and disposed callbacks', async () => {
+    // Case 1: slow index + switch to Inventados + create -> late index must NOT wipe progress/cancel.
+    let resolveIndex!: (v: Uint8Array | null) => void;
+    const s1 = setup({
+      loadBytes: (url) => (url === LIBRARY_INDEX_URL ? new Promise((r) => (resolveIndex = r)) : Promise.resolve(null)),
+      sessionRun: (() => new Promise(() => {})) as ImportSession['run'],
+    });
+    await flush();
+    findOne(s1.parent, (el) => el.id === 'lib-tab-invented')!.click();
+    await flush();
+    findOne(s1.parent, (el) => el.textContent === STRINGS.libInvUseBtn)!.click();
+    await flush();
+    findOne(s1.parent, (el) => el.textContent === STRINGS.libCreateBtn)!.click();
+    expect(findOne(s1.parent, (el) => el.textContent === STRINGS.libCancelBtn)).toBeDefined();
+    expect(allText(s1.parent)).toContain(STRINGS.libStageReading);
+    expect(allText(s1.parent)).not.toContain(STRINGS.convStageReading);
+    resolveIndex(encodeJson(SAMPLE_INDEX));
+    await flush();
+    expect(findOne(s1.parent, (el) => el.textContent === STRINGS.libCancelBtn)).toBeDefined();
+
+    // Case 2: slow country + use invented -> late country must NOT replace map or name.
+    let resolveCountry!: (v: Uint8Array | null) => void;
+    const s2 = setup({
+      loadBytes: (url) => {
+        if (url === LIBRARY_INDEX_URL) return Promise.resolve(encodeJson(SAMPLE_INDEX));
+        if (url === libraryCountryUrl('ES')) return new Promise((r) => (resolveCountry = r));
+        return Promise.resolve(null);
+      },
+    });
+    await flush();
+    findOne(s2.parent, (el) => el.dataset.countryId === 'ES')!.click();
+    await flush();
+    findOne(s2.parent, (el) => el.id === 'lib-tab-invented')!.click();
+    await flush();
+    findOne(s2.parent, (el) => el.textContent === STRINGS.libInvUseBtn)!.click();
+    await flush();
+    expect(findOne(s2.parent, (el) => el.id === 'lib-map-name')!.value).toContain('36');
+    resolveCountry(encodedCountryJson({ id: 'ES', name: 'España', withRegions: true }));
+    await flush();
+    expect(findOne(s2.parent, (el) => el.id === 'lib-map-name')!.value).toContain('36');
+
+    // Case 3: disposed (advanced importer opened) -> late index must NOT overwrite parent.
+    let resolveLate!: (v: Uint8Array | null) => void;
+    const s3 = setup({
+      loadBytes: () => new Promise((r) => (resolveLate = r)),
+    });
+    s3.dispose();
+    s3.parent.replaceChildren('ADVANCED');
+    resolveLate(encodeJson(SAMPLE_INDEX));
+    await flush();
+    expect(allText(s3.parent)).toBe('ADVANCED');
+  });
+
+  it('shows regions grouping, sends regions in convert request, and warns about excluded zones', async () => {
+    const { parent, runCalls } = setup();
     await flush();
 
     // Open Spain (has regions and excluded zone).
     findOne(parent, (el) => el.dataset.countryId === 'ES')!.click();
     await flush();
-    expect(findOne(parent, (el) => el.id === 'lib-grp-regions')).toBeDefined();
+    const grpRegions = findOne(parent, (el) => el.id === 'lib-grp-regions')!;
+    expect(grpRegions).toBeDefined();
     expect(allText(parent)).toContain('Peñón Remoto');
     expect(allText(parent)).toContain('No caben en el mapa:');
 
+    grpRegions.click();
+    findOne(parent, (el) => el.textContent === STRINGS.libCreateBtn)!.click();
+    await flush();
+    const req = runCalls[0] as { curation: string };
+    expect(JSON.parse(req.curation).factionBy.property).toBe('region');
+
     // Back and open France (no regions).
-    findOne(parent, (el) => el.textContent === STRINGS.libBackChooseBtn)!.click();
+    const s2 = setup();
     await flush();
-    findOne(parent, (el) => el.dataset.countryId === 'FR')!.click();
+    findOne(s2.parent, (el) => el.dataset.countryId === 'FR')!.click();
     await flush();
-    expect(findOne(parent, (el) => el.id === 'lib-grp-regions')).toBeUndefined();
-    expect(allText(parent)).not.toContain('No caben en el mapa:');
+    expect(findOne(s2.parent, (el) => el.id === 'lib-grp-regions')).toBeUndefined();
+    expect(allText(s2.parent)).not.toContain('No caben en el mapa:');
   });
 
-  it('switches to Inventados without any Semilla text and regenerates on "Generar otro"', async () => {
+  it('switches to Inventados without any Semilla text, changes geometry on reroll, and restores focus', async () => {
     const { parent } = setup({ seeds: [11, 22] });
     await flush();
 
-    findOne(parent, (el) => el.id === 'lib-tab-invented')!.click();
+    // Arrow key focuses the NEW tab element, not the detached one.
+    const oldTabCountries = findOne(parent, (el) => el.id === 'lib-tab-countries')!;
+    oldTabCountries.dispatch('keydown', { key: 'ArrowRight' });
     await flush();
+    const newTabInvented = findOne(parent, (el) => el.id === 'lib-tab-invented')!;
+    expect(focusedEls.at(-1)).toBe(newTabInvented);
     expect(allText(parent).toLowerCase()).not.toContain('semilla');
 
     const countBtn = findOne(parent, (el) => el.dataset.count === '16')!;
     countBtn.click();
     await flush();
-    expect(allText(parent)).toContain('16 territorios');
+    expect(focusedEls.at(-1)).toBe(findOne(parent, (el) => el.dataset.count === '16'));
+    const beforeDraw = JSON.stringify(canvasLog);
+    canvasLog.length = 0;
 
     const rerollBtn = findOne(parent, (el) => el.textContent === STRINGS.libInvReroll)!;
     rerollBtn.click();
     await flush();
-    expect(allText(parent)).toContain('16 territorios');
+    expect(focusedEls.at(-1)).toBe(findOne(parent, (el) => el.textContent === STRINGS.libInvReroll));
+    expect(JSON.stringify(canvasLog)).not.toBe(beforeDraw);
 
     findOne(parent, (el) => el.textContent === STRINGS.libInvUseBtn)!.click();
     await flush();
@@ -426,13 +512,18 @@ describe('map library UI', () => {
     expect(findOne(parent, (el) => el.id === 'lib-map-name')!.value).toContain('16');
   });
 
-  it('double-clicking "Crear mapa" converts and uploads only once, then shows saved card', async () => {
+  it('double-clicking "Crear mapa" uploads once, disables cancel during upload, and shows saved card', async () => {
     let resolveRun!: (v: unknown) => void;
+    let resolveUpload!: (v: unknown) => void;
     const { parent, session, uploadOwnMap } = setup({
       sessionRun: (() =>
         new Promise((resolve) => {
           resolveRun = resolve as (v: unknown) => void;
         })) as ImportSession['run'],
+      uploadOwnMap: () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve as (v: unknown) => void;
+        }) as ReturnType<PlayNet['uploadOwnMap']>,
     });
     await flush();
     findOne(parent, (el) => el.dataset.countryId === 'ES')!.click();
@@ -446,9 +537,90 @@ describe('map library UI', () => {
     resolveRun({ ok: true, package: fakePkg() });
     await flush(10);
     expect(uploadOwnMap).toHaveBeenCalledTimes(1);
+    const cancelDuringUpload = findOne(parent, (el) => el.textContent === STRINGS.libCancelBtn)!;
+    expect(cancelDuringUpload.disabled).toBe(true);
+
+    resolveUpload({ ok: true, value: fakeOwnMap('España') });
+    await flush(10);
     expect(allText(parent)).toContain(STRINGS.libSavedHeading);
     const matchLink = findOne(parent, (el) => el.textContent === STRINGS.libCreateMatchBtn)!;
     expect(matchLink.getAttribute('href')).toBe('?create=1&map=u-abc1234567890def');
+  });
+
+  it('distinguishes uncertain upload failure, clear refusal, auth expiry, and retries without re-converting', async () => {
+    // Uncertain network failure -> says unknown + link to ?maps=1; retry reuses package without re-running worker.
+    let calls = 0;
+    const s1 = setup({
+      uploadOwnMap: () => {
+        calls++;
+        if (calls === 1) return Promise.resolve({ ok: false as const, outcome: 'network', status: undefined });
+        return Promise.resolve({ ok: true as const, value: fakeOwnMap('España') });
+      },
+    });
+    await flush();
+    findOne(s1.parent, (el) => el.dataset.countryId === 'ES')!.click();
+    await flush();
+    findOne(s1.parent, (el) => el.textContent === STRINGS.libCreateBtn)!.click();
+    await flush(10);
+    expect(allText(s1.parent)).toContain(STRINGS.convUploadErrTitle);
+    expect(allText(s1.parent)).toContain(STRINGS.convUploadUncertainNote);
+    expect(findOne(s1.parent, (el) => el.getAttribute('href') === '?maps=1')).toBeDefined();
+
+    findOne(s1.parent, (el) => el.textContent === STRINGS.createRetry)!.click();
+    await flush(10);
+    expect(s1.session.run).toHaveBeenCalledTimes(1);
+    expect(s1.uploadOwnMap).toHaveBeenCalledTimes(2);
+    expect(allText(s1.parent)).toContain(STRINGS.libSavedHeading);
+
+    // Clear refusal keeps convErrNoQuotaNote.
+    const s2 = setup({
+      uploadOwnMap: () => Promise.resolve({ ok: false as const, outcome: 'map-limit', status: 409 }),
+    });
+    await flush();
+    findOne(s2.parent, (el) => el.dataset.countryId === 'ES')!.click();
+    await flush();
+    findOne(s2.parent, (el) => el.textContent === STRINGS.libCreateBtn)!.click();
+    await flush(10);
+    expect(allText(s2.parent)).toContain(STRINGS.convErrNoQuotaNote);
+    expect(allText(s2.parent)).not.toContain(STRINGS.convUploadUncertainNote);
+
+    // Expired session shows sign-in link.
+    const s3 = setup({
+      uploadOwnMap: () => Promise.resolve({ ok: false as const, outcome: 'unauthorized', status: 401 }),
+    });
+    await flush();
+    findOne(s3.parent, (el) => el.dataset.countryId === 'ES')!.click();
+    await flush();
+    findOne(s3.parent, (el) => el.textContent === STRINGS.libCreateBtn)!.click();
+    await flush(10);
+    const signIn = findOne(s3.parent, (el) => el.textContent === STRINGS.accountSignIn)!;
+    expect(signIn).toBeDefined();
+    expect(signIn.getAttribute('href')).toBe('https://example.test/auth/start?return=%3Fimport%3D1');
+  });
+
+  it('cancelling guide inspect on back ignores late result', async () => {
+    let resolveInspect!: (v: unknown) => void;
+    const { parent, ownFileSlot, onOpenAdvanced, cancel } = setup({
+      sessionRun: (() =>
+        new Promise((resolve) => {
+          resolveInspect = resolve as (v: unknown) => void;
+        })) as ImportSession['run'],
+    });
+    await flush();
+    findOne(ownFileSlot, (el) => el.textContent === STRINGS.libOwnFileBtn)!.click();
+    await flush();
+    const input = findOne(parent, (el) => el.type === 'file')!;
+    input.files = [new File(['{}'], 'map.geojson', { type: 'application/json' })];
+    input.dispatch('change');
+    await flush();
+
+    findOne(parent, (el) => el.textContent === STRINGS.libGuideOpenBtn)!.click();
+    findOne(parent, (el) => el.textContent === STRINGS.libGuideBackBtn)!.click();
+    expect(cancel).toHaveBeenCalledTimes(1);
+
+    resolveInspect({ ok: true, summary: { features: 2, skippedNull: 0, positions: 8, extent: null, properties: [] } });
+    await flush(10);
+    expect(onOpenAdvanced).not.toHaveBeenCalled();
   });
 
   it('cancelling during conversion stops it and never uploads', async () => {
@@ -488,17 +660,27 @@ describe('map library UI', () => {
   });
 
   it('bypasses the library when reimporting an existing map', () => {
-    expect(importMainSource).toContain('if (reimportMapId !== undefined)');
-    expect(importMainSource).toContain('showStep1();');
-    expect(importMainSource).toContain('showLibrary();');
+    const branch = importMainSource.match(/if \(reimportMapId !== undefined\) \{[\s\S]*?\n      \}/)?.[0] ?? '';
+    expect(branch).toContain('showStep1();');
+    expect(branch).toContain('return;');
+    expect(branch).not.toContain('showLibrary');
   });
 
   it('positions inset zones inside insetRects in layoutLibraryPreview', () => {
     const layout = layoutLibraryPreview(SAMPLE_ES, 800, 520, 'regions', 18);
     expect(layout.polygons.length).toBeGreaterThanOrEqual(3);
     expect(layout.insetRects).toHaveLength(1);
-    expect(layout.insetRects[0]!.w).toBeGreaterThan(0);
-    expect(layout.insetRects[0]!.h).toBeGreaterThan(0);
+    const rect = layout.insetRects[0]!;
+    expect(rect.x).toBeGreaterThan(0);
+    expect(rect.y).toBeGreaterThan(0);
+    const insetPoly = layout.polygons.find((p) => p.name === 'Sevilla')!;
+    expect(insetPoly).toBeDefined();
+    for (const [x, y] of insetPoly.outer) {
+      expect(x).toBeGreaterThanOrEqual(rect.x - 0.5);
+      expect(x).toBeLessThanOrEqual(rect.x + rect.w + 0.5);
+      expect(y).toBeGreaterThanOrEqual(rect.y - 0.5);
+      expect(y).toBeLessThanOrEqual(rect.y + rect.h + 0.5);
+    }
   });
 
   it('derives an unsigned 32-bit seed from crypto.getRandomValues', () => {

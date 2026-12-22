@@ -139,6 +139,9 @@ export const IMPORT_LIBRARY_CSS = `
   color: var(--hud-muted);
 }
 .lib-catalog {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   border: 1px solid var(--hud-wood2);
   background: var(--hud-umber);
   max-height: 290px;
@@ -146,12 +149,15 @@ export const IMPORT_LIBRARY_CSS = `
   scrollbar-width: thin;
   scrollbar-color: var(--hud-gilt-dim) var(--hud-umber);
 }
+.lib-catalog > li {
+  border-bottom: 1px solid var(--hud-wood2);
+}
+.lib-catalog > li:last-child { border-bottom: 0; }
 .lib-catalog-row {
   width: 100%;
   min-height: 44px;
   padding: 8px 14px;
   border: 0;
-  border-bottom: 1px solid var(--hud-wood2);
   background: transparent;
   color: var(--hud-text);
   font: 14px/1.3 var(--hud-body, Spectral, Georgia, serif);
@@ -162,7 +168,6 @@ export const IMPORT_LIBRARY_CSS = `
   text-align: left;
   cursor: pointer;
 }
-.lib-catalog-row:last-child { border-bottom: 0; }
 .lib-catalog-row:hover { background: var(--hud-wood); }
 .lib-catalog-name {
   min-width: 0;

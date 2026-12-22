@@ -261,3 +261,16 @@
 - Tests: new `apps/web/test/import-library-ui.test.ts` (10 tests); ran `npm run typecheck` and `strings-language`, `anti-spoiler`, `hud-tokens`, `importer-bundle`, `build-output`, `purity`, `import-*`, `my-maps-ui` (green). Headless Chrome screenshots saved in `.claude/review/052-library-ui/` (16 PNGs, desktop 1280x800 and phone 390x844, 0 overflows, 0 page errors).
 - Untested: Firefox, real server upload quota/limit errors against backend, real phone touch.
 - Next: review of Part A + Part B before opening PR.
+
+## 2026-12-22 - Map library UI review fixes (findings 1-8)
+- Branch `feat/052-map-library-ui`. Fixed all 8 findings from the Opus review:
+  1. Guarded late index/country/thumb/inspect callbacks with request counters, active view checks, `!creating`, and a `dispose()` function called by `import-main.ts` when handing off to the advanced importer (cached data is still saved).
+  2. Uncertain upload outcomes (`network`, `retry`, `unavailable`, `validator-timeout`, `fatal`) now show `convUploadUncertainNote` with a link to `?maps=1` in both `ui/import-library.ts` and `ui/import-convert.ts`; clear server refusals keep `convErrNoQuotaNote`.
+  3. Clicking "Volver a la biblioteca" in the guide cancels any running `inspect` job and ignores its late result.
+  4. Restored keyboard focus to the newly rendered tab, territory count button, or "Generar otro" button after rerenders.
+  5. Strengthened `apps/web/test/import-library-ui.test.ts` (14 tests) and verified 6/6 manual mutants killed (reroll no-op, inset rect `(0,0)`, ignored upload error, enabled cancel during upload, ignored regions grouping, reimport opening library).
+  6. Changed country catalog list to `<ul>`/`<li>` wrapping the `<button>` (removed `role="listitem"` from buttons).
+  7. Retrying a failed upload reuses the already-converted package without re-running the worker; auth expiry shows the `signInHref` link.
+  8. Added `STRINGS.libStageReading` (`Leyendo el mapa`) for the library progress screen only.
+- Tests: `npm run typecheck` green; 14 affected web test files (129 tests) green; 6/6 mutants killed.
+- Next: re-check of review fixes in orchestrator thread.

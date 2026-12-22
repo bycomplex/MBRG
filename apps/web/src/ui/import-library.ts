@@ -4,11 +4,12 @@
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import type { OwnMap } from '@mbrg/protocol';
 import { isValidName } from '@mbrg/shared';
+import { signInHref } from '../core/account';
 import { distinctFactionColors } from '../core/colors';
 import { suggestImportState } from '../core/import-form-model';
 import type { ImportState } from '../core/import-curation';
 import { STAGE_PROGRESS, jobFailureItems, stageInfoOf, uploadFailureItems, type ImportErrorItem } from '../core/import-errors';
-import { refuseFile, type JobStage } from '../core/import-messages';
+import { refuseFile, type ConvertedPackage, type JobStage } from '../core/import-messages';
 import type { ImportSession } from '../core/import-session';
 import { INVENTED_COUNTS, inventedMap, type InventedCount } from '../core/invented-map';
 import {
@@ -48,6 +49,7 @@ export interface LibraryAdvancedHandoff {
 export interface ImportLibraryDeps {
   readonly session: ImportSession;
   readonly net: PlayNet;
+  readonly authBase?: string;
   readonly loadBytes?: (url: string) => Promise<Uint8Array | null>;
   readonly randomSeed?: () => number;
   readonly ownFileSlot?: HTMLElement;
@@ -417,10 +419,32 @@ function formatEntryMeta(entry: LibraryIndexEntry): string {
   return fillTemplate(STRINGS.libZonesCount, { count: entry.zones });
 }
 
-export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps): void {
+function isUncertainUploadOutcome(outcome: string): boolean {
+  return (
+    outcome === 'network' ||
+    outcome === 'retry' ||
+    outcome === 'unavailable' ||
+    outcome === 'validator-timeout' ||
+    outcome === 'fatal'
+  );
+}
+
+function isAuthUploadOutcome(outcome: string): boolean {
+  return outcome === 'unauthorized' || outcome === 'forbidden' || outcome === 'sign-in-disabled';
+}
+
+function libStageLabel(stage: JobStage): string {
+  return stage === 'reading' ? STRINGS.libStageReading : stageInfoOf(stage).label;
+}
+
+export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps): () => void {
   const loadBytes = deps.loadBytes ?? ((url: string) => loadLibraryBytes(url));
   const nextSeed = deps.randomSeed ?? (() => randomSeed());
 
+  let disposed = false;
+  let indexReqId = 0;
+  let countryReqId = 0;
+  let inspectReqId = 0;
   let step: 1 | 2 | 3 = 1;
   let activeTab: 'countries' | 'invented' = 'countries';
   let showingGuide = false;
@@ -457,6 +481,10 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       deps.ownFileSlot,
       STRINGS.libOwnFileBtn,
       () => {
+        if (disposed || creating) return;
+        indexReqId++;
+        countryReqId++;
+        loadingCountry = false;
         showingGuide = true;
         guideError = '';
         render();
@@ -484,6 +512,9 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     return nav;
   };
 
+  const canPaintStep1Countries = (): boolean =>
+    !disposed && !creating && step === 1 && !showingGuide && activeTab === 'countries';
+
   const fetchFeaturedThumbs = (entries: readonly LibraryIndexEntry[], canvases: Map<string, HTMLCanvasElement>): void => {
     for (const id of FEATURED_COUNTRY_IDS) {
       if (!entries.some((e) => e.id === id)) continue;
@@ -494,12 +525,13 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         drawLibraryMapPreview(canvas, cached, 'zones', 10);
         continue;
       }
+      const reqSnapshot = indexReqId;
       void loadBytes(libraryCountryUrl(id)).then((bytes) => {
         if (bytes === null) return;
         const parsed = readLibraryCountry(bytes);
         if (!parsed.ok) return;
         countryCache.set(id, parsed.value);
-        if (step === 1 && !showingGuide && activeTab === 'countries') {
+        if (canPaintStep1Countries() && reqSnapshot === indexReqId) {
           drawLibraryMapPreview(canvas, parsed.value, 'zones', 10);
         }
       });
@@ -507,32 +539,34 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   };
 
   const loadIndex = (): void => {
-    if (loadingIndex) return;
+    if (loadingIndex || disposed || creating) return;
+    const myReq = ++indexReqId;
     loadingIndex = true;
     indexError = false;
     countryErrorId = undefined;
     render();
     void loadBytes(LIBRARY_INDEX_URL).then((bytes) => {
-      loadingIndex = false;
-      if (bytes === null) {
-        indexError = true;
-        render();
-        return;
+      if (myReq === indexReqId) loadingIndex = false;
+      if (bytes !== null) {
+        const parsed = readLibraryIndex(bytes);
+        if (parsed.ok) {
+          countries = parsed.value.countries;
+          if (myReq === indexReqId && canPaintStep1Countries()) render();
+          return;
+        }
       }
-      const parsed = readLibraryIndex(bytes);
-      if (!parsed.ok) {
-        indexError = true;
-        render();
-        return;
-      }
-      countries = parsed.value.countries;
+      if (myReq !== indexReqId || !canPaintStep1Countries()) return;
+      indexError = true;
       render();
     });
   };
 
   const openCountry = (id: string): void => {
+    if (disposed || creating) return;
     const cached = countryCache.get(id);
     if (cached !== undefined) {
+      countryReqId++;
+      loadingCountry = false;
       selectedMap = cached;
       selectedSource = 'country';
       mapName = cached.name;
@@ -543,28 +577,28 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       return;
     }
     if (loadingCountry) return;
+    const myReq = ++countryReqId;
     loadingCountry = true;
     countryErrorId = undefined;
     render();
     void loadBytes(libraryCountryUrl(id)).then((bytes) => {
-      loadingCountry = false;
-      if (bytes === null) {
-        countryErrorId = id;
-        render();
-        return;
+      if (myReq === countryReqId) loadingCountry = false;
+      if (bytes !== null) {
+        const parsed = readLibraryCountry(bytes);
+        if (parsed.ok) {
+          countryCache.set(id, parsed.value);
+          if (myReq !== countryReqId || !canPaintStep1Countries()) return;
+          selectedMap = parsed.value;
+          selectedSource = 'country';
+          mapName = parsed.value.name;
+          grouping = parsed.value.regions.length > 0 ? 'regions' : 'zones';
+          step = 2;
+          render();
+          return;
+        }
       }
-      const parsed = readLibraryCountry(bytes);
-      if (!parsed.ok) {
-        countryErrorId = id;
-        render();
-        return;
-      }
-      countryCache.set(id, parsed.value);
-      selectedMap = parsed.value;
-      selectedSource = 'country';
-      mapName = parsed.value.name;
-      grouping = parsed.value.regions.length > 0 ? 'regions' : 'zones';
-      step = 2;
+      if (myReq !== countryReqId || !canPaintStep1Countries()) return;
+      countryErrorId = id;
       render();
     });
   };
@@ -590,7 +624,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       const li = h('li', 'is-wait', ul);
       const dot = h('span', 'conv-stage-dot', li);
       dot.textContent = STRINGS.convDotWait;
-      h('span', '', li).textContent = info.label;
+      h('span', '', li).textContent = libStageLabel(info.stage);
       rows.set(info.stage, { li, dot });
     }
 
@@ -600,7 +634,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     const update = (stage: JobStage): void => {
       const info = stageInfoOf(stage);
       const activeIdx = STAGE_PROGRESS.findIndex((s) => s.stage === stage);
-      stageText.textContent = info.label;
+      stageText.textContent = libStageLabel(stage);
       pctText.textContent = `${info.pct} %`;
       track.setAttribute('aria-valuenow', String(info.pct));
       fill.style.width = `${info.pct}%`;
@@ -636,7 +670,12 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     return { update, setUploading, cancelBtn };
   };
 
-  const renderErrors = (headingText: string, items: readonly ImportErrorItem[], retry?: () => void): void => {
+  const renderErrors = (
+    headingText: string,
+    items: readonly ImportErrorItem[],
+    options?: { retry?: () => void; uncertain?: boolean; signIn?: boolean },
+  ): void => {
+    if (disposed) return;
     parent.replaceChildren();
     setOwnFileButton(false);
     renderStepper(2);
@@ -649,19 +688,64 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       h('strong', '', li).textContent = item.title;
       h('span', '', li).textContent = item.detail;
     }
-    h('p', 'import-field-hint', card).textContent = STRINGS.convErrNoQuotaNote;
+    const note = h('p', 'import-field-hint', card);
+    note.textContent = options?.uncertain === true ? STRINGS.convUploadUncertainNote : STRINGS.convErrNoQuotaNote;
     const actions = h('div', 'conv-card-actions', card);
-    button(actions, STRINGS.libBackReviewBtn, () => {
-      step = 2;
-      render();
-    }, retry === undefined ? 'hud-btn primary' : 'hud-btn');
-    if (retry !== undefined) {
-      button(actions, STRINGS.createRetry, retry, 'hud-btn primary');
+    if (options?.uncertain === true) {
+      const mapsLink = h('a', 'hud-btn', actions) as HTMLAnchorElement;
+      mapsLink.setAttribute('href', '?maps=1');
+      mapsLink.textContent = STRINGS.importBackMaps;
+    }
+    button(
+      actions,
+      STRINGS.libBackReviewBtn,
+      () => {
+        step = 2;
+        render();
+      },
+      options?.retry === undefined && options?.signIn !== true ? 'hud-btn primary' : 'hud-btn',
+    );
+    if (options?.signIn === true) {
+      const back = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '?import=1';
+      const link = h('a', 'hud-btn primary', actions) as HTMLAnchorElement;
+      link.setAttribute('href', signInHref(deps.authBase ?? '', back));
+      link.textContent = STRINGS.accountSignIn;
+    } else if (options?.retry !== undefined) {
+      button(actions, STRINGS.createRetry, options.retry, 'hud-btn primary');
     }
   };
 
+  const uploadPackage = (pkg: ConvertedPackage, trimmed: string, nameErrorEl: HTMLElement): void => {
+    if (disposed || creating) return;
+    creating = true;
+    const progress = renderProgress(trimmed);
+    progress.setUploading();
+    const files = [
+      { name: 'map.json', bytes: pkg.files['map.json'] },
+      { name: 'ids.png', bytes: pkg.files['ids.png'] },
+      { name: 'presentation.json', bytes: pkg.files['presentation.json'] },
+    ];
+    void deps.net.uploadOwnMap(trimmed, files).then((uploaded) => {
+      creating = false;
+      if (disposed) return;
+      if (!uploaded.ok) {
+        const auth = isAuthUploadOutcome(uploaded.outcome);
+        renderErrors(STRINGS.convUploadErrTitle, uploadFailureItems(uploaded.outcome, uploaded.items, uploaded.retryAfter), {
+          uncertain: isUncertainUploadOutcome(uploaded.outcome),
+          signIn: auth,
+          retry: auth ? undefined : () => uploadPackage(pkg, trimmed, nameErrorEl),
+        });
+        return;
+      }
+      savedMap = uploaded.value;
+      savedStats = { territories: pkg.territories, factions: pkg.factions };
+      step = 3;
+      render();
+    });
+  };
+
   const startCreate = (nameErrorEl: HTMLElement): void => {
-    if (creating || selectedMap === undefined) return;
+    if (disposed || creating || selectedMap === undefined) return;
     const trimmed = mapName.trim();
     if (!isValidName(trimmed) || trimmed.length > 60) {
       nameErrorEl.textContent = STRINGS.importErrBadName;
@@ -670,6 +754,9 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     }
     nameErrorEl.hidden = true;
     creating = true;
+    indexReqId++;
+    countryReqId++;
+    loadingCountry = false;
 
     const chosenMap = selectedMap;
     const chosenGrouping: 'zones' | 'regions' =
@@ -689,10 +776,10 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     const request = libraryRequest(chosenMap, { name: trimmed, grouping: chosenGrouping });
     void deps.session
       .run(request, (stage) => {
-        if (!cancelled) progress.update(stage);
+        if (!cancelled && !disposed) progress.update(stage);
       })
       .then((res) => {
-        if (cancelled) return;
+        if (cancelled || disposed) return;
         if (!res.ok) {
           creating = false;
           if (res.problem === 'cancelled') {
@@ -700,36 +787,16 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
             render();
             return;
           }
-          renderErrors(STRINGS.convErrTitle, jobFailureItems(res), () => {
-            if (!creating) startCreate(nameErrorEl);
+          renderErrors(STRINGS.convErrTitle, jobFailureItems(res), {
+            retry: () => {
+              if (!creating) startCreate(nameErrorEl);
+            },
           });
           return;
         }
         const pkg = res.package;
-        progress.setUploading();
-        const files = [
-          { name: 'map.json', bytes: pkg.files['map.json'] },
-          { name: 'ids.png', bytes: pkg.files['ids.png'] },
-          { name: 'presentation.json', bytes: pkg.files['presentation.json'] },
-        ];
-        void deps.net.uploadOwnMap(trimmed, files).then((uploaded) => {
-          creating = false;
-          if (cancelled) return;
-          if (!uploaded.ok) {
-            renderErrors(
-              STRINGS.convUploadErrTitle,
-              uploadFailureItems(uploaded.outcome, uploaded.items, uploaded.retryAfter),
-              () => {
-                if (!creating) startCreate(nameErrorEl);
-              },
-            );
-            return;
-          }
-          savedMap = uploaded.value;
-          savedStats = { territories: pkg.territories, factions: pkg.factions };
-          step = 3;
-          render();
-        });
+        creating = false;
+        uploadPackage(pkg, trimmed, nameErrorEl);
       });
   };
 
@@ -804,6 +871,11 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
     const footer = h('div', 'lib-panel-footer', panel);
     button(footer, STRINGS.libGuideBackBtn, () => {
+      inspectReqId++;
+      if (guideOpening) {
+        guideOpening = false;
+        deps.session.cancel();
+      }
       showingGuide = false;
       guideError = '';
       render();
@@ -812,23 +884,31 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       footer,
       guideOpening ? STRINGS.libGuideOpening : STRINGS.libGuideOpenBtn,
       () => {
-        if (guideOpening) return;
+        if (disposed || guideOpening) return;
         if (guideFile === undefined) {
+          disposed = true;
           deps.onOpenAdvanced();
           return;
         }
+        const myInspect = ++inspectReqId;
         guideOpening = true;
         openBtn.disabled = true;
         openBtn.textContent = STRINGS.libGuideOpening;
         const picked = guideFile;
         void deps.session.run({ job: 'inspect', file: picked, name: picked.name }).then((res) => {
+          if (disposed || !showingGuide || myInspect !== inspectReqId) return;
           guideOpening = false;
           if (!res.ok) {
+            if (res.problem === 'cancelled') {
+              renderGuide();
+              return;
+            }
             guideError = STRINGS.importErrInspect;
             renderGuide();
             return;
           }
           const suggested = suggestImportState(picked.name, res.summary);
+          disposed = true;
           deps.onOpenAdvanced({ file: picked, summary: res.summary, state: suggested });
         });
       },
@@ -837,7 +917,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     openBtn.disabled = guideOpening;
   };
 
-  const renderStep1 = (): void => {
+  const renderStep1 = (focusTarget?: string): void => {
+    if (disposed) return;
     parent.replaceChildren();
     setOwnFileButton(true);
     renderStepper(1);
@@ -847,10 +928,12 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', STRINGS.libTabsLabel);
 
-    const switchTab = (next: 'countries' | 'invented'): void => {
+    const switchTab = (next: 'countries' | 'invented', refocus = false): void => {
       if (activeTab === next) return;
+      countryReqId++;
+      loadingCountry = false;
       activeTab = next;
-      renderStep1();
+      renderStep1(refocus ? `tab-${next}` : undefined);
     };
 
     const tabCountries = button(tabs, STRINGS.libTabCountries, () => switchTab('countries'), 'lib-tab');
@@ -872,13 +955,14 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         ev.preventDefault();
         const next: 'countries' | 'invented' =
           ev.key === 'Home' ? 'countries' : ev.key === 'End' ? 'invented' : activeTab === 'countries' ? 'invented' : 'countries';
-        switchTab(next);
-        const target = next === 'countries' ? tabCountries : tabInvented;
-        target.focus?.();
+        switchTab(next, true);
       }
     };
     tabCountries.addEventListener('keydown', onTabKey);
     tabInvented.addEventListener('keydown', onTabKey);
+
+    if (focusTarget === 'tab-countries') tabCountries.focus?.();
+    if (focusTarget === 'tab-invented') tabInvented.focus?.();
 
     if (activeTab === 'countries') {
       const pane = h('section', 'lib-body', panel);
@@ -935,8 +1019,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       searchInput.value = searchQuery;
 
       const featuredWrap = h('div', 'lib-card-grid', pane);
-      const listWrap = h('div', 'lib-catalog', pane);
-      listWrap.setAttribute('role', 'list');
+      const listWrap = h('ul', 'lib-catalog', pane);
       listWrap.setAttribute('aria-label', STRINGS.libCountryListLabel);
       const emptyBox = h('div', 'import-notice', pane);
       emptyBox.textContent = STRINGS.libEmptySearch;
@@ -970,8 +1053,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
           listWrap.hidden = rest.length === 0;
           emptyBox.hidden = true;
           for (const entry of rest) {
-            const row = button(listWrap, '', () => openCountry(entry.id), 'lib-catalog-row');
-            row.setAttribute('role', 'listitem');
+            const li = h('li', '', listWrap);
+            const row = button(li, '', () => openCountry(entry.id), 'lib-catalog-row');
             row.dataset.countryId = entry.id;
             h('span', 'lib-catalog-name', row).textContent = entry.name;
             h('span', 'lib-catalog-meta hud-num', row).textContent = formatEntryMeta(entry);
@@ -983,8 +1066,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
           listWrap.hidden = matches.length === 0;
           emptyBox.hidden = matches.length > 0;
           for (const entry of matches) {
-            const row = button(listWrap, '', () => openCountry(entry.id), 'lib-catalog-row');
-            row.setAttribute('role', 'listitem');
+            const li = h('li', '', listWrap);
+            const row = button(li, '', () => openCountry(entry.id), 'lib-catalog-row');
             row.dataset.countryId = entry.id;
             h('span', 'lib-catalog-name', row).textContent = entry.name;
             h('span', 'lib-catalog-meta hud-num', row).textContent = formatEntryMeta(entry);
@@ -1025,24 +1108,26 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
           if (invCount === c) return;
           invCount = c;
           invMap = inventedMap(invSeed, invCount);
-          renderStep1();
+          renderStep1(`count-${c}`);
         },
         'lib-inv-count-btn',
       );
       choice.setAttribute('aria-pressed', String(invCount === c));
       choice.dataset.count = String(c);
+      if (focusTarget === `count-${c}`) choice.focus?.();
     }
 
-    button(
+    const rerollBtn = button(
       bar,
       STRINGS.libInvReroll,
       () => {
         invSeed = nextSeed();
         invMap = inventedMap(invSeed, invCount);
-        renderStep1();
+        renderStep1('reroll');
       },
       'hud-btn',
     );
+    if (focusTarget === 'reroll') rerollBtn.focus?.();
 
     const stage = h('div', 'lib-canvas-stage lib-inv-stage', pane);
     const canvas = h('canvas', '', stage) as HTMLCanvasElement;
@@ -1071,6 +1156,9 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       actions,
       STRINGS.libInvUseBtn,
       () => {
+        countryReqId++;
+        indexReqId++;
+        loadingCountry = false;
         selectedMap = invMap;
         selectedSource = 'invented';
         mapName = fillTemplate(STRINGS.libInvDefaultName, { count: invMap.zones.length });
@@ -1239,6 +1327,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   };
 
   const render = (): void => {
+    if (disposed) return;
     if (showingGuide) {
       renderGuide();
       return;
@@ -1249,4 +1338,14 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   };
 
   loadIndex();
+  return (): void => {
+    disposed = true;
+    indexReqId++;
+    countryReqId++;
+    inspectReqId++;
+    if (guideOpening) {
+      guideOpening = false;
+      deps.session.cancel();
+    }
+  };
 }

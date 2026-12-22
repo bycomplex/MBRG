@@ -595,6 +595,7 @@ export const STRINGS = {
   convErrTitle: 'No se ha podido convertir el mapa',
   convUploadErrTitle: 'No se ha podido guardar el mapa',
   convErrNoQuotaNote: 'No se ha guardado nada y no cuenta en tu límite diario.',
+  convUploadUncertainNote: 'No sabemos si el mapa se ha guardado. Míralo en Mis mapas antes de reintentar.',
   // Plain-Spanish error titles and details (FR-962: plain explanation & fix first, technical detail at the end).
   impErrTitleCoords: 'El archivo usa metros en lugar de grados',
   impErrDetailCoords: 'Este mapa no usa coordenadas de longitud y latitud. Ábrelo en tu programa de mapas y guárdalo con coordenadas geográficas normales antes de volver a subirlo. (Detalle técnico: se necesita WGS84 / EPSG:4326.)',
@@ -763,6 +764,7 @@ export const STRINGS = {
   libBackReviewBtn: 'Volver a revisar',
   libCancelBtn: 'Cancelar',
   libProgressHeading: 'Creando «{name}»',
+  libStageReading: 'Leyendo el mapa',
   libUploadingLabel: 'Guardando en Mis mapas…',
   libSavedHeading: 'Mapa guardado',
   libSavedThumbLabel: 'Miniatura del mapa guardado',
