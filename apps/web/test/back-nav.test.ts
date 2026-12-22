@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   START_HREF,
   TRAIL_KEY,
+  dropTrailScreen,
   isSafeRelativeHref,
   normalizeTrailHref,
   recordScreen,
@@ -118,5 +119,19 @@ describe('back-nav per-tab sessionStorage trail', () => {
     recordScreen(direct, '/?import=1');
     replaceTrailScreen(direct, screenKeyOf('/?import=1'), '/?maps=1');
     expect(recordScreen(direct, '/?maps=1')).toBe(START_HREF);
+  });
+
+  it('dropTrailScreen drops finished library import before navigating to create', () => {
+    const s = memoryStorage();
+    resetTrail(s, '/?start=1');
+    recordScreen(s, '/?maps=1');
+    recordScreen(s, '/?import=1');
+    dropTrailScreen(s, screenKeyOf('/?import=1'));
+    expect(recordScreen(s, '/?create=1&map=u-1')).toBe('/?maps=1');
+
+    const direct = memoryStorage();
+    recordScreen(direct, '/?import=1');
+    dropTrailScreen(direct, screenKeyOf('/?import=1'));
+    expect(recordScreen(direct, '/?create=1&map=u-1')).toBe(START_HREF);
   });
 });

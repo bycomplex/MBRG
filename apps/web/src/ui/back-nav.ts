@@ -1,6 +1,6 @@
 // Browser helper for plain "Volver" links on non-live screens.
 // Uses per-tab sessionStorage trail only (zero history API) so anti-spoiler and live-scans stay untouched.
-import { START_HREF, normalizeTrailHref, recordScreen, replaceTrailScreen, resetTrail, screenKeyOf } from '../core/back-nav';
+import { START_HREF, dropTrailScreen, normalizeTrailHref, recordScreen, replaceTrailScreen, resetTrail, screenKeyOf } from '../core/back-nav';
 import type { TrailStorage } from '../core/back-nav';
 import { STRINGS } from '../core/strings';
 
@@ -38,6 +38,13 @@ export function leaveImportForMaps(): void {
   const next = normalizeTrailHref(window.location.pathname, '?maps=1');
   if (next === undefined) return;
   replaceTrailScreen(safeSessionStorage(), screenKeyOf(href), next);
+}
+
+/** Drops the current import entry before leaving to a create link so Volver skips the finished import. */
+export function dropCurrentScreenFromTrail(): void {
+  const href = currentHref();
+  if (href === undefined) return;
+  dropTrailScreen(safeSessionStorage(), screenKeyOf(href));
 }
 
 /**

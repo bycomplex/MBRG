@@ -155,3 +155,13 @@ export function replaceTrailScreen(
   const next = existingIndex >= 0 ? [...without.slice(0, existingIndex), safe] : [...without, safe];
   writeTrail(storage, next.slice(-MAX_TRAIL));
 }
+
+/**
+ * Drops a screen entry (e.g. a finished import before navigating to `?create=1&map=...`),
+ * so pressing "Volver" on the destination goes to the screen before the import.
+ */
+export function dropTrailScreen(storage: TrailStorage | undefined, screenKey: string): void {
+  const trail = readTrail(storage);
+  const without = trail.filter((entry) => screenKeyOf(entry) !== screenKey);
+  if (without.length !== trail.length) writeTrail(storage, without);
+}
