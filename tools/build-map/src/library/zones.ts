@@ -193,14 +193,10 @@ export interface ZoneCluster {
   area: number;
 }
 
-function zoneGap(a: readonly RawPolygon[], b: readonly RawPolygon[]): number {
+function boxesGap(a: readonly Bbox[], b: readonly Bbox[]): number {
   let best = Infinity;
-  for (const pa of a) {
-    const ba = polygonBbox(pa);
-    if (ba === null) continue;
-    for (const pb of b) {
-      const bb = polygonBbox(pb);
-      if (bb === null) continue;
+  for (const ba of a) {
+    for (const bb of b) {
       const gap = bboxGap(ba, bb);
       if (gap < best) best = gap;
       if (best === 0) return 0;
@@ -215,6 +211,7 @@ function zoneGap(a: readonly RawPolygon[], b: readonly RawPolygon[]): number {
  * peninsula and Borneo states stay one main map, while lone outlying islands stay as insets).
  */
 export function clusterZones(zones: readonly { polygons: readonly RawPolygon[] }[], threshold: number, merge?: { threshold: number; minSize: number }): ZoneCluster[] {
+  const boxes = zones.map((zone) => zone.polygons.map((polygon) => polygonBbox(polygon)).filter((box): box is Bbox => box !== null));
   const parent = zones.map((_, i) => i);
   const find = (i: number): number => {
     let root = i;
@@ -234,7 +231,7 @@ export function clusterZones(zones: readonly { polygons: readonly RawPolygon[] }
   for (let i = 0; i < zones.length; i++) {
     for (let j = i + 1; j < zones.length; j++) {
       if (find(i) === find(j)) continue;
-      if (zoneGap(zones[i]!.polygons, zones[j]!.polygons) <= threshold) union(i, j);
+      if (boxesGap(boxes[i]!, boxes[j]!) <= threshold) union(i, j);
     }
   }
   if (merge !== undefined) {
@@ -262,7 +259,7 @@ export function clusterZones(zones: readonly { polygons: readonly RawPolygon[] }
       let best = Infinity;
       for (const i of a) {
         for (const j of b) {
-          const gap = zoneGap(zones[i]!.polygons, zones[j]!.polygons);
+          const gap = boxesGap(boxes[i]!, boxes[j]!);
           if (gap < best) best = gap;
           if (best === 0) return 0;
         }

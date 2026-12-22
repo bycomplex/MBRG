@@ -1,0 +1,410 @@
+{
+  "v": 1,
+  "continents": [
+    {
+      "id": "europe",
+      "name": "Europa",
+      "subregions": [
+        {
+          "id": "europe-west",
+          "name": "Europa Occidental",
+          "countries": {
+            "AD": "Andorra",
+            "AT": "Austria",
+            "BE": "Bélgica",
+            "CH": "Suiza",
+            "DE": "Alemania",
+            "FR": "Francia",
+            "LI": "Liechtenstein",
+            "LU": "Luxemburgo",
+            "MC": "Mónaco",
+            "NL": "Países Bajos"
+          }
+        },
+        {
+          "id": "europe-east",
+          "name": "Europa Oriental",
+          "countries": {
+            "BG": "Bulgaria",
+            "BY": "Bielorrusia",
+            "CZ": "Chequia",
+            "HU": "Hungría",
+            "MD": "Moldavia",
+            "PL": "Polonia",
+            "RO": "Rumanía",
+            "RU": "Rusia",
+            "SK": "Eslovaquia",
+            "UA": "Ucrania"
+          }
+        },
+        {
+          "id": "europe-north",
+          "name": "Europa del Norte",
+          "countries": {
+            "AX": "Islas Aland",
+            "DK": "Dinamarca",
+            "EE": "Estonia",
+            "FI": "Finlandia",
+            "FO": "Islas Feroe",
+            "GB": "Reino Unido",
+            "GG": "Guernsey",
+            "IE": "Irlanda",
+            "IM": "Isla de Man",
+            "IS": "Islandia",
+            "JE": "Jersey",
+            "LT": "Lituania",
+            "LV": "Letonia",
+            "NO": "Noruega",
+            "SE": "Suecia"
+          }
+        },
+        {
+          "id": "europe-south",
+          "name": "Europa del Sur",
+          "countries": {
+            "AL": "Albania",
+            "BA": "Bosnia y Herzegovina",
+            "ES": "España",
+            "GI": "Gibraltar",
+            "GR": "Grecia",
+            "HR": "Croacia",
+            "IT": "Italia",
+            "ME": "Montenegro",
+            "MK": "Macedonia del Norte",
+            "MT": "Malta",
+            "PT": "Portugal",
+            "RS": "Serbia",
+            "SI": "Eslovenia",
+            "SM": "San Marino",
+            "VA": "Vaticano",
+            "XK": "Kosovo"
+          }
+        }
+      ],
+      "countryZoneFilters": {
+        "RU": {
+          "regions": [
+            "Northwestern",
+            "Central",
+            "Volga"
+          ]
+        }
+      }
+    },
+    {
+      "id": "africa",
+      "name": "África",
+      "subregions": [
+        {
+          "id": "africa-north",
+          "name": "África del Norte",
+          "countries": {
+            "DZ": "Argelia",
+            "EG": "Egipto",
+            "EH": "Sahara Occidental",
+            "LY": "Libia",
+            "MA": "Marruecos",
+            "SD": "Sudán",
+            "TN": "Túnez"
+          }
+        },
+        {
+          "id": "africa-west",
+          "name": "África Occidental",
+          "countries": {
+            "BF": "Burkina Faso",
+            "BJ": "Benín",
+            "CI": "Côte d’Ivoire",
+            "CV": "Cabo Verde",
+            "GH": "Ghana",
+            "GM": "Gambia",
+            "GN": "Guinea",
+            "GW": "Guinea-Bisáu",
+            "LR": "Liberia",
+            "ML": "Mali",
+            "MR": "Mauritania",
+            "NE": "Níger",
+            "NG": "Nigeria",
+            "SH": "Santa Elena",
+            "SL": "Sierra Leona",
+            "SN": "Senegal",
+            "TG": "Togo"
+          }
+        },
+        {
+          "id": "africa-central",
+          "name": "África Central",
+          "countries": {
+            "AO": "Angola",
+            "CD": "República Democrática del Congo",
+            "CF": "República Centroafricana",
+            "CG": "Congo",
+            "CM": "Camerún",
+            "GA": "Gabón",
+            "GQ": "Guinea Ecuatorial",
+            "ST": "Santo Tomé y Príncipe",
+            "TD": "Chad"
+          }
+        },
+        {
+          "id": "africa-east",
+          "name": "África Oriental",
+          "countries": {
+            "BI": "Burundi",
+            "DJ": "Yibuti",
+            "ER": "Eritrea",
+            "ET": "Etiopía",
+            "IO": "Territorio Británico del Océano Índico",
+            "KE": "Kenia",
+            "KM": "Comoras",
+            "MG": "Madagascar",
+            "MU": "Mauricio",
+            "MW": "Malaui",
+            "MZ": "Mozambique",
+            "RW": "Ruanda",
+            "SC": "Seychelles",
+            "SO": "Somalia",
+            "SS": "Sudán del Sur",
+            "TF": "Territorios Australes Franceses",
+            "TZ": "Tanzania",
+            "UG": "Uganda",
+            "ZM": "Zambia",
+            "ZW": "Zimbabue"
+          }
+        },
+        {
+          "id": "africa-south",
+          "name": "África del Sur",
+          "countries": {
+            "BW": "Botsuana",
+            "LS": "Lesoto",
+            "NA": "Namibia",
+            "SZ": "Esuatini",
+            "ZA": "Sudáfrica"
+          }
+        }
+      ]
+    },
+    {
+      "id": "asia",
+      "name": "Asia",
+      "subregions": [
+        {
+          "id": "asia-west",
+          "name": "Asia Occidental",
+          "countries": {
+            "AE": "Emiratos Árabes Unidos",
+            "AM": "Armenia",
+            "AZ": "Azerbaiyán",
+            "BH": "Baréin",
+            "CY": "Chipre",
+            "GE": "Georgia",
+            "IL": "Israel",
+            "IQ": "Irak",
+            "JO": "Jordania",
+            "KW": "Kuwait",
+            "LB": "Líbano",
+            "OM": "Omán",
+            "PS": "Palestina",
+            "QA": "Catar",
+            "SA": "Arabia Saudí",
+            "SY": "Siria",
+            "TR": "Turquía",
+            "YE": "Yemen"
+          }
+        },
+        {
+          "id": "asia-central",
+          "name": "Asia Central",
+          "countries": {
+            "KG": "Kirguistán",
+            "KZ": "Kazajistán",
+            "TJ": "Tayikistán",
+            "TM": "Turkmenistán",
+            "UZ": "Uzbekistán"
+          }
+        },
+        {
+          "id": "asia-south",
+          "name": "Asia del Sur",
+          "countries": {
+            "AF": "Afganistán",
+            "BD": "Bangladés",
+            "BT": "Bután",
+            "IN": "India",
+            "IR": "Irán",
+            "LK": "Sri Lanka",
+            "MV": "Maldivas",
+            "NP": "Nepal",
+            "PK": "Pakistán"
+          }
+        },
+        {
+          "id": "asia-east",
+          "name": "Asia Oriental",
+          "countries": {
+            "CN": "China",
+            "HK": "RAE de Hong Kong (China)",
+            "JP": "Japón",
+            "KP": "Corea del Norte",
+            "KR": "Corea del Sur",
+            "MN": "Mongolia",
+            "MO": "Macao",
+            "TW": "Taiwán"
+          }
+        },
+        {
+          "id": "asia-south-east",
+          "name": "Asia Sudoriental",
+          "countries": {
+            "BN": "Brunéi",
+            "ID": "Indonesia",
+            "KH": "Camboya",
+            "LA": "Laos",
+            "MM": "Myanmar (Birmania)",
+            "MY": "Malasia",
+            "PH": "Filipinas",
+            "SG": "Singapur",
+            "TH": "Tailandia",
+            "TL": "Timor-Leste",
+            "VN": "Vietnam"
+          }
+        }
+      ],
+      "extraCountries": {
+        "RU": "Rusia"
+      }
+    },
+    {
+      "id": "america",
+      "name": "América",
+      "subregions": [
+        {
+          "id": "america-north",
+          "name": "América del Norte",
+          "countries": {
+            "BM": "Bermudas",
+            "CA": "Canadá",
+            "GL": "Groenlandia",
+            "MX": "México",
+            "PM": "San Pedro y Miquelón",
+            "US": "Estados Unidos"
+          }
+        },
+        {
+          "id": "america-central",
+          "name": "América Central",
+          "countries": {
+            "BZ": "Belice",
+            "CR": "Costa Rica",
+            "GT": "Guatemala",
+            "HN": "Honduras",
+            "NI": "Nicaragua",
+            "PA": "Panamá",
+            "SV": "El Salvador"
+          }
+        },
+        {
+          "id": "america-caribbean",
+          "name": "Caribe",
+          "countries": {
+            "AG": "Antigua y Barbuda",
+            "AI": "Anguila",
+            "AW": "Aruba",
+            "BB": "Barbados",
+            "BS": "Bahamas",
+            "CU": "Cuba",
+            "CW": "Curazao",
+            "DM": "Dominica",
+            "DO": "República Dominicana",
+            "GD": "Granada",
+            "HT": "Haití",
+            "JM": "Jamaica",
+            "KN": "San Cristóbal y Nieves",
+            "KY": "Islas Caimán",
+            "LC": "Santa Lucía",
+            "MF": "San Martín",
+            "MS": "Montserrat",
+            "PR": "Puerto Rico",
+            "SX": "Sint Maarten",
+            "TC": "Islas Turcas y Caicos",
+            "TT": "Trinidad y Tobago",
+            "VC": "San Vicente y las Granadinas",
+            "VG": "Islas Vírgenes Británicas",
+            "VI": "Islas Vírgenes de EE. UU."
+          }
+        },
+        {
+          "id": "america-south",
+          "name": "América del Sur",
+          "countries": {
+            "AR": "Argentina",
+            "BL": "San Bartolomé",
+            "BO": "Bolivia",
+            "BR": "Brasil",
+            "CL": "Chile",
+            "CO": "Colombia",
+            "EC": "Ecuador",
+            "FK": "Islas Malvinas",
+            "GS": "Islas Georgias del Sur y Sandwich del Sur",
+            "GY": "Guyana",
+            "PE": "Perú",
+            "PY": "Paraguay",
+            "SR": "Surinam",
+            "UY": "Uruguay",
+            "VE": "Venezuela"
+          }
+        }
+      ]
+    },
+    {
+      "id": "oceania",
+      "name": "Oceanía",
+      "subregions": [
+        {
+          "id": "oceania-australia",
+          "name": "Australia y Nueva Zelanda",
+          "countries": {
+            "AU": "Australia",
+            "NF": "Isla Norfolk",
+            "NZ": "Nueva Zelanda"
+          }
+        },
+        {
+          "id": "oceania-melanesia",
+          "name": "Melanesia",
+          "countries": {
+            "FJ": "Fiyi",
+            "NC": "Nueva Caledonia",
+            "PG": "Papúa Nueva Guinea",
+            "SB": "Islas Salomón",
+            "VU": "Vanuatu"
+          }
+        },
+        {
+          "id": "oceania-pacific",
+          "name": "Islas del Pacífico",
+          "countries": {
+            "AS": "Samoa Americana",
+            "CK": "Islas Cook",
+            "FM": "Micronesia",
+            "GU": "Guam",
+            "KI": "Kiribati",
+            "MH": "Islas Marshall",
+            "MP": "Islas Marianas del Norte",
+            "NR": "Nauru",
+            "NU": "Niue",
+            "PF": "Polinesia Francesa",
+            "PN": "Islas Pitcairn",
+            "PW": "Palaos",
+            "TO": "Tonga",
+            "TV": "Tuvalu",
+            "UM": "Islas menores alejadas de EE. UU.",
+            "WF": "Wallis y Futuna",
+            "WS": "Samoa"
+          }
+        }
+      ]
+    }
+  ]
+}
