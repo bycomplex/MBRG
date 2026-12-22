@@ -442,7 +442,6 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   const nextSeed = deps.randomSeed ?? (() => randomSeed());
 
   let disposed = false;
-  let indexReqId = 0;
   let countryReqId = 0;
   let inspectReqId = 0;
   let step: 1 | 2 | 3 = 1;
@@ -482,7 +481,6 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       STRINGS.libOwnFileBtn,
       () => {
         if (disposed || creating) return;
-        indexReqId++;
         countryReqId++;
         loadingCountry = false;
         showingGuide = true;
@@ -525,13 +523,12 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         drawLibraryMapPreview(canvas, cached, 'zones', 10);
         continue;
       }
-      const reqSnapshot = indexReqId;
       void loadBytes(libraryCountryUrl(id)).then((bytes) => {
         if (bytes === null) return;
         const parsed = readLibraryCountry(bytes);
         if (!parsed.ok) return;
         countryCache.set(id, parsed.value);
-        if (canPaintStep1Countries() && reqSnapshot === indexReqId) {
+        if (canPaintStep1Countries()) {
           drawLibraryMapPreview(canvas, parsed.value, 'zones', 10);
         }
       });
@@ -540,24 +537,23 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
   const loadIndex = (): void => {
     if (loadingIndex || disposed || creating) return;
-    const myReq = ++indexReqId;
     loadingIndex = true;
     indexError = false;
     countryErrorId = undefined;
     render();
     void loadBytes(LIBRARY_INDEX_URL).then((bytes) => {
-      if (myReq === indexReqId) loadingIndex = false;
+      loadingIndex = false;
       if (bytes !== null) {
         const parsed = readLibraryIndex(bytes);
         if (parsed.ok) {
           countries = parsed.value.countries;
-          if (myReq === indexReqId && canPaintStep1Countries()) render();
+          indexError = false;
+          if (canPaintStep1Countries()) render();
           return;
         }
       }
-      if (myReq !== indexReqId || !canPaintStep1Countries()) return;
       indexError = true;
-      render();
+      if (canPaintStep1Countries()) render();
     });
   };
 
@@ -754,7 +750,6 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     }
     nameErrorEl.hidden = true;
     creating = true;
-    indexReqId++;
     countryReqId++;
     loadingCountry = false;
 
@@ -1157,7 +1152,6 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       STRINGS.libInvUseBtn,
       () => {
         countryReqId++;
-        indexReqId++;
         loadingCountry = false;
         selectedMap = invMap;
         selectedSource = 'invented';
@@ -1340,8 +1334,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   loadIndex();
   return (): void => {
     disposed = true;
-    indexReqId++;
     countryReqId++;
+    loadingCountry = false;
     inspectReqId++;
     if (guideOpening) {
       guideOpening = false;

@@ -454,6 +454,82 @@ describe('map library UI', () => {
     expect(allText(s3.parent)).toBe('ADVANCED');
   });
 
+  it('never leaves loadingIndex stuck when index finishes while away or after returning', async () => {
+    // (a) slow index -> guide -> index arrives during guide -> back to library shows countries.
+    let resolveA!: (v: Uint8Array | null) => void;
+    const a = setup({
+      loadBytes: (url) => (url === LIBRARY_INDEX_URL ? new Promise((r) => (resolveA = r)) : Promise.resolve(null)),
+    });
+    await flush();
+    findOne(a.ownFileSlot, (el) => el.textContent === STRINGS.libOwnFileBtn)!.click();
+    await flush();
+    resolveA(encodeJson(SAMPLE_INDEX));
+    await flush();
+    findOne(a.parent, (el) => el.textContent === STRINGS.libGuideBackBtn)!.click();
+    await flush();
+    expect(findAll(a.parent, (el) => el.className === 'lib-card')).toHaveLength(3);
+    expect(allText(a.parent)).not.toContain(STRINGS.libLoading);
+
+    // (b) slow index -> guide -> back -> index arrives after returning -> countries render.
+    let resolveB!: (v: Uint8Array | null) => void;
+    const b = setup({
+      loadBytes: (url) => (url === LIBRARY_INDEX_URL ? new Promise((r) => (resolveB = r)) : Promise.resolve(null)),
+    });
+    await flush();
+    findOne(b.ownFileSlot, (el) => el.textContent === STRINGS.libOwnFileBtn)!.click();
+    await flush();
+    findOne(b.parent, (el) => el.textContent === STRINGS.libGuideBackBtn)!.click();
+    await flush();
+    resolveB(encodeJson(SAMPLE_INDEX));
+    await flush();
+    expect(findAll(b.parent, (el) => el.className === 'lib-card')).toHaveLength(3);
+    expect(allText(b.parent)).not.toContain(STRINGS.libLoading);
+
+    // (c) slow index -> invented -> create -> saved -> "Importar otro mapa" shows countries.
+    let resolveC!: (v: Uint8Array | null) => void;
+    const c = setup({
+      loadBytes: (url) => (url === LIBRARY_INDEX_URL ? new Promise((r) => (resolveC = r)) : Promise.resolve(null)),
+    });
+    await flush();
+    findOne(c.parent, (el) => el.id === 'lib-tab-invented')!.click();
+    await flush();
+    findOne(c.parent, (el) => el.textContent === STRINGS.libInvUseBtn)!.click();
+    await flush();
+    findOne(c.parent, (el) => el.textContent === STRINGS.libCreateBtn)!.click();
+    await flush(10);
+    resolveC(encodeJson(SAMPLE_INDEX));
+    await flush();
+    findOne(c.parent, (el) => el.textContent === STRINGS.libImportAnotherBtn)!.click();
+    await flush();
+    findOne(c.parent, (el) => el.id === 'lib-tab-countries')!.click();
+    await flush();
+    expect(findAll(c.parent, (el) => el.className === 'lib-card')).toHaveLength(3);
+    expect(allText(c.parent)).not.toContain(STRINGS.libLoading);
+
+    // (d) index fails while outside Countries tab -> returning shows error + working Retry.
+    let attempts = 0;
+    let resolveD!: (v: Uint8Array | null) => void;
+    const d = setup({
+      loadBytes: (url) => {
+        if (url !== LIBRARY_INDEX_URL) return Promise.resolve(null);
+        attempts++;
+        if (attempts === 1) return new Promise((r) => (resolveD = r));
+        return Promise.resolve(encodeJson(SAMPLE_INDEX));
+      },
+    });
+    await flush();
+    findOne(d.parent, (el) => el.id === 'lib-tab-invented')!.click();
+    await flush();
+    resolveD(null);
+    await flush();
+    findOne(d.parent, (el) => el.id === 'lib-tab-countries')!.click();
+    await flush();
+    expect(allText(d.parent)).toContain(STRINGS.libLoadError);
+    findOne(d.parent, (el) => el.textContent === STRINGS.createRetry)!.click();
+    await flush();
+    expect(findAll(d.parent, (el) => el.className === 'lib-card')).toHaveLength(3);
+  });
+
   it('shows regions grouping, sends regions in convert request, and warns about excluded zones', async () => {
     const { parent, runCalls } = setup();
     await flush();
