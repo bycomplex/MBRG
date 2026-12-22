@@ -11,7 +11,7 @@ import {
 } from '../src/ui/import-library';
 import importMainSource from '../src/ui/import-main.ts?raw';
 import type { PlayNet } from '../src/ui/live-net';
-import { randomSeed } from '../src/ui/web-crypto';
+import { randomUint32 } from '../src/ui/web-crypto';
 
 // Minimal in-memory DOM shim for testing mountImportLibrary in Node without jsdom.
 type Listener = (ev: Record<string, unknown>) => void;
@@ -338,7 +338,7 @@ describe('map library UI', () => {
       net,
       authBase: 'https://example.test',
       loadBytes,
-      randomSeed: () => seeds[seedIdx++ % seeds.length]!,
+      randomUint32: () => seeds[seedIdx++ % seeds.length]!,
       ownFileSlot: ownFileSlot as unknown as HTMLElement,
       onOpenAdvanced,
     });
@@ -782,7 +782,7 @@ describe('map library UI', () => {
   });
 
   it('derives an unsigned 32-bit seed from crypto.getRandomValues', () => {
-    const seed = randomSeed({
+    const seed = randomUint32({
       getRandomValues: (arr) => {
         arr[0] = 0xff;
         arr[1] = 0x00;

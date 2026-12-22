@@ -28,7 +28,7 @@ import {
 import { STRINGS, fillTemplate } from '../core/strings';
 import { loadLibraryBytes, type PlayNet } from './live-net';
 import { button, h } from './play-dom';
-import { randomSeed } from './web-crypto';
+import { randomUint32 } from './web-crypto';
 
 export const FEATURED_COUNTRY_IDS: readonly string[] = ['ES', 'IT', 'MX'];
 
@@ -51,7 +51,7 @@ export interface ImportLibraryDeps {
   readonly net: PlayNet;
   readonly authBase?: string;
   readonly loadBytes?: (url: string) => Promise<Uint8Array | null>;
-  readonly randomSeed?: () => number;
+  readonly randomUint32?: () => number;
   readonly ownFileSlot?: HTMLElement;
   readonly onOpenAdvanced: (handoff?: LibraryAdvancedHandoff) => void;
 }
@@ -453,7 +453,7 @@ function libStageLabel(stage: JobStage): string {
 
 export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps): () => void {
   const loadBytes = deps.loadBytes ?? ((url: string) => loadLibraryBytes(url));
-  const nextSeed = deps.randomSeed ?? (() => randomSeed());
+  const nextSeed = deps.randomUint32 ?? (() => randomUint32());
 
   let disposed = false;
   let countryReqId = 0;

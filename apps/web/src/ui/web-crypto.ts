@@ -36,8 +36,8 @@ export function requestId(platform: RandomPlatform | undefined = globalThis.cryp
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** A 32-bit unsigned seed from the platform random source (used for invented maps). */
-export function randomSeed(platform: RandomPlatform | undefined = globalThis.crypto): number {
+/** A 32-bit unsigned integer from the platform random source (used for invented maps). */
+export function randomUint32(platform: RandomPlatform | undefined = globalThis.crypto): number {
   if (typeof platform?.getRandomValues !== 'function') throw new Error('no random source');
   const bytes = platform.getRandomValues(new Uint8Array(new ArrayBuffer(4)));
   return ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0;
