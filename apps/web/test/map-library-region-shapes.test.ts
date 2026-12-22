@@ -319,26 +319,37 @@ describe('spec 052 region map shapes', () => {
   );
 
   it(
-    'keeps the live single-country maps (RU, US, FJ, NZ) compact and visible',
+    'gives single-country island and rotated maps (RU, US, FJ, NZ) sea, grey neighbours and no bridges, compact and visible',
     async () => {
     const index = readLibraryIndex(readLibrary('index.json'));
     if (!index.ok) throw new Error(index.error);
-    // Kiribati (KI) has a single source zone, so it is not in the single-country library; it is checked in Islas del Pacífico above.
+    // Kiribati (KI) has a single source zone, so it is not in the single-country library; it is checked in Oceania above.
     expect(index.value.countries.some((c) => c.id === 'KI')).toBe(false);
     for (const id of ['RU', 'US', 'FJ', 'NZ']) {
       const parsed = readLibraryCountry(readLibrary(`countries/${id}.json`));
       expect(parsed.ok, id).toBe(true);
       if (!parsed.ok) continue;
       const map = parsed.value;
-      const request = libraryRequest(map, { name: id, grouping: 'zones' });
+      expect(map.seas?.length ?? 0, id).toBeGreaterThan(0);
+      expect(map.rotation, id).toBeDefined();
+      const request = libraryRequest(map, { name: id, grouping: 'zones', context: blobOf(contextBytes) });
+      expect(request.contextRotation, `${id} rotation in request`).toBe(map.rotation);
       const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
       if (!curation.ok) throw new Error(`${id}: ${JSON.stringify(curation.errors)}`);
+      expect(curation.value.context).toStrictEqual(['context.geojson']);
       const source = new TextEncoder().encode(await request.file.text());
-      const outcome = convertMap({ curation: curation.value, primary: { file: curation.value.primary, bytes: source }, context: [] });
+      const outcome = convertMap({
+        curation: curation.value,
+        primary: { file: curation.value.primary, bytes: source },
+        context: [{ file: 'context.geojson', bytes: rotateContextBytes(contextBytes, request.contextRotation ?? 0) }],
+      });
       expect(outcome.ok, id).toBe(true);
       if (!outcome.ok) continue;
+      expect(outcome.details.bridges.length, `${id} bridges`).toBe(0);
       const playable = map.zones.filter((z) => !map.exclude.includes(z.key));
-      expect(outcome.map.territories.length, id).toBe(playable.length);
+      expect(outcome.map.territories.filter((t) => 'owner' in t).length, id).toBe(playable.length);
+      expect(outcome.presentation.factions.length, id).toBe(playable.length);
+      expect(outcome.map.territories.length, id).toBeGreaterThan(playable.length);
       const present = new Set<number>();
       for (const value of outcome.pixels) if (value !== 0) present.add(value);
       for (const territory of outcome.map.territories) expect(present.has(territory.id), `${id}:${territory.id}`).toBe(true);
@@ -355,6 +366,6 @@ describe('spec 052 region map shapes', () => {
     expect(ru.value.zones.some((z) => z.name === 'Chukotka')).toBe(true);
     expect(ru.value.zones.some((z) => z.name === 'Moscú (región)')).toBe(true);
     },
-    120_000,
+    180_000,
   );
 });

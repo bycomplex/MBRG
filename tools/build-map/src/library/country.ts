@@ -85,6 +85,10 @@ export interface CountryReport {
   bytes: number;
   params: Params;
   attempts: number;
+  /** Automatic sea seeds stored in the file (absent/0 when the map has no sea). */
+  seas?: number;
+  /** Why this coastal country fell back to the old map without sea and grey neighbours. */
+  fallback?: string;
   error?: string;
 }
 
@@ -797,8 +801,31 @@ function errorKinds(errors: readonly ImportError[]): string[] {
  * minimum piece size, and excludes zones that still do not fit.
  */
 export function buildCountry(input: BuildCountryInput, options: BuildCountryOptions = {}): CountryOutcome {
+  if (options.context === undefined) return buildCountryCore(input, options, false);
+  const primary = buildCountryCore(input, options, true);
+  const unsafe = !primary.ok
+    ? primary.report.error ?? 'failed'
+    : primary.report.seas === undefined || primary.report.seas === 0
+      ? 'no-sea'
+      : primary.report.excluded.length > 0
+        ? `excluded:${primary.report.excluded.map((e) => e.key).join(',')}`
+        : undefined;
+  if (unsafe === undefined) return primary;
+  // A country whose sea/context conversion failed, lost a zone or needed a bridge keeps the old land-only map,
+  // with its old shapes and zones, and is listed in the report as a fallback (unsafe) map.
+  if (primary.ok && unsafe === 'no-sea') {
+    // A coastless country has no water to seed; its old map is the right result and it is not an unsafe fallback.
+    return buildCountryCore(input, { ...options, context: undefined }, false);
+  }
+  const fallback = buildCountryCore(input, { ...options, context: undefined }, false);
+  if (fallback.ok) return { ...fallback, report: { ...fallback.report, fallback: unsafe } };
+  return { ...primary, report: { ...primary.report, fallback: unsafe } };
+}
+
+function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions, useContext: boolean): CountryOutcome {
   const id = input.id;
   const name = input.name;
+  const sourceContext = useContext ? options.context : undefined;
   const baseParams: Params = {
     ...LIBRARY_DEFAULTS,
     ...(options.side === undefined ? {} : { side: options.side }),
@@ -810,7 +837,7 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
   const rotatedInput = rotateZonesWithShift([...input.zones]);
   const rawZones = rotatedInput.zones;
   const rotation = rotatedInput.shift;
-  const context = options.context === undefined ? undefined : rotateLibraryContext(options.context, rotation);
+  const context = sourceContext === undefined ? undefined : rotateLibraryContext(sourceContext, rotation);
   let droppedPieces: ZoneDroppedPieces[] = [];
   const reportBase = (extra: Partial<CountryReport>): CountryReport => ({
     id,
@@ -955,6 +982,7 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
       context: prepared.value.contextInput,
     });
     if (outcome.ok) {
+      if (context !== undefined && outcome.details.bridges.length > 0) return fail(`bridges:${outcome.details.bridges.length}`, [], attempt);
       const playable = zones.filter((z) => !excluded.has(z.key));
       if (playable.length < 2) return fail('too-few-zones-left', [], attempt);
       const rawRegions = validRegions(playable);
@@ -1005,7 +1033,7 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
         insets,
         ...(seas.length === 0 ? {} : { seas }),
         exclude: excludedList(zones, excluded),
-        ...(rotation === 0 ? {} : { rotation }),
+        ...(seas.length === 0 || rotation === 0 ? {} : { rotation }),
       };
       const bytes = new TextEncoder().encode(JSON.stringify(stored));
       const report: CountryReport = {
@@ -1021,6 +1049,7 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
         bytes: bytes.length,
         params,
         attempts: attempt,
+        ...(seas.length === 0 ? {} : { seas: seas.length }),
       };
       return { ok: true, file: stored, bytes, report };
     }

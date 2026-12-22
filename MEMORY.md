@@ -4,7 +4,7 @@ Durable decisions, limits and lessons (tasks: `specs/<id>/PROGRESS.md`; live: `d
 ## State
 Specs 001–049 archived; 050 merged (#126). PRs target `main`.
 Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api` + bot, 5 maps, IP allowlist): `docs/deployment.md`.
-Spec 052: M1–M3 merged (#136, deployed); library (Countries+Invented) #137; region maps on `feat/052-region-maps`; next automatic sea zones + grey neighbour land, then Municipalities+Historical, then M4.
+Spec 052: M1-M3 merged (#136); library #137; region maps + coastal single-country sea on `feat/052-region-maps` (4 commits); next review/merge, flag on country maps, Municipalities+Historical, M4.
 Next: viewer V3, painted-image importer, finished-match replay (`docs/board.md`).
 
 ## Game
@@ -24,7 +24,7 @@ Spectator battle royale on EU4/RISK maps: rounds kill a random faction, a random
 - Accounts (048): Discord OAuth2 PKCE, `mbrg_session` digest cookie (`MBRG_DISCORD_*`+`MBRG_VIEWER_ORIGIN`); web player `discord:<id>`; same-origin.
 - Avatars/Profile (049): live avatar hash enrichment (not in `events`); `GET /account/profile` own-session finished matches.
 - Private maps (052): schema v8 + `.pre-v8` copy (7-day delete); child-process validator; quota on success only; off = same bytes; matches bind a version, link-only, edits pend while running.
-- Map library (052): 200 Natural Earth admin-1 files in `apps/web/public/library`; inset `scale` optional in (0,1] (absent byte-identical); margin stays 0.02, insets shrink only as needed in their real direction; `region-groups.json` (5 continents, 21 subregions; countries mode merges provinces into one zone/faction and lists far parts left out; provinces mode subregions only; continent files reuse subregion files).
+- Map library (052): 200 countries + 25 regions in `apps/web/public/library`; shared `context.geojson` grey neighbours, automatic sea + tiling (`targetTiles=round(1.5*land)`), no bridges; 160 coastal countries sea, 38 landlocked old, AZ/MW fallback; `contextRotation`; readability 40 px; player names/aliases, `excludeCountries` TF/IO/SH, `zoneOverrides.crimea` pending; 25 PNG thumbs (480x300 <=10 KB).
 - Flags (050): optional atlas in `presentation.json` (64x42, <=2 MiB, SHA-256); Option 3 frame + swatch fallback; `map.json`/`ids.png` unchanged.
 - Labels/captures (032–042): in-land tiers, dashed `<=1.2%` islands; captures: faction names, white-outlined annexed `>=3%` + `<absorber> anexa <annexed>`.
 

@@ -691,6 +691,9 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
     if (line.report.insets > 0) {
       out.push(`insets: ${line.report.id} ${line.report.name}: ${line.report.insets}`);
     }
+    if (line.report.fallback !== undefined) {
+      out.push(`fallback: ${line.report.id} ${line.report.name}: ${line.report.fallback}`);
+    }
   }
   out.push('per country:');
   for (const line of okLines) {

@@ -22,6 +22,12 @@ import { inflateStream } from '../src/ui/load';
 
 const LIBRARY = new URL('../public/library/', import.meta.url);
 const readLibrary = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(name, LIBRARY)));
+const contextBlob = (): Blob => {
+  const bytes = readLibrary('context.geojson');
+  const copy = new ArrayBuffer(bytes.length);
+  new Uint8Array(copy).set(bytes);
+  return new Blob([copy]);
+};
 
 async function convertToPackage(request: Extract<JobRequest, { job: 'convert' }>): Promise<Extract<JobResults['convert'], { ok: true }>> {
   let done: JobResults['convert'] | undefined;
@@ -33,7 +39,7 @@ async function convertToPackage(request: Extract<JobRequest, { job: 'convert' }>
   return done;
 }
 
-async function expectValidPackage(request: Extract<JobRequest, { job: 'convert' }>): Promise<{ territories: number; factions: number; width: number }> {
+async function expectValidPackage(request: Extract<JobRequest, { job: 'convert' }>): Promise<{ territories: number; land: number; factions: number; width: number }> {
   const result = await convertToPackage(request);
   const files = result.package.files;
   const decoded = await parsePackage(
@@ -48,7 +54,9 @@ async function expectValidPackage(request: Extract<JobRequest, { job: 'convert' 
   if (!decoded.ok) throw new Error(JSON.stringify(decoded));
   const errors = checkPackage(decoded.value.map, decoded.value.presentation, decoded.value.width, decoded.value.height, decoded.value.values);
   expect(errors).toStrictEqual([]);
-  return { territories: result.package.territories, factions: result.package.factions, width: result.package.width };
+  const map = JSON.parse(new TextDecoder().decode(files['map.json'])) as { territories: { owner?: number }[] };
+  const land = map.territories.filter((t) => t.owner !== undefined).length;
+  return { territories: result.package.territories, land, factions: result.package.factions, width: result.package.width };
 }
 
 function validMap(): LibraryMap {
@@ -103,7 +111,11 @@ describe('spec 052 map library readers and search', () => {
     expect(map.exclude).toStrictEqual([]);
     expect(map.regions).toHaveLength(19);
     expect(map.insets).toHaveLength(1);
-    expect(map.params).toMatchObject({ side: 2048, projection: 'laea', tiling: false });
+    expect(map.params).toMatchObject({ side: 2048, projection: 'laea' });
+    expect(map.params.tiling).not.toBe(false);
+    expect(map.params.tiling).toMatchObject({ targetTiles: 78 });
+    expect(map.seas).toHaveLength(4);
+    expect(map.rotation).toBeUndefined();
     expect(map.params.margin).toBeGreaterThanOrEqual(0.02);
     expect(map.params.minPieceSize).toBeGreaterThanOrEqual(1);
     expect(map.params.minPieceSize).toBeLessThanOrEqual(40);
@@ -121,9 +133,11 @@ describe('spec 052 map library readers and search', () => {
     const sc = readLibraryCountry(readLibrary('countries/SC.json'));
     expect(sc.ok).toBe(true);
     if (!sc.ok) return;
-    expect(sc.value.exclude.length).toBeGreaterThan(0);
-    expect(excludedZoneNames(sc.value)).toContain('Islas Exteriores');
-    expect(sc.value.zones.length - sc.value.exclude.length).toBe(sc.value.zones.filter((z) => !sc.value.exclude.includes(z.key)).length);
+    // Sea and context let every single-country zone fit now (no excluded zones in the library).
+    expect(sc.value.exclude).toStrictEqual([]);
+    expect(excludedZoneNames(sc.value)).toStrictEqual([]);
+    const first = sc.value.zones[0]!;
+    expect(excludedZoneNames({ ...sc.value, exclude: [first.key] })).toStrictEqual([first.name]);
     const id = readLibraryCountry(readLibrary('countries/ID.json'));
     expect(id.ok).toBe(true);
     if (!id.ok) return;
@@ -290,9 +304,19 @@ describe('spec 052 libraryRequest', () => {
     const parsedZones = parseCuration(new TextEncoder().encode(zones.curation), 'curation.json');
     expect(parsedZones.ok).toBe(true);
     if (!parsedZones.ok) return;
-    expect(parsedZones.value.params.tiling).toBe(false);
+    expect(parsedZones.value.params.tiling).not.toBe(false);
+    expect(parsedZones.value.params.tiling).toMatchObject({ targetTiles: 78 });
+    expect(parsedZones.value.context).toStrictEqual([]);
     expect(parsedZones.value.insets).toStrictEqual(map.insets);
     expect(parsedZones.value.exclude).toStrictEqual(map.exclude);
+    expect(parsedZones.value.seas).toHaveLength(4);
+    expect(zones.context).toBeUndefined();
+    // With the shared context Blob, the curation names it (and carries the captured map's rotation if any).
+    const withContext = libraryRequest(map, { name: 'España', grouping: 'zones', context: contextBlob() });
+    const parsedWith = parseCuration(new TextEncoder().encode(withContext.curation), 'curation.json');
+    expect(parsedWith.ok).toBe(true);
+    if (parsedWith.ok) expect(parsedWith.value.context).toStrictEqual(['context.geojson']);
+    expect(withContext.context).toBeDefined();
     expect(parsedZones.value.factions).toHaveLength(52);
     expect(new Set(parsedZones.value.factions.map((f) => f.name)).size).toBe(52);
     expect(new Set(parsedZones.value.factions.map((f) => f.color)).size).toBe(52);
@@ -356,10 +380,16 @@ describe('spec 052 real conversions through runJob', () => {
     'converts Spain (zones and regions) and checks the package',
     async () => {
       const es = validMap();
-      const zones = await expectValidPackage(libraryRequest(es, { name: 'España', grouping: 'zones' }));
-      expect(zones).toStrictEqual({ territories: 52, factions: 52, width: 2048 });
-      const regions = await expectValidPackage(libraryRequest(es, { name: 'España regiones', grouping: 'regions' }));
-      expect(regions).toStrictEqual({ territories: 52, factions: 19, width: 2048 });
+      const zones = await expectValidPackage(libraryRequest(es, { name: 'España', grouping: 'zones', context: contextBlob() }));
+      expect(zones.factions).toBe(52);
+      expect(zones.land).toBe(52);
+      expect(zones.territories).toBeGreaterThan(52);
+      expect(zones.width).toBe(2048);
+      const regions = await expectValidPackage(libraryRequest(es, { name: 'España regiones', grouping: 'regions', context: contextBlob() }));
+      expect(regions.factions).toBe(19);
+      expect(regions.land).toBe(52);
+      expect(regions.territories).toBeGreaterThan(52);
+      expect(regions.width).toBe(2048);
     },
     120_000,
   );
@@ -369,10 +399,54 @@ describe('spec 052 real conversions through runJob', () => {
     async () => {
       const id = readLibraryCountry(readLibrary('countries/ID.json'));
       if (!id.ok) throw new Error(id.error);
-      const result = await expectValidPackage(libraryRequest(id.value, { name: 'Indonesia', grouping: 'zones' }));
-      expect(result).toStrictEqual({ territories: 33, factions: 33, width: 2048 });
+      const result = await expectValidPackage(libraryRequest(id.value, { name: 'Indonesia', grouping: 'zones', context: contextBlob() }));
+      expect(result.factions).toBe(33);
+      expect(result.land).toBe(33);
+      expect(result.territories).toBeGreaterThan(33);
+      expect(result.width).toBe(2048);
     },
     120_000,
+  );
+
+  it(
+    'gives coastal single-country maps sea, grey context, scaled insets and rotation-safe neighbours; AZ and MW fall back',
+    async () => {
+      for (const id of ['ES', 'US', 'AR', 'ID', 'FR']) {
+        const parsed = readLibraryCountry(readLibrary(`countries/${id}.json`));
+        expect(parsed.ok, id).toBe(true);
+        if (!parsed.ok) continue;
+        const map = parsed.value;
+        expect(map.seas?.length ?? 0, `${id} seas`).toBeGreaterThan(0);
+        expect(map.params.tiling, `${id} tiling`).not.toBe(false);
+        expect(map.params.enclosedReach, `${id} enclosed reach`).toBe(1);
+        const playable = map.zones.filter((zone) => !map.exclude.includes(zone.key));
+        const request = libraryRequest(map, { name: id, grouping: 'zones', context: contextBlob() });
+        expect(request.context, `${id} context blob`).toBeDefined();
+        if (map.rotation !== undefined) expect(request.contextRotation, `${id} rotation`).toBe(map.rotation);
+        const result = await expectValidPackage(request);
+        expect(result.factions, id).toBe(playable.length);
+        expect(result.land, id).toBe(playable.length);
+        expect(result.territories, id).toBeGreaterThan(playable.length);
+        expect(result.width, id).toBe(2048);
+      }
+      const us = readLibraryCountry(readLibrary('countries/US.json'));
+      if (!us.ok) throw new Error(us.error);
+      expect(us.value.rotation).toBeDefined();
+      expect(us.value.insets.length).toBeGreaterThanOrEqual(2);
+      expect(us.value.insets.some((inset) => inset.scale !== undefined && inset.scale < 1)).toBe(true);
+      const es = readLibraryCountry(readLibrary('countries/ES.json'));
+      if (!es.ok) throw new Error(es.error);
+      expect(es.value.insets.some((inset) => inset.scale !== undefined && inset.scale < 1)).toBe(true);
+      // Unsafe sea candidates (they needed bridge lines) keep their old land-only map and are reported by the CLI.
+      for (const id of ['AZ', 'MW']) {
+        const fallback = readLibraryCountry(readLibrary(`countries/${id}.json`));
+        expect(fallback.ok, id).toBe(true);
+        if (!fallback.ok) continue;
+        expect(fallback.value.seas, `${id} fallback seas`).toBeUndefined();
+        expect(fallback.value.params.tiling, `${id} fallback tiling`).toBe(false);
+      }
+    },
+    180_000,
   );
 
   it(
@@ -380,7 +454,7 @@ describe('spec 052 real conversions through runJob', () => {
     async () => {
       const invented = inventedMap(4821, 36);
       const result = await expectValidPackage(libraryRequest(invented, { name: 'Inventado 4821', grouping: 'zones' }));
-      expect(result).toStrictEqual({ territories: 36, factions: 36, width: 2048 });
+      expect(result).toStrictEqual({ territories: 36, land: 36, factions: 36, width: 2048 });
     },
     120_000,
   );
