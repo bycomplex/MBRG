@@ -58,13 +58,19 @@ describe('FR-423 the edge of the map fades into the ground at every zoom', () =>
     expect(tableFade({ x: 9000, y: 1024, scale: 1 }, viewport, image)).toBeUndefined();
   });
 
-  it('FR-423 the fade rectangle is the image on screen when it fits, so its soft edge is the image edge', () => {
+  it('FR-423 the fade rectangle snaps to device pixels inside the image so its opaque edge meets the dark bands with no gap', () => {
     const camera: Camera = { x: 1024, y: 1024, scale: 0.2 };
-    const fade = tableFade(camera, viewport, image)!;
-    const a = mapToScreen(camera, { x: 0, y: 0 }, viewport);
-    const b = mapToScreen(camera, { x: image.w, y: image.h }, viewport);
-    expect(fade.rect.x).toBeCloseTo(a.sx, 6);
-    expect(fade.rect.x + fade.rect.w).toBeCloseTo(b.sx, 6);
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      const fade = tableFade(camera, viewport, image, dpr)!;
+      const a = mapToScreen(camera, { x: 0, y: 0 }, viewport);
+      const b = mapToScreen(camera, { x: image.w, y: image.h }, viewport);
+      expect(fade.rect.x).toBeGreaterThanOrEqual(a.sx - 1e-6);
+      expect(fade.rect.x).toBeLessThan(a.sx + 1 / dpr + 1e-6);
+      expect(fade.rect.x + fade.rect.w).toBeLessThanOrEqual(b.sx + 1e-6);
+      expect(fade.rect.x + fade.rect.w).toBeGreaterThan(b.sx - 1 / dpr - 1e-6);
+      expect(fade.rect.x * dpr).toBeCloseTo(Math.round(fade.rect.x * dpr), 6);
+      expect((fade.rect.x + fade.rect.w) * dpr).toBeCloseTo(Math.round((fade.rect.x + fade.rect.w) * dpr), 6);
+    }
   });
 
   it('FR-423 the depth is at most 5 % of the shorter side of the viewport and 48 px (amended 2026-11-11)', () => {
@@ -104,23 +110,28 @@ describe('FR-423 the edge of the map fades into the ground at every zoom', () =>
   it('FR-423 over 200 cameras the fade covers no pixel the map does not and no edge that is not strictly inside the screen', () => {
     let s = 7;
     const next = (): number => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
-    for (const vp of [viewport, { width: 390, height: 844 }, { width: 360, height: 640 }]) {
-      for (let i = 0; i < 200; i++) {
-        const camera: Camera = { x: next() * 2048, y: next() * 2048, scale: 0.1 + next() * 6 };
-        const fade = tableFade(camera, vp, image);
-        const a = mapToScreen(camera, { x: 0, y: 0 }, vp);
-        const b = mapToScreen(camera, { x: image.w, y: image.h }, vp);
-        const onScreen = b.sx > 0 && b.sy > 0 && a.sx < vp.width && a.sy < vp.height;
-        if (fade === undefined) {
-          if (onScreen) expect(a.sx > 0 || b.sx < vp.width || a.sy > 0 || b.sy < vp.height).toBe(false);
-          continue;
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      for (const vp of [viewport, { width: 390, height: 844 }, { width: 360, height: 640 }]) {
+        for (let i = 0; i < 200; i++) {
+          const camera: Camera = { x: next() * 2048, y: next() * 2048, scale: 0.1 + next() * 6 };
+          const fade = tableFade(camera, vp, image, dpr);
+          const a = mapToScreen(camera, { x: 0, y: 0 }, vp);
+          const b = mapToScreen(camera, { x: image.w, y: image.h }, vp);
+          const onScreen = b.sx > 0 && b.sy > 0 && a.sx < vp.width && a.sy < vp.height;
+          if (fade === undefined) {
+            if (onScreen && (a.sx > 0 || b.sx < vp.width || a.sy > 0 || b.sy < vp.height)) {
+              // Sub-pixel sliver collapses wholly under the overlapped dark bands.
+              expect(b.sx - a.sx <= 2 + 2 / dpr || b.sy - a.sy <= 2 + 2 / dpr).toBe(true);
+            }
+            continue;
+          }
+          expect(onScreen).toBe(true);
+          expect(fade.rect.x).toBeGreaterThanOrEqual(a.sx - 1e-6);
+          expect(fade.rect.y).toBeGreaterThanOrEqual(a.sy - 1e-6);
+          expect(fade.rect.x + fade.rect.w).toBeLessThanOrEqual(b.sx + 1e-6);
+          expect(fade.rect.y + fade.rect.h).toBeLessThanOrEqual(b.sy + 1e-6);
+          expect(fade.edges).toStrictEqual({ left: a.sx > 0, right: b.sx < vp.width, top: a.sy > 0, bottom: b.sy < vp.height });
         }
-        expect(onScreen).toBe(true);
-        expect(fade.rect.x).toBeGreaterThanOrEqual(a.sx - 1e-6);
-        expect(fade.rect.y).toBeGreaterThanOrEqual(a.sy - 1e-6);
-        expect(fade.rect.x + fade.rect.w).toBeLessThanOrEqual(b.sx + 1e-6);
-        expect(fade.rect.y + fade.rect.h).toBeLessThanOrEqual(b.sy + 1e-6);
-        expect(fade.edges).toStrictEqual({ left: a.sx > 0, right: b.sx < vp.width, top: a.sy > 0, bottom: b.sy < vp.height });
       }
     }
   });

@@ -1,9 +1,8 @@
 // The dark table (spec 015 FR-422, FR-423, FR-425, FR-431): the ground the map lies on. Pure parameters and geometry: the colours of the
 // wood, the soft fade of the map image edge into it, the translucent HUD panels. The shell (`ui/live-terra.ts`) draws; the stylesheet
 // reads the colours from here. The fade is static work: its rectangle changes only when the camera does.
-import { mapToScreen } from './camera';
 import type { Camera, ImageSize, Viewport } from './camera';
-import type { ScreenRect } from './terra';
+import { snapMapEdges, type ScreenRect } from './terra';
 
 export const TABLE = {
   /** The flat wood tone of the bands outside the map; the fade ends exactly on it, so the join cannot show. */
@@ -58,27 +57,26 @@ export interface TableFade {
  * covers it). Only an edge that lies strictly inside the viewport fades, with the depth of `fadeDepth`: where the map reaches or passes
  * the edge of the screen (the whole width of a phone) nothing is drawn, so it never darkens map the player is looking at (FR-423).
  */
-export function tableFade(camera: Camera, viewport: Viewport, image: ImageSize): TableFade | undefined {
-  const a = mapToScreen(camera, { x: 0, y: 0 }, viewport);
-  const b = mapToScreen(camera, { x: image.w, y: image.h }, viewport);
-  const x0 = a.sx;
-  const y0 = a.sy;
-  const x1 = b.sx;
-  const y1 = b.sy;
+export function tableFade(camera: Camera, viewport: Viewport, image: ImageSize, dpr = 1): TableFade | undefined {
+  const { left, top, right, bottom, fadeLeft, fadeTop, fadeRight, fadeBottom, raw } = snapMapEdges(camera, viewport, image, dpr);
+  const { x0, y0, x1, y1 } = raw;
   if (x1 <= 0 || y1 <= 0 || x0 >= viewport.width || y0 >= viewport.height) return undefined;
   const edges = { left: x0 > 0, right: x1 < viewport.width, top: y0 > 0, bottom: y1 < viewport.height };
   if (!edges.left && !edges.right && !edges.top && !edges.bottom) return undefined;
+  if (fadeRight <= fadeLeft || fadeBottom <= fadeTop) return undefined;
+  // Use the band edge for the fade rectangle when there is room so the band sits strictly behind/under it with >= 1 px solid overlap.
+  const rectLeft = edges.left ? Math.min(left, fadeLeft) : 0;
+  const rectTop = edges.top ? Math.min(top, fadeTop) : 0;
+  const rectRight = edges.right ? Math.max(right, fadeRight) : viewport.width;
+  const rectBottom = edges.bottom ? Math.max(bottom, fadeBottom) : viewport.height;
+  if (rectRight <= rectLeft || rectBottom <= rectTop) return undefined;
   const depth = fadeDepth(viewport);
-  const left = Math.max(x0, 0);
-  const top = Math.max(y0, 0);
-  const right = Math.min(x1, viewport.width);
-  const bottom = Math.min(y1, viewport.height);
   const strips: string[] = [];
   if (edges.top) strips.push(strip('to bottom', depth) + ' 0 0 / 100% ' + depth + 'px no-repeat');
   if (edges.bottom) strips.push(strip('to top', depth) + ' 0 100% / 100% ' + depth + 'px no-repeat');
   if (edges.left) strips.push(strip('to right', depth) + ' 0 0 / ' + depth + 'px 100% no-repeat');
   if (edges.right) strips.push(strip('to left', depth) + ' 100% 0 / ' + depth + 'px 100% no-repeat');
-  return { rect: { x: left, y: top, w: right - left, h: bottom - top }, background: strips.join(', '), edges };
+  return { rect: { x: rectLeft, y: rectTop, w: rectRight - rectLeft, h: rectBottom - rectTop }, background: strips.join(', '), edges };
 }
 
 /** The wood of the page (start, create, join and lobby screens, FR-431) and its vignette, as stylesheet text. */

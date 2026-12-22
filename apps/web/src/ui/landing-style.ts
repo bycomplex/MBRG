@@ -27,7 +27,7 @@ export const LANDING_CSS = `
 }
 /* Create-screen stacked backdrop layers: subtle crossfade when switching selected map (disabled by reduced-motion). */
 .create-bg-layer {
-  background-position: center center;
+  background-position: 72% center;
   opacity: 0;
   transition: opacity 280ms ease;
 }
@@ -42,6 +42,12 @@ export const LANDING_CSS = `
   background:
     linear-gradient(90deg, var(--hud-umber) 0%, var(--hud-umber) 29%, rgba(0, 0, 0, 0.72) 48%, rgba(0, 0, 0, 0.22) 74%, rgba(0, 0, 0, 0.42) 100%),
     linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 18%, rgba(0, 0, 0, 0) 78%, rgba(0, 0, 0, 0.62) 100%);
+}
+/* Create-screen veil: solid dark from the left edge past the panel center so the map shows only on the right. */
+.create-veil {
+  background:
+    linear-gradient(90deg, var(--hud-umber) 0%, var(--hud-umber) 54%, rgba(0, 0, 0, 0.55) 74%, rgba(0, 0, 0, 0.30) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0) 18%, rgba(0, 0, 0, 0) 80%, rgba(0, 0, 0, 0.55) 100%);
 }
 
 /* Main shell: anchored left console on desktop, clean stacked column on phone. */
@@ -499,6 +505,41 @@ export const LANDING_CSS = `
 .hud[data-layout="desk"] .landing-entry .hud-input {
   min-width: 0;
 }
+.hud[data-layout="desk"] .create-page {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  padding: 20px 32px;
+}
+.hud[data-layout="desk"] .create-topbar {
+  flex: none;
+}
+.hud[data-layout="desk"] .create-page .hud-create {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.hud[data-layout="desk"] .create-page .hud-create > div:first-child {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.hud[data-layout="desk"] .create-layout {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+}
+.hud[data-layout="desk"] .create-catalog {
+  overflow-y: auto;
+  min-height: 0;
+}
+.hud[data-layout="desk"] .create-rail {
+  overflow-y: auto;
+  min-height: 0;
+}
 
 /* Phone layout (< 1024px): visible map crest on top, stronger dark veil over copy, tight vertical rhythm, 44px+ targets (spec 046 FR-793). */
 .hud[data-layout="phone"] .landing-atlas {
@@ -531,13 +572,40 @@ export const LANDING_CSS = `
   gap: 12px;
 }
 .hud[data-layout="phone"] .create-topbar {
-  padding: 10px 12px;
+  padding: 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.hud[data-layout="phone"] .create-topbar-left {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 8px;
 }
 .hud[data-layout="phone"] .create-back {
   min-height: 44px;
+  padding: 0 10px;
+  flex: none;
 }
 .hud[data-layout="phone"] .create-heading {
-  font-size: 20px;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.hud[data-layout="phone"] .create-topbar .account {
+  flex: none;
+}
+.hud[data-layout="phone"] .create-topbar .account-chip {
+  max-width: 112px;
+  min-height: 40px;
+}
+.hud[data-layout="phone"] .create-topbar .account-signin {
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
 }
 .hud[data-layout="phone"] .create-layout {
   grid-template-columns: minmax(0, 1fr);

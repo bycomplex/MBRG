@@ -42,7 +42,7 @@ import { buildPieceIndex, mainPieces } from '../core/regions';
 import type { PieceIndex } from '../core/regions';
 import type { StepData } from '../core/step';
 import { SHAPE_PARAMS } from '../core/shape-params';
-import { THEME, toMapTheme } from '../core/theme';
+import { THEME, mapThemeFor } from '../core/theme';
 import { ease, framingBoxOf } from '../core/tour-camera';
 import type { Box } from '../core/tour-camera';
 import { frontBoxOf, REVEAL_EASE_MS } from '../core/reveal-camera';
@@ -191,7 +191,7 @@ export function createMapView(input: MapViewInput): MapView {
   let viewport: Viewport = input.viewport;
   const index = buildEntryIndex(map, width, height, values);
   const colorList = factionColorList(map, input.colors);
-  const mapScene = createMapScene(index, colorList, toMapTheme(THEME));
+  const mapScene = createMapScene(index, colorList, mapThemeFor(THEME, index.fills));
   const owners = factionIndexOf(map);
   const annexed: ReadonlySet<number> | undefined =
     start.annexedIds === undefined ? undefined : new Set(start.annexedIds.flatMap((id) => index.indexOf.get(id) ?? []));

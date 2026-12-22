@@ -22,13 +22,14 @@ export function createTerra(after: HTMLElement, image: ImageSize): Terra {
   const vignette = document.createElement('div');
   vignette.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%';
   layer.append(vignette);
-  let last: { x: number; y: number; scale: number; w: number; h: number } | undefined;
+  let last: { x: number; y: number; scale: number; w: number; h: number; dpr: number } | undefined;
   return {
     place(camera, viewport) {
-      if (last !== undefined && camera.x === last.x && camera.y === last.y && camera.scale === last.scale && viewport.width === last.w && viewport.height === last.h) return;
+      const dpr = typeof window !== 'undefined' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+      if (last !== undefined && camera.x === last.x && camera.y === last.y && camera.scale === last.scale && viewport.width === last.w && viewport.height === last.h && dpr === last.dpr) return;
       vignette.style.boxShadow = vignetteShadow(viewport);
-      last = { x: camera.x, y: camera.y, scale: camera.scale, w: viewport.width, h: viewport.height };
-      const bands = terraBands(camera, viewport, image);
+      last = { x: camera.x, y: camera.y, scale: camera.scale, w: viewport.width, h: viewport.height, dpr };
+      const bands = terraBands(camera, viewport, image, dpr);
       while (nodes.length < bands.length) {
         const node = document.createElement('div');
         node.style.position = 'absolute';
@@ -45,7 +46,7 @@ export function createTerra(after: HTMLElement, image: ImageSize): Terra {
         node.style.width = `${band.w}px`;
         node.style.height = `${band.h}px`;
       });
-      const soft = tableFade(camera, viewport, image);
+      const soft = tableFade(camera, viewport, image, dpr);
       fade.hidden = soft === undefined;
       if (soft === undefined) return;
       fade.style.left = `${soft.rect.x}px`;

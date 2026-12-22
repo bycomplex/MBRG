@@ -12,6 +12,7 @@ import { errorText } from '../core/live-text';
 import { panelView } from '../core/live-view';
 import type { FactionName } from '../core/live-view';
 import { STRINGS, fillTemplate } from '../core/strings';
+import { createBackLink } from './back-nav';
 import { now } from './clock';
 import { pageServerOrigin } from './live-config';
 import { createLiveNet, createPredictionNet } from './live-net';
@@ -51,6 +52,7 @@ function field(label: string, control: HTMLElement): void {
 }
 
 function start(): void {
+  root.append(createBackLink(''));
   block('h1', 'font-size:18px').textContent = STRINGS.clientTitle;
   const choice = chooseScene(window.location.search, false);
   if (choice.kind !== 'live') {
