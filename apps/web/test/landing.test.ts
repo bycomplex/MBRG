@@ -195,4 +195,13 @@ describe('FR-611 FR-613 FR-616 NFR-140 NFR-141 landing strings, stylesheet and s
     expect(codeOnly(startShell)).not.toMatch(/\bMath\s*\.\s*random\b/);
     expect(languageViolations(startShell)).toStrictEqual([]);
   });
+
+  it('scopes phone create-topbar rules to .create-page so import and my-maps keep wrapping', () => {
+    expect(LANDING_CSS).toContain('.hud[data-layout="phone"] .create-page .create-topbar');
+    expect(LANDING_CSS).toContain('.hud[data-layout="phone"] .create-page .create-topbar-left');
+    expect(LANDING_CSS).toContain('.hud[data-layout="phone"] .create-page .create-heading');
+    expect(LANDING_CSS).not.toContain('.hud[data-layout="phone"] .create-topbar {');
+    expect(LANDING_CSS).not.toContain('.hud[data-layout="phone"] .create-topbar-left {');
+    expect(LANDING_CSS).not.toContain('.hud[data-layout="phone"] .create-heading {');
+  });
 });
