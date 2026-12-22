@@ -418,7 +418,7 @@ function insetView(index: number, units: Unit[], at: readonly [number, number], 
       }
     }
   }
-  // the main scale: one pixel is mainFrame.side / W plane units; the margin is capped at 2% of the image
+  // the main scale: one pixel is mainFrame.side / W plane units; the margin is capped at 5% of the image
   // (spec 052 map library: a larger main margin shrinks the main body without growing the inset frames)
   const pixel = mainFrame.side / params.side;
   const margin = Math.min(params.margin, INSET_MARGIN_SHARE) * mainFrame.side;

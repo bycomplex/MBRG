@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isValidName } from '@mbrg/shared';
-import { buildCountry, uniqueFactionNames } from '../src/library/country';
+import { buildCountry, resolveZoneNames, uniqueFactionNames } from '../src/library/country';
 import { decodeRing, gridToClosedLonLat, type LonLat } from '../src/library/encoding';
 import type { RawZone } from '../src/library/zones';
 
@@ -78,6 +78,43 @@ describe('spec 052 library country generation', () => {
     expect(polys).toHaveLength(1);
     expect(Math.max(...polys[0]!.map((p) => p[0]))).toBeLessThan(5);
     expect(out.report.excluded).toStrictEqual([]);
+    expect(out.report.droppedPieces).toHaveLength(1);
+    expect(out.report.droppedPieces[0]).toMatchObject({ key: 'M1', name: 'Uno' });
+    expect(out.report.droppedPieces[0]!.pieces).toHaveLength(1);
+    expect(out.report.droppedPieces[0]!.pieces[0]!.index).toBe(1);
+    expect(out.report.droppedPieces[0]!.pieces[0]!.bbox).toMatchObject({ west: 20, south: 0 });
+  });
+
+  it('disambiguates repeated zone names using source name or readable type, and fails on leftovers', () => {
+    const resolved = resolveZoneNames([
+      { key: 'A', name: 'Valmiera', sourceName: 'Rujienas', typeEn: 'Municipality', polygons: [] },
+      { key: 'B', name: 'Valmiera', sourceName: 'Apes', typeEn: 'Municipality', polygons: [] },
+      { key: 'C', name: 'Buenos Aires', sourceName: 'Buenos Aires', typeEn: 'Federal District', polygons: [] },
+      { key: 'D', name: 'Buenos Aires', sourceName: 'Ciudad de Buenos Aires', typeEn: 'Federal District', polygons: [] },
+      { key: 'E', name: 'Minsk', sourceName: 'Minsk', typeEn: 'Municipality', polygons: [] },
+      { key: 'F', name: 'Minsk', sourceName: 'City of Minsk', typeEn: 'Region', polygons: [] },
+      { key: 'G', name: 'Chitipa', sourceName: 'Chitipa', typeEn: 'District', polygons: [] },
+      { key: 'H', name: 'Chitipa', sourceName: 'Chitipa', typeEn: 'District', polygons: [] },
+    ]);
+    expect(resolved).toStrictEqual({
+      ok: true,
+      names: ['Rujienas', 'Apes', 'Buenos Aires', 'Buenos Aires (ciudad)', 'Minsk (municipio)', 'Minsk (región)', 'Chitipa (distrito)', 'Chitipa (distrito 2)'],
+    });
+    const leftover = resolveZoneNames([
+      { key: 'A', name: 'Valmiera', sourceName: 'Valmiera', typeEn: 'City', polygons: [] },
+      { key: 'B', name: 'X', sourceName: 'Valmiera', typeEn: '', polygons: [] },
+      { key: 'C', name: 'X', sourceName: 'Y', typeEn: '', polygons: [] },
+    ]);
+    expect(leftover).toStrictEqual({ ok: false, duplicate: 'Valmiera' });
+    const zones = [
+      square('A', 'Valmiera', 'R', 0, 0, 2, 2),
+      { ...square('B', 'X', 'R', 2, 0, 4, 2), sourceName: 'Valmiera' },
+      { ...square('C', 'X', 'R', 0, 2, 2, 4), sourceName: 'Y' },
+      square('D', 'Otra', 'R', 2, 2, 4, 4),
+    ];
+    const failed = buildCountry({ id: 'ZD', name: 'Pais Nombres', zones }, { side: 512, margin: 0.05, minPieceSize: 20 });
+    expect(failed.ok).toBe(false);
+    expect(failed.report.error).toBe('duplicate-zone-name:Valmiera');
   });
 
   it('leaves a zone that cannot convert in exclude with its name in the file and reports it', () => {

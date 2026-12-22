@@ -13,6 +13,9 @@ export interface RawZone {
   key: string;
   name: string;
   region?: string;
+  /** Source `name` and `type_en` properties, kept to disambiguate repeated names. */
+  sourceName?: string;
+  typeEn?: string;
   polygons: RawPolygon[];
 }
 
@@ -141,9 +144,17 @@ export function bboxOf(polygons: readonly RawPolygon[]): Bbox | null {
   return box;
 }
 
+/** One piece removed by `dropFarPieces`, identified by its index in the zone and its bounding box. */
+export interface DroppedPiece {
+  index: number;
+  bbox: Bbox;
+  area: number;
+  gap: number;
+}
+
 /** Removes small pieces far from a zone's main piece (Easter Island in Valparaiso, far Aleutians, western Azores). */
-export function dropFarPieces(polygons: readonly RawPolygon[]): { polygons: RawPolygon[]; dropped: number } {
-  if (polygons.length <= 1) return { polygons: [...polygons], dropped: 0 };
+export function dropFarPieces(polygons: readonly RawPolygon[]): { polygons: RawPolygon[]; dropped: number; pieces: DroppedPiece[] } {
+  if (polygons.length <= 1) return { polygons: [...polygons], dropped: 0, pieces: [] };
   const boxes = polygons.map((p) => polygonBbox(p));
   let main = 0;
   let mainArea = -1;
@@ -157,9 +168,9 @@ export function dropFarPieces(polygons: readonly RawPolygon[]): { polygons: RawP
     }
   }
   const mainBox = boxes[main] ?? null;
-  if (mainBox === null || mainArea <= 0) return { polygons: [...polygons], dropped: 0 };
+  if (mainBox === null || mainArea <= 0) return { polygons: [...polygons], dropped: 0, pieces: [] };
   const kept: RawPolygon[] = [];
-  let dropped = 0;
+  const pieces: DroppedPiece[] = [];
   for (let i = 0; i < polygons.length; i++) {
     const box = boxes[i] ?? null;
     if (i === main || box === null) {
@@ -169,12 +180,12 @@ export function dropFarPieces(polygons: readonly RawPolygon[]): { polygons: RawP
     const gap = bboxGap(mainBox, box);
     const area = bboxArea(box);
     if (gap > 5 && area < 0.1 * totalArea) {
-      dropped++;
+      pieces.push({ index: i, bbox: box, area, gap });
       continue;
     }
     kept.push(polygons[i]!);
   }
-  return { polygons: kept, dropped };
+  return { polygons: kept, dropped: pieces.length, pieces };
 }
 
 export interface ZoneCluster {
@@ -335,7 +346,16 @@ export function extractZones(source: unknown, minZones = 4): Map<string, RawZone
     const name = cleanName(rawName, key);
     const regionRaw = properties.region;
     const region = typeof regionRaw === 'string' && regionRaw.trim() !== '' ? cleanName(regionRaw, '') : '';
-    const zone: RawZone = { key, name, ...(region === '' ? {} : { region }), polygons };
+    const sourceName = typeof properties.name === 'string' ? cleanName(properties.name, '') : '';
+    const typeEn = typeof properties.type_en === 'string' ? cleanName(properties.type_en, '') : '';
+    const zone: RawZone = {
+      key,
+      name,
+      ...(region === '' ? {} : { region }),
+      ...(sourceName === '' ? {} : { sourceName }),
+      ...(typeEn === '' ? {} : { typeEn }),
+      polygons,
+    };
     let group = groups.get(adm0);
     if (group === undefined) {
       group = { zones: [] };

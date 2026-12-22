@@ -153,6 +153,7 @@ async function runWorkerSelf(args: string[], root: string): Promise<number> {
           regions: 0,
           insets: 0,
           excluded: [],
+          droppedPieces: [],
           bytes: 0,
           params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false },
           attempts: 0,
@@ -193,6 +194,7 @@ async function runWorkerSelf(args: string[], root: string): Promise<number> {
           regions: 0,
           insets: 0,
           excluded: [],
+          droppedPieces: [],
           bytes: 0,
           params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false },
           attempts: 0,
@@ -244,14 +246,14 @@ function spawnWorker(scriptPath: string, opts: Options, ids: readonly string[], 
     });
     child.on('error', (error) => {
       failed = true;
-      for (const id of ids) lines.push({ kind: 'country', ms: 0, report: { id, name: id, ok: false, zones: 0, playable: 0, regions: 0, insets: 0, excluded: [], bytes: 0, params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false }, attempts: 0, error: `worker-error:${error.message}` } });
+      for (const id of ids) lines.push({ kind: 'country', ms: 0, report: { id, name: id, ok: false, zones: 0, playable: 0, regions: 0, insets: 0, excluded: [], droppedPieces: [], bytes: 0, params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false }, attempts: 0, error: `worker-error:${error.message}` } });
       resolvePromise(lines);
     });
     child.on('close', (code) => {
       if (code !== 0 && !failed) {
         for (const id of ids) {
           if (!lines.some((l) => l.report.id === id)) {
-            lines.push({ kind: 'country', ms: 0, report: { id, name: id, ok: false, zones: 0, playable: 0, regions: 0, insets: 0, excluded: [], bytes: 0, params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false }, attempts: 0, error: `worker-exit:${code}` } });
+            lines.push({ kind: 'country', ms: 0, report: { id, name: id, ok: false, zones: 0, playable: 0, regions: 0, insets: 0, excluded: [], droppedPieces: [], bytes: 0, params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false }, attempts: 0, error: `worker-exit:${code}` } });
           }
         }
       }
@@ -260,7 +262,7 @@ function spawnWorker(scriptPath: string, opts: Options, ids: readonly string[], 
   });
 }
 
-/** Runs the generator command. Exit status: 0 success (even with reported skipped countries), 1 fatal, 2 usage. */
+/** Runs the generator command. Exit status: 0 success with every country included, 1 fatal or any country left out, 2 usage. */
 export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<number> {
   const scriptPath = fileURLToPath(import.meta.url);
   if (args.includes('--worker')) return runWorkerSelf(args.slice(1).filter((a) => a !== '--worker'), deps.root);
@@ -323,6 +325,13 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
       const names = line.report.excluded.map((e) => e.name).join(', ');
       out.push(`excluded zones: ${line.report.id} ${line.report.name}: ${names}`);
     }
+    for (const dropped of line.report.droppedPieces) {
+      for (const piece of dropped.pieces) {
+        out.push(
+          `dropped piece: ${line.report.id} ${line.report.name}: ${dropped.key} ${dropped.name}: piece ${piece.index} lon ${piece.bbox.west.toFixed(2)}..${piece.bbox.east.toFixed(2)} lat ${piece.bbox.south.toFixed(2)}..${piece.bbox.north.toFixed(2)} gap ${piece.gap.toFixed(1)} deg area ${piece.area.toFixed(4)}`,
+        );
+      }
+    }
     if (line.report.insets > 0) {
       out.push(`insets: ${line.report.id} ${line.report.name}: ${line.report.insets}`);
     }
@@ -335,8 +344,7 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
     );
   }
   deps.stdout(out.join('\n') + '\n');
-  const regionFailure = failedLines.some((line) => (line.report.error ?? '').startsWith('region-'));
-  return totalBytes > MAX_TOTAL_BYTES || regionFailure ? 1 : 0;
+  return totalBytes > MAX_TOTAL_BYTES || failedLines.length > 0 ? 1 : 0;
 }
 
 async function main(): Promise<number> {

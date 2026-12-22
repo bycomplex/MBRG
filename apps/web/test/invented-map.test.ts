@@ -66,6 +66,82 @@ describe('spec 052 invented maps', () => {
     expect(a.id).not.toBe(b.id);
   });
 
+  it('keeps every territory contiguous and the land one single mass across seeds and all counts', () => {
+    const GRID_W = 200;
+    const GRID_H = 150;
+    const CELL = 0.08;
+    const WEST = -8;
+    const SOUTH = -6;
+    const cellsOfZone = (polygons: readonly { outer: readonly [number, number][]; holes: readonly (readonly [number, number][])[] }[]): Set<number> => {
+      const cells = new Set<number>();
+      for (let gy = 0; gy < GRID_H; gy++) {
+        const y = SOUTH + (gy + 0.5) * CELL;
+        const crossings: number[] = [];
+        for (const polygon of polygons) {
+          for (const ring of [polygon.outer, ...polygon.holes]) {
+            for (let i = 0; i + 1 < ring.length; i++) {
+              const [x1, y1] = ring[i]!;
+              const [x2, y2] = ring[i + 1]!;
+              if ((y1 <= y && y < y2) || (y2 <= y && y < y1)) {
+                crossings.push(x1 + ((y - y1) * (x2 - x1)) / (y2 - y1));
+              }
+            }
+          }
+        }
+        crossings.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < crossings.length; k += 2) {
+          const gx0 = Math.round((crossings[k]! - WEST) / CELL);
+          const gx1 = Math.round((crossings[k + 1]! - WEST) / CELL);
+          for (let gx = gx0; gx < gx1; gx++) {
+            if (gx >= 0 && gx < GRID_W) cells.add(gy * GRID_W + gx);
+          }
+        }
+      }
+      return cells;
+    };
+    const connected = (cells: ReadonlySet<number>): boolean => {
+      if (cells.size === 0) return false;
+      const first = cells.values().next().value as number;
+      const seen = new Set<number>([first]);
+      const stack = [first];
+      while (stack.length > 0) {
+        const cell = stack.pop()!;
+        const x = cell % GRID_W;
+        const y = (cell - x) / GRID_W;
+        for (const [nx, ny] of [
+          [x - 1, y],
+          [x + 1, y],
+          [x, y - 1],
+          [x, y + 1],
+        ] as [number, number][]) {
+          if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) continue;
+          const next = ny * GRID_W + nx;
+          if (cells.has(next) && !seen.has(next)) {
+            seen.add(next);
+            stack.push(next);
+          }
+        }
+      }
+      return seen.size === cells.size;
+    };
+    for (const seed of [7, 4821, 314159]) {
+      for (const count of INVENTED_COUNTS) {
+        const map = inventedMap(seed, count);
+        const land = new Set<number>();
+        let total = 0;
+        for (const zone of map.zones) {
+          const cells = cellsOfZone(zone.polygons);
+          expect(cells.size, `${seed}/${count}/${zone.key} cells`).toBeGreaterThan(0);
+          expect(connected(cells), `${seed}/${count}/${zone.key} contiguous`).toBe(true);
+          for (const cell of cells) land.add(cell);
+          total += cells.size;
+        }
+        expect(total, `${seed}/${count} no overlap`).toBe(land.size);
+        expect(connected(land), `${seed}/${count} single land mass`).toBe(true);
+      }
+    }
+  });
+
   it('keeps grid vertices shared: every vertex lies on the same 0.08 degree lattice', () => {
     const map = inventedMap(99, 24);
     for (const zone of map.zones) {

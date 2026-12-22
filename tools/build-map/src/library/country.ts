@@ -14,7 +14,7 @@ import { buildViews } from '../importer/views';
 import { rasterize } from '../core/rasterize';
 import type { SourcePolygon } from '../core/types';
 import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type GridPoint, type LonLat } from './encoding';
-import { bboxOf, clusterZones, dropFarPieces, type RawPolygon, type RawZone } from './zones';
+import { bboxOf, cleanName, clusterZones, dropFarPieces, type DroppedPiece, type RawPolygon, type RawZone } from './zones';
 
 /** The fixed import parameters of a library map before per-country adjustments. */
 export const LIBRARY_DEFAULTS: Params = { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', exclaveReach: 1024, tiling: false };
@@ -26,6 +26,9 @@ const MERGE_DEGREES = 5.5;
 const MERGE_MIN_ZONES = 2;
 /** Margin escalation ceiling when an inset does not fit (the importer allows up to 0.5); steps are 0.01. */
 const MARGIN_MAX = 0.5;
+/** At the base margin an inset may sit up to this many compass sectors (90 degrees) off its real direction. */
+const SAME_SIDE_DELTA = 2;
+const MAX_NAME_CODE_POINTS = 80;
 
 /** One zone entry of the stored country file. */
 export interface StoredZone {
@@ -52,6 +55,12 @@ export interface ExcludedZone {
   name: string;
 }
 
+export interface ZoneDroppedPieces {
+  key: string;
+  name: string;
+  pieces: DroppedPiece[];
+}
+
 export interface CountryReport {
   id: string;
   name: string;
@@ -63,6 +72,7 @@ export interface CountryReport {
   regions: number;
   insets: number;
   excluded: ExcludedZone[];
+  droppedPieces: ZoneDroppedPieces[];
   bytes: number;
   params: Params;
   attempts: number;
@@ -104,6 +114,117 @@ interface WZone {
   clusterPolygons: RawPolygon[];
 }
 
+/** Readable Spanish label for a Natural Earth `type_en` value. */
+const TYPE_EN_ES: Readonly<Record<string, string>> = {
+  'Autonomous Province': 'provincia aut\u00f3noma',
+  'Captial District': 'distrito capital',
+  City: 'ciudad',
+  County: 'condado',
+  Department: 'departamento',
+  District: 'distrito',
+  Emirate: 'emirato',
+  'Federal City': 'ciudad federal',
+  'Federal District': 'distrito federal',
+  Governorate: 'gobernaci\u00f3n',
+  'Highly Urbanized City': 'ciudad',
+  'Independent Component City': 'ciudad',
+  'Metropolitan Borough': 'municipio metropolitano',
+  Municipality: 'municipio',
+  'Municipality|Prefecture': 'municipio o prefectura',
+  Province: 'provincia',
+  'Provincial City': 'ciudad provincial',
+  Region: 'regi\u00f3n',
+  Republic: 'rep\u00fablica',
+  'Republican City': 'ciudad republicana',
+  Territory: 'territorio',
+  'Unitary Authority': 'autoridad unitaria',
+  'Urban county': 'condado urbano',
+};
+
+function spanishType(typeEn: string | undefined): string {
+  if (typeEn === undefined) return '';
+  const trimmed = typeEn.trim();
+  if (trimmed === '') return '';
+  if (Object.hasOwn(TYPE_EN_ES, trimmed)) return TYPE_EN_ES[trimmed]!;
+  if (trimmed.includes('|')) {
+    const parts = trimmed
+      .split('|')
+      .map((part) => TYPE_EN_ES[part.trim()] ?? cleanName(part, ''))
+      .filter((part) => part !== '');
+    if (parts.length > 0) return parts.join(' o ');
+  }
+  return cleanName(trimmed, '');
+}
+
+function nameWithSuffix(base: string, suffix: string): string {
+  const room = Math.max(1, MAX_NAME_CODE_POINTS - [...suffix].length);
+  return [...base].slice(0, room).join('').trimEnd() + suffix;
+}
+
+/** Turns source names such as "Ciudad de Buenos Aires" into "Buenos Aires (ciudad)" when they repeat a base name. */
+function readableSourceName(base: string, source: string): string {
+  const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`^(?:ciudad de|city of) ${escaped}$`, 'iu').test(source) || new RegExp(`^${escaped} city$`, 'iu').test(source)) {
+    return nameWithSuffix(base, ' (ciudad)');
+  }
+  if (new RegExp(`^${escaped} province$`, 'iu').test(source)) return nameWithSuffix(base, ' (provincia)');
+  return source;
+}
+
+/**
+ * Makes the stored zone names of a country unique. Repeated Spanish names first take the source `name` when it
+ * distinguishes them; otherwise they take the translated source `type_en` (city/province pairs, repeated types).
+ * Returns the duplicate that remains, if any, so the tool can fail instead of storing repeated names.
+ */
+export function resolveZoneNames(zones: readonly RawZone[]): { ok: true; names: string[] } | { ok: false; duplicate: string } {
+  const names = zones.map((zone) => zone.name);
+  const groups = new Map<string, number[]>();
+  zones.forEach((zone, index) => {
+    const list = groups.get(zone.name);
+    if (list === undefined) groups.set(zone.name, [index]);
+    else list.push(index);
+  });
+  for (const [base, indices] of groups) {
+    if (indices.length < 2) continue;
+    const labels = indices.map((index) => spanishType(zones[index]!.typeEn));
+    const sources = indices.map((index) => cleanName(zones[index]!.sourceName ?? '', ''));
+    const labelsUnique = labels.every((label) => label !== '') && new Set(labels).size === labels.length;
+    const sourcesUnique = sources.every((source) => source !== '') && new Set(sources).size === sources.length;
+    if (labelsUnique) {
+      indices.forEach((index, k) => {
+        names[index] = nameWithSuffix(base, ` (${labels[k]!})`);
+      });
+      continue;
+    }
+    if (sourcesUnique) {
+      indices.forEach((index, k) => {
+        names[index] = readableSourceName(base, sources[k]!);
+      });
+      continue;
+    }
+    const totals = new Map<string, number>();
+    for (const label of labels) totals.set(label, (totals.get(label) ?? 0) + 1);
+    const seen = new Map<string, number>();
+    indices.forEach((index, k) => {
+      const label = labels[k]!;
+      if (label === '') {
+        names[index] = base;
+        return;
+      }
+      const n = (seen.get(label) ?? 0) + 1;
+      seen.set(label, n);
+      const total = totals.get(label) ?? 1;
+      names[index] = nameWithSuffix(base, total > 1 && n > 1 ? ` (${label} ${n})` : ` (${label})`);
+    });
+  }
+  const seenNames = new Set<string>();
+  for (const name of names) {
+    if (!isValidName(name) || seenNames.has(name)) return { ok: false, duplicate: name };
+    seenNames.add(name);
+  }
+  return { ok: true, names };
+}
+
 /** Makes faction names unique while keeping within the 80-code-point name limit. */
 export function uniqueFactionNames(names: readonly string[]): string[] {
   const used = new Set<string>();
@@ -115,8 +236,7 @@ export function uniqueFactionNames(names: readonly string[]): string[] {
     let n = 2;
     for (;;) {
       const suffix = ` (${n})`;
-      const base = [...name].slice(0, Math.max(1, 80 - [...suffix].length)).join('').trimEnd();
-      const candidate = base + suffix;
+      const candidate = nameWithSuffix(name, suffix);
       if (!used.has(candidate)) {
         used.add(candidate);
         return candidate;
@@ -216,6 +336,8 @@ interface PlanOutcome {
   excluded: Set<string>;
   /** Sum of compass-sector misses of the placed insets (0 when every inset sits in its real direction). */
   miss: number;
+  /** Largest compass-sector difference from an inset's real direction, in 45-degree sectors (0..4). */
+  worst: number;
   error?: string;
 }
 
@@ -231,19 +353,19 @@ function planInsets(
 ): PlanOutcome {
   const excluded = new Set(baseExcluded);
   const candidates = zones.filter((z) => !excluded.has(z.key) && z.polygons.length > 0);
-  if (candidates.length === 0) return { insets: [], excluded, miss: 0, error: 'no-zones' };
+  if (candidates.length === 0) return { insets: [], excluded, miss: 0, worst: 0, error: 'no-zones' };
 
   const geo = candidates.map((z) => ({ key: z.key, polygons: z.clusterPolygons }));
   const clusters = clusterZones(geo, CLUSTER_DEGREES, { threshold: MERGE_DEGREES, minSize: MERGE_MIN_ZONES });
-  if (clusters.length <= 1) return { insets: [], excluded, miss: 0 };
+  if (clusters.length <= 1) return { insets: [], excluded, miss: 0, worst: 0 };
 
   const mainKeys = new Set(clusters[0]!.indices.map((i) => geo[i]!.key));
   const mainZones = zones.filter((z) => mainKeys.has(z.key) && !excluded.has(z.key));
-  if (mainZones.length === 0) return { insets: [], excluded, miss: 0, error: 'no-main-cluster' };
+  if (mainZones.length === 0) return { insets: [], excluded, miss: 0, worst: 0, error: 'no-main-cluster' };
 
   const curation = makeCuration(zones, excluded, params, []);
   const checked = checkCuration(features, curation);
-  if (!checked.ok) return { insets: [], excluded, miss: 0, error: 'curation-failed' };
+  if (!checked.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'curation-failed' };
   const unitsByKey = new Map<string, Unit>();
   for (const unit of checked.value.selection.selected) unitsByKey.set(unit.key, unit);
   const mainUnits: Unit[] = [];
@@ -252,7 +374,7 @@ function planInsets(
     if (unit !== undefined) mainUnits.push(unit);
   }
   const baseViews = buildViews({ selected: mainUnits, params, insets: [] });
-  if (!baseViews.ok) return { insets: [], excluded, miss: 0, error: 'main-view-failed' };
+  if (!baseViews.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'main-view-failed' };
   const mainView = baseViews.value.main;
   const side = params.side;
   const mainPixels = rasterize(side, [{ value: 1, polygons: mainUnits.flatMap((u) => polygonsOf(mainView, u.polygons)) }]);
@@ -416,14 +538,15 @@ function planInsets(
 
   const insets: InsetEntry[] = placed.map((p) => ({ select: selectFilter(p.keys), at: p.at }));
   const miss = placed.reduce((n, p) => n + p.delta, 0);
+  const worst = placed.reduce((n, p) => Math.max(n, p.delta), 0);
   if (placed.length > 0) {
     const finalCuration = makeCuration(zones, excluded, params, insets);
     const finalChecked = checkCuration(features, finalCuration);
-    if (!finalChecked.ok) return { insets: [], excluded, miss: 0, error: 'curation-failed' };
+    if (!finalChecked.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'curation-failed' };
     const built = buildViews({ selected: finalChecked.value.selection.selected, params, insets });
-    if (!built.ok) return { insets: [], excluded, miss: 0, error: 'views-failed' };
+    if (!built.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'views-failed' };
   }
-  return { insets, excluded, miss };
+  return { insets, excluded, miss, worst };
 }
 
 function landKeysByNumbering(features: readonly ImportFeature[], curation: Curation): Map<number, string> {
@@ -502,6 +625,7 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
   };
   let params: Params = { ...baseParams };
   const rawZones = rotateZones([...input.zones]);
+  let droppedPieces: ZoneDroppedPieces[] = [];
   const reportBase = (extra: Partial<CountryReport>): CountryReport => ({
     id,
     name,
@@ -511,6 +635,7 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
     regions: 0,
     insets: 0,
     excluded: [],
+    droppedPieces,
     bytes: 0,
     params,
     attempts: 0,
@@ -518,8 +643,25 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
   });
   if (rawZones.length < 2) return { ok: false, report: reportBase({ error: 'too-few-zones' }), errors: [] };
 
-  // 1. Drop small pieces far from their zone's main piece, then cluster zones into the main body and outliers.
-  const filtered = rawZones.map((zone) => ({ ...zone, polygons: dropFarPieces(zone.polygons).polygons }));
+  // 1. Drop small pieces far from their zone's main piece, make every zone name unique, then cluster zones into
+  // the main body and outliers.
+  const droppedEntries: { index: number; zone: RawZone; pieces: DroppedPiece[] }[] = [];
+  const filteredBase = rawZones.map((zone, index) => {
+    const result = dropFarPieces(zone.polygons);
+    if (result.pieces.length > 0) droppedEntries.push({ index, zone, pieces: result.pieces });
+    return { ...zone, polygons: result.polygons };
+  });
+  const nameResult = resolveZoneNames(filteredBase);
+  if (!nameResult.ok) {
+    return { ok: false, report: reportBase({ error: `duplicate-zone-name:${nameResult.duplicate}` }), errors: [] };
+  }
+  const resolvedNames = nameResult.names;
+  droppedPieces = droppedEntries.map((entry) => ({
+    key: entry.zone.key,
+    name: resolvedNames[entry.index]!,
+    pieces: entry.pieces,
+  }));
+  const filtered = filteredBase.map((zone, index) => ({ ...zone, name: resolvedNames[index]! }));
   const geoForCluster = rawZones.map((z) => ({ polygons: z.polygons }));
   const rawClusters = clusterZones(geoForCluster, CLUSTER_DEGREES, { threshold: MERGE_DEGREES, minSize: MERGE_MIN_ZONES });
   const mainIndices = rawClusters[0]!.indices;
@@ -562,9 +704,10 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
   const planAt = (margin: number): PlanOutcome => planInsets(zones, features, excluded, { ...params, margin });
   let planned = planAt(params.margin);
   const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((k) => b.has(k));
-  if (planned.error === undefined && (planned.excluded.size > excluded.size || planned.miss > 0)) {
-    // A zone did not fit or an inset could only sit off its real direction: grow the margin by steps and keep
-    // the smallest margin where everything that can fit at all fits and sits in its preferred compass sector.
+  if (planned.error === undefined && (planned.excluded.size > excluded.size || planned.worst > SAME_SIDE_DELTA)) {
+    // A zone did not fit or an inset could only sit more than 90 degrees off its real direction: grow the margin
+    // by steps and keep the smallest margin where everything that can fit at all fits and sits in its preferred
+    // compass sector. A placement on the same general side at the base margin never raises the margin.
     const steps: number[] = [];
     const first = Math.round(params.margin * 100);
     const last = Math.round(MARGIN_MAX * 100);
@@ -681,6 +824,7 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
         regions: regionNames.length,
         insets: insets.length,
         excluded: zones.filter((z) => excluded.has(z.key)).map((z) => ({ key: z.key, name: z.name })),
+        droppedPieces,
         bytes: bytes.length,
         params,
         attempts: attempt,

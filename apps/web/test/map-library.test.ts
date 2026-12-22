@@ -175,6 +175,33 @@ describe('spec 052 map library readers and search', () => {
     expect(insetOf('EC', 'ECU-1270')[0]).toBeLessThan(512);
   });
 
+  it('has no repeated zone names in any country, restores Spain at the base margin and raises only six countries above 0.05', () => {
+    const index = readLibraryIndex(readLibrary('index.json'));
+    if (!index.ok) throw new Error(index.error);
+    const raised: string[] = [];
+    for (const entry of index.value.countries) {
+      const parsed = readLibraryCountry(readLibrary(`countries/${entry.id}.json`));
+      expect(parsed.ok, entry.id).toBe(true);
+      if (!parsed.ok) continue;
+      const names = parsed.value.zones.map((zone) => zone.name);
+      expect(new Set(names).size, `${entry.id} repeated zone names`).toBe(names.length);
+      for (const name of names) expect(isValidName(name), `${entry.id}: ${name}`).toBe(true);
+      if (parsed.value.params.margin > 0.05) raised.push(entry.id);
+    }
+    expect(raised.sort()).toStrictEqual(['EC', 'FR', 'MU', 'PT', 'SB', 'US']);
+    const es = readLibraryCountry(readLibrary('countries/ES.json'));
+    if (!es.ok) throw new Error(es.error);
+    expect(es.value.params.margin).toBe(0.02);
+    expect(es.value.insets).toHaveLength(1);
+    expect(es.value.insets[0]!.at).toStrictEqual([932, 1584]);
+    const lv = readLibraryCountry(readLibrary('countries/LV.json'));
+    if (!lv.ok) throw new Error(lv.error);
+    expect(lv.value.zones.filter((zone) => zone.name === 'Valmiera')).toHaveLength(1);
+    const ar = readLibraryCountry(readLibrary('countries/AR.json'));
+    if (!ar.ok) throw new Error(ar.error);
+    expect(ar.value.zones.map((zone) => zone.name)).toContain('Buenos Aires (ciudad)');
+  });
+
   it('rejects malformed country files with a path-like error', () => {
     const expectFail = (change: (raw: Record<string, any>) => void): string => {
       const raw = rawEs();

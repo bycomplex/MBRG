@@ -316,9 +316,22 @@ describe('FR-601 the insets', () => {
     const width = Math.max(...xs) - Math.min(...xs) + 2 * m;
     const height = Math.max(...ys) - Math.min(...ys) + 2 * m;
     expect(inset.rect).toStrictEqual({ x: 10, y: 300, w: Math.ceil(width / pixel), h: Math.ceil(height / pixel) });
-    // a bigger main margin shrinks the main body (and the inset's pixel scale) while the inset padding stays capped at 2%
+    // a bigger main margin shrinks the main body (and the inset's pixel scale) while the inset padding stays capped at 5%
     const at = [{ select: isCanaries, at: [10, 10] as [number, number] }];
-    expect(views({ params: params({ side: W, margin: 0.2 }), insets: at }).insets[0]!.rect.w).toBeLessThan(inset.rect.w);
+    const bigger = views({ params: params({ side: W, margin: 0.2 }), insets: at });
+    expect(bigger.insets[0]!.rect.w).toBeLessThan(inset.rect.w);
+    // pin the exact 5% cap: the padding is 0.05 x frame side, not params.margin x frame side
+    const cappedPixel = bigger.main.frame.side / W;
+    const cappedXs: number[] = [];
+    const cappedYs: number[] = [];
+    for (const [lon, lat] of vertices([canaries])) {
+      const [x, y] = bigger.insets[0]!.plane(lon, lat);
+      cappedXs.push(x);
+      cappedYs.push(y);
+    }
+    const cappedPad = 0.05 * bigger.main.frame.side;
+    expect(bigger.insets[0]!.rect.w).toBe(Math.ceil((Math.max(...cappedXs) - Math.min(...cappedXs) + 2 * cappedPad) / cappedPixel));
+    expect(bigger.insets[0]!.rect.h).toBe(Math.ceil((Math.max(...cappedYs) - Math.min(...cappedYs) + 2 * cappedPad) / cappedPixel));
     const tight = views({ params: params({ side: W, margin: 0 }), insets: at }).insets[0]!;
     expect(tight.rect.w).toBeLessThan(inset.rect.w);
     // the corners of the bounding box land in the rectangle, the margin around them

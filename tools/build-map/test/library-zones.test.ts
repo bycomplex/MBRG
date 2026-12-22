@@ -17,8 +17,8 @@ const feature = (props: Record<string, unknown>, west = 0, south = 0, east = 1, 
 
 describe('spec 052 library zone extraction and helpers', () => {
   it('groups by adm0_a3, keeps named zones of countries with at least four zones and valid ISO codes', () => {
-    const features = [
-      feature({ adm1_code: 'A-1', adm0_a3: 'AAA', iso_a2: 'AA', name_es: 'Uno', name: 'One' }),
+    const letters = [
+      feature({ adm1_code: 'A-1', adm0_a3: 'AAA', iso_a2: 'AA', name_es: 'Uno', name: 'One', type_en: 'Province' }),
       feature({ adm1_code: 'A-2', adm0_a3: 'AAA', iso_a2: 'AA', name: 'Dos es' }),
       feature({ adm1_code: 'A-3', adm0_a3: 'AAA', iso_a2: 'AA', name_es: 'Tres' }),
       feature({ adm1_code: 'A-4', adm0_a3: 'AAA', iso_a2: 'AA', name_es: 'Cuatro', region: 'R' }),
@@ -29,7 +29,7 @@ describe('spec 052 library zone extraction and helpers', () => {
       feature({ adm1_code: 'W-3', adm0_a3: 'CYN', iso_a2: '-1', name_es: 'Mas' }),
       feature({ adm1_code: 'W-4', adm0_a3: 'IOA', iso_a2: '-1', name_es: 'Cuarta' }),
     ];
-    const zones = extractZones({ type: 'FeatureCollection', features }, 4);
+    const zones = extractZones({ type: 'FeatureCollection', features: letters }, 4);
     expect([...zones.keys()]).toStrictEqual(['AA']);
     const aa = zones.get('AA')!;
     expect(aa.map((z) => [z.key, z.name, z.region])).toStrictEqual([
@@ -38,6 +38,9 @@ describe('spec 052 library zone extraction and helpers', () => {
       ['A-3', 'Tres', undefined],
       ['A-4', 'Cuatro', 'R'],
     ]);
+    expect(aa[0]!.sourceName).toBe('One');
+    expect(aa[0]!.typeEn).toBe('Province');
+    expect(aa[1]!.sourceName).toBe('Dos es');
   });
 
   it('makes duplicate zone keys unique and cleans names to valid short NFC text', () => {
@@ -68,5 +71,10 @@ describe('spec 052 library zone extraction and helpers', () => {
     ]);
     expect(dropped.dropped).toBe(1);
     expect(dropped.polygons).toHaveLength(2);
+    expect(dropped.pieces).toHaveLength(1);
+    expect(dropped.pieces[0]!.index).toBe(1);
+    expect(dropped.pieces[0]!.bbox).toStrictEqual({ west: 10, south: 0, east: 10.1, north: 0.1 });
+    expect(dropped.pieces[0]!.gap).toBeGreaterThan(5);
+    expect(dropped.pieces[0]!.area).toBeCloseTo(0.01, 12);
   });
 });
