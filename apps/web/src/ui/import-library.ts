@@ -16,18 +16,28 @@ import {
   LIBRARY_INDEX_URL,
   excludedZoneNames,
   libraryCountryUrl,
+  libraryRegionRequest,
+  libraryRegionThumbUrl,
+  libraryRegionUrl,
   libraryRequest,
   readLibraryCountry,
   readLibraryIndex,
+  readLibraryRegion,
+  regionLibraryMap,
   searchLibraryCountries,
+  searchLibraryRegions,
   type LibraryIndexEntry,
   type LibraryMap,
   type LibraryPoint,
+  type LibraryRegion,
+  type LibraryRegionIndexEntry,
+  type LibraryRegionMode,
   type LibraryZone,
 } from '../core/map-library';
 import { STRINGS, fillTemplate } from '../core/strings';
 import { dropCurrentScreenFromTrail } from './back-nav';
 import { loadLibraryBytes, type PlayNet } from './live-net';
+import { after, type Cancel } from './live-timer';
 import { button, h } from './play-dom';
 import { randomUint32 } from './web-crypto';
 
@@ -435,6 +445,74 @@ function formatEntryMeta(entry: LibraryIndexEntry): string {
   return fillTemplate(STRINGS.libZonesCount, { count: entry.zones });
 }
 
+export function formatApproxDuration(factions: number): string {
+  const rounds = Math.max(0, factions - 1);
+  if (rounds < 60) return fillTemplate(STRINGS.createDurationMin, { value: rounds });
+  const hours = Math.floor(rounds / 60);
+  const mins = rounds % 60;
+  if (mins === 0) return fillTemplate(STRINGS.createDurationHours, { value: hours });
+  return fillTemplate(STRINGS.createDurationHoursMin, { count: hours, value: mins });
+}
+
+export function continentsOf(regions: readonly LibraryRegionIndexEntry[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of regions) {
+    if (!seen.has(entry.continent)) {
+      seen.add(entry.continent);
+      out.push(entry.continent);
+    }
+  }
+  return out.sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+export function regionsInContinent(regions: readonly LibraryRegionIndexEntry[], continent: string): LibraryRegionIndexEntry[] {
+  return regions
+    .filter((entry) => entry.continent === continent)
+    .sort((a, b) => {
+      const aWhole = a.modes.provinces === undefined ? 0 : 1;
+      const bWhole = b.modes.provinces === undefined ? 0 : 1;
+      if (aWhole !== bWhole) return aWhole - bWhole;
+      return a.name.localeCompare(b.name, 'es');
+    });
+}
+
+function isWholeContinentEntry(entry: LibraryRegionIndexEntry): boolean {
+  return entry.modes.provinces === undefined;
+}
+
+function isWholeContinentRegion(region: LibraryRegion): boolean {
+  return region.parts.length > 0 || region.modes.provinces === undefined;
+}
+
+function formatRegionCardMeta(entry: LibraryRegionIndexEntry): string {
+  if (entry.modes.provinces === undefined) {
+    return fillTemplate(STRINGS.libRegionCountriesMeta, {
+      count: entry.modes.countries,
+      time: formatApproxDuration(entry.modes.countries),
+    });
+  }
+  return fillTemplate(STRINGS.libRegionSubMeta, {
+    count: entry.modes.countries,
+    total: entry.modes.provinces,
+  });
+}
+
+function regionDefaultName(name: string, mode: LibraryRegionMode): string {
+  return mode === 'provinces' ? fillTemplate(STRINGS.libRegionProvincesNameSuffix, { name }) : name;
+}
+
+function isPhoneViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') return window.matchMedia('(max-width: 900px)').matches;
+  return typeof window.innerWidth === 'number' && window.innerWidth <= 900;
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function isUncertainUploadOutcome(outcome: string): boolean {
   return (
     outcome === 'network' ||
@@ -459,25 +537,38 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
   let disposed = false;
   let countryReqId = 0;
+  let regionReqId = 0;
   let inspectReqId = 0;
+  let cancelSlowTimer: Cancel | undefined;
   let step: 1 | 2 | 3 = 1;
-  let activeTab: 'countries' | 'invented' = 'countries';
+  let activeTab: 'countries' | 'regions' | 'invented' = 'countries';
   let showingGuide = false;
   let countries: LibraryIndexEntry[] | undefined;
+  let regions: LibraryRegionIndexEntry[] | undefined;
   let indexError = false;
   let loadingIndex = false;
   let loadingCountry = false;
+  let loadingRegion = false;
   let countryErrorId: string | undefined;
+  let regionError: { id: string; mode: LibraryRegionMode } | undefined;
+  let regionProgress = { done: 0, total: 1 };
   let searchQuery = '';
+  let regionSearchQuery = '';
+  let selectedContinent = '';
+  let selectedRegionId = '';
+  let selectedRegionMode: LibraryRegionMode = 'countries';
 
   const countryCache = new Map<string, LibraryMap>();
+  const regionCache = new Map<string, LibraryRegion>();
 
   let invCount: InventedCount = 36;
   let invSeed = nextSeed();
   let invMap: LibraryMap = inventedMap(invSeed, invCount);
 
   let selectedMap: LibraryMap | undefined;
-  let selectedSource: 'country' | 'invented' = 'country';
+  let selectedSource: 'country' | 'region' | 'invented' = 'country';
+  let selectedRegion: LibraryRegion | undefined;
+  let selectedRegionParts: LibraryRegion[] = [];
   let mapName = '';
   let grouping: 'zones' | 'regions' = 'zones';
   let creating = false;
@@ -487,6 +578,13 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   let guideFile: File | undefined;
   let guideError = '';
   let guideOpening = false;
+
+  const clearSlowTimer = (): void => {
+    if (cancelSlowTimer !== undefined) {
+      cancelSlowTimer();
+      cancelSlowTimer = undefined;
+    }
+  };
 
   const setOwnFileButton = (visible: boolean): void => {
     if (deps.ownFileSlot === undefined) return;
@@ -498,7 +596,9 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       () => {
         if (disposed || creating) return;
         countryReqId++;
+        regionReqId++;
         loadingCountry = false;
+        loadingRegion = false;
         showingGuide = true;
         guideError = '';
         render();
@@ -529,6 +629,12 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   const canPaintStep1Countries = (): boolean =>
     !disposed && !creating && step === 1 && !showingGuide && activeTab === 'countries';
 
+  const canPaintStep1Regions = (): boolean =>
+    !disposed && !creating && step === 1 && !showingGuide && activeTab === 'regions';
+
+  const canPaintStep1Index = (): boolean =>
+    canPaintStep1Countries() || canPaintStep1Regions();
+
   const fetchFeaturedThumbs = (entries: readonly LibraryIndexEntry[], canvases: Map<string, HTMLCanvasElement>): void => {
     for (const id of FEATURED_COUNTRY_IDS) {
       if (!entries.some((e) => e.id === id)) continue;
@@ -556,6 +662,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     loadingIndex = true;
     indexError = false;
     countryErrorId = undefined;
+    regionError = undefined;
     render();
     void loadBytes(LIBRARY_INDEX_URL).then((bytes) => {
       loadingIndex = false;
@@ -563,24 +670,177 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         const parsed = readLibraryIndex(bytes);
         if (parsed.ok) {
           countries = parsed.value.countries;
+          regions = parsed.value.regions;
+          const conts = continentsOf(regions);
+          if (selectedContinent === '' || !conts.includes(selectedContinent)) {
+            selectedContinent = conts[0] ?? '';
+          }
           indexError = false;
-          if (canPaintStep1Countries()) render();
+          if (canPaintStep1Index()) render();
           return;
         }
       }
       indexError = true;
-      if (canPaintStep1Countries()) render();
+      if (canPaintStep1Index()) render();
+    });
+  };
+
+  const regionPartsReady = (id: string): LibraryRegion[] | undefined => {
+    const target = regionCache.get(id);
+    if (target === undefined) return undefined;
+    const loaded: LibraryRegion[] = [target];
+    for (const partId of target.parts) {
+      const part = regionCache.get(partId);
+      if (part === undefined) return undefined;
+      loaded.push(part);
+    }
+    return loaded;
+  };
+
+  let regionLoadingLabelEl: HTMLElement | undefined;
+  let regionLoadingFillEl: HTMLElement | undefined;
+
+  const paintRegionDownloadProgress = (): void => {
+    if (regionLoadingLabelEl !== undefined) {
+      regionLoadingLabelEl.textContent = fillTemplate(STRINGS.libLoadingRegionProgress, {
+        count: Math.min(regionProgress.done, regionProgress.total),
+        total: regionProgress.total,
+      });
+    }
+    if (regionLoadingFillEl !== undefined) {
+      const pct = regionProgress.total > 0 ? Math.round((regionProgress.done / regionProgress.total) * 100) : 0;
+      regionLoadingFillEl.style.width = `${Math.max(8, Math.min(100, pct))}%`;
+    }
+  };
+
+  const enterRegionReview = (loaded: LibraryRegion[], target: LibraryRegion, mode: LibraryRegionMode): void => {
+    const safeMode: LibraryRegionMode = mode === 'provinces' && !isWholeContinentRegion(target) ? 'provinces' : 'countries';
+    selectedMap = regionLibraryMap(loaded, target.id, safeMode);
+    selectedSource = 'region';
+    selectedRegion = target;
+    selectedRegionParts = loaded;
+    selectedRegionMode = safeMode;
+    mapName = regionDefaultName(target.name, safeMode);
+    grouping = 'zones';
+    regionError = undefined;
+    step = 2;
+    render();
+  };
+
+  const openRegion = (id: string, mode: LibraryRegionMode): void => {
+    if (disposed || creating) return;
+    countryReqId++;
+    loadingCountry = false;
+    const ready = regionPartsReady(id);
+    if (ready !== undefined) {
+      regionReqId++;
+      loadingRegion = false;
+      enterRegionReview(ready, ready[0]!, mode);
+      return;
+    }
+    const myReq = ++regionReqId;
+    loadingRegion = true;
+    regionError = undefined;
+    const existingTarget = regionCache.get(id);
+    regionProgress = existingTarget !== undefined
+      ? {
+          done: 1 + existingTarget.parts.filter((p) => regionCache.has(p)).length,
+          total: 1 + existingTarget.parts.length,
+        }
+      : { done: 0, total: 1 };
+    render();
+
+    const failRegion = (): void => {
+      if (myReq !== regionReqId) return;
+      loadingRegion = false;
+      if (!canPaintStep1Regions()) return;
+      regionError = { id, mode };
+      render();
+    };
+
+    const loadParts = (target: LibraryRegion): void => {
+      const total = 1 + target.parts.length;
+      const missing = target.parts.filter((partId) => !regionCache.has(partId));
+      regionProgress = { done: total - missing.length, total };
+      if (myReq === regionReqId && canPaintStep1Regions()) paintRegionDownloadProgress();
+
+      if (missing.length === 0) {
+        if (myReq !== regionReqId) return;
+        loadingRegion = false;
+        if (!canPaintStep1Regions()) return;
+        const loaded = [target, ...target.parts.map((p) => regionCache.get(p)!)];
+        enterRegionReview(loaded, target, mode);
+        return;
+      }
+
+      let failed = false;
+      let remaining = missing.length;
+      for (const partId of missing) {
+        void loadBytes(libraryRegionUrl(partId)).then((bytes) => {
+          if (bytes !== null) {
+            const parsed = readLibraryRegion(bytes);
+            if (parsed.ok) {
+              regionCache.set(partId, parsed.value);
+              if (myReq === regionReqId && canPaintStep1Regions()) {
+                regionProgress = { done: regionProgress.done + 1, total };
+                paintRegionDownloadProgress();
+              }
+            } else {
+              failed = true;
+            }
+          } else {
+            failed = true;
+          }
+          remaining--;
+          if (remaining > 0) return;
+          if (myReq !== regionReqId) return;
+          if (failed) {
+            failRegion();
+            return;
+          }
+          loadingRegion = false;
+          if (!canPaintStep1Regions()) return;
+          const loaded = [target, ...target.parts.map((p) => regionCache.get(p)!)];
+          enterRegionReview(loaded, target, mode);
+        });
+      }
+    };
+
+    if (existingTarget !== undefined) {
+      loadParts(existingTarget);
+      return;
+    }
+
+    void loadBytes(libraryRegionUrl(id)).then((bytes) => {
+      if (bytes !== null) {
+        const parsed = readLibraryRegion(bytes);
+        if (parsed.ok) {
+          regionCache.set(id, parsed.value);
+          if (myReq !== regionReqId) return;
+          if (!canPaintStep1Regions()) {
+            loadingRegion = false;
+            return;
+          }
+          loadParts(parsed.value);
+          return;
+        }
+      }
+      failRegion();
     });
   };
 
   const openCountry = (id: string): void => {
     if (disposed || creating) return;
+    regionReqId++;
+    loadingRegion = false;
     const cached = countryCache.get(id);
     if (cached !== undefined) {
       countryReqId++;
       loadingCountry = false;
       selectedMap = cached;
       selectedSource = 'country';
+      selectedRegion = undefined;
+      selectedRegionParts = [];
       mapName = cached.name;
       grouping = cached.regions.length > 0 ? 'regions' : 'zones';
       countryErrorId = undefined;
@@ -602,6 +862,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
           if (myReq !== countryReqId || !canPaintStep1Countries()) return;
           selectedMap = parsed.value;
           selectedSource = 'country';
+          selectedRegion = undefined;
+          selectedRegionParts = [];
           mapName = parsed.value.name;
           grouping = parsed.value.regions.length > 0 ? 'regions' : 'zones';
           step = 2;
@@ -628,7 +890,18 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     track.setAttribute('role', 'progressbar');
     track.setAttribute('aria-valuemin', '0');
     track.setAttribute('aria-valuemax', '100');
-    const fill = h('div', 'conv-prog-fill', track);
+    const fill = h('div', 'conv-prog-fill is-moving', track);
+
+    const slowNote = h('p', 'lib-slow-note', card);
+    slowNote.setAttribute('role', 'status');
+    slowNote.setAttribute('aria-live', 'polite');
+    slowNote.textContent = STRINGS.libSlowConversionNote;
+    slowNote.hidden = true;
+    clearSlowTimer();
+    cancelSlowTimer = after(4000, () => {
+      cancelSlowTimer = undefined;
+      if (!disposed && creating) slowNote.hidden = false;
+    });
 
     const ul = h('ul', 'conv-stage-list', card);
     const rows = new Map<JobStage, { li: HTMLElement; dot: HTMLElement }>();
@@ -666,6 +939,9 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     };
 
     const setUploading = (): void => {
+      clearSlowTimer();
+      slowNote.hidden = true;
+      fill.className = 'conv-prog-fill';
       stageText.textContent = STRINGS.libUploadingLabel;
       pctText.textContent = '100 %';
       track.setAttribute('aria-valuenow', '100');
@@ -767,9 +1043,16 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     nameErrorEl.hidden = true;
     creating = true;
     countryReqId++;
+    regionReqId++;
     loadingCountry = false;
+    loadingRegion = false;
 
     const chosenMap = selectedMap;
+    const chosenSource = selectedSource;
+    const chosenRegion = selectedRegion;
+    const chosenRegionParts = selectedRegionParts;
+    const chosenRegionMode: LibraryRegionMode =
+      chosenRegion !== undefined && selectedRegionMode === 'provinces' && !isWholeContinentRegion(chosenRegion) ? 'provinces' : 'countries';
     const chosenGrouping: 'zones' | 'regions' =
       grouping === 'regions' && chosenMap.regions.length > 0 ? 'regions' : 'zones';
 
@@ -779,18 +1062,23 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       if (cancelled) return;
       cancelled = true;
       creating = false;
+      clearSlowTimer();
       deps.session.cancel();
       step = 2;
       render();
     });
 
-    const request = libraryRequest(chosenMap, { name: trimmed, grouping: chosenGrouping });
+    const request =
+      chosenSource === 'region' && chosenRegion !== undefined
+        ? libraryRegionRequest(chosenRegionParts, chosenRegion.id, { name: trimmed, mode: chosenRegionMode })
+        : libraryRequest(chosenMap, { name: trimmed, grouping: chosenGrouping });
     void deps.session
       .run(request, (stage) => {
         if (!cancelled && !disposed) progress.update(stage);
       })
       .then((res) => {
         if (cancelled || disposed) return;
+        clearSlowTimer();
         if (!res.ok) {
           creating = false;
           if (res.problem === 'cancelled') {
@@ -939,13 +1227,17 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', STRINGS.libTabsLabel);
 
-    const switchTab = (next: 'countries' | 'invented', refocus = false): void => {
+    const switchTab = (next: 'countries' | 'regions' | 'invented', refocus = false): void => {
       if (activeTab === next) return;
       countryReqId++;
+      regionReqId++;
       loadingCountry = false;
+      loadingRegion = false;
       activeTab = next;
       renderStep1(refocus ? `tab-${next}` : undefined);
     };
+
+    const tabOrder: readonly ('countries' | 'regions' | 'invented')[] = ['countries', 'regions', 'invented'];
 
     const tabCountries = button(tabs, STRINGS.libTabCountries, () => switchTab('countries'), 'lib-tab');
     tabCountries.id = 'lib-tab-countries';
@@ -953,6 +1245,13 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     tabCountries.setAttribute('aria-selected', String(activeTab === 'countries'));
     tabCountries.setAttribute('aria-controls', 'lib-pane-countries');
     tabCountries.tabIndex = activeTab === 'countries' ? 0 : -1;
+
+    const tabRegions = button(tabs, STRINGS.libTabRegions, () => switchTab('regions'), 'lib-tab');
+    tabRegions.id = 'lib-tab-regions';
+    tabRegions.setAttribute('role', 'tab');
+    tabRegions.setAttribute('aria-selected', String(activeTab === 'regions'));
+    tabRegions.setAttribute('aria-controls', 'lib-pane-regions');
+    tabRegions.tabIndex = activeTab === 'regions' ? 0 : -1;
 
     const tabInvented = button(tabs, STRINGS.libTabInvented, () => switchTab('invented'), 'lib-tab');
     tabInvented.id = 'lib-tab-invented';
@@ -964,15 +1263,24 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     const onTabKey = (ev: KeyboardEvent): void => {
       if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft' || ev.key === 'Home' || ev.key === 'End') {
         ev.preventDefault();
-        const next: 'countries' | 'invented' =
-          ev.key === 'Home' ? 'countries' : ev.key === 'End' ? 'invented' : activeTab === 'countries' ? 'invented' : 'countries';
+        const idx = tabOrder.indexOf(activeTab);
+        const next: 'countries' | 'regions' | 'invented' =
+          ev.key === 'Home'
+            ? tabOrder[0]!
+            : ev.key === 'End'
+              ? tabOrder[tabOrder.length - 1]!
+              : ev.key === 'ArrowRight'
+                ? tabOrder[(idx + 1) % tabOrder.length]!
+                : tabOrder[(idx - 1 + tabOrder.length) % tabOrder.length]!;
         switchTab(next, true);
       }
     };
     tabCountries.addEventListener('keydown', onTabKey);
+    tabRegions.addEventListener('keydown', onTabKey);
     tabInvented.addEventListener('keydown', onTabKey);
 
     if (focusTarget === 'tab-countries') tabCountries.focus?.();
+    if (focusTarget === 'tab-regions') tabRegions.focus?.();
     if (focusTarget === 'tab-invented') tabInvented.focus?.();
 
     if (activeTab === 'countries') {
@@ -1098,7 +1406,286 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       return;
     }
 
-    // Tab 2: Invented maps (no seed label or field!)
+    if (activeTab === 'regions') {
+      const pane = h('section', 'lib-body', panel);
+      pane.id = 'lib-pane-regions';
+      pane.setAttribute('role', 'tabpanel');
+      pane.setAttribute('aria-labelledby', 'lib-tab-regions');
+
+      if (loadingIndex) {
+        const box = h('div', 'lib-loading-box', pane);
+        box.setAttribute('role', 'status');
+        box.setAttribute('aria-live', 'polite');
+        h('div', '', box).textContent = STRINGS.libLoading;
+        const bar = h('div', 'lib-bar', box);
+        h('i', '', bar);
+        return;
+      }
+
+      if (indexError) {
+        const alert = h('div', 'import-alert lib-error-row', pane);
+        alert.setAttribute('role', 'alert');
+        h('span', '', alert).textContent = STRINGS.libLoadError;
+        button(alert, STRINGS.createRetry, loadIndex, 'hud-btn');
+        return;
+      }
+
+      if (loadingRegion) {
+        const box = h('div', 'lib-loading-box', pane);
+        box.setAttribute('role', 'status');
+        box.setAttribute('aria-live', 'polite');
+        regionLoadingLabelEl = h('div', '', box);
+        const bar = h('div', 'lib-prog-bar', box);
+        regionLoadingFillEl = h('i', '', bar);
+        paintRegionDownloadProgress();
+        button(
+          box,
+          STRINGS.libCancelBtn,
+          () => {
+            regionReqId++;
+            loadingRegion = false;
+            regionError = undefined;
+            regionLoadingLabelEl = undefined;
+            regionLoadingFillEl = undefined;
+            renderStep1();
+          },
+          'hud-btn',
+        );
+        return;
+      }
+      regionLoadingLabelEl = undefined;
+      regionLoadingFillEl = undefined;
+
+      if (regionError !== undefined) {
+        const retry = regionError;
+        const alert = h('div', 'import-alert lib-error-row', pane);
+        alert.setAttribute('role', 'alert');
+        h('span', '', alert).textContent = STRINGS.libLoadError;
+        button(alert, STRINGS.createRetry, () => openRegion(retry.id, retry.mode), 'hud-btn');
+      }
+
+      const allRegions = regions ?? [];
+      const conts = continentsOf(allRegions);
+      if (selectedContinent === '' || !conts.includes(selectedContinent)) {
+        selectedContinent = conts[0] ?? '';
+      }
+
+      const searchField = h('div', 'import-field', pane);
+      const searchLbl = h('label', '', searchField) as HTMLLabelElement;
+      searchLbl.htmlFor = 'lib-search-regions';
+      searchLbl.textContent = STRINGS.libSearchRegionsLabel;
+      const searchInput = h('input', 'hud-input', searchField) as HTMLInputElement;
+      searchInput.id = 'lib-search-regions';
+      searchInput.type = 'search';
+      searchInput.placeholder = STRINGS.libSearchRegionsPlaceholder;
+      searchInput.autocomplete = 'off';
+      searchInput.value = regionSearchQuery;
+
+      const contBar = h('div', 'reg-continents', pane);
+      contBar.setAttribute('role', 'group');
+      contBar.setAttribute('aria-label', STRINGS.libContinentsLabel);
+
+      const cardsWrap = h('div', 'lib-card-grid reg-cards-grid', pane);
+      const emptyBox = h('div', 'import-notice', pane);
+      emptyBox.textContent = STRINGS.libEmptyRegionsSearch;
+
+      const announcer = h('div', 'lib-sr-only', pane);
+      announcer.setAttribute('role', 'status');
+      announcer.setAttribute('aria-live', 'polite');
+
+      const modePanel = h('div', 'reg-mode-panel', pane);
+      modePanel.id = 'lib-reg-mode-panel';
+      modePanel.tabIndex = -1;
+      modePanel.setAttribute('role', 'region');
+      modePanel.setAttribute('aria-labelledby', 'lib-reg-mode-title');
+
+      const modeHead = h('div', 'reg-mode-head', modePanel);
+      const modeTitle = h('h2', 'reg-mode-title', modeHead);
+      modeTitle.id = 'lib-reg-mode-title';
+      const modeNote = h('p', 'reg-mode-note', modeHead);
+      modeNote.textContent = STRINGS.libRegionWholeNote;
+
+      const modeGrid = h('div', 'reg-mode-grid', modePanel);
+      modeGrid.setAttribute('role', 'group');
+      modeGrid.setAttribute('aria-label', STRINGS.libRegionModeLabel);
+
+      const modeFoot = h('div', 'reg-mode-foot', modePanel);
+      const continueBtn = button(
+        modeFoot,
+        STRINGS.libRegionContinueBtn,
+        () => {
+          if (selectedRegionId === '') return;
+          openRegion(selectedRegionId, selectedRegionMode);
+        },
+        'hud-btn primary',
+      );
+      continueBtn.id = 'lib-reg-continue';
+
+      const renderModePanel = (visible: readonly LibraryRegionIndexEntry[]): void => {
+        const entry = visible.find((r) => r.id === selectedRegionId);
+        if (entry === undefined) {
+          modePanel.hidden = true;
+          return;
+        }
+        modePanel.hidden = false;
+        modeTitle.textContent = entry.name;
+        const whole = isWholeContinentEntry(entry);
+        if (whole) selectedRegionMode = 'countries';
+        modeNote.hidden = !whole;
+        modeGrid.className = whole ? 'reg-mode-grid is-single' : 'reg-mode-grid';
+        modeGrid.replaceChildren();
+
+        const btnCountries = button(
+          modeGrid,
+          '',
+          () => {
+            selectedRegionMode = 'countries';
+            btnCountries.setAttribute('aria-pressed', 'true');
+            btnProvinces?.setAttribute('aria-pressed', 'false');
+          },
+          'lib-radio-card',
+        );
+        btnCountries.id = 'lib-reg-mode-countries';
+        btnCountries.setAttribute('aria-pressed', String(selectedRegionMode === 'countries'));
+        h('span', 'lib-radio-title', btnCountries).textContent = STRINGS.libRegionModeCountriesTitle;
+        h('span', 'lib-radio-sub hud-num', btnCountries).textContent = fillTemplate(STRINGS.libRegionModeSub, {
+          count: entry.modes.countries,
+          time: formatApproxDuration(entry.modes.countries),
+        });
+
+        let btnProvinces: HTMLButtonElement | undefined;
+        if (!whole && entry.modes.provinces !== undefined) {
+          const provCount = entry.modes.provinces;
+          btnProvinces = button(
+            modeGrid,
+            '',
+            () => {
+              selectedRegionMode = 'provinces';
+              btnCountries.setAttribute('aria-pressed', 'false');
+              btnProvinces?.setAttribute('aria-pressed', 'true');
+            },
+            'lib-radio-card',
+          );
+          btnProvinces.id = 'lib-reg-mode-provinces';
+          btnProvinces.setAttribute('aria-pressed', String(selectedRegionMode === 'provinces'));
+          h('span', 'lib-radio-title', btnProvinces).textContent = STRINGS.libRegionModeProvincesTitle;
+          h('span', 'lib-radio-sub hud-num', btnProvinces).textContent = fillTemplate(STRINGS.libRegionModeSub, {
+            count: provCount,
+            time: formatApproxDuration(provCount),
+          });
+        }
+      };
+
+      const renderContinents = (hideBar: boolean): void => {
+        contBar.hidden = hideBar || conts.length === 0;
+        contBar.replaceChildren();
+        if (contBar.hidden) return;
+        for (const cont of conts) {
+          const btn = button(
+            contBar,
+            cont,
+            () => {
+              selectedContinent = cont;
+              fillRegions(false);
+            },
+            'reg-cont-btn',
+          );
+          btn.dataset.continent = cont;
+          btn.setAttribute('aria-pressed', String(cont === selectedContinent));
+        }
+      };
+
+      const fillRegions = (scrollModeOnPick: boolean): void => {
+        const q = regionSearchQuery.trim();
+        renderContinents(q !== '');
+        const visible =
+          q === ''
+            ? regionsInContinent(allRegions, selectedContinent)
+            : searchLibraryRegions(allRegions, q);
+
+        cardsWrap.replaceChildren();
+        if (visible.length === 0) {
+          cardsWrap.hidden = true;
+          emptyBox.hidden = false;
+          modePanel.hidden = true;
+          return;
+        }
+        cardsWrap.hidden = false;
+        emptyBox.hidden = true;
+
+        if (!visible.some((r) => r.id === selectedRegionId)) {
+          selectedRegionId = visible[0]!.id;
+          if (isWholeContinentEntry(visible[0]!)) selectedRegionMode = 'countries';
+        }
+
+        const cardButtons = new Map<string, HTMLButtonElement>();
+        for (const entry of visible) {
+          const card = button(
+            cardsWrap,
+            '',
+            () => {
+              selectedRegionId = entry.id;
+              if (isWholeContinentEntry(entry)) selectedRegionMode = 'countries';
+              for (const [cid, cbtn] of cardButtons) {
+                cbtn.setAttribute('aria-pressed', String(cid === selectedRegionId));
+              }
+              renderModePanel(visible);
+              if (isPhoneViewport()) {
+                const modeNames = isWholeContinentEntry(entry)
+                  ? STRINGS.libRegionModeCountriesTitle
+                  : `${STRINGS.libRegionModeCountriesTitle}, ${STRINGS.libRegionModeProvincesTitle}`;
+                announcer.textContent = fillTemplate(STRINGS.libRegionModeAnnounce, {
+                  name: entry.name,
+                  text: modeNames,
+                });
+                modePanel.focus?.({ preventScroll: true });
+                modePanel.scrollIntoView?.({
+                  behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+                  block: 'nearest',
+                });
+              }
+            },
+            'lib-card',
+          );
+          card.dataset.regionId = entry.id;
+          card.setAttribute('aria-pressed', String(entry.id === selectedRegionId));
+          cardButtons.set(entry.id, card);
+
+          const thumb = h('img', 'lib-card-thumb', card) as HTMLImageElement;
+          thumb.setAttribute('src', libraryRegionThumbUrl(entry.id, 'countries'));
+          thumb.alt = '';
+          thumb.setAttribute('aria-hidden', 'true');
+          thumb.loading = 'lazy';
+          thumb.decoding = 'async';
+
+          const body = h('div', 'lib-card-body', card);
+          h('span', 'lib-card-name', body).textContent = entry.name;
+          h('span', 'lib-card-meta hud-num', body).textContent = formatRegionCardMeta(entry);
+        }
+
+        renderModePanel(visible);
+        if (scrollModeOnPick && isPhoneViewport()) {
+          modePanel.focus?.({ preventScroll: true });
+          modePanel.scrollIntoView?.({
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+            block: 'nearest',
+          });
+        }
+      };
+
+      searchInput.addEventListener('input', () => {
+        regionSearchQuery = searchInput.value;
+        fillRegions(false);
+      });
+
+      fillRegions(false);
+      if (regions === undefined && !loadingIndex && !indexError) {
+        loadIndex();
+      }
+      return;
+    }
+
+    // Tab 3: Invented maps (no seed label or field!)
     const pane = h('section', 'lib-body', panel);
     pane.id = 'lib-pane-invented';
     pane.setAttribute('role', 'tabpanel');
@@ -1168,9 +1755,13 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       STRINGS.libInvUseBtn,
       () => {
         countryReqId++;
+        regionReqId++;
         loadingCountry = false;
+        loadingRegion = false;
         selectedMap = invMap;
         selectedSource = 'invented';
+        selectedRegion = undefined;
+        selectedRegionParts = [];
         mapName = fillTemplate(STRINGS.libInvDefaultName, { count: invMap.zones.length });
         grouping = 'zones';
         step = 2;
@@ -1186,9 +1777,11 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       renderStep1();
       return;
     }
-    const currentMap = selectedMap;
+    let currentMap = selectedMap;
+    const isRegion = selectedSource === 'region' && selectedRegion !== undefined;
+    const currentRegion = selectedRegion;
     const activeGrouping: 'zones' | 'regions' =
-      grouping === 'regions' && currentMap.regions.length > 0 ? 'regions' : 'zones';
+      !isRegion && grouping === 'regions' && currentMap.regions.length > 0 ? 'regions' : 'zones';
 
     parent.replaceChildren();
     setOwnFileButton(false);
@@ -1207,14 +1800,24 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
     const foot = h('div', 'lib-canvas-foot', canvasCol);
     const hoverEl = h('span', '', foot);
-    const excludedSet = new Set(currentMap.exclude);
-    const playableCount = currentMap.zones.filter((z) => !excludedSet.has(z.key)).length;
-    const statsEl = h('span', 'hud-num', foot);
-    const updateStats = (g: 'zones' | 'regions'): void => {
-      const fCount = g === 'regions' && currentMap.regions.length > 0 ? currentMap.regions.length : playableCount;
-      statsEl.textContent = fillTemplate(STRINGS.libPreviewStats, { count: playableCount, total: fCount });
+    const countPlayable = (map: LibraryMap): number => {
+      const excludedSet = new Set(map.exclude);
+      return map.zones.filter((z) => !excludedSet.has(z.key)).length;
     };
-    updateStats(activeGrouping);
+    const statsEl = h('span', 'hud-num', foot);
+    const updateStats = (map: LibraryMap, g: 'zones' | 'regions'): void => {
+      const playable = countPlayable(map);
+      if (isRegion) {
+        statsEl.textContent = fillTemplate(STRINGS.libRegionStats, {
+          count: playable,
+          time: formatApproxDuration(playable),
+        });
+      } else {
+        const fCount = g === 'regions' && map.regions.length > 0 ? map.regions.length : playable;
+        statsEl.textContent = fillTemplate(STRINGS.libPreviewStats, { count: playable, total: fCount });
+      }
+    };
+    updateStats(currentMap, activeGrouping);
 
     canvas.addEventListener('pointermove', (ev) => {
       const r = canvas.getBoundingClientRect();
@@ -1229,7 +1832,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
     const side = h('aside', 'lib-side', split);
     h('h2', 'lib-side-heading', side).textContent =
-      selectedSource === 'country' ? currentMap.name : STRINGS.libReviewHeading;
+      selectedSource === 'country' || isRegion ? currentMap.name : STRINGS.libReviewHeading;
 
     const nameField = h('div', 'import-field', side);
     const nameLbl = h('label', '', nameField) as HTMLLabelElement;
@@ -1248,44 +1851,102 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     nameErr.setAttribute('role', 'alert');
     nameErr.hidden = true;
 
-    const grpField = h('div', 'import-field', side);
-    h('span', 'import-field-lbl', grpField).textContent = STRINGS.libGroupingLabel;
-    const grpStack = h('div', 'lib-group-stack', grpField);
-    grpStack.setAttribute('role', 'group');
-    grpStack.setAttribute('aria-label', STRINGS.libGroupingLabel);
-
-    const grpZones = button(grpStack, '', () => setGrouping('zones'), 'lib-radio-card');
-    grpZones.id = 'lib-grp-zones';
-    grpZones.setAttribute('aria-pressed', String(activeGrouping === 'zones'));
-    h('span', 'lib-radio-title', grpZones).textContent = STRINGS.libGroupZonesTitle;
-    h('span', 'lib-radio-sub hud-num', grpZones).textContent = fillTemplate(STRINGS.libGroupZonesSub, { count: playableCount });
-
-    let grpRegions: HTMLButtonElement | undefined;
-    if (currentMap.regions.length > 0) {
-      grpRegions = button(grpStack, '', () => setGrouping('regions'), 'lib-radio-card');
-      grpRegions.id = 'lib-grp-regions';
-      grpRegions.setAttribute('aria-pressed', String(activeGrouping === 'regions'));
-      h('span', 'lib-radio-title', grpRegions).textContent = STRINGS.libGroupRegionsTitle;
-      h('span', 'lib-radio-sub hud-num', grpRegions).textContent = fillTemplate(STRINGS.libGroupRegionsSub, { count: currentMap.regions.length });
-    }
-
-    const setGrouping = (next: 'zones' | 'regions'): void => {
-      if (next === 'regions' && currentMap.regions.length === 0) return;
-      grouping = next;
-      grpZones.setAttribute('aria-pressed', String(next === 'zones'));
-      if (grpRegions !== undefined) grpRegions.setAttribute('aria-pressed', String(next === 'regions'));
-      drawn = drawLibraryMapPreview(canvas, currentMap, next, 20);
-      updateStats(next);
+    const excludedEl = h('p', 'lib-excluded-line', side);
+    const updateExcluded = (map: LibraryMap): void => {
+      const excluded = excludedZoneNames(map);
+      excludedEl.hidden = excluded.length === 0;
+      excludedEl.textContent = excluded.length > 0 ? fillTemplate(STRINGS.libExcludedLine, { names: excluded.join(', ') }) : '';
     };
 
-    const excluded = excludedZoneNames(currentMap);
-    if (excluded.length > 0) {
-      h('p', 'lib-excluded-line', side).textContent = fillTemplate(STRINGS.libExcludedLine, {
-        names: excluded.join(', '),
+    if (isRegion && currentRegion !== undefined) {
+      const whole = isWholeContinentRegion(currentRegion);
+      if (whole) selectedRegionMode = 'countries';
+
+      const grpField = h('div', 'import-field', side);
+      h('span', 'import-field-lbl', grpField).textContent = STRINGS.libRegionModeLabel;
+      const grpStack = h('div', 'lib-group-stack', grpField);
+      grpStack.setAttribute('role', 'group');
+      grpStack.setAttribute('aria-label', STRINGS.libRegionModeLabel);
+
+      const countriesMap = regionLibraryMap(selectedRegionParts, currentRegion.id, 'countries');
+      const countriesCount = countPlayable(countriesMap);
+
+      const setRegionMode = (next: LibraryRegionMode): void => {
+        if (next === 'provinces' && whole) return;
+        const prevDefault = regionDefaultName(currentRegion.name, selectedRegionMode);
+        selectedRegionMode = next;
+        const nextMap = next === 'countries' ? countriesMap : regionLibraryMap(selectedRegionParts, currentRegion.id, 'provinces');
+        currentMap = nextMap;
+        selectedMap = nextMap;
+        if (mapName.trim() === prevDefault) {
+          mapName = regionDefaultName(currentRegion.name, next);
+          nameInput.value = mapName;
+        }
+        grpCountries.setAttribute('aria-pressed', String(next === 'countries'));
+        if (grpProvinces !== undefined) grpProvinces.setAttribute('aria-pressed', String(next === 'provinces'));
+        drawn = drawLibraryMapPreview(canvas, nextMap, 'zones', 20);
+        updateStats(nextMap, 'zones');
+        updateExcluded(nextMap);
+      };
+
+      const grpCountries = button(grpStack, '', () => setRegionMode('countries'), 'lib-radio-card');
+      grpCountries.id = 'lib-grp-countries';
+      grpCountries.setAttribute('aria-pressed', String(selectedRegionMode === 'countries'));
+      h('span', 'lib-radio-title', grpCountries).textContent = STRINGS.libRegionModeCountriesTitle;
+      h('span', 'lib-radio-sub hud-num', grpCountries).textContent = fillTemplate(STRINGS.libRegionModeSub, {
+        count: countriesCount,
+        time: formatApproxDuration(countriesCount),
       });
+
+      let grpProvinces: HTMLButtonElement | undefined;
+      if (!whole) {
+        const provincesMap = regionLibraryMap(selectedRegionParts, currentRegion.id, 'provinces');
+        const provincesCount = countPlayable(provincesMap);
+        grpProvinces = button(grpStack, '', () => setRegionMode('provinces'), 'lib-radio-card');
+        grpProvinces.id = 'lib-grp-provinces';
+        grpProvinces.setAttribute('aria-pressed', String(selectedRegionMode === 'provinces'));
+        h('span', 'lib-radio-title', grpProvinces).textContent = STRINGS.libRegionModeProvincesTitle;
+        h('span', 'lib-radio-sub hud-num', grpProvinces).textContent = fillTemplate(STRINGS.libRegionModeSub, {
+          count: provincesCount,
+          time: formatApproxDuration(provincesCount),
+        });
+      }
+    } else {
+      const playableCount = countPlayable(currentMap);
+      const grpField = h('div', 'import-field', side);
+      h('span', 'import-field-lbl', grpField).textContent = STRINGS.libGroupingLabel;
+      const grpStack = h('div', 'lib-group-stack', grpField);
+      grpStack.setAttribute('role', 'group');
+      grpStack.setAttribute('aria-label', STRINGS.libGroupingLabel);
+
+      const grpZones = button(grpStack, '', () => setGrouping('zones'), 'lib-radio-card');
+      grpZones.id = 'lib-grp-zones';
+      grpZones.setAttribute('aria-pressed', String(activeGrouping === 'zones'));
+      h('span', 'lib-radio-title', grpZones).textContent = STRINGS.libGroupZonesTitle;
+      h('span', 'lib-radio-sub hud-num', grpZones).textContent = fillTemplate(STRINGS.libGroupZonesSub, { count: playableCount });
+
+      let grpRegions: HTMLButtonElement | undefined;
+      if (currentMap.regions.length > 0) {
+        grpRegions = button(grpStack, '', () => setGrouping('regions'), 'lib-radio-card');
+        grpRegions.id = 'lib-grp-regions';
+        grpRegions.setAttribute('aria-pressed', String(activeGrouping === 'regions'));
+        h('span', 'lib-radio-title', grpRegions).textContent = STRINGS.libGroupRegionsTitle;
+        h('span', 'lib-radio-sub hud-num', grpRegions).textContent = fillTemplate(STRINGS.libGroupRegionsSub, { count: currentMap.regions.length });
+      }
+
+      const setGrouping = (next: 'zones' | 'regions'): void => {
+        if (next === 'regions' && currentMap.regions.length === 0) return;
+        grouping = next;
+        grpZones.setAttribute('aria-pressed', String(next === 'zones'));
+        if (grpRegions !== undefined) grpRegions.setAttribute('aria-pressed', String(next === 'regions'));
+        drawn = drawLibraryMapPreview(canvas, currentMap, next, 20);
+        updateStats(currentMap, next);
+      };
     }
 
-    if (selectedSource === 'country') {
+    updateExcluded(currentMap);
+
+    if (selectedSource === 'country' || isRegion) {
       h('p', 'lib-credit-line', side).textContent = STRINGS.libCreditLine;
     }
 
@@ -1329,9 +1990,12 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     }
     button(actions, STRINGS.libImportAnotherBtn, () => {
       selectedMap = undefined;
+      selectedRegion = undefined;
+      selectedRegionParts = [];
       savedMap = undefined;
       savedStats = undefined;
       searchQuery = '';
+      regionSearchQuery = '';
       step = 1;
       render();
     });
@@ -1351,8 +2015,11 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   loadIndex();
   return (): void => {
     disposed = true;
+    clearSlowTimer();
     countryReqId++;
+    regionReqId++;
     loadingCountry = false;
+    loadingRegion = false;
     inspectReqId++;
     if (guideOpening) {
       guideOpening = false;

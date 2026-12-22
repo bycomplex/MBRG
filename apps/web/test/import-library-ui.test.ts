@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OwnMap } from '@mbrg/protocol';
 import type { ImportSession } from '../src/core/import-session';
-import { LIBRARY_INDEX_URL, libraryCountryUrl, type LibraryIndex, type LibraryMap } from '../src/core/map-library';
+import {
+  LIBRARY_INDEX_URL,
+  libraryCountryUrl,
+  libraryRegionThumbUrl,
+  libraryRegionUrl,
+  type LibraryIndex,
+  type LibraryMap,
+} from '../src/core/map-library';
 import { STRINGS } from '../src/core/strings';
 import {
   FEATURED_COUNTRY_IDS,
@@ -37,6 +44,11 @@ class FakeEl {
   width = 800;
   height = 520;
   files: File[] | null = null;
+  src = '';
+  alt = '';
+  loading = '';
+  decoding = '';
+  scrollCalls: unknown[] = [];
   dataset: Record<string, string> = {};
   style: Record<string, string> = {};
   attrs = new Map<string, string>();
@@ -88,6 +100,10 @@ class FakeEl {
   click(): void {
     if (this.disabled) return;
     this.dispatch('click');
+  }
+
+  scrollIntoView(opts?: unknown): void {
+    this.scrollCalls.push(opts);
   }
 
   focus(): void {
@@ -345,12 +361,16 @@ describe('map library UI', () => {
     return { parent, ownFileSlot, onOpenAdvanced, session, runCalls, cancel, uploadOwnMap, loadBytes, dispose };
   }
 
-  it('shows only two tabs, featured cards without duplicates, and accent-insensitive search', async () => {
+  it('shows three tabs, featured cards without duplicates, and accent-insensitive search', async () => {
     const { parent } = setup();
     await flush();
 
     const tabs = findAll(parent, (el) => el.getAttribute('role') === 'tab');
-    expect(tabs.map((t) => t.textContent)).toStrictEqual([STRINGS.libTabCountries, STRINGS.libTabInvented]);
+    expect(tabs.map((t) => t.textContent)).toStrictEqual([
+      STRINGS.libTabCountries,
+      STRINGS.libTabRegions,
+      STRINGS.libTabInvented,
+    ]);
 
     const featured = findAll(parent, (el) => el.className === 'lib-card');
     const rows = findAll(parent, (el) => el.className === 'lib-catalog-row');
@@ -561,9 +581,13 @@ describe('map library UI', () => {
     const { parent } = setup({ seeds: [11, 22] });
     await flush();
 
-    // Arrow key focuses the NEW tab element, not the detached one.
+    // Arrow key from Países moves to Regiones, then to Inventados, focusing each new tab.
     const oldTabCountries = findOne(parent, (el) => el.id === 'lib-tab-countries')!;
     oldTabCountries.dispatch('keydown', { key: 'ArrowRight' });
+    await flush();
+    const newTabRegions = findOne(parent, (el) => el.id === 'lib-tab-regions')!;
+    expect(focusedEls.at(-1)).toBe(newTabRegions);
+    newTabRegions.dispatch('keydown', { key: 'ArrowRight' });
     await flush();
     const newTabInvented = findOne(parent, (el) => el.id === 'lib-tab-invented')!;
     expect(focusedEls.at(-1)).toBe(newTabInvented);
@@ -792,5 +816,346 @@ describe('map library UI', () => {
       },
     });
     expect(seed).toBe(0xff000102);
+  });
+});
+
+describe('map library UI: Regiones tab', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = (globalThis as unknown as { window?: unknown }).window;
+
+  const REGION_INDEX: LibraryIndex = {
+    countries: SAMPLE_INDEX.countries,
+    regions: [
+      { id: 'eu-east', name: 'Europa del Este', continent: 'Europa', modes: { countries: 2, provinces: 3 }, bytes: 200 },
+      { id: 'eu', name: 'Europa', continent: 'Europa', modes: { countries: 4 }, bytes: 400 },
+      { id: 'eu-west', name: 'Europa del Oeste', continent: 'Europa', modes: { countries: 2, provinces: 2 }, bytes: 200 },
+      { id: 'am-south', name: 'América del Sur', continent: 'América', modes: { countries: 2, provinces: 2 }, bytes: 200 },
+    ],
+  };
+
+  function makeSubregion(id: string, name: string, continent: string, c1: [string, string], c2: [string, string]): Uint8Array {
+    return encodeJson({
+      v: 1,
+      id,
+      name,
+      continent,
+      countries: [
+        { id: c1[0], name: c1[1] },
+        { id: c2[0], name: c2[1] },
+      ],
+      parts: [],
+      zones: [
+        { k: `${c1[0]}:z1`, n: `${c1[1]} Norte`, c: c1[0] },
+        { k: `${c1[0]}:z2`, n: `${c1[1]} Sur`, c: c1[0] },
+        { k: `${c2[0]}:z1`, n: `${c2[1]} Este`, c: c2[0] },
+      ],
+      grid: 0.1,
+      geometry: [
+        [0, [[encodeRingBase64Url([[0, 0], [10, 0], [10, 10], [0, 10]])]]],
+        [1, [[encodeRingBase64Url([[0, 10], [10, 10], [10, 20], [0, 20]])]]],
+        [2, [[encodeRingBase64Url([[10, 0], [20, 0], [20, 10], [10, 10]])]]],
+      ],
+      modes: {
+        countries: {
+          params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false },
+          insets: [],
+          exclude: [],
+          omit: [],
+          leftOut: [],
+        },
+        provinces: {
+          params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false },
+          insets: [],
+          exclude: [],
+          omit: [],
+          leftOut: [],
+        },
+      },
+    });
+  }
+
+  function makeContinent(): Uint8Array {
+    return encodeJson({
+      v: 1,
+      id: 'eu',
+      name: 'Europa',
+      continent: 'Europa',
+      countries: [
+        { id: 'PL', name: 'Polonia' },
+        { id: 'UA', name: 'Ucrania' },
+        { id: 'FR', name: 'Francia' },
+        { id: 'ES', name: 'España' },
+      ],
+      parts: ['eu-east', 'eu-west'],
+      modes: {
+        countries: {
+          params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false },
+          insets: [],
+          exclude: [],
+          omit: [],
+          leftOut: [],
+        },
+      },
+    });
+  }
+
+  const FILES: Record<string, () => Uint8Array> = {
+    [LIBRARY_INDEX_URL]: () => encodeJson({ v: 1, ...REGION_INDEX }),
+    [libraryRegionUrl('eu-east')]: () => makeSubregion('eu-east', 'Europa del Este', 'Europa', ['PL', 'Polonia'], ['UA', 'Ucrania']),
+    [libraryRegionUrl('eu-west')]: () => makeSubregion('eu-west', 'Europa del Oeste', 'Europa', ['FR', 'Francia'], ['ES', 'España']),
+    [libraryRegionUrl('am-south')]: () => makeSubregion('am-south', 'América del Sur', 'América', ['AR', 'Argentina'], ['CL', 'Chile']),
+    [libraryRegionUrl('eu')]: () => makeContinent(),
+  };
+
+  function setupRegions(overrides?: {
+    loadBytes?: (url: string) => Promise<Uint8Array | null>;
+    sessionRun?: ImportSession['run'];
+    phone?: boolean;
+    reducedMotion?: boolean;
+  }) {
+    const parent = new FakeEl('div');
+    const ownFileSlot = new FakeEl('div');
+    const runCalls: unknown[] = [];
+    const cancel = vi.fn();
+    const session: ImportSession = {
+      run: vi.fn((req, onStage) => {
+        runCalls.push(req);
+        if (overrides?.sessionRun !== undefined) return overrides.sessionRun(req, onStage);
+        return Promise.resolve({ ok: true, package: fakePkg() } as never);
+      }) as ImportSession['run'],
+      cancel,
+      running: () => false,
+    };
+    const uploadOwnMap = vi.fn((name: string) => Promise.resolve({ ok: true as const, value: fakeOwnMap(name) }));
+    const net = { uploadOwnMap } as unknown as PlayNet;
+    const loadBytes = vi.fn(
+      overrides?.loadBytes ?? ((url: string) => Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null)),
+    );
+    (globalThis as unknown as { window: unknown }).window = {
+      innerWidth: overrides?.phone ? 390 : 1280,
+      matchMedia: (q: string) => ({
+        matches:
+          q.includes('max-width: 900px')
+            ? overrides?.phone === true
+            : q.includes('prefers-reduced-motion: reduce')
+              ? overrides?.reducedMotion === true
+              : false,
+      }),
+    };
+    const dispose = mountImportLibrary(parent as unknown as HTMLElement, {
+      session,
+      net,
+      loadBytes,
+      ownFileSlot: ownFileSlot as unknown as HTMLElement,
+      onOpenAdvanced: vi.fn(),
+    });
+    return { parent, ownFileSlot, session, runCalls, cancel, uploadOwnMap, loadBytes, dispose };
+  }
+
+  beforeEach(() => {
+    focusedEls.length = 0;
+    (globalThis as unknown as { document: { createElement: (tag: string) => FakeEl } }).document = {
+      createElement: (tag: string) => new FakeEl(tag),
+    };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    if (prevDoc === undefined) delete (globalThis as unknown as { document?: unknown }).document;
+    else (globalThis as unknown as { document: unknown }).document = prevDoc;
+    if (prevWin === undefined) delete (globalThis as unknown as { window?: unknown }).window;
+    else (globalThis as unknown as { window: unknown }).window = prevWin;
+  });
+
+  it('derives continents dynamically, uses real SVG thumbs, and hides provinces on whole continents', async () => {
+    const { parent } = setupRegions();
+    await flush();
+    findOne(parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+
+    const contBtns = findAll(parent, (el) => el.className === 'reg-cont-btn');
+    expect(contBtns.map((b) => b.textContent)).toStrictEqual(['América', 'Europa']);
+
+    contBtns.find((b) => b.dataset.continent === 'Europa')!.click();
+    const cards = findAll(parent, (el) => el.dataset.regionId !== undefined);
+    // Whole continent comes first.
+    expect(cards.map((c) => c.dataset.regionId)).toStrictEqual(['eu', 'eu-east', 'eu-west']);
+    const thumb = findOne(cards[0]!, (el) => el.tagName === 'IMG')!;
+    expect(thumb.getAttribute('src')).toBe(libraryRegionThumbUrl('eu', 'countries'));
+
+    // Whole continent offers only countries mode.
+    expect(findOne(parent, (el) => el.id === 'lib-reg-mode-countries')).toBeDefined();
+    expect(findOne(parent, (el) => el.id === 'lib-reg-mode-provinces')).toBeUndefined();
+    expect(allText(parent)).toContain(STRINGS.libRegionWholeNote);
+    expect(allText(parent)).toContain('3 min');
+
+    // Picking a subregion reveals provinces mode with faction count & approx duration.
+    findOne(parent, (el) => el.dataset.regionId === 'eu-east')!.click();
+    expect(findOne(parent, (el) => el.id === 'lib-reg-mode-provinces')).toBeDefined();
+    expect(allText(parent)).toContain('2 facciones · aprox. 1 min');
+    expect(allText(parent)).toContain('3 facciones · aprox. 2 min');
+  });
+
+  it('searches regions without accents across all continents and hides continent strip', async () => {
+    const { parent } = setupRegions();
+    await flush();
+    findOne(parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+
+    const search = findOne(parent, (el) => el.id === 'lib-search-regions')!;
+    search.value = 'america';
+    search.dispatch('input');
+    expect(findOne(parent, (el) => el.className === 'reg-continents')!.hidden).toBe(true);
+    const matches = findAll(parent, (el) => el.dataset.regionId !== undefined);
+    expect(matches.map((c) => c.dataset.regionId)).toStrictEqual(['am-south']);
+
+    search.value = 'atlantida';
+    search.dispatch('input');
+    expect(findAll(parent, (el) => el.dataset.regionId !== undefined)).toHaveLength(0);
+    expect(findOne(parent, (el) => el.textContent === STRINGS.libEmptyRegionsSearch)!.hidden).toBe(false);
+    expect(findOne(parent, (el) => el.id === 'lib-reg-mode-panel')!.hidden).toBe(true);
+  });
+
+  it('downloads multi-file continents once with progress, supports retry, cancel, and ignores late answers', async () => {
+    // 1) Cache reuse + retry after partial failure.
+    let failWest = true;
+    const s1 = setupRegions({
+      loadBytes: (url) => {
+        if (url === libraryRegionUrl('eu-west') && failWest) {
+          failWest = false;
+          return Promise.resolve(null);
+        }
+        return Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null);
+      },
+    });
+    await flush();
+    findOne(s1.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findOne(s1.parent, (el) => el.dataset.continent === 'Europa')!.click();
+    findOne(s1.parent, (el) => el.id === 'lib-reg-continue')!.click();
+    await flush(10);
+    expect(allText(s1.parent)).toContain(STRINGS.libLoadError);
+
+    findOne(s1.parent, (el) => el.textContent === STRINGS.createRetry)!.click();
+    await flush(10);
+    expect(findOne(s1.parent, (el) => el.id === 'lib-map-name')!.value).toBe('Europa');
+    expect(findOne(s1.parent, (el) => el.id === 'lib-grp-provinces')).toBeUndefined();
+
+    // Only missing part was re-downloaded; eu and eu-east were fetched once.
+    const urls1 = s1.loadBytes.mock.calls.map((c) => c[0]);
+    expect(urls1.filter((u) => u === libraryRegionUrl('eu'))).toHaveLength(1);
+    expect(urls1.filter((u) => u === libraryRegionUrl('eu-east'))).toHaveLength(1);
+
+    // Returning and opening eu-east again does NOT re-fetch it.
+    findOne(s1.parent, (el) => el.textContent === STRINGS.libBackChooseBtn)!.click();
+    await flush();
+    findOne(s1.parent, (el) => el.dataset.regionId === 'eu-east')!.click();
+    findOne(s1.parent, (el) => el.id === 'lib-reg-continue')!.click();
+    await flush();
+    expect(findOne(s1.parent, (el) => el.id === 'lib-map-name')!.value).toBe('Europa del Este');
+    expect(s1.loadBytes.mock.calls.map((c) => c[0]).filter((u) => u === libraryRegionUrl('eu-east'))).toHaveLength(1);
+
+    // 2) Cancel download and ignore late response.
+    let resolveLate!: (v: Uint8Array | null) => void;
+    const s2 = setupRegions({
+      loadBytes: (url) => {
+        if (url === libraryRegionUrl('eu-east')) return new Promise((r) => (resolveLate = r));
+        return Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null);
+      },
+    });
+    await flush();
+    findOne(s2.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findOne(s2.parent, (el) => el.dataset.continent === 'Europa')!.click();
+    findOne(s2.parent, (el) => el.dataset.regionId === 'eu-east')!.click();
+    findOne(s2.parent, (el) => el.id === 'lib-reg-continue')!.click();
+    await flush();
+    const cancelBtn = findOne(s2.parent, (el) => el.textContent === STRINGS.libCancelBtn)!;
+    cancelBtn.click();
+    await flush();
+    expect(findOne(s2.parent, (el) => el.id === 'lib-reg-continue')).toBeDefined();
+
+    resolveLate(FILES[libraryRegionUrl('eu-east')]!());
+    await flush(10);
+    // Late answer must NOT jump to step 2.
+    expect(findOne(s2.parent, (el) => el.id === 'lib-map-name')).toBeUndefined();
+  });
+
+  it('uses default names for countries/provinces modes and keeps custom edited names', async () => {
+    const { parent, runCalls } = setupRegions();
+    await flush();
+    findOne(parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findOne(parent, (el) => el.dataset.continent === 'Europa')!.click();
+    findOne(parent, (el) => el.dataset.regionId === 'eu-east')!.click();
+    findOne(parent, (el) => el.id === 'lib-reg-mode-provinces')!.click();
+    findOne(parent, (el) => el.id === 'lib-reg-continue')!.click();
+    await flush(10);
+
+    const nameInput = findOne(parent, (el) => el.id === 'lib-map-name')!;
+    expect(nameInput.value).toBe('Europa del Este · Provincias');
+
+    findOne(parent, (el) => el.id === 'lib-grp-countries')!.click();
+    expect(nameInput.value).toBe('Europa del Este');
+
+    // Editing name preserves custom name when toggling mode.
+    nameInput.value = 'Mi Europa';
+    nameInput.dispatch('input');
+    findOne(parent, (el) => el.id === 'lib-grp-provinces')!.click();
+    expect(nameInput.value).toBe('Mi Europa');
+
+    findOne(parent, (el) => el.textContent === STRINGS.libCreateBtn)!.click();
+    await flush(10);
+    expect(runCalls).toHaveLength(1);
+    const req = runCalls[0] as { name: string; curation: string };
+    expect(req.name).toBe('Mi Europa');
+    expect(JSON.parse(req.curation).factions).toHaveLength(3);
+  });
+
+  it('scrolls, focuses and announces mode choice on phone, respecting reduced motion', async () => {
+    const smooth = setupRegions({ phone: true, reducedMotion: false });
+    await flush();
+    findOne(smooth.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findOne(smooth.parent, (el) => el.dataset.regionId === 'am-south')!.click();
+    const panel1 = findOne(smooth.parent, (el) => el.id === 'lib-reg-mode-panel')!;
+    expect(panel1.scrollCalls).toStrictEqual([{ behavior: 'smooth', block: 'nearest' }]);
+    expect(focusedEls.at(-1)).toBe(panel1);
+    const announcer1 = findOne(smooth.parent, (el) => el.className === 'lib-sr-only')!;
+    expect(announcer1.textContent).toContain('América del Sur');
+
+    const reduced = setupRegions({ phone: true, reducedMotion: true });
+    await flush();
+    findOne(reduced.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findOne(reduced.parent, (el) => el.dataset.regionId === 'am-south')!.click();
+    const panel2 = findOne(reduced.parent, (el) => el.id === 'lib-reg-mode-panel')!;
+    expect(panel2.scrollCalls).toStrictEqual([{ behavior: 'auto', block: 'nearest' }]);
+  });
+
+  it('shows slow conversion hint only after conversion runs for 4 seconds', async () => {
+    vi.useFakeTimers();
+    let resolveRun!: (v: unknown) => void;
+    const { parent } = setupRegions({
+      sessionRun: (() => new Promise((r) => { resolveRun = r as (v: unknown) => void; })) as ImportSession['run'],
+    });
+    await flush();
+    findOne(parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findOne(parent, (el) => el.dataset.continent === 'Europa')!.click();
+    findOne(parent, (el) => el.dataset.regionId === 'eu-east')!.click();
+    findOne(parent, (el) => el.id === 'lib-reg-continue')!.click();
+    await flush(10);
+
+    findOne(parent, (el) => el.textContent === STRINGS.libCreateBtn)!.click();
+    const note = findOne(parent, (el) => el.className === 'lib-slow-note')!;
+    expect(note.hidden).toBe(true);
+
+    vi.advanceTimersByTime(4000);
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe(STRINGS.libSlowConversionNote);
+
+    resolveRun({ ok: true, package: fakePkg() });
+    await flush(10);
   });
 });
