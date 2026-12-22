@@ -213,14 +213,13 @@ function boxOfRings(rings: readonly (readonly [number, number][])[]): ProjectedB
 
 /** Places a LibraryMap (main body + insets) into the importer's side x side pixel space. */
 export function placeLibraryMap(map: LibraryMap): {
-  readonly polygons: { readonly name: string; readonly color: string; readonly outer: [number, number][]; readonly holes: [number, number][][] }[];
+  readonly polygons: { readonly key: string; readonly name: string; readonly outer: [number, number][]; readonly holes: [number, number][][] }[];
   readonly insetRects: InsetFrameRect[];
 } | null {
   const { mainZones, insetGroups } = matchInsetZoneKeys(map);
   const mainRange = zoneRange(mainZones.length > 0 ? mainZones : map.zones);
   if (mainRange === null) return null;
 
-  const colors = zoneColorMap(map, 'zones');
   const mainLon0 = centerLonOf(mainRange);
   const mainLat0 = (mainRange.south + mainRange.north) / 2;
   const mainProj = makeProjector(map.params.projection, mainLon0, mainLat0);
@@ -253,15 +252,14 @@ export function placeLibraryMap(map: LibraryMap): {
   const insetMarginPlane = Math.min(marginRatio, INSET_MARGIN_SHARE) * mainFrameSide;
 
   // Map everything into the importer's side x side pixel space first so insets match their real placement.
-  const placedPolys: { name: string; color: string; outer: [number, number][]; holes: [number, number][][] }[] = [];
+  const placedPolys: { key: string; name: string; outer: [number, number][]; holes: [number, number][][] }[] = [];
   const rawInsetRects: InsetFrameRect[] = [];
 
   for (const item of mainProjected) {
-    const color = colors.get(item.zone.key) ?? '#8f7d5e';
     for (const p of item.polys) {
       placedPolys.push({
+        key: item.zone.key,
         name: item.zone.name,
-        color,
         outer: p.outer.map(([x, y]) => [(x - frameWest) / pixel, (frameNorth - y) / pixel]),
         holes: p.holes.map((ring) => ring.map(([x, y]) => [(x - frameWest) / pixel, (frameNorth - y) / pixel])),
       });
@@ -288,11 +286,10 @@ export function placeLibraryMap(map: LibraryMap): {
     rawInsetRects.push({ x: group.at[0], y: group.at[1], w: iw, h: ih });
 
     for (const item of projected) {
-      const color = colors.get(item.zone.key) ?? '#8f7d5e';
       for (const p of item.polys) {
         placedPolys.push({
+          key: item.zone.key,
           name: item.zone.name,
-          color,
           outer: p.outer.map(([x, y]) => [group.at[0] + (x - iWest) / pixel, group.at[1] + (iNorth - y) / pixel]),
           holes: p.holes.map((ring) => ring.map(([x, y]) => [group.at[0] + (x - iWest) / pixel, group.at[1] + (iNorth - y) / pixel])),
         });
@@ -315,9 +312,6 @@ export function layoutLibraryPreview(
   if (placed === null) return { polygons: [], insetRects: [] };
 
   const colors = zoneColorMap(map, grouping);
-  const keyByName = new Map<string, string>();
-  for (const z of map.zones) keyByName.set(z.name, z.key);
-
   const placedPolys = placed.polygons;
   const rawInsetRects = placed.insetRects;
 
@@ -339,7 +333,7 @@ export function layoutLibraryPreview(
 
   const polygons: ScreenPolygon[] = placedPolys.map((p) => ({
     name: p.name,
-    color: colors.get(keyByName.get(p.name) ?? '') ?? p.color,
+    color: colors.get(p.key) ?? '#8f7d5e',
     outer: p.outer.map(([x, y]) => [x * scale + ox, y * scale + oy]),
     holes: p.holes.map((ring) => ring.map(([x, y]) => [x * scale + ox, y * scale + oy])),
   }));

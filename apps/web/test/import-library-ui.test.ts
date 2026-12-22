@@ -759,6 +759,28 @@ describe('map library UI', () => {
     }
   });
 
+  it('colors zones by key even when two zones share the same name', () => {
+    const dupMap: LibraryMap = {
+      id: 'XX',
+      name: 'Dup',
+      zones: [
+        { key: 'a', name: 'Mismo', region: 'Norte', polygons: [{ outer: squareRing(0, 0, 1), holes: [] }] },
+        { key: 'b', name: 'Mismo', region: 'Sur', polygons: [{ outer: squareRing(2, 0, 1), holes: [] }] },
+      ],
+      exclude: [],
+      regions: ['Norte', 'Sur'],
+      params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false },
+      insets: [],
+    };
+    const byZones = layoutLibraryPreview(dupMap, 800, 520, 'zones', 18);
+    expect(byZones.polygons).toHaveLength(2);
+    expect(byZones.polygons[0]!.color).not.toBe(byZones.polygons[1]!.color);
+
+    const byRegions = layoutLibraryPreview(dupMap, 800, 520, 'regions', 18);
+    expect(byRegions.polygons).toHaveLength(2);
+    expect(byRegions.polygons[0]!.color).not.toBe(byRegions.polygons[1]!.color);
+  });
+
   it('derives an unsigned 32-bit seed from crypto.getRandomValues', () => {
     const seed = randomSeed({
       getRandomValues: (arr) => {
