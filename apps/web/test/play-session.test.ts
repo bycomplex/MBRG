@@ -41,6 +41,13 @@ function fakeNet(script: {
     profile: no,
     signOut: no,
     deleteAccount: no,
+    ownMaps: no,
+    ownMapPreviewData: no,
+    uploadOwnMap: no,
+    uploadOwnMapVersion: no,
+    discardOwnMapEdit: no,
+    deleteOwnMap: no,
+    createOnOwnMap: no,
     start: no,
     async players() {
       return no();

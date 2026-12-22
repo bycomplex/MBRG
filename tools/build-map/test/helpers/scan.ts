@@ -43,7 +43,8 @@ export const FORBIDDEN_APIS: [string, RegExp][] = [
 ];
 
 const STATIC_IMPORT = /\b(?:import|export)\b([^;'"`()]*?)\bfrom\s*(['"`])([^'"`]*)\2/g;
-const SIDE_EFFECT_IMPORT = /\bimport\s*(['"`])([^'"`]*)\1/g;
+// not the end of a path such as './import'
+const SIDE_EFFECT_IMPORT = /(?<![./])\bimport\s*(['"`])([^'"`]*)\1/g;
 const DYNAMIC_IMPORT = /\bimport\s*\(/g;
 
 /** True when `clause` is a braces-only import list naming nothing but the exempt functions. */

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { entryKind, factionOrder } from '@mbrg/shared';
+import { entryKind, factionOrder, isValidColor } from '@mbrg/shared';
 import type { MapData, PresentationData, Rgb } from '@mbrg/shared';
 import { getState, ownerOf, totalRounds } from '@mbrg/sim';
-import { assignFactionColors, directCandidates, landNeighbors, paletteMessage } from '../src/core/colors';
+import { assignFactionColors, directCandidates, distinctFactionColors, landNeighbors, paletteMessage } from '../src/core/colors';
 import { BACKGROUND, BORDER_COLORS, PALETTE, SEA, THEME, type BorderClass } from '../src/core/theme';
 import devMapRaw from '../../../maps/dev/map.json?raw';
 import devPresentationRaw from '../../../maps/dev/presentation.json?raw';
@@ -424,4 +424,19 @@ describe('FR-141 regression: every predefined map in maps/ colours cleanly at ro
       }
     });
   }
+});
+
+describe('spec 052 FR-959 automatic faction colours for the prepare step', () => {
+  it('gives the curated palette first in order, then pairwise distinct procedural colours, all valid hex', () => {
+    const hex = (c: Rgb): string => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    expect(distinctFactionColors(20)).toStrictEqual(PALETTE.map(hex));
+    expect(distinctFactionColors(0)).toStrictEqual([]);
+    const many = distinctFactionColors(120);
+    expect(many).toHaveLength(120);
+    expect(new Set(many).size).toBe(120);
+    for (const color of many) expect(isValidColor(color), color).toBe(true);
+    // Deterministic, and the first colours are exactly the curated palette.
+    expect(distinctFactionColors(120)).toStrictEqual(many);
+    expect(many.slice(0, 20)).toStrictEqual(PALETTE.map(hex));
+  });
 });

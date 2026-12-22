@@ -100,6 +100,13 @@ function fakeNet(script: { me?: PlayRead<Me>; rows?: LeaderboardRow[]; name?: st
     signOut: no,
     deleteAccount: no,
     profile: no,
+    ownMaps: no,
+    ownMapPreviewData: no,
+    uploadOwnMap: no,
+    uploadOwnMapVersion: no,
+    discardOwnMapEdit: no,
+    deleteOwnMap: no,
+    createOnOwnMap: no,
     start: no,
     async players() {
       return no();

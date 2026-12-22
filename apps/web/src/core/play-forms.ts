@@ -53,6 +53,18 @@ export const createBody = (input: { mapId: string; pace: Pace; config: PublicCon
   requestId: input.requestId,
 });
 
+/** Spec 052 FR-976: the body of a match on one of the owner's maps: the map is in the path, so only timing and request id. */
+export interface OwnCreationBody {
+  readonly timing: PaceTiming;
+  readonly requestId: string;
+}
+
+/** Spec 052 FR-976: the body of `POST /account/maps/:mapId/matches`. */
+export const ownCreationBody = (input: { pace: Pace; config: PublicConfig; requestId: string }): OwnCreationBody => ({
+  timing: paceTiming(input.pace, input.config),
+  requestId: input.requestId,
+});
+
 /** A length of time in seconds as "30 s", "5 min", "1 h 30 min". */
 export function durationText(seconds: number): string {
   const h = Math.floor(seconds / 3600);

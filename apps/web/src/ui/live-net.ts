@@ -6,8 +6,10 @@
 // Only the account calls and the signed-in join (spec 048) send credentials (`credentials: 'include'`, the session cookie); the page and the server share one origin.
 import {
   MAP_FILE_NAMES,
+  encodeUpload,
   isLocalId,
   isPlayerId,
+  isUserMapId,
   mapDigestBytes,
   readErrorReply,
   readJoinReply,
@@ -15,6 +17,8 @@ import {
   isCredentialText,
   readLeaderboardPage,
   readMatchMap,
+  readOwnMap,
+  readOwnMapList,
   readOwnPredictionsPage,
   readPhaseWinnersPage,
   readPlayerResultsPage,
@@ -33,6 +37,7 @@ import {
   type LeaderboardRow,
   type Me,
   type MapFileName,
+  type OwnMap,
   type OwnPrediction,
   type Page,
   type PhaseWinner,
@@ -47,10 +52,11 @@ import {
   type RecordReply,
   type StateReply,
   type SubmissionBody,
+  type UploadFile,
 } from '@mbrg/protocol';
 import { FLAG_ATLAS_MAX_BYTES, checkFlagAtlasHeader, type FlagsDescriptor } from '@mbrg/shared';
 import { parseMapCounts, type MapCounts } from '../core/map-catalog';
-import { readCreation } from '../core/play-forms';
+import { readCreation, type OwnCreationBody } from '../core/play-forms';
 import type { MapSource } from '../core/map-source';
 import { classifyReply, retryAfterMs } from '../core/live-retry';
 import { createSseParser } from '../core/live-sse';
@@ -306,7 +312,7 @@ export function createPredictionNet(deps: PredictionNetDeps): PredictionNet {
 /** A read or command of the player interface: the value, or the error code the server named (or `network`, `unreadable`, `invalid-match`). */
 export type PlayRead<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly outcome: string; readonly status: number | undefined; readonly retryAfter?: number };
+  | { readonly ok: false; readonly outcome: string; readonly status: number | undefined; readonly retryAfter?: number; readonly items?: readonly string[] };
 
 export interface PlayNetDeps {
   readonly base: string;
@@ -360,6 +366,20 @@ export interface PlayNet {
   mapPreviewData?(source: MapSource): Promise<{ readonly mapJson: unknown; readonly idsBlob: Blob } | undefined>;
   /** Spec 052 FR-977: the name of the private map a match plays, read by the match link (undefined on any error). */
   matchMap?(matchId: string): Promise<string | undefined>;
+  /** Spec 052 FR-952, FR-975: the signed-in owner's private maps, most recently changed first (credentials). */
+  ownMaps(): Promise<PlayRead<OwnMap[]>>;
+  /** Spec 052 FR-975: map.json and ids.png of the owner's active version (credentials), for a thumbnail (undefined on any error). */
+  ownMapPreviewData(mapId: string): Promise<{ readonly mapJson: unknown; readonly idsBlob: Blob } | undefined>;
+  /** Spec 052 FR-963: uploads a finished package as a new private map (201, the map; credentials). */
+  uploadOwnMap(name: string, files: readonly UploadFile[]): Promise<PlayRead<OwnMap>>;
+  /** Spec 052 FR-972, FR-973: uploads a new version of one of the owner's maps (201, the map; credentials). */
+  uploadOwnMapVersion(mapId: string, name: string, files: readonly UploadFile[]): Promise<PlayRead<OwnMap>>;
+  /** Spec 052 FR-973: discards the pending edit of one of the owner's maps (credentials). */
+  discardOwnMapEdit(mapId: string): Promise<PlayRead<OwnMap>>;
+  /** Spec 052 FR-952: deletes one of the owner's maps (credentials). */
+  deleteOwnMap(mapId: string): Promise<PlayRead<undefined>>;
+  /** Spec 052 FR-952, FR-976: creates a lobby on the active version of one of the owner's maps (201, the creation reply; credentials). */
+  createOnOwnMap(mapId: string, body: OwnCreationBody): Promise<PlayRead<CreationReply>>;
 }
 
 /** A reply that is exactly `{<name>: <value>}`. */
@@ -370,8 +390,13 @@ const MATCH_ID_TEXT = /^[A-Za-z0-9_-]{16}$/;
 
 export function createPlayNet(deps: PlayNetDeps): PlayNet {
   const base = deps.base.endsWith('/') ? deps.base.slice(0, -1) : deps.base;
-  const failed = (outcome: string, status?: number, retryAfter?: number): PlayRead<never> =>
-    retryAfter === undefined ? { ok: false, outcome, status } : { ok: false, outcome, status, retryAfter };
+  const failed = (outcome: string, status?: number, retryAfter?: number, items?: readonly string[]): PlayRead<never> => ({
+    ok: false,
+    outcome,
+    status,
+    ...(retryAfter === undefined ? {} : { retryAfter }),
+    ...(items === undefined ? {} : { items }),
+  });
   const json = (extra: HeadersInit = {}): HeadersInit => ({ 'Content-Type': 'application/json', ...extra });
 
   /** Every call is credential-free unless it is an account call or the signed-in join (spec 048): those pass `'include'`. */
@@ -386,7 +411,7 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
       }
       if (response.status < 200 || response.status > 299) {
         const error = readErrorReply(body);
-        return error.ok ? failed(error.value.kind, response.status, error.value.retryAfter) : failed('unreadable', response.status);
+        return error.ok ? failed(error.value.kind, response.status, error.value.retryAfter, error.value.items) : failed('unreadable', response.status);
       }
       const decoded = read(body);
       return decoded.ok ? { ok: true, value: decoded.value as T } : failed('unreadable', response.status);
@@ -394,6 +419,18 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
       return failed('network');
     }
   }
+
+  /** The binary upload frame of a finished package (FR-963); an invalid name or file set is refused before any request. */
+  const upload = async (path: string, name: string, files: readonly UploadFile[]): Promise<PlayRead<OwnMap>> => {
+    let frame: Uint8Array;
+    try {
+      frame = encodeUpload(name, files);
+    } catch {
+      return failed('invalid-request');
+    }
+    return call(path, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: frame as unknown as BodyInit }, readOwnMap, 'include');
+  };
+  const ownMapPath = (mapId: string, rest: string): string | undefined => (isUserMapId(mapId) ? `/account/maps/${encodeURIComponent(mapId)}${rest}` : undefined);
 
   const post = (body: unknown, headers: HeadersInit = {}): RequestInit => ({ method: 'POST', headers: json(headers), body: JSON.stringify(body) });
 
@@ -509,6 +546,46 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
       } catch {
         return undefined;
       }
+    },
+    async ownMaps() {
+      const read = await call('/account/maps', {}, readOwnMapList, 'include');
+      return read.ok ? { ok: true, value: [...read.value.items] } : read;
+    },
+    async ownMapPreviewData(mapId) {
+      const path = ownMapPath(mapId, '/files');
+      if (path === undefined) return undefined;
+      try {
+        const [mapRes, idsRes] = await Promise.all([
+          deps.fetch(`${base}${path}/map.json`, { credentials: 'include' }),
+          deps.fetch(`${base}${path}/ids.png`, { credentials: 'include' }),
+        ]);
+        if (!mapRes.ok || !idsRes.ok) return undefined;
+        const [mapText, idsBlob] = await Promise.all([mapRes.text(), idsRes.blob()]);
+        return { mapJson: JSON.parse(mapText) as unknown, idsBlob };
+      } catch {
+        return undefined;
+      }
+    },
+    uploadOwnMap: (name, files) => upload('/account/maps', name, files),
+    async uploadOwnMapVersion(mapId, name, files) {
+      const path = ownMapPath(mapId, '/versions');
+      if (path === undefined) return failed('unknown-map');
+      return upload(path, name, files);
+    },
+    async discardOwnMapEdit(mapId) {
+      const path = ownMapPath(mapId, '/discard');
+      if (path === undefined) return failed('unknown-map');
+      return call(path, { method: 'POST' }, readOwnMap, 'include');
+    },
+    async deleteOwnMap(mapId) {
+      const path = ownMapPath(mapId, '/delete');
+      if (path === undefined) return failed('unknown-map');
+      return call(path, { method: 'POST' }, (body) => (isFlag(body, 'deleted', true) ? { ok: true, value: undefined } : { ok: false }), 'include');
+    },
+    async createOnOwnMap(mapId, body) {
+      const path = ownMapPath(mapId, '/matches');
+      if (path === undefined) return failed('unknown-map');
+      return call(path, post(body), readCreation, 'include');
     },
   };
 }

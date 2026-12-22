@@ -22,14 +22,10 @@ export interface CurationPlan {
 }
 
 /**
- * FR-599: the complete curation stage. One pass over the curation and the features of the primary source reports every
- * problem of FR-592 to FR-598 that needs the data: the unit keys and their conflicts, the selection, the names and
- * colors the curation itself gives (PD9: a name taken from a source is left to the self-check), the territory layer and
- * the faction layer, each producer going on with what the one before could form. The errors are collected once per
- * distinct data, in the FR-599 kind order and then the code-unit order of the first data field; on any error the
- * import stops before the projection and prints these errors alone. A sound curation gives the plan. Pure.
+ * The curation stage whatever its errors: the plan of what could be formed, and every error. The browser's "prepare the
+ * map" step (spec 052 FR-959) lists from it while the factions are still being assigned.
  */
-export function checkCuration(features: readonly ImportFeature[], curation: Curation): Result<CurationPlan, CurationStageError> {
+export function planCuration(features: readonly ImportFeature[], curation: Curation): { plan: CurationPlan; errors: CurationStageError[] } {
   const errors = new ErrorCollector<CurationStageError>();
 
   const formed = formUnits(features, curation);
@@ -50,9 +46,21 @@ export function checkCuration(features: readonly ImportFeature[], curation: Cura
 
   const territories = formTerritories(parted.selection.selected, curation, errors);
   const plan = formFactions(territories, curation, errors);
-  if (errors.size > 0) return { ok: false, errors: errors.list() };
   return {
-    ok: true,
-    value: { units: formed.units, selection: parted.selection, territories, factions: plan.factions, factionOf: plan.factionOf },
+    plan: { units: formed.units, selection: parted.selection, territories, factions: plan.factions, factionOf: plan.factionOf },
+    errors: errors.list(),
   };
+}
+
+/**
+ * FR-599: the complete curation stage. One pass over the curation and the features of the primary source reports every
+ * problem of FR-592 to FR-598 that needs the data: the unit keys and their conflicts, the selection, the names and
+ * colors the curation itself gives (PD9: a name taken from a source is left to the self-check), the territory layer and
+ * the faction layer, each producer going on with what the one before could form. The errors are collected once per
+ * distinct data, in the FR-599 kind order and then the code-unit order of the first data field; on any error the
+ * import stops before the projection and prints these errors alone. A sound curation gives the plan. Pure.
+ */
+export function checkCuration(features: readonly ImportFeature[], curation: Curation): Result<CurationPlan, CurationStageError> {
+  const { plan, errors } = planCuration(features, curation);
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, value: plan };
 }

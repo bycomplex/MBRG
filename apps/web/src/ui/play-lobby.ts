@@ -106,9 +106,11 @@ export function showLobby(deps: LobbyDeps): void {
   const link = h('div', 'hud-share', main);
   const inviteHead = h('div', 'hud-lobby-colhead', link);
   h('span', 'hud-lobby-coltitle', inviteHead).textContent = STRINGS.lobbyInviteHeading;
-  h('span', 'hud-lobby-colhint', inviteHead).textContent = STRINGS.lobbyInvitePublic;
+  const inviteHint = h('span', 'hud-lobby-colhint', inviteHead);
+  inviteHint.textContent = STRINGS.lobbyInvitePublic;
   linkRow(link, STRINGS.shareLabel, matchLink(deps.pageUrl, deps.matchId), STRINGS.shareCopy);
-  h('p', 'hud-note', link).textContent = STRINGS.lobbyInviteHelp;
+  const inviteHelp = h('p', 'hud-note', link);
+  inviteHelp.textContent = STRINGS.lobbyInviteHelp;
 
   personalBlock(main, deps.pageUrl, deps.matchId, deps.player);
   const action = h('div', 'hud-form hud-lobby-action', main);
@@ -177,9 +179,14 @@ export function showLobby(deps: LobbyDeps): void {
     if (mapInfo.thumbnailUrl !== undefined) {
       bg.style.backgroundImage = `url("${mapInfo.thumbnailUrl}")`;
     }
-    if (privateName === undefined && isUserMapId(read.value.mapId)) {
-      privateName = await deps.net.matchMap?.(deps.matchId);
-      if (finished) return;
+    if (isUserMapId(read.value.mapId)) {
+      inviteHint.textContent = STRINGS.lobbyInvitePrivate;
+      inviteHint.classList.add('private');
+      inviteHelp.textContent = STRINGS.lobbyInvitePrivateHelp;
+      if (privateName === undefined) {
+        privateName = await deps.net.matchMap?.(deps.matchId);
+        if (finished) return;
+      }
     }
     const mapLabel = privateName ?? mapDisplayName(read.value.mapId);
     mapChip.textContent = mapLabel;

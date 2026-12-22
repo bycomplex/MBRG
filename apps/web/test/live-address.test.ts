@@ -47,6 +47,22 @@ describe('FR-306 the page address chooses the scene', () => {
     expect(chooseScene('?start&seed=1', false)).toStrictEqual({ kind: 'message', error: 'need-match' });
   });
 
+  it('FR-957 the import parameter opens the importer without changing any existing address', () => {
+    const validUserMap = 'u-abcdefghijklmnopqrstuvwxyz';
+    for (const dev of [true, false]) {
+      expect(chooseScene('?import=1', dev)).toStrictEqual({ kind: 'import' });
+      expect(chooseScene('?import', dev)).toStrictEqual({ kind: 'import' });
+      expect(chooseScene(`?import=${validUserMap}`, dev)).toStrictEqual({ kind: 'import', mapId: validUserMap });
+      expect(chooseScene('?import=not-a-valid-id', dev)).toStrictEqual({ kind: 'import' });
+      // Existing addresses keep their exact priority and scene choice.
+      expect(chooseScene(`?import=1&match=${ID}`, dev)).toStrictEqual({ kind: 'live', matchId: ID });
+      expect(chooseScene('?create=1&import=1', dev)).toStrictEqual({ kind: 'create' });
+      expect(chooseScene('?create=1', dev)).toStrictEqual({ kind: 'create' });
+    }
+    expect(chooseScene('?import=1&seed=1', true)).toStrictEqual({ kind: 'debug' });
+    expect(chooseScene('?import=1&seed=1', false)).toStrictEqual({ kind: 'message', error: 'need-match' });
+  });
+
   it.each([true, false])('FR-306 a malformed or repeated match id is "bad-match" in every build (dev %s)', (dev) => {
     const bad = [
       '?match=',

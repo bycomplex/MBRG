@@ -51,7 +51,7 @@ export function mountAccount(parent: HTMLElement, deps: AccountDeps): void {
   }
 
   let closeMenu: () => void = () => undefined;
-  const render = (state: AccountState): void => {
+  const render = (state: AccountState, userMaps = false): void => {
     closeMenu();
     slot.replaceChildren();
     if (state.state === 'off') return;
@@ -116,6 +116,13 @@ export function mountAccount(parent: HTMLElement, deps: AccountDeps): void {
       say(undefined);
       openProfileModal({ net: deps.net, host: root, trigger: chip });
     });
+    if (userMaps) {
+      const link = h('a', 'account-item', menu) as HTMLAnchorElement;
+      link.setAttribute('role', 'menuitem');
+      link.setAttribute('href', '?maps=1');
+      link.textContent = STRINGS.accountMyMaps;
+      link.addEventListener('click', () => closeMenu());
+    }
     item(STRINGS.accountSignOut, () => {
       closeMenu();
       say(undefined);
@@ -181,6 +188,7 @@ export function mountAccount(parent: HTMLElement, deps: AccountDeps): void {
   // The control exists only while the server says sign-in is on (FR-818); a visitor whose `/me` cannot be read is offered the sign-in.
   void deps.net.config().then((config) => {
     if (!config.ok || !config.value.signIn) return;
-    void deps.net.me().then((me) => render(accountStateOf(true, me.ok ? me.value : undefined)));
+    const userMaps = config.value.userMaps === true;
+    void deps.net.me().then((me) => render(accountStateOf(true, me.ok ? me.value : undefined), userMaps));
   });
 }

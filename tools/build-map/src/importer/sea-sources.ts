@@ -220,6 +220,108 @@ export function isolateEnclosed(width: number, pixels: Uint32Array, sourcePixels
   return sets;
 }
 
+/** The nearest labelled pixel of a water set: its squared distance between pixel centres and the zone it belongs to. */
+interface Nearest {
+  d2: number;
+  zone: number;
+}
+
+/** A column with no labelled pixel (a vertical distance never reaches it: an image side is at most 16,384). */
+const NONE = 0xffff;
+
+/**
+ * For each set, the smallest squared distance from one of its pixels to a labelled pixel (`label` >= 0: a zone index),
+ * and among the labelled pixels at that distance the first zone in order. An exact Euclidean distance transform in two
+ * passes (columns, then the lower envelope of parabolas along the rows that hold a set pixel), so the cost grows with
+ * the pixels of the image and not with how far a set is from its zone. `d2` is Infinity when nothing is labelled.
+ */
+function nearestZones(width: number, label: Int32Array, sets: readonly WaterSet[]): Nearest[] {
+  const total = label.length;
+  const height = total / width;
+  const setOf = new Int32Array(total).fill(-1);
+  const wanted = new Uint8Array(height);
+  const best: Nearest[] = sets.map((set, s) => {
+    for (const p of set.pixels) {
+      setOf[p] = s;
+      wanted[(p - (p % width)) / width] = 1;
+    }
+    return { d2: Infinity, zone: -1 };
+  });
+
+  // columns: the vertical distance to the nearest labelled pixel above or below, and its zone (the first one on a tie)
+  const down = new Uint16Array(total).fill(NONE);
+  const owner = new Uint16Array(total);
+  for (let x = 0; x < width; x++) {
+    let distance = NONE;
+    let zone = 0;
+    for (let p = x; p < total; p += width) {
+      if (label[p]! >= 0) {
+        distance = 0;
+        zone = label[p]!;
+      } else if (distance !== NONE) distance++;
+      down[p] = distance;
+      owner[p] = zone;
+    }
+    distance = NONE;
+    for (let p = x + (height - 1) * width; p >= 0; p -= width) {
+      if (label[p]! >= 0) {
+        distance = 0;
+        zone = label[p]!;
+      } else if (distance !== NONE) distance++;
+      if (distance < down[p]! || (distance === down[p]! && distance !== NONE && zone < owner[p]!)) {
+        down[p] = distance;
+        owner[p] = zone;
+      }
+    }
+  }
+
+  // rows: the parabola (x - at)^2 + lift[k] of column at = column[k] is the lowest from from[k] to from[k + 1]
+  const column = new Int32Array(width);
+  const lift = new Int32Array(width);
+  const from = new Float64Array(width + 1);
+  for (let y = 0; y < height; y++) {
+    if (wanted[y] === 0) continue;
+    const row = y * width;
+    let top = -1;
+    for (let u = 0; u < width; u++) {
+      const g = down[row + u]!;
+      if (g === NONE) continue;
+      const f = g * g;
+      let start = -Infinity;
+      while (top >= 0) {
+        const i = column[top]!;
+        start = (f + u * u - lift[top]! - i * i) / (2 * (u - i));
+        // strictly: a parabola that is lowest at one point only still counts for the tie at that point
+        if (start >= from[top]!) break;
+        top--;
+      }
+      top++;
+      column[top] = u;
+      lift[top] = f;
+      from[top] = top === 0 ? -Infinity : start;
+    }
+    if (top < 0) continue;
+    from[top + 1] = Infinity;
+    let k = 0;
+    for (let x = 0; x < width; x++) {
+      while (from[k + 1]! < x) k++;
+      const s = setOf[row + x]!;
+      if (s === -1) continue;
+      const found = best[s]!;
+      for (let j = k; j <= top && from[j]! <= x; j++) {
+        const i = column[j]!;
+        const d2 = (x - i) * (x - i) + lift[j]!;
+        const zone = owner[row + i]!;
+        if (d2 < found.d2 || (d2 === found.d2 && zone < found.zone)) {
+          found.d2 = d2;
+          found.zone = zone;
+        }
+      }
+    }
+  }
+  return best;
+}
+
 /**
  * FR-598, 003c FR-162: the water pass. Sources are the pixels that carry a zone id. `between` may take the small
  * enclosed sets away first (the gap fill). Every other water pixel goes, by a multi-source breadth-first search through
@@ -289,63 +391,21 @@ export function assignWater(
 
   const enclosed: EnclosedSet[] = [];
   const lakes: LakeSet[] = [];
-  // only the pixels on the rim of a set can be its nearest pixel to a zone (a pixel with all eight neighbours in the set has a
-  // neighbour strictly nearer to any pixel outside it), so the ring search starts from the rim alone
-  const inSet = new Uint8Array(sets.length === 0 ? 0 : total);
-  for (const set of sets) {
-    for (const p of set.pixels) inSet[p] = 1;
-    const rim = set.pixels.filter((p) => {
-      const x = p % width;
-      const y = (p - x) / width;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const xx = x + dx;
-          const yy = y + dy;
-          if (xx < 0 || xx >= width || yy < 0 || yy >= width || inSet[yy * width + xx] === 0) return true;
-        }
-      }
-      return false;
-    });
-    for (const p of set.pixels) inSet[p] = 0;
-    // with a reach, only the distances up to it are searched (a candidate must be strictly nearer than reach squared plus one)
-    let bestD2 = enclosedReach > 0 ? enclosedReach * enclosedReach + 1 : Infinity;
-    let bestZone = -1;
-    const consider = (q: number, d2: number): void => {
-      const zone = label[q]!;
-      if (zone === -1) return;
-      if (d2 < bestD2 || (d2 === bestD2 && zone < bestZone)) {
-        bestD2 = d2;
-        bestZone = zone;
-      }
-    };
-    for (const p of rim) {
-      const px = p % width;
-      const py = (p - px) / width;
-      for (let r = 1; r * r <= bestD2 && r < width; r++) {
-        const y0 = py - r;
-        const y1 = py + r;
-        const x0 = px - r;
-        const x1 = px + r;
-        for (let x = Math.max(x0, 0); x <= Math.min(x1, width - 1); x++) {
-          if (y0 >= 0) consider(y0 * width + x, (x - px) ** 2 + r * r);
-          if (y1 < width) consider(y1 * width + x, (x - px) ** 2 + r * r);
-        }
-        for (let y = Math.max(y0 + 1, 0); y <= Math.min(y1 - 1, width - 1); y++) {
-          if (x0 >= 0) consider(y * width + x0, r * r + (y - py) ** 2);
-          if (x1 < width) consider(y * width + x1, r * r + (y - py) ** 2);
-        }
-      }
-    }
-    if (bestZone === -1) {
+  const nearest = sets.length === 0 ? [] : nearestZones(width, label, sets);
+  // with a reach, a zone farther than it does not count (a candidate must be strictly nearer than reach squared plus one)
+  const limit = enclosedReach > 0 ? enclosedReach * enclosedReach + 1 : Infinity;
+  sets.forEach((set, s) => {
+    const { d2, zone } = nearest[s]!;
+    if (d2 >= limit) {
       // no zone has a single pixel to join (every zone is empty): the water is background, and the empty zones fail later
       for (const p of set.pixels) pixels[p] = 0;
       if (enclosedReach > 0) lakes.push({ pixels: set.pixels.length, x: set.pixels[0]! % width, y: Math.floor(set.pixels[0]! / width) });
-      continue;
+      return;
     }
-    const id = zones[bestZone]!.id;
+    const id = zones[zone]!.id;
     for (const p of set.pixels) pixels[p] = id;
     enclosed.push({ pixels: set.pixels.length, zone: id });
-  }
+  });
   return { pixels, enclosed, lakes };
 }
 

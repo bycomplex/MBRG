@@ -33,6 +33,7 @@ describe('NFR-134 the source scan of the importer core', () => {
   it('NFR-134 the scan covers every importer source and none of the adapters', () => {
     const files = Object.keys(importerSources).sort();
     expect(files).toStrictEqual([
+      '../src/importer/async-package.ts',
       '../src/importer/check-curation.ts',
       '../src/importer/coast-check.ts',
       '../src/importer/context-gap.ts',
@@ -44,6 +45,7 @@ describe('NFR-134 the source scan of the importer core', () => {
       '../src/importer/gap-fill.ts',
       '../src/importer/grouping.ts',
       '../src/importer/import.ts',
+      '../src/importer/index.ts',
       '../src/importer/inspect.ts',
       '../src/importer/min-size.ts',
       '../src/importer/numbering.ts',

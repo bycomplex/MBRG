@@ -12,7 +12,7 @@ export const ACCOUNT_CSS = `
 .account-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-menu { position: absolute; z-index: 2; top: 100%; right: 0; margin-top: 4px; min-width: 190px; display: flex; flex-direction: column; background: var(--hud-dock); box-shadow: inset 0 0 0 1px var(--hud-gilt-dim), 0 8px 24px rgba(0, 0, 0, 0.5); }
 .account-menu[hidden] { display: none; }
-.account-item { min-height: 40px; padding: 0 14px; border: 0; border-radius: 0; text-align: left; cursor: pointer; background: transparent; color: var(--hud-text); font: 600 13px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.1em; }
+.account-item { display: flex; align-items: center; box-sizing: border-box; text-decoration: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 0; text-align: left; cursor: pointer; background: transparent; color: var(--hud-text); font: 600 13px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.1em; }
 .account-item:hover { background: var(--hud-wood); }
 .account-item-danger { color: var(--hud-ember); }
 .account-notice { position: absolute; top: 100%; right: 0; z-index: 1; margin: 6px 0 0; width: max-content; max-width: min(340px, calc(100vw - 32px)); padding: 8px 12px; background: var(--hud-panel); color: var(--hud-ember); font-size: 13px; box-shadow: inset 0 0 0 1px var(--hud-gilt-dim); }
