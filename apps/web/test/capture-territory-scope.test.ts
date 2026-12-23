@@ -102,11 +102,11 @@ const captureDraws = (w: World, made: ReturnType<typeof layoutOf>, aspects: Read
   const detail = detailFactor({ w: w.width, h: w.height }, viewport);
   const { draws } = readableRoundLabels(w.texts, w.table, made.factions, made.territories, aspects);
   const contextual = applyLabelContext(draws, { table: w.table, texts: w.texts, scale: camera.scale, detail, capture: { lit: new Set(lit), ...(pinAlways ? { pinAlways: true } : {}) } });
-  return resolveFrameLabels(contextual, camera, viewport, READABLE_PARAMS, detail);
+  return resolveFrameLabels(contextual, camera, viewport, READABLE_PARAMS);
 };
 
 describe('spec 044 FR-776 captureTerritoryScope: the territories a capture can draw', () => {
-  const scope: LayoutScope = { region: () => true, far: true, close: true };
+  const scope: LayoutScope = { region: () => true };
   const texts: LabelTexts = { territories: [undefined, 'Alpha', 'Beta', 'Gamma', undefined, 'Delta'], factions: new Map([[1, 'Alpha'], [2, 'Beta'], [3, 'Alpha']]) };
 
   it('FR-776 keeps land that has an owner and its owner faction\'s name, and drops conquered and unowned land', () => {
@@ -122,8 +122,8 @@ describe('spec 044 FR-776 captureTerritoryScope: the territories a capture can d
 
   it('FR-776 keeps the camera scope as it was', () => {
     const table = Uint16Array.of(0, 1);
-    const made = captureTerritoryScope({ ...scope, far: false }, table, texts);
-    expect(made).toMatchObject({ far: false, close: true });
+    const made = captureTerritoryScope({ ...scope, minHeight: 12 }, table, texts);
+    expect(made).toMatchObject({ minHeight: 12 });
     expect(made.region([0])).toBe(true);
   });
 
@@ -148,7 +148,7 @@ describe('spec 044 FR-776..FR-778 the capture layout draws exactly what the whol
       const factionsOnly = aspectsOf(w.texts.factions.values());
       let compared = 0;
       for (const c of cameras(w)) {
-        const base = layoutScopeOf(w.pieces, c.camera, viewport, detailFactor({ w: w.width, h: w.height }, viewport));
+        const base = layoutScopeOf(w.pieces, c.camera, viewport);
         const reference = layoutOf(w, base, all);
         const capture = layoutOf(w, captureTerritoryScope(base, w.table, w.texts), factionsOnly);
         for (const [lit, pinAlways] of [[[], false], [[w.owner], false], [[w.owner], true]] as const) {
@@ -156,9 +156,8 @@ describe('spec 044 FR-776..FR-778 the capture layout draws exactly what the whol
           expect(captureDraws(w, capture, factionsOnly, c.camera, lit, pinAlways), `${c.name} lit=${lit.length} pin=${pinAlways}`).toStrictEqual(expected);
           compared += expected.length;
         }
-        // The faction tiers (far and close) are the very ones the whole layout computes.
+        // The faction tiers are the very ones the whole layout computes.
         expect(capture.factions.tiers).toStrictEqual(reference.factions.tiers);
-        expect(capture.factions.closeTiers).toStrictEqual(reference.factions.closeTiers);
       }
       expect(compared).toBeGreaterThan(0);
     });
@@ -166,7 +165,7 @@ describe('spec 044 FR-776..FR-778 the capture layout draws exactly what the whol
     it(`FR-776 ${spec.name}: only non-subordinate territories get tiers, and theirs equal the whole layout's`, () => {
       const w = worlds.find((x) => x.name === spec.name)!;
       const all = aspectsOf([...w.texts.factions.values(), ...w.texts.territories.filter((t): t is string => t !== undefined)]);
-      const everything: LayoutScope = { region: () => true, far: true, close: true };
+      const everything: LayoutScope = { region: () => true };
       const reference = layoutOf(w, everything, all);
       const capture = layoutOf(w, captureTerritoryScope(everything, w.table, w.texts), aspectsOf(w.texts.factions.values()));
       let kept = 0;

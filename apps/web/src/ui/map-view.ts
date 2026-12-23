@@ -208,7 +208,7 @@ export function createMapView(input: MapViewInput): MapView {
   const texts = labelTexts(map, presentation, owners);
   const factionsOnly = start.layoutForCamera === true && start.factionLabelsOnly === true && start.frozen === undefined;
   const firstDetail = detailFactor(image, viewport);
-  const baseScope = start.layoutForCamera === true ? layoutScopeOf(pieces, first, viewport, firstDetail) : undefined;
+  const baseScope = start.layoutForCamera === true ? layoutScopeOf(pieces, first, viewport) : undefined;
   // Spec 044: a capture of faction names reads territory tiers only of land that keeps its faction's name (and needs no other aspects).
   const territoryScope = baseScope !== undefined && factionsOnly ? captureTerritoryScope(baseScope, ownerTable(index, start.owners, owners), texts) : baseScope;
   // Spec 047: skip territory layout below territory fade-in and skip factions/tiers whose area cap is below minPx / scale.
@@ -328,7 +328,7 @@ export function createMapView(input: MapViewInput): MapView {
     renderer.draw();
     const shown =
       overlay !== undefined
-        ? upgradeTourDraws(drawn, current.draws, camera.scale, READABLE_PARAMS.minPx, current.labels, detail)
+        ? upgradeTourDraws(drawn, current.draws, camera.scale, READABLE_PARAMS.minPx, current.labels)
         : drawn;
     const islands = resolveIslandMarkers(islandClusters, shownTable ?? current.table, colorList, camera, viewport, activeDim);
     labelLayer.setIslands?.(islands);
@@ -420,7 +420,6 @@ export function createMapView(input: MapViewInput): MapView {
         camera.scale,
         shown.forward,
         READABLE_PARAMS.minPx,
-        detail,
       );
       drawn = applyLabelContext(stepDrawn, {
         table: shown.forward < 0.5 ? stepView.earlier.table : stepView.later.table,
@@ -441,7 +440,7 @@ export function createMapView(input: MapViewInput): MapView {
           ? { capture: { lit: new Set(start.marks?.lit ?? []), ...(start.quietNames === true ? { pinAlways: true } : {}) } }
           : {}),
       });
-      drawn = resolveFrameLabels(contextual, camera, viewport, READABLE_PARAMS, detail);
+      drawn = resolveFrameLabels(contextual, camera, viewport, READABLE_PARAMS);
       if (start.quietNames === true) drawn = captureLabelStrength(drawn, camera.scale, detail);
     }
     mapScene.setTour(undefined);
