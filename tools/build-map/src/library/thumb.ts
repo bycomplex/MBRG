@@ -1,5 +1,8 @@
 // Spec 052 map library: region thumbnails rendered from the real converted raster, with flat viewer
 // palette fills, dark borders between countries, dark sea and grey neighbours. Pure and deterministic.
+import { VIEWER_PALETTE_HEX } from './colors';
+
+export { VIEWER_PALETTE_HEX };
 
 export type Rgb = [number, number, number];
 
@@ -10,13 +13,6 @@ export const THUMB_CONVERSION_MARGIN = 0.4;
 export const THUMB_SEA: Rgb = [0x24, 0x41, 0x4d];
 export const THUMB_GREY: Rgb = [0xbd, 0xb8, 0xaa];
 export const THUMB_BORDER: Rgb = [0x1e, 0x27, 0x2b];
-
-/** Viewer curated palette, in assignment order; the same values as the viewer theme. */
-export const VIEWER_PALETTE_HEX: readonly string[] = [
-  '#c0504d', '#e8b04b', '#6aa84f', '#8e6bbf', '#e07b39', '#4bb3a7', '#d16fa6', '#a3c24a',
-  '#8b5a3c', '#f2d65c', '#c98fd6', '#d4a373', '#2e856e', '#e67e88', '#4d60ad', '#9e436d',
-  '#82c9a0', '#768532', '#c4962c', '#5f5296',
-];
 
 export function hexRgb(text: string | undefined): Rgb | undefined {
   if (text === undefined || !/^#[0-9a-fA-F]{6}$/.test(text)) return undefined;

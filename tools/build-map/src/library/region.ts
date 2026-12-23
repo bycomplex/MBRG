@@ -20,6 +20,7 @@ import {
   type WZone,
 } from './country';
 import { rotateLibraryContext } from './context';
+import { assignLibraryColors, convertedTouching, type ColorFaction, type ConvertedTouching } from './colors';
 import { bboxOf, clusterZones, dropFarPieces, type RawZone } from './zones';
 
 const CLUSTER_DEGREES = 2;
@@ -49,6 +50,8 @@ export interface StoredRegionMode {
   exclude: string[];
   omit: string[];
   leftOut: string[];
+  /** One #rrggbb colour per playable faction, in mode order (absent in older files). */
+  colors?: string[];
 }
 
 export interface StoredRegion {
@@ -92,12 +95,11 @@ function nameWithSuffix(base: string, suffix: string): string {
 export function resolveRegionNames(zones: readonly RawZone[], countryOf: (key: string) => string | undefined, countryNameOf: (iso: string) => string | undefined): RawZone[] {
   // within-country duplicates first (same rule as country maps)
   const byCountry = new Map<string, RawZone[]>();
-  zones.forEach((zone, index) => {
+  zones.forEach((zone) => {
     const iso = countryOf(zone.key) ?? '';
     const list = byCountry.get(iso);
     if (list === undefined) byCountry.set(iso, [zone]);
     else list.push(zone);
-    void index;
   });
   const resolved = new Map<string, string>();
   for (const [iso, list] of byCountry) {
@@ -215,6 +217,12 @@ export interface SolveResult {
   attempts: number;
   error?: string;
   errors: ImportError[];
+  /** Land touching and coastal flags of the successful conversion, used to assign faction colours. */
+  touching?: ConvertedTouching;
+}
+
+function zoneFactions(zones: readonly WZone[]): ColorFaction[] {
+  return zones.map((zone) => ({ key: zone.key, polygons: zone.polygons.map((p) => ({ outer: p.outer })) }));
 }
 
 /** Plans insets and converts with the real importer until it succeeds; adjusts min size, reach and exclusions. */
@@ -284,7 +292,7 @@ export function solveMode(
     const curation = prepared.value.curation;
     const outcome = convertMap({ curation, primary: { file: 'country.geojson', bytes: sourceBytes }, context: prepared.value.contextInput });
     if (outcome.ok) {
-      if (outcome.details.bridges.length === 0) return { ok: true, params, insets, seas, excluded, attempts: attempt, errors: [] };
+      if (outcome.details.bridges.length === 0) return { ok: true, params, insets, seas, excluded, attempts: attempt, errors: [], touching: convertedTouching(outcome) };
       // A bridge line (FR-602) would join disconnected land across sea or other land. The map must be connected
       // through its own seas and borders instead, so the territory that needed the bridge is left out and listed.
       const keyOf = landKeysByNumbering(features, curation);
@@ -310,7 +318,6 @@ export function solveMode(
     let changed = false;
     const errors = outcome.errors;
     const excludedBefore = excluded.size;
-    const paramsBefore = JSON.stringify(params);
     if (outcome.stage === 'pixels') {
       const below = errors.filter((e): e is Extract<ImportError, { kind: 'territory-below-min-size' }> => e.kind === 'territory-below-min-size');
       if (below.length > 0) {
@@ -420,7 +427,6 @@ export function solveMode(
       if (replanned.error !== undefined) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `plan:${replanned.error}`, errors };
       for (const key of replanned.excluded) excluded.add(key);
       insets = replanned.insets;
-      void paramsBefore;
     }
   }
   return { ok: false, params, insets, seas, excluded, attempts: 64, error: 'too-many-attempts', errors: [] };
@@ -460,7 +466,7 @@ export interface SubregionBuildOutcome {
   wzones: WZone[];
 }
 
-function storedMode(result: SolveResult, zones: readonly WZone[], excluded: ReadonlySet<string>, omit: ReadonlySet<string>, extraLeftOut: readonly string[]): StoredRegionMode {
+function storedMode(result: SolveResult, zones: readonly WZone[], excluded: ReadonlySet<string>, omit: ReadonlySet<string>, extraLeftOut: readonly string[], colors: readonly string[] = []): StoredRegionMode {
   const nameOf = new Map(zones.map((z) => [z.key, z.name]));
   const leftOut = new Set<string>(extraLeftOut);
   for (const key of excluded) {
@@ -475,6 +481,7 @@ function storedMode(result: SolveResult, zones: readonly WZone[], excluded: Read
     exclude: [...excluded],
     omit: [...omit],
     leftOut: [...leftOut],
+    ...(colors.length === 0 ? {} : { colors: [...colors] }),
   };
 }
 
@@ -809,15 +816,19 @@ export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuild
     };
     return { stored: {} as StoredRegion, bytes: new Uint8Array(), report, wzones: zones };
   }
+  const emptyTouch: ConvertedTouching = { landPairs: [], coastal: new Set() };
+  const provincePlayable = zones.filter((z) => !provincesResult.excluded.has(z.key));
+  const provinceColors = assignLibraryColors(zoneFactions(provincePlayable), provincesResult.touching ?? emptyTouch).colors;
 
   // Countries mode: one merged zone per country; far parts of a country with a main body are left out and listed.
   const omitKeys = omittedZoneKeys(zones.map((z) => ({ key: z.key, name: z.name, polygons: z.clusterPolygons })), input.countryOf);
   const nameOfZone = new Map(zones.map((z) => [z.key, z.name]));
+  const sourceNameOf = new Map(input.rawZones.map((z) => [z.key, z.name]));
   const countryName = new Map(input.countries.map((c) => [c.id, c.name]));
   const extraLeftOut: string[] = [];
   for (const key of [...omitKeys].sort()) {
     const iso = input.countryOf.get(key) ?? '';
-    const zn = nameOfZone.get(key) ?? key;
+    const zn = sourceNameOf.get(key) ?? nameOfZone.get(key) ?? key;
     const cn = countryName.get(iso) ?? iso;
     extraLeftOut.push(`${zn} (${cn})`);
   }
@@ -848,6 +859,8 @@ export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuild
     return { stored: {} as StoredRegion, bytes: new Uint8Array(), report, wzones: zones };
   }
 
+  const countryPlayable = merged.filter((z) => !countriesResult.excluded.has(z.key));
+  const countryColors = assignLibraryColors(zoneFactions(countryPlayable), countriesResult.touching ?? emptyTouch).colors;
   const storedZones: StoredRegionZone[] = zones.map((z) => ({
     k: z.key,
     n: z.name,
@@ -870,8 +883,8 @@ export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuild
     geometry,
     ...(rotation === 0 ? {} : { rotation }),
     modes: {
-      countries: storedMode(countriesResult, merged, countriesResult.excluded, omitKeys, extraLeftOut),
-      provinces: storedMode(provincesResult, zones, provincesResult.excluded, new Set(), []),
+      countries: storedMode(countriesResult, merged, countriesResult.excluded, omitKeys, extraLeftOut, countryColors),
+      provinces: storedMode(provincesResult, zones, provincesResult.excluded, new Set(), [], provinceColors),
     },
   };
   const bytes = new TextEncoder().encode(JSON.stringify(stored));
@@ -912,6 +925,8 @@ export interface ContinentBuildInput {
   /** ISO codes intentionally left out (reviewed table). */
   excludedCountries?: ReadonlySet<string>;
   provinceGroups?: ProvinceGroupsTable;
+  /** Original names of the continent's zones before subregion transformations (for omitted far-part names). */
+  sourceNames?: ReadonlyMap<string, string>;
 }
 
 /** Builds a whole-continent descriptor (countries mode only), reusing the subregion files. */
@@ -926,7 +941,7 @@ export function buildRegionContinent(input: ContinentBuildInput): { stored: Stor
   const nameOf = new Map(input.wzones.map((z) => [z.key, z.name]));
   for (const key of [...omitKeys].sort()) {
     const iso = input.countryOf.get(key) ?? '';
-    extraLeftOut.push(`${nameOf.get(key) ?? key} (${countryName.get(iso) ?? iso})`);
+    extraLeftOut.push(`${input.sourceNames?.get(key) ?? nameOf.get(key) ?? key} (${countryName.get(iso) ?? iso})`);
   }
   const merged: WZone[] = [];
   for (const country of input.countries) {
@@ -955,6 +970,11 @@ export function buildRegionContinent(input: ContinentBuildInput): { stored: Stor
     return { stored: {} as StoredRegion, bytes: new Uint8Array(), report };
   }
   const extraZones = input.extraCountryIds === undefined ? [] : input.wzones.filter((z) => input.extraCountryIds!.has(input.countryOf.get(z.key) ?? ''));
+  const countryPlayable = merged.filter((z) => !result.excluded.has(z.key));
+  const countryColors = assignLibraryColors(
+    zoneFactions(countryPlayable),
+    result.touching ?? { landPairs: [], coastal: new Set() },
+  ).colors;
   const stored: StoredRegion = {
     v: 1,
     id: input.id,
@@ -974,7 +994,7 @@ export function buildRegionContinent(input: ContinentBuildInput): { stored: Stor
           ]),
         }),
     modes: {
-      countries: storedMode(result, merged, result.excluded, omitKeys, extraLeftOut),
+      countries: storedMode(result, merged, result.excluded, omitKeys, extraLeftOut, countryColors),
     },
   };
   const bytes = new TextEncoder().encode(JSON.stringify(stored));

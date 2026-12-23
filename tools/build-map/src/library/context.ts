@@ -169,9 +169,11 @@ export function readContextPolygons(bytes: Uint8Array): SourcePolygon[][] {
 /** A context rotated by the same constant as a stored map whose geometry was rotated to one longitude range. */
 export function rotateLibraryContext<T extends { bytes: Uint8Array; polygons: readonly (readonly SourcePolygon[])[] }>(context: T, shift: number): T {
   if (!Number.isFinite(shift) || shift === 0) return context;
+  const rotated = rotateContextBytes(context.bytes, shift, LIBRARY_CONTEXT_FILE);
+  if (!rotated.ok) throw new Error(JSON.stringify(rotated.errors));
   return {
     ...context,
-    bytes: rotateContextBytes(context.bytes, shift),
+    bytes: rotated.value,
     polygons: context.polygons.map((feature) => rotatePolygons(feature, shift)),
   };
 }

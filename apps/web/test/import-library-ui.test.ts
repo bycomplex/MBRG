@@ -812,6 +812,17 @@ describe('map library UI', () => {
     const byRegions = layoutLibraryPreview(dupMap, 800, 520, 'regions', 18);
     expect(byRegions.polygons).toHaveLength(2);
     expect(byRegions.polygons[0]!.color).not.toBe(byRegions.polygons[1]!.color);
+
+    const stored: LibraryMap = {
+      ...dupMap,
+      zones: dupMap.zones.map((zone, i) => ({ ...zone, color: i === 0 ? '#123456' : '#654321' })),
+      regionColors: ['#abcdef', '#fedcba'],
+    };
+    const storedZones = layoutLibraryPreview(stored, 800, 520, 'zones', 18);
+    expect(storedZones.polygons.find((p) => p.name === 'Mismo' && p.color === '#123456')).toBeDefined();
+    expect(storedZones.polygons.find((p) => p.color === '#654321')).toBeDefined();
+    const storedRegions = layoutLibraryPreview(stored, 800, 520, 'regions', 18);
+    expect(storedRegions.polygons.map((p) => p.color).sort()).toStrictEqual(['#abcdef', '#fedcba']);
   });
 
   it('derives an unsigned 32-bit seed from crypto.getRandomValues', () => {

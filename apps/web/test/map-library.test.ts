@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { isValidColor, isValidName, checkPackage } from '@mbrg/shared';
 import { convertMap, parseCuration, rotateContextBytes, type Curation } from '@mbrg/build-map/importer';
 import { buildMainView } from '../../../tools/build-map/src/importer/views';
+import { convertedTouching, okLabDistance, touchingAdjacency, type ColorFaction } from '../../../tools/build-map/src/library/colors';
+import { distinctFactionColors } from '../src/core/colors';
 import { checkBrowserCuration } from '../src/core/import-curation';
 import { runJob } from '../src/core/import-engine';
 import type { JobRequest, JobResults } from '../src/core/import-messages';
@@ -30,6 +32,11 @@ const contextBlob = (): Blob => {
   const copy = new ArrayBuffer(bytes.length);
   new Uint8Array(copy).set(bytes);
   return new Blob([copy]);
+};
+const rotateContext = (bytes: Uint8Array, shift: number): Uint8Array => {
+  const rotated = rotateContextBytes(bytes, shift);
+  if (!rotated.ok) throw new Error(JSON.stringify(rotated.errors));
+  return rotated.value;
 };
 
 async function convertToPackage(request: Extract<JobRequest, { job: 'convert' }>): Promise<Extract<JobResults['convert'], { ok: true }>> {
@@ -368,6 +375,10 @@ describe('spec 052 map library readers and search', () => {
     expect(expectFail((raw) => (raw.v = 2))).toBe('country.v');
     expect(expectFail((raw) => (raw.zones[1].k = raw.zones[0].k))).toContain('country.zones[1].k');
     expect(expectFail((raw) => (raw.zones[0].n = ' Nombre'))).toContain('country.zones[0].n');
+    expect(expectFail((raw) => (raw.zones[0].col = 'azul'))).toContain('country.zones[0].col');
+    expect(expectFail((raw) => (raw.zones[0].extra = 1))).toContain('country.zones[0].extra');
+    expect(expectFail((raw) => (raw.regionColors[0] = 'azul'))).toContain('country.regionColors[0]');
+    expect(expectFail((raw) => raw.regionColors.pop())).toBe('country.regionColors');
     expect(expectFail((raw) => (raw.geometry[0][1][0][0] = '!!!!'))).toContain('country.geometry[0][1][0][0]');
     expect(expectFail((raw) => raw.geometry.push([0, []]))).toContain('country.geometry');
     expect(expectFail((raw) => raw.exclude.push('NO-EXISTE'))).toContain('country.exclude');
@@ -450,6 +461,7 @@ describe('spec 052 libraryRequest', () => {
     for (const faction of parsedZones.value.factions) {
       expect(isValidName(faction.name)).toBe(true);
       expect(isValidColor(faction.color)).toBe(true);
+      expect(faction.color).toBe(map.zones.find((z) => z.key === faction.key)?.color);
     }
     expect(parsedZones.value.factionBy).toStrictEqual({ property: 'key' });
     const geojson = JSON.parse(await zones.file.text()) as { type: string; features: { properties: Record<string, unknown> }[] };
@@ -463,9 +475,66 @@ describe('spec 052 libraryRequest', () => {
     if (!parsedRegions.ok) return;
     expect(parsedRegions.value.factions).toHaveLength(19);
     expect(parsedRegions.value.factions.map((f) => f.name)).toStrictEqual(map.regions);
+    expect(parsedRegions.value.factions.map((f) => f.color)).toStrictEqual(map.regionColors);
     expect(new Set(parsedRegions.value.factions.map((f) => f.color)).size).toBe(19);
     expect(parsedRegions.value.factionBy).toStrictEqual({ property: 'region' });
   });
+
+  it('keeps reading older library files without stored colours and falls back to the distinct palette', () => {
+    const raw = rawEs();
+    delete raw.regionColors;
+    for (const zone of raw.zones as Record<string, unknown>[]) delete zone.col;
+    const parsed = parseLibraryCountry(raw);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.value.zones.every((z) => z.color === undefined)).toBe(true);
+    expect(parsed.value.regionColors).toBeUndefined();
+    const zones = parseCuration(new TextEncoder().encode(libraryRequest(parsed.value, { name: 'ES', grouping: 'zones' }).curation), 'curation.json');
+    expect(zones.ok).toBe(true);
+    if (!zones.ok) return;
+    expect(zones.value.factions.map((f) => f.color)).toStrictEqual(distinctFactionColors(52));
+    const regions = parseCuration(new TextEncoder().encode(libraryRequest(parsed.value, { name: 'ES', grouping: 'regions' }).curation), 'curation.json');
+    expect(regions.ok).toBe(true);
+    if (regions.ok) expect(regions.value.factions.map((f) => f.color)).toStrictEqual(distinctFactionColors(19));
+  });
+
+  it(
+    'keeps touching factions clearly different in stored colours across several countries',
+    async () => {
+      for (const id of ['ES', 'PT', 'FR', 'DE', 'US']) {
+        const parsed = readLibraryCountry(readLibrary(`countries/${id}.json`));
+        if (!parsed.ok) throw new Error(`${id}: ${parsed.error}`);
+        const map = parsed.value;
+        const request = libraryRequest(map, { name: id, grouping: 'zones', context: contextBlob() });
+        const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
+        if (!curation.ok) throw new Error(`${id}: ${JSON.stringify(curation.errors)}`);
+        const source = new TextEncoder().encode(await request.file.text());
+        const outcome = convertMap({
+          curation: curation.value,
+          primary: { file: curation.value.primary, bytes: source },
+          context: [{ file: 'context.geojson', bytes: rotateContext(readLibrary('context.geojson'), request.contextRotation ?? 0) }],
+        });
+        if (!outcome.ok) throw new Error(`${id}: conversion failed ${outcome.stage}`);
+        const excluded = new Set(map.exclude);
+        const playable = map.zones.filter((z) => !excluded.has(z.key));
+        expect(playable.every((z) => typeof z.color === 'string'), `${id} stored colours`).toBe(true);
+        expect(new Set(playable.map((z) => z.color)).size, `${id} unique colours`).toBe(playable.length);
+        const factions: ColorFaction[] = playable.map((z) => ({
+          key: z.key,
+          polygons: z.polygons.map((p) => ({ outer: p.outer })),
+        }));
+        const adjacency = touchingAdjacency(factions, convertedTouching(outcome));
+        let min = Infinity;
+        for (let i = 0; i < factions.length; i++) {
+          for (const j of adjacency[i]!) {
+            if (j > i) min = Math.min(min, okLabDistance(playable[i]!.color!, playable[j]!.color!));
+          }
+        }
+        expect(min, `${id} minimum OKLab distance between touching factions`).toBeGreaterThanOrEqual(0.11);
+      }
+    },
+    240_000,
+  );
 
   it('keeps excluded zones in the source and curation exclude, and refuses regions on a map without them', async () => {
     const sc = readLibraryCountry(readLibrary('countries/SC.json'));
@@ -593,7 +662,7 @@ describe('spec 052 real conversions through runJob', () => {
             primary: { file: curation.value.primary, bytes: source },
             context:
               withContext && request.context !== undefined
-                ? [{ file: 'context.geojson', bytes: rotateContextBytes(readLibrary('context.geojson'), request.contextRotation ?? 0) }]
+                ? [{ file: 'context.geojson', bytes: rotateContext(readLibrary('context.geojson'), request.contextRotation ?? 0) }]
                 : [],
           });
           if (!outcome.ok) throw new Error(`${id}: conversion failed ${outcome.stage}`);

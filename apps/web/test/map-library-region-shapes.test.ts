@@ -11,6 +11,7 @@ import {
   type LibraryRegion,
 } from '../src/core/map-library';
 import { placeLibraryMap } from '../src/ui/import-library';
+import { convertedTouching, okLabDistance, touchingAdjacency, type ColorFaction } from '../../../tools/build-map/src/library/colors';
 
 const LIBRARY = new URL('../public/library/', import.meta.url);
 const readLibrary = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(name, LIBRARY)));
@@ -19,6 +20,11 @@ const blobOf = (bytes: Uint8Array): Blob => {
   const copy = new ArrayBuffer(bytes.length);
   new Uint8Array(copy).set(bytes);
   return new Blob([copy]);
+};
+const rotateContext = (bytes: Uint8Array, shift: number): Uint8Array => {
+  const rotated = rotateContextBytes(bytes, shift);
+  if (!rotated.ok) throw new Error(JSON.stringify(rotated.errors));
+  return rotated.value;
 };
 
 function readRegion(id: string): LibraryRegion {
@@ -193,7 +199,7 @@ describe('spec 052 region map shapes', () => {
           const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
           if (!curation.ok) throw new Error(`${entry.id}-${mode}: ${JSON.stringify(curation.errors)}`);
           const source = new TextEncoder().encode(await request.file.text());
-          const rotatedContext = rotateContextBytes(contextBytes, request.contextRotation ?? 0);
+          const rotatedContext = rotateContext(contextBytes, request.contextRotation ?? 0);
           const outcome = convertMap({
             curation: curation.value,
             primary: { file: curation.value.primary, bytes: source },
@@ -204,6 +210,24 @@ describe('spec 052 region map shapes', () => {
             continue;
           }
           if (outcome.details.bridges.length > 0) problems.push(`${entry.id}-${mode}: ${outcome.details.bridges.length} bridges`);
+          // Stored colours are unique and touching factions stay at least 0.11 OKLab units apart.
+          const colors = playable.map((z) => z.color);
+          if (colors.some((color) => color === undefined)) problems.push(`${entry.id}-${mode}: playable zone without stored colour`);
+          if (new Set(colors).size !== colors.length) problems.push(`${entry.id}-${mode}: repeated stored colour`);
+          const coloredFactions: ColorFaction[] = playable.map((z) => ({
+            key: z.key,
+            polygons: z.polygons.map((p) => ({ outer: p.outer })),
+          }));
+          const touchAdjacency = touchingAdjacency(coloredFactions, convertedTouching(outcome));
+          let minColorDistance = Infinity;
+          for (let a = 0; a < playable.length; a++) {
+            for (const b of touchAdjacency[a]!) {
+              if (b > a && playable[a]!.color !== undefined && playable[b]!.color !== undefined) {
+                minColorDistance = Math.min(minColorDistance, okLabDistance(playable[a]!.color!, playable[b]!.color!));
+              }
+            }
+          }
+          if (minColorDistance < 0.11) problems.push(`${entry.id}-${mode}: touching colours too close ${minColorDistance.toFixed(3)}`);
           const landTerritories = outcome.map.territories.filter((t) => 'owner' in t).length;
           if (outcome.presentation.factions.length !== playable.length) {
             problems.push(`${entry.id}-${mode}: factions ${outcome.presentation.factions.length} != playable ${playable.length}`);
@@ -341,7 +365,7 @@ describe('spec 052 region map shapes', () => {
       const outcome = convertMap({
         curation: curation.value,
         primary: { file: curation.value.primary, bytes: source },
-        context: [{ file: 'context.geojson', bytes: rotateContextBytes(contextBytes, request.contextRotation ?? 0) }],
+        context: [{ file: 'context.geojson', bytes: rotateContext(contextBytes, request.contextRotation ?? 0) }],
       });
       expect(outcome.ok, id).toBe(true);
       if (!outcome.ok) continue;

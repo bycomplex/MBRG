@@ -6,6 +6,7 @@ import { convertMap, parseCuration, rotateContextBytes } from '@mbrg/build-map/i
 import { rasterize } from '../../../tools/build-map/src/core/rasterize';
 import { polygonsOf } from '../../../tools/build-map/src/importer/pixels';
 import { renderRegionThumb } from '../../../tools/build-map/src/library/thumb';
+import { okLabDistance } from '../../../tools/build-map/src/library/colors';
 import { regionThumbnailOutcome } from '../scripts/library-thumb-raster';
 import { runJob } from '../src/core/import-engine';
 import type { JobRequest, JobResults } from '../src/core/import-messages';
@@ -33,6 +34,11 @@ const blobOf = (bytes: Uint8Array): Blob => {
   return new Blob([copy]);
 };
 const contextBlob = (): Blob => blobOf(readLibrary('context.geojson'));
+const rotateContext = (bytes: Uint8Array, shift: number): Uint8Array => {
+  const rotated = rotateContextBytes(bytes, shift);
+  if (!rotated.ok) throw new Error(JSON.stringify(rotated.errors));
+  return rotated.value;
+};
 
 function readRegion(id: string): LibraryRegion {
   const parsed = readLibraryRegion(readLibrary(`regions/${id}.json`));
@@ -307,7 +313,7 @@ describe('spec 052 map library regions: index, search and files', () => {
         const outcome = convertMap({
           curation: curation.value,
           primary: { file: curation.value.primary, bytes: source },
-          context: [{ file: 'context.geojson', bytes: rotateContextBytes(readLibrary('context.geojson'), request.contextRotation ?? 0) }],
+          context: [{ file: 'context.geojson', bytes: rotateContext(readLibrary('context.geojson'), request.contextRotation ?? 0) }],
         });
         if (!outcome.ok) throw new Error(`${regionId}: conversion failed ${outcome.stage}`);
         const value = { map: regionLibraryMap(regions, regionId, 'provinces'), outcome };
@@ -383,7 +389,7 @@ describe('spec 052 map library regions: index, search and files', () => {
             primary: { file: curation.value.primary, bytes: source },
             context:
               withContext && request.context !== undefined
-                ? [{ file: 'context.geojson', bytes: rotateContextBytes(readLibrary('context.geojson'), request.contextRotation ?? 0) }]
+                ? [{ file: 'context.geojson', bytes: rotateContext(readLibrary('context.geojson'), request.contextRotation ?? 0) }]
                 : [],
           });
           if (!outcome.ok) throw new Error(`${id}-${mode}: conversion failed ${outcome.stage}`);
@@ -414,6 +420,62 @@ describe('spec 052 map library regions: index, search and files', () => {
     },
     240_000,
   );
+
+  it('lists leftOut entries by player-facing name only, never as raw zone keys', () => {
+    const index = readLibraryIndex(readLibrary('index.json'));
+    if (!index.ok) throw new Error(index.error);
+    for (const entry of index.value.regions) {
+      const region = readRegion(entry.id);
+      for (const mode of ['countries', 'provinces'] as const) {
+        const plan = region.modes[mode];
+        if (plan === undefined) continue;
+        for (const name of plan.leftOut) {
+          expect(name, `${entry.id}-${mode}: ${name}`).not.toMatch(/[A-Z]{2}:[A-Z0-9+?_=-]+/);
+        }
+      }
+    }
+    expect(readRegion('europe').modes.countries.leftOut).toEqual(
+      expect.arrayContaining(['Saba (Países Bajos)', 'San Eustaquio (Países Bajos)', 'Isla Bouvet (Noruega)']),
+    );
+    expect(readRegion('oceania').modes.countries.leftOut).toContain('Isla Macquarie (Australia)');
+  });
+
+  it('stores unique colours and keeps Spain and Portugal (touching by land) clearly different by name', () => {
+    const regions = regionWithParts('europe');
+    const map = regionLibraryMap(regions, 'europe', 'countries');
+    const excluded = new Set(map.exclude);
+    const playable = map.zones.filter((z) => !excluded.has(z.key));
+    expect(playable.every((z) => typeof z.color === 'string')).toBe(true);
+    expect(new Set(playable.map((z) => z.color)).size).toBe(playable.length);
+    const spain = playable.find((z) => z.name === 'España')!;
+    const portugal = playable.find((z) => z.name === 'Portugal')!;
+    expect(spain.color).toMatch(/^#[0-9a-f]{6}$/);
+    expect(portugal.color).toMatch(/^#[0-9a-f]{6}$/);
+    expect(okLabDistance(spain.color!, portugal.color!)).toBeGreaterThanOrEqual(0.15);
+  });
+
+  it('keeps reading old region files without stored colours and rejects malformed colour entries', () => {
+    const raw = JSON.parse(new TextDecoder().decode(readLibrary('regions/europe-west.json'))) as {
+      modes: Record<string, Record<string, unknown>>;
+    };
+    delete raw.modes.countries!.colors;
+    delete raw.modes.provinces!.colors;
+    const old = parseLibraryRegion(raw);
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    const regions = [old.value];
+    const map = regionLibraryMap(regions, 'europe-west', 'countries');
+    expect(map.zones.every((z) => z.color === undefined)).toBe(true);
+    const request = libraryRegionRequest(regions, 'europe-west', { name: 'Viejo', mode: 'countries' });
+    const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
+    expect(curation.ok).toBe(true);
+    expect(curation.ok ? curation.value.factions.every((f) => typeof f.color === 'string' && /^#[0-9a-f]{6}$/i.test(f.color)) : false).toBe(true);
+
+    const bad = JSON.parse(new TextDecoder().decode(readLibrary('regions/europe-west.json'))) as typeof raw;
+    bad.modes.countries!.colors = ['not-a-colour'];
+    expect(parseLibraryRegion(bad).ok).toBe(false);
+    expect(parseLibraryRegion(bad)).toMatchObject({ ok: false, error: 'region.modes.countries.colors[0]' });
+  });
 
   it('has one PNG thumbnail per region (countries only, <= 10 KB, 480x300, real colours and land share)', () => {
     const index = readLibraryIndex(readLibrary('index.json'));

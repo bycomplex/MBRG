@@ -248,14 +248,15 @@ function zoneColorMap(map: LibraryMap, grouping: 'zones' | 'regions'): Map<strin
   const mapOut = new Map<string, string>();
   if (grouping === 'regions' && map.regions.length > 0) {
     const palette = distinctFactionColors(map.regions.length);
-    const byRegion = new Map(map.regions.map((r, i) => [r, palette[i]!]));
+    const stored = map.regionColors !== undefined && map.regionColors.length === map.regions.length ? map.regionColors : undefined;
+    const byRegion = new Map(map.regions.map((r, i) => [r, stored?.[i] ?? palette[i]!]));
     for (const z of playable) {
       mapOut.set(z.key, byRegion.get(z.region ?? '') ?? '#8f7d5e');
     }
   } else {
     const palette = distinctFactionColors(playable.length);
     playable.forEach((z, i) => {
-      mapOut.set(z.key, palette[i]!);
+      mapOut.set(z.key, z.color ?? palette[i]!);
     });
   }
   return mapOut;

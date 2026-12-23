@@ -42,6 +42,8 @@ export interface LibraryZone {
   readonly key: string;
   readonly name: string;
   readonly region?: string;
+  /** Preferred #rrggbb colour stored by the generator (absent in older files). */
+  readonly color?: string;
   readonly polygons: LibraryPolygon[];
 }
 
@@ -60,6 +62,8 @@ export interface LibraryMap {
   readonly seas?: LibrarySea[];
   /** Longitude rotation of the stored geometry; the shared context is rotated by the same amount before conversion. */
   readonly rotation?: number;
+  /** Preferred #rrggbb colour per region in `regions` order (absent in older files). */
+  readonly regionColors?: readonly string[];
 }
 
 /** One sea seed as stored in a library map or region mode plan. */
@@ -106,6 +110,8 @@ export interface LibraryRegionModePlan {
   readonly exclude: string[];
   readonly omit: string[];
   readonly leftOut: string[];
+  /** Preferred #rrggbb colour per playable faction, in mode order (absent in older files). */
+  readonly colors?: readonly string[];
 }
 
 export interface LibraryRegionZone extends LibraryZone {
@@ -488,7 +494,7 @@ export function readLibraryCountry(bytes: Uint8Array): LibraryRead<LibraryMap> {
 export function parseLibraryCountry(raw: unknown): LibraryRead<LibraryMap> {
   if (!isRec(raw)) return fail('country');
   for (const key of Object.keys(raw)) {
-    if (!['v', 'id', 'name', 'zones', 'grid', 'geometry', 'params', 'insets', 'seas', 'exclude', 'rotation'].includes(key)) return fail(`country.${key}`);
+    if (!['v', 'id', 'name', 'zones', 'grid', 'geometry', 'params', 'insets', 'seas', 'exclude', 'rotation', 'regionColors'].includes(key)) return fail(`country.${key}`);
   }
   if (own(raw, 'v') !== 1) return fail('country.v');
   const id = own(raw, 'id');
@@ -499,21 +505,29 @@ export function parseLibraryCountry(raw: unknown): LibraryRead<LibraryMap> {
   if (!isNum(grid) || grid <= 0) return fail('country.grid');
   const zonesRaw = own(raw, 'zones');
   if (!Array.isArray(zonesRaw) || zonesRaw.length === 0) return fail('country.zones');
-  const zones: { key: string; name: string; region?: string; polygons: LibraryPolygon[] }[] = [];
+  const zones: { key: string; name: string; region?: string; color?: string; polygons: LibraryPolygon[] }[] = [];
   const keys = new Set<string>();
   for (let i = 0; i < zonesRaw.length; i++) {
     const item: unknown = zonesRaw[i];
     const path = `country.zones[${i}]`;
     if (!isRec(item)) return fail(path);
-    for (const key of Object.keys(item)) if (key !== 'k' && key !== 'n' && key !== 'r') return fail(`${path}.${key}`);
+    for (const key of Object.keys(item)) if (key !== 'k' && key !== 'n' && key !== 'r' && key !== 'col') return fail(`${path}.${key}`);
     const key = own(item, 'k');
     const zoneName = own(item, 'n');
     const region = own(item, 'r');
+    const color = own(item, 'col');
     if (typeof key !== 'string' || key === '' || key.length > 256 || keys.has(key)) return fail(`${path}.k`);
     keys.add(key);
     if (typeof zoneName !== 'string' || !isValidName(zoneName)) return fail(`${path}.n`);
     if (Object.hasOwn(item, 'r') && (typeof region !== 'string' || !isValidName(region))) return fail(`${path}.r`);
-    zones.push({ key, name: zoneName, ...(typeof region === 'string' ? { region } : {}), polygons: [] });
+    if (Object.hasOwn(item, 'col') && (typeof color !== 'string' || !isValidColor(color))) return fail(`${path}.col`);
+    zones.push({
+      key,
+      name: zoneName,
+      ...(typeof region === 'string' ? { region } : {}),
+      ...(typeof color === 'string' ? { color } : {}),
+      polygons: [],
+    });
   }
   const excludeRaw = own(raw, 'exclude');
   if (!Array.isArray(excludeRaw)) return fail('country.exclude');
@@ -601,6 +615,18 @@ export function parseLibraryCountry(raw: unknown): LibraryRead<LibraryMap> {
     if (!parsedSeas.ok) return parsedSeas;
     seas = parsedSeas.value;
   }
+  let regionColors: string[] | undefined;
+  if (Object.hasOwn(raw, 'regionColors')) {
+    const rawColors = own(raw, 'regionColors');
+    if (!Array.isArray(rawColors) || rawColors.length !== regions.length || regions.length === 0) return fail('country.regionColors');
+    const list: string[] = [];
+    for (let i = 0; i < rawColors.length; i++) {
+      const color = rawColors[i];
+      if (typeof color !== 'string' || !isValidColor(color)) return fail(`country.regionColors[${i}]`);
+      list.push(color);
+    }
+    regionColors = list;
+  }
   return {
     ok: true,
     value: {
@@ -610,6 +636,7 @@ export function parseLibraryCountry(raw: unknown): LibraryRead<LibraryMap> {
         key: zone.key,
         name: zone.name,
         ...(zone.region === undefined ? {} : { region: zone.region }),
+        ...(zone.color === undefined ? {} : { color: zone.color }),
         polygons: zone.polygons,
       })),
       exclude,
@@ -618,6 +645,7 @@ export function parseLibraryCountry(raw: unknown): LibraryRead<LibraryMap> {
       insets,
       ...(seas.length === 0 ? {} : { seas }),
       ...(rotation === undefined ? {} : { rotation }),
+      ...(regionColors === undefined ? {} : { regionColors }),
     },
   };
 }
@@ -630,7 +658,7 @@ function parseStringList(value: unknown, path: string): LibraryRead<string[]> {
 function parseRegionMode(value: unknown, path: string): LibraryRead<LibraryRegionModePlan> {
   if (!isRec(value)) return fail(path);
   for (const key of Object.keys(value)) {
-    if (!['params', 'insets', 'seas', 'exclude', 'omit', 'leftOut'].includes(key)) return fail(`${path}.${key}`);
+    if (!['params', 'insets', 'seas', 'exclude', 'omit', 'leftOut', 'colors'].includes(key)) return fail(`${path}.${key}`);
   }
   const params = parseParams(own(value, 'params'));
   if (!params.ok) return params;
@@ -656,6 +684,18 @@ function parseRegionMode(value: unknown, path: string): LibraryRead<LibraryRegio
   let leftOut: LibraryRead<string[]> = { ok: true, value: [] };
   if (Object.hasOwn(value, 'leftOut')) leftOut = parseStringList(own(value, 'leftOut'), `${path}.leftOut`);
   if (!leftOut.ok) return leftOut;
+  let colors: string[] | undefined;
+  if (Object.hasOwn(value, 'colors')) {
+    const rawColors = own(value, 'colors');
+    if (!Array.isArray(rawColors)) return fail(`${path}.colors`);
+    const list: string[] = [];
+    for (let i = 0; i < rawColors.length; i++) {
+      const color = rawColors[i];
+      if (typeof color !== 'string' || !isValidColor(color)) return fail(`${path}.colors[${i}]`);
+      list.push(color);
+    }
+    colors = list;
+  }
   return {
     ok: true,
     value: {
@@ -665,6 +705,7 @@ function parseRegionMode(value: unknown, path: string): LibraryRead<LibraryRegio
       exclude: exclude.value,
       omit: omit.value,
       leftOut: leftOut.value,
+      ...(colors === undefined ? {} : { colors }),
     },
   };
 }
@@ -826,8 +867,20 @@ export function regionLibraryMap(regions: readonly LibraryRegion[], regionId: st
   })];
   const plan = mode === 'provinces' ? target.modes.provinces : target.modes.countries;
   if (plan === undefined || (mode === 'provinces' && target.parts.length > 0)) throw new RangeError('mode not offered');
+  const attachZoneColors = (zones: LibraryZone[], excluded: ReadonlySet<string>): LibraryZone[] => {
+    if (plan.colors === undefined) return zones;
+    const playableCount = zones.reduce((n, zone) => n + (excluded.has(zone.key) ? 0 : 1), 0);
+    if (plan.colors.length !== playableCount) return zones;
+    let index = 0;
+    return zones.map((zone) => {
+      if (excluded.has(zone.key)) return zone;
+      const color = plan.colors![index++]!;
+      return { ...zone, color };
+    });
+  };
   if (mode === 'provinces') {
-    const zones = sources.flatMap((source) => source.zones.map((zone) => ({ key: zone.key, name: zone.name, polygons: zone.polygons })));
+    const all = sources.flatMap((source) => source.zones.map((zone) => ({ key: zone.key, name: zone.name, polygons: zone.polygons })));
+    const zones = attachZoneColors(all, new Set(plan.exclude));
     return {
       id: target.id,
       name: target.name,
@@ -842,12 +895,13 @@ export function regionLibraryMap(regions: readonly LibraryRegion[], regionId: st
   }
   const omit = new Set(plan.omit);
   const allZones = sources.flatMap((source) => source.zones);
-  const zones: LibraryZone[] = [];
+  const rawZones: LibraryZone[] = [];
   for (const country of target.countries) {
     const own = allZones.filter((zone) => zone.country === country.id && !omit.has(zone.key));
     if (own.length === 0) continue;
-    zones.push({ key: country.id, name: country.name, polygons: own.flatMap((zone) => zone.polygons) });
+    rawZones.push({ key: country.id, name: country.name, polygons: own.flatMap((zone) => zone.polygons) });
   }
+  const zones = attachZoneColors(rawZones, new Set(plan.exclude));
   return {
     id: target.id,
     name: target.name,
@@ -969,12 +1023,13 @@ export function libraryRequest(map: LibraryMap, options: LibraryRequestOptions):
   let factionBy: { property: string };
   if (options.grouping === 'regions') {
     const colors = distinctFactionColors(map.regions.length);
-    factions = map.regions.map((region, i) => ({ key: region, name: region, color: colors[i]! }));
+    const stored = map.regionColors !== undefined && map.regionColors.length === map.regions.length ? map.regionColors : undefined;
+    factions = map.regions.map((region, i) => ({ key: region, name: region, color: stored?.[i] ?? colors[i]! }));
     factionBy = { property: 'region' };
   } else {
     const names = uniqueFactionNames(playable.map((zone) => zone.name));
     const colors = distinctFactionColors(playable.length);
-    factions = playable.map((zone, i) => ({ key: zone.key, name: names[i]!, color: colors[i]! }));
+    factions = playable.map((zone, i) => ({ key: zone.key, name: names[i]!, color: zone.color ?? colors[i]! }));
     factionBy = { property: 'key' };
   }
   const seas = (map.seas ?? []).map((sea) => ({ name: sea.name, lon: sea.lon, lat: sea.lat }));

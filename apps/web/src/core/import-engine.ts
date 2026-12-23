@@ -60,8 +60,10 @@ async function contextOf(request: JobRequest & { job: 'convert' }, curation: Cur
   if (file === undefined) return failed('curation', [{ kind: 'invalid-curation', path: 'context' }]);
   if (file.size > BROWSER_CAPS.bytes) return { ok: false, problem: 'file-too-large', bytes: file.size, cap: BROWSER_CAPS.bytes };
   const raw = new Uint8Array(await file.arrayBuffer());
-  const bytes = request.contextRotation === undefined ? raw : rotateContextBytes(raw, request.contextRotation);
-  return [{ name: curation.context[0]!, bytes }];
+  if (request.contextRotation === undefined) return [{ name: curation.context[0]!, bytes: raw }];
+  const rotated = rotateContextBytes(raw, request.contextRotation, curation.context[0]!);
+  if (!rotated.ok) return failed('sources', rotated.errors);
+  return [{ name: curation.context[0]!, bytes: rotated.value }];
 }
 
 function sourceOf(name: string, bytes: Uint8Array, used: string[]): ReadSource | JobFailure {

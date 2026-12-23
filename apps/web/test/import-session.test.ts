@@ -180,6 +180,25 @@ describe('FR-961 convert', () => {
     });
   });
 
+  it('fails invalid rotated context JSON at the sources stage with invalid-source instead of ignoring rotation', async () => {
+    const from = smallImport();
+    const badContext = new Blob([new TextEncoder().encode('{not json')], { type: 'application/geo+json' });
+    const result = await fake().session.run({
+      job: 'convert',
+      file: from.file,
+      name: from.name,
+      curation: JSON.stringify({ ...from.curation, context: ['context.geojson'] }),
+      context: badContext,
+      contextRotation: 15,
+    } as Extract<JobRequest, { job: 'convert' }>);
+    expect(result).toMatchObject({
+      ok: false,
+      problem: 'import',
+      stage: 'sources',
+      errors: [{ kind: 'invalid-source', file: 'context.geojson', reason: 'not-json' }],
+    });
+  });
+
   it('a worker that cannot start or faults is worker-failed and is ended', async () => {
     const throwing = createImportSession(() => {
       throw new Error('no workers');

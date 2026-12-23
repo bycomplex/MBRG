@@ -438,6 +438,7 @@ function runRegionWorker(opts: Options & { continent: string }): number {
     ...continent.subregions.flatMap((sub) => Object.entries(sub.countries).map(([id, name]) => ({ id, name }))),
     ...Object.entries(continent.extraCountries ?? {}).map(([id, name]) => ({ id, name })),
   ];
+  const sourceNames = new Map(rotated.flatMap((sub) => sub.zones.map((zone) => [zone.key, zone.name] as const)));
   try {
     const outcome = buildRegionContinent({
       id: continent.id,
@@ -454,6 +455,7 @@ function runRegionWorker(opts: Options & { continent: string }): number {
       ...(rotation === 0 ? {} : { rotation }),
       ...(excludedCountries.size === 0 ? {} : { excludedCountries }),
       ...(provinceGroups === undefined ? {} : { provinceGroups }),
+      sourceNames,
     });
     const ms = Date.now() - started;
     if (!outcome.report.ok) {

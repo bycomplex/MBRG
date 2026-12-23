@@ -16,6 +16,7 @@ import type { SourcePolygon } from '../core/types';
 import type { SourceInput } from '../importer/read-source';
 import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type GridPoint, type LonLat } from './encoding';
 import { LIBRARY_CONTEXT_FILE, rotateLibraryContext } from './context';
+import { assignLibraryColors, convertedTouching, type ColorFaction, type ConvertedTouching } from './colors';
 import { planAutoSea, type ContextPolygons } from './sea';
 import { bboxOf, cleanName, clusterZones, dropFarPieces, type DroppedPiece, type RawPolygon, type RawZone } from './zones';
 
@@ -45,6 +46,8 @@ export interface StoredZone {
   k: string;
   n: string;
   r?: string;
+  /** Compact #rrggbb colour for zones mode (absent in older files). */
+  col?: string;
 }
 
 /** The stored country file: zones, compact geometry and the fixed part of the curation. */
@@ -61,6 +64,8 @@ export interface StoredCountry {
   exclude: string[];
   /** Longitude rotation applied to the stored geometry and to the shared context before conversion, degrees. */
   rotation?: number;
+  /** One #rrggbb colour per region in `regions` order (absent in older files). */
+  regionColors?: string[];
 }
 
 export interface ExcludedZone {
@@ -923,10 +928,6 @@ export function rotateZonesWithShift(zones: RawZone[]): { zones: RawZone[]; shif
   };
 }
 
-export function rotateZones(zones: RawZone[]): RawZone[] {
-  return rotateZonesWithShift(zones).zones;
-}
-
 function errorKinds(errors: readonly ImportError[]): string[] {
   const kinds: string[] = [];
   for (const error of errors) if (!kinds.includes(error.kind)) kinds.push(error.kind);
@@ -1149,9 +1150,49 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
         }
         if (regionNames.length < 2 || regionNames.length > playable.length - 1) return fail('region-translation-invalid', [], attempt);
       }
+      const touching = convertedTouching(outcome);
+      const playableZones = zones.filter((z) => !excluded.has(z.key));
+      const zoneFactions: ColorFaction[] = playableZones.map((z) => ({
+        key: z.key,
+        polygons: z.polygons.map((p) => ({ outer: p.outer })),
+      }));
+      const zoneColorResult = assignLibraryColors(zoneFactions, touching);
+      const zoneColorOf = new Map(playableZones.map((z, i) => [z.key, zoneColorResult.colors[i]!]));
+      let regionColors: string[] | undefined;
+      if (regionNames.length > 0) {
+        const regionFactions: ColorFaction[] = regionNames.map((region) => ({
+          key: region,
+          polygons: playableZones
+            .filter((z) => storedRegionOf.get(z.key) === region)
+            .flatMap((z) => z.polygons.map((p) => ({ outer: p.outer }))),
+        }));
+        const regionPairs = new Set<string>();
+        for (const [a, b] of touching.landPairs) {
+          const ra = storedRegionOf.get(a);
+          const rb = storedRegionOf.get(b);
+          if (ra === undefined || rb === undefined || ra === rb) continue;
+          regionPairs.add(ra < rb ? `${ra}\u0000${rb}` : `${rb}\u0000${ra}`);
+        }
+        const regionCoastal = new Set<string>();
+        for (const key of touching.coastal) {
+          const region = storedRegionOf.get(key);
+          if (region !== undefined) regionCoastal.add(region);
+        }
+        const regionTouch: ConvertedTouching = {
+          landPairs: [...regionPairs].map((entry) => entry.split('\u0000') as [string, string]),
+          coastal: regionCoastal,
+        };
+        regionColors = [...assignLibraryColors(regionFactions, regionTouch).colors];
+      }
       const storedZones: StoredZone[] = zones.map((z) => {
         const region = regionNames.length > 0 ? storedRegionOf.get(z.key) : undefined;
-        return { k: z.key, n: z.name, ...(region === undefined ? {} : { r: region }) };
+        const color = zoneColorOf.get(z.key);
+        return {
+          k: z.key,
+          n: z.name,
+          ...(region === undefined ? {} : { r: region }),
+          ...(color === undefined ? {} : { col: color }),
+        };
       });
       const geometry: [number, string[][]][] = [];
       zones.forEach((zone, index) => {
@@ -1176,6 +1217,7 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
         ...(seas.length === 0 ? {} : { seas }),
         exclude: excludedList(zones, excluded),
         ...(seas.length === 0 || rotation === 0 ? {} : { rotation }),
+        ...(regionColors === undefined ? {} : { regionColors }),
       };
       const bytes = new TextEncoder().encode(JSON.stringify(stored));
       const report: CountryReport = {
