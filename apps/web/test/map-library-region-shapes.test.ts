@@ -210,6 +210,12 @@ describe('spec 052 region map shapes', () => {
             continue;
           }
           if (outcome.details.bridges.length > 0) problems.push(`${entry.id}-${mode}: ${outcome.details.bridges.length} bridges`);
+          for (const inset of outcome.details.views.insets) {
+            const { x, y, w, h } = inset.rect;
+            if (!(x === 0 || y === 0 || x + w === outcome.width || y + h === outcome.width)) {
+              problems.push(`${entry.id}-${mode}: inset [${x},${y},${w},${h}] not flush to the outer edge`);
+            }
+          }
           // Stored colours are unique and touching factions stay at least 0.11 OKLab units apart.
           const colors = playable.map((z) => z.color);
           if (colors.some((color) => color === undefined)) problems.push(`${entry.id}-${mode}: playable zone without stored colour`);

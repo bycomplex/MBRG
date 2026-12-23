@@ -203,10 +203,11 @@ describe('spec 052 map library readers and search', () => {
     expect(map.exclude).toStrictEqual([]);
     expect(map.regions).toHaveLength(19);
     expect(map.insets).toHaveLength(1);
-    expect(map.params).toMatchObject({ side: 2048, projection: 'laea' });
+    expect(map.params).toMatchObject({ projection: 'laea' });
+    expect(map.params.side).toBeGreaterThanOrEqual(2048);
     expect(map.params.tiling).not.toBe(false);
     expect(map.params.tiling).toMatchObject({ targetTiles: 78 });
-    expect(map.seas).toHaveLength(4);
+    expect(map.seas).toHaveLength(2);
     expect(map.rotation).toBeUndefined();
     expect(map.params.margin).toBeGreaterThanOrEqual(0.02);
     expect(map.params.minPieceSize).toBeGreaterThanOrEqual(1);
@@ -237,7 +238,7 @@ describe('spec 052 map library readers and search', () => {
     expect(id.value.zones.every((z) => z.region === undefined)).toBe(true);
   });
 
-  it('uses Spanish region names and keeps US, PT, EC, FR and MY complete at the base margin with smaller insets where needed', () => {
+  it('uses Spanish region names and keeps US, PT, EC, FR and MY complete with readable insets, widening maps when needed', () => {
     const regionOf = (id: string): string[] => {
       const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
       if (!read.ok) throw new Error(`${id}: ${read.error}`);
@@ -252,8 +253,11 @@ describe('spec 052 map library readers and search', () => {
       const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
       if (!read.ok) throw new Error(`${id}: ${read.error}`);
       expect(read.value.exclude, id).toStrictEqual([]);
-      expect(read.value.params.margin, id).toBe(0.02);
       expect(read.value.insets.length, id).toBeGreaterThan(0);
+      expect(read.value.params.margin, id).toBeGreaterThanOrEqual(0.02);
+      // Widening the canvas keeps the base main pixel scale (and the 2048 base side parity).
+      expect((1 + 2 * read.value.params.margin) / read.value.params.side, id).toBeCloseTo(1.04 / 2048, 12);
+      expect(read.value.params.side, id).toBeGreaterThanOrEqual(2048);
     }
     for (const id of ['ES', 'PT', 'EC', 'FR']) {
       const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
@@ -264,7 +268,7 @@ describe('spec 052 map library readers and search', () => {
       const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
       if (!read.ok) throw new Error(`${id}: ${read.error}`);
       expect(read.value.exclude, id).toStrictEqual([]);
-      expect(read.value.params.margin, id).toBe(0.02);
+      expect(read.value.params.margin, id).toBeGreaterThanOrEqual(0.02);
       expect(read.value.insets.some((inset) => inset.scale !== undefined && inset.scale < 1), id).toBe(true);
     }
     const my = readLibraryCountry(readLibrary('countries/MY.json'));
@@ -297,7 +301,7 @@ describe('spec 052 map library readers and search', () => {
     expect(insetOf('EC', 'ECU-1270')[0]).toBeLessThan(512);
   });
 
-  it('has no repeated zone names in any country, keeps every margin near 0.02 and only shrinks insets within (0, 1]', () => {
+  it('has no repeated zone names in any country, keeps the base pixel scale with valid margins and only shrinks insets within (0, 1]', () => {
     const index = readLibraryIndex(readLibrary('index.json'));
     if (!index.ok) throw new Error(index.error);
     const raised: string[] = [];
@@ -309,6 +313,11 @@ describe('spec 052 map library readers and search', () => {
       expect(new Set(names).size, `${entry.id} repeated zone names`).toBe(names.length);
       for (const name of names) expect(isValidName(name), `${entry.id}: ${name}`).toBe(true);
       if (parsed.value.params.margin > 0.05) raised.push(entry.id);
+      expect(parsed.value.params.margin, entry.id).toBeGreaterThanOrEqual(0.02);
+      expect(parsed.value.params.margin, entry.id).toBeLessThanOrEqual(0.5);
+      expect(parsed.value.params.side, entry.id).toBeGreaterThanOrEqual(2048);
+      expect(parsed.value.params.side, entry.id).toBeLessThanOrEqual(4096);
+      expect((1 + 2 * parsed.value.params.margin) / parsed.value.params.side, entry.id).toBeCloseTo(1.04 / 2048, 12);
       for (const inset of parsed.value.insets) {
         if (inset.scale !== undefined) {
           expect(inset.scale, entry.id).toBeGreaterThan(0);
@@ -316,10 +325,11 @@ describe('spec 052 map library readers and search', () => {
         }
       }
     }
-    expect(raised).toStrictEqual([]);
+    expect(raised).toEqual(expect.arrayContaining(['EC', 'ES', 'FR', 'MU']));
     const es = readLibraryCountry(readLibrary('countries/ES.json'));
     if (!es.ok) throw new Error(es.error);
-    expect(es.value.params.margin).toBe(0.02);
+    expect(es.value.params.margin).toBeGreaterThan(0.02);
+    expect(es.value.params.side).toBeGreaterThan(2048);
     expect(es.value.insets).toHaveLength(1);
     expect(es.value.insets[0]!.scale).toBeGreaterThan(0);
     expect(es.value.insets[0]!.scale).toBeLessThanOrEqual(1);
@@ -447,7 +457,7 @@ describe('spec 052 libraryRequest', () => {
     expect(parsedZones.value.context).toStrictEqual([]);
     expect(parsedZones.value.insets).toStrictEqual(map.insets);
     expect(parsedZones.value.exclude).toStrictEqual(map.exclude);
-    expect(parsedZones.value.seas).toHaveLength(4);
+    expect(parsedZones.value.seas).toHaveLength(2);
     expect(zones.context).toBeUndefined();
     // With the shared context Blob, the curation names it (and carries the captured map's rotation if any).
     const withContext = libraryRequest(map, { name: 'España', grouping: 'zones', context: contextBlob() });
@@ -580,12 +590,12 @@ describe('spec 052 real conversions through runJob', () => {
       expect(zones.factions).toBe(52);
       expect(zones.land).toBe(52);
       expect(zones.territories).toBeGreaterThan(52);
-      expect(zones.width).toBe(2048);
+      expect(zones.width).toBe(es.params.side);
       const regions = await expectValidPackage(libraryRequest(es, { name: 'España regiones', grouping: 'regions', context: contextBlob() }));
       expect(regions.factions).toBe(19);
       expect(regions.land).toBe(52);
       expect(regions.territories).toBeGreaterThan(52);
-      expect(regions.width).toBe(2048);
+      expect(regions.width).toBe(es.params.side);
     },
     120_000,
   );
@@ -623,7 +633,7 @@ describe('spec 052 real conversions through runJob', () => {
         expect(result.factions, id).toBe(playable.length);
         expect(result.land, id).toBe(playable.length);
         expect(result.territories, id).toBeGreaterThan(playable.length);
-        expect(result.width, id).toBe(2048);
+        expect(result.width, id).toBe(map.params.side);
       }
       const us = readLibraryCountry(readLibrary('countries/US.json'));
       if (!us.ok) throw new Error(us.error);

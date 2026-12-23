@@ -11,7 +11,7 @@ import { polygonsOf } from '../importer/pixels';
 import type { ImportFeature } from '../importer/types';
 import type { Unit } from '../importer/units';
 import { INSET_MARGIN_SHARE, beyondHorizon, buildViews, visiblePolygons, type View } from '../importer/views';
-import { rasterize } from '../core/rasterize';
+import { rasterize, WATER } from '../core/rasterize';
 import type { SourcePolygon } from '../core/types';
 import type { SourceInput } from '../importer/read-source';
 import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type GridPoint, type LonLat } from './encoding';
@@ -30,11 +30,13 @@ const MERGE_DEGREES = 5.5;
 const MERGE_MIN_ZONES = 2;
 /** Margin escalation ceiling when an inset does not fit (the importer allows up to 0.5); steps are 0.01. */
 const MARGIN_MAX = 0.5;
-/** At the base margin an inset may sit up to this many compass sectors (90 degrees) off its real direction. */
-const SAME_SIDE_DELTA = 2;
 /** Spec 052 map library: an inset is shrunk only as much as needed to fit (largest scale first), never below this. */
 const INSET_SCALE_MIN = 0.1;
+/** Insets keep at least this draw scale before the frame canvas is enlarged instead. */
+const INSET_PREFERRED_MIN_SCALE = 0.4;
 const INSET_SCALE_STEP = 0.01;
+/** Largest inset direction miss (30-degree sectors) allowed before the canvas is widened to find a better spot. */
+export const MAX_DIRECTION_MISS = 1;
 /** A substantial cluster just outside the main frame by at most this share of the side widens the main frame instead of an inset. */
 const FRAME_WIDEN_SHARE = 0.12;
 /** Minimum share of the main land's projected area for a just-outside cluster to widen the frame (small islands stay insets). */
@@ -428,10 +430,12 @@ interface InsetPlacement {
 interface PlanOutcome {
   insets: InsetEntry[];
   excluded: Set<string>;
-  /** Sum of compass-sector misses of the placed insets (0 when every inset sits in its real direction). */
+  /** Sum of compass misses of the placed insets (0 when every inset sits in its real direction). */
   miss: number;
-  /** Largest compass-sector difference from an inset's real direction, in 45-degree sectors (0..4). */
+  /** Largest compass miss from an inset's real direction, in 30-degree sectors. */
   worst: number;
+  /** True when every non-main cluster was placed as one inset and nothing was excluded or dropped. */
+  complete?: boolean;
   error?: string;
 }
 
@@ -439,11 +443,49 @@ function selectFilter(keys: readonly string[]): Filter[] {
   return [{ property: 'key', in: [...keys] }];
 }
 
+/** Sorted grouping of placed insets (which zones share each rectangle), used to keep margin escalation from splitting a group. */
+export function insetGrouping(insets: readonly InsetEntry[]): string {
+  return insets
+    .map((inset) =>
+      inset.select
+        .flatMap((filter) => ('in' in filter ? filter.in.map(String) : []))
+        .sort()
+        .join(','),
+    )
+    .sort()
+    .join(';');
+}
+
+/**
+ * Widens the frame to `margin` (towards MARGIN_MAX) while keeping the main map's pixel scale: the raster side grows
+ * with the frame, so the main body and its smallest territories stay readable and the extra room is open canvas on
+ * every edge. The returned margin is the exact one for the integer side that keeps that pixel scale.
+ */
+export function widenedParams(base: Params, margin: number): Params {
+  if (margin <= base.margin + 1e-12) return base;
+  const ratio = (1 + 2 * margin) / (1 + 2 * base.margin);
+  // margin <= 0.5 and side <= 4096: both limits are kept while keeping the main pixel scale.
+  const maxSideForHalf = Math.min(4096, Math.floor((base.side * 2) / (1 + 2 * base.margin)));
+  let side = Math.min(maxSideForHalf, Math.max(base.side + 2, Math.round(base.side * ratio)));
+  // Same side parity as the base frame: the widened geometry sits on the same pixel grid phase, so rasterized
+  // pieces and readability counts stay identical to the base-margin map.
+  if ((side - base.side) % 2 !== 0) {
+    if (side + 1 <= maxSideForHalf) side += 1;
+    else if (side - 1 >= base.side + 2) side -= 1;
+  }
+  if (side <= base.side) return base;
+  const exact = ((1 + 2 * base.margin) * (side / base.side) - 1) / 2;
+  if (!(exact > base.margin) || exact > 0.5 + 1e-12) return base;
+  return { ...base, margin: Math.min(0.5, exact), side };
+}
+
 export interface PlanInsetsOptions {
   context?: LibraryContext;
   /** Regions pick the largest land mass as main body even when another cluster has more small provinces. */
   clusterOrder?: 'count' | 'area';
   mergeMinZones?: number;
+  /** Largest-piece pixels an inset zone needs at its scale before it is shrunk further (defaults to minPieceSize). */
+  minInsetPiecePixels?: number;
 }
 
 export function planInsets(
@@ -454,6 +496,7 @@ export function planInsets(
   planOptions: PlanInsetsOptions = {},
 ): PlanOutcome {
   const context = planOptions.context;
+  const minInsetPiecePixels = Math.max(1, planOptions.minInsetPiecePixels ?? params.minPieceSize * 1.02);
   const excluded = new Set(baseExcluded);
   const candidates = zones.filter((z) => !excluded.has(z.key) && z.polygons.length > 0);
   if (candidates.length === 0) return { insets: [], excluded, miss: 0, worst: 0, error: 'no-zones' };
@@ -467,7 +510,7 @@ export function planInsets(
     // scattered archipelago countries (TF) keep their old main frame.
     areaMode: planOptions.clusterOrder === 'area' ? 'land' : 'bbox',
   });
-  if (clusters.length <= 1) return { insets: [], excluded, miss: 0, worst: 0 };
+  if (clusters.length <= 1) return { insets: [], excluded, miss: 0, worst: 0, complete: true };
 
   const curation = makeCuration(zones, excluded, params, []);
   const checked = checkCuration(features, curation);
@@ -651,12 +694,71 @@ export function planInsets(
   const cy = count === 0 ? side / 2 : sumY / count;
   const landIn = (x: number, y: number, w: number, h: number): number =>
     prefix[(y + h) * stride + x + w]! - prefix[y * stride + x + w]! - prefix[(y + h) * stride + x]! + prefix[y * stride + x]!;
+  // Main water bodies that will get a sea seed (planAutoSea seeds those that touch selected land and the frame
+  // border). An inset placed in a water pocket cut off by grey context alone would have no main sea around it and
+  // would end up disconnected.
+  const goodWater = new Uint8Array(side * side);
+  {
+    const seen = new Uint8Array(side * side);
+    const queue = new Int32Array(side * side);
+    for (let start = 0; start < side * side; start++) {
+      if (mainPixels[start] !== WATER || seen[start] === 1) continue;
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = start;
+      seen[start] = 1;
+      let touchesSelected = false;
+      while (head < tail) {
+        const p = queue[head++]!;
+        const x = p % side;
+        const y = (p - x) / side;
+        const visit = (q: number): void => {
+          const value = mainPixels[q]!;
+          if (value === 1) touchesSelected = true;
+          else if (value === WATER && seen[q] === 0) {
+            seen[q] = 1;
+            queue[tail++] = q;
+          }
+        };
+        if (y > 0) visit(p - side);
+        if (y < side - 1) visit(p + side);
+        if (x > 0) visit(p - 1);
+        if (x < side - 1) visit(p + 1);
+      }
+      if (touchesSelected) for (let k = 0; k < tail; k++) goodWater[queue[k]!] = 1;
+    }
+  }
 
   const sizeCache = new Map<string, { w: number; h: number } | null>();
-  const planeCache = new Map<string, { width: number; height: number } | null>();
+  const planeCache = new Map<string, { width: number; height: number; minReadableScale: number } | null>();
   const mainPixel = mainView.frame.side / side;
+  /** Largest 4-connected land piece of one unit at scale 1, in pixels of the inset raster. */
+  const largestPieceAtScale1 = (view: View, unit: Unit): number => {
+    const w = view.side;
+    if (w <= 0) return 0;
+    const raster = rasterize(w, [{ value: 1, polygons: polygonsOf(view, unit.polygons) }]);
+    const seen = new Uint8Array(w * w);
+    let best = 0;
+    for (let start = 0; start < w * w; start++) {
+      if (raster[start] !== 1 || seen[start] === 1) continue;
+      const stack = [start];
+      seen[start] = 1;
+      let size = 0;
+      while (stack.length > 0) {
+        const p = stack.pop()!;
+        size++;
+        const x = p % w;
+        if (p >= w && raster[p - w] === 1 && seen[p - w] === 0) { seen[p - w] = 1; stack.push(p - w); }
+        if (p + w < w * w && raster[p + w] === 1 && seen[p + w] === 0) { seen[p + w] = 1; stack.push(p + w); }
+        if (x > 0 && raster[p - 1] === 1 && seen[p - 1] === 0) { seen[p - 1] = 1; stack.push(p - 1); }
+        if (x < w - 1 && raster[p + 1] === 1 && seen[p + 1] === 0) { seen[p + 1] = 1; stack.push(p + 1); }
+      }
+      if (size > best) best = size;
+    }
+    return best;
+  };
   /** Cached inset plane size (with its capped margin) at scale 1: the projection is built once per group. */
-  const planeSizeOf = (keys: readonly string[]): { width: number; height: number } | null => {
+  const planeSizeOf = (keys: readonly string[]): { width: number; height: number; minReadableScale: number } | null => {
     const cacheKey = keys.join('|');
     const cached = planeCache.get(cacheKey);
     if (cached !== undefined) return cached;
@@ -670,7 +772,7 @@ export function planInsets(
       params,
       insets: [{ select: selectFilter(keys), at: [0, 0] }],
     });
-    let result: { width: number; height: number } | null = null;
+    let result: { width: number; height: number; minReadableScale: number } | null = null;
     if (built.ok && built.value.insets.length === 1) {
       const inset = built.value.insets[0]!;
       let minX = Infinity;
@@ -691,10 +793,19 @@ export function planInsets(
         }
       }
       if (minX <= maxX) {
+        // Keep every zone of the inset at least as readable as the map's minimum piece size even when the frame
+        // has to shrink the inset on its outer edge; a group that can only fit by making an island too small is
+        // split into smaller groups instead.
+        let minReadableScale = 0;
+        for (const unit of groupUnits) {
+          const largest = largestPieceAtScale1(inset, unit);
+          const scale = largest <= 0 ? Infinity : Math.sqrt(minInsetPiecePixels / largest);
+          if (scale > minReadableScale) minReadableScale = scale;
+        }
         const margin = Math.min(params.margin, INSET_MARGIN_SHARE) * mainView.frame.side;
         const west = minX - margin;
         const north = maxY + margin;
-        result = { width: maxX + margin - west, height: north - (minY - margin) };
+        result = { width: maxX + margin - west, height: north - (minY - margin), minReadableScale };
       }
     }
     planeCache.set(cacheKey, result);
@@ -721,10 +832,17 @@ export function planInsets(
     w: number;
     h: number;
   }
+  const readableInsetKey = (key: string): boolean => {
+    const plane = planeSizeOf([key]);
+    return plane !== null && plane.minReadableScale <= 1 + 1e-9;
+  };
   let pending: Candidate[] = [];
   for (let c = 1; c < clusters.length; c++) {
     if (clusters[c]!.indices.every((i) => mainIndices.has(i))) continue;
-    const keys = clusters[c]!.indices.map((i) => geo[i]!.key);
+    const allKeys = clusters[c]!.indices.map((i) => geo[i]!.key);
+    const keys = allKeys.filter(readableInsetKey);
+    for (const key of allKeys) if (!keys.includes(key)) excluded.add(key);
+    if (keys.length === 0) continue;
     const size = sizeOf(keys);
     if (size !== null) {
       pending.push({ keys, ...size });
@@ -772,64 +890,159 @@ export function planInsets(
     return [u - cx, v - cy];
   };
 
+  type Edge = 'right' | 'bottom' | 'left' | 'top';
+  const EDGE_CYCLE: readonly Edge[] = ['right', 'bottom', 'left', 'top'];
+  /** Real geographic direction -> outer edge of the frame. West/southwest and northwest islands stay on the west edge. */
+  const edgeOfDirection = (dx: number, dy: number): Edge => {
+    const angle = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+    if (angle >= 120 && angle <= 240) return 'left';
+    if (angle > 240 && angle < 300) return 'top';
+    if (angle >= 300 || angle <= 45) return 'right';
+    return 'bottom';
+  };
+  const edgeDistance = (a: Edge, b: Edge): number => {
+    const ia = EDGE_CYCLE.indexOf(a);
+    const ib = EDGE_CYCLE.indexOf(b);
+    const diff = Math.abs(ia - ib);
+    return Math.min(diff, EDGE_CYCLE.length - diff);
+  };
+  const edgePriority = (preferred: Edge): { edge: Edge; delta: number }[] => {
+    const adjacent: Edge[] = [];
+    for (const edge of EDGE_CYCLE) {
+      const d = edgeDistance(preferred, edge);
+      if (d === 1) adjacent.push(edge);
+    }
+    return [{ edge: preferred, delta: 0 }, ...adjacent.map((edge): { edge: Edge; delta: number } => ({ edge, delta: 1 }))];
+  };
+
   const placed: InsetPlacement[] = [];
-  const findSpot = (w: number, h: number, desired: [number, number] | null, maxDelta: number): { at: [number, number]; delta: number } | null => {
+  // Insets keep clear open water around them: they never touch chosen land, grey context or another inset.
+  const insetGap = Math.max(6, Math.round(side * 0.04));
+  const overflows = (x: number, y: number, w: number, h: number): boolean =>
+    placed.some((p) => x < p.at[0] + p.w + insetGap && p.at[0] < x + w + insetGap && y < p.at[1] + p.h + insetGap && p.at[1] < y + h + insetGap);
+  const openSea = (x: number, y: number, w: number, h: number): boolean => {
+    const x0 = Math.max(0, x - insetGap);
+    const y0 = Math.max(0, y - insetGap);
+    const x1 = Math.min(side, x + w + insetGap);
+    const y1 = Math.min(side, y + h + insetGap);
+    if (landIn(x0, y0, x1 - x0, y1 - y0) !== 0) return false;
+    return goodWater[Math.min(side - 1, y + (h >> 1)) * side + Math.min(side - 1, x + (w >> 1))] === 1;
+  };
+  /** Best spot on one outer edge, flush to it, over padded open water and aligned with the real direction. */
+  const spotOnEdge = (
+    edge: Edge,
+    w: number,
+    h: number,
+    desired: [number, number] | null,
+    edgeDelta: number,
+  ): { at: [number, number]; delta: number; angle: number } | null => {
     const maxX = side - w;
     const maxY = side - h;
     if (maxX < 0 || maxY < 0) return null;
-    const xs: number[] = [];
-    for (let x = 0; x < maxX; x += 4) xs.push(x);
-    xs.push(maxX);
-    const ys: number[] = [];
-    for (let y = 0; y < maxY; y += 4) ys.push(y);
-    ys.push(maxY);
-    const desiredSector = desired === null ? -1 : sectorOf(desired[0], desired[1]);
-    let best: { at: [number, number]; delta: number } | null = null;
-    let bestDelta = Infinity;
+    const positions: [number, number][] = [];
+    const alongX = edge === 'top' || edge === 'bottom';
+    const limit = alongX ? maxX : maxY;
+    const step = 4;
+    const values: number[] = [];
+    for (let v = 0; v < limit; v += step) values.push(v);
+    values.push(limit);
+    for (const v of values) {
+      if (edge === 'left') positions.push([0, v]);
+      else if (edge === 'right') positions.push([maxX, v]);
+      else if (edge === 'top') positions.push([v, 0]);
+      else positions.push([v, maxY]);
+    }
+    let best: { at: [number, number]; delta: number; angle: number } | null = null;
+    let bestAngle = Infinity;
     let bestDist = Infinity;
-    for (const y of ys) {
-      for (const x of xs) {
-        if (placed.some((p) => x < p.at[0] + p.w && p.at[0] < x + w && y < p.at[1] + p.h && p.at[1] < y + h)) continue;
-        if (landIn(x, y, w, h) !== 0) continue;
-        const dx = x + w / 2 - cx;
-        const dy = y + h / 2 - cy;
-        const sector = sectorOf(dx, dy);
-        const delta = desiredSector < 0 || sector < 0 ? 0 : Math.min((sector - desiredSector + 8) % 8, (desiredSector - sector + 8) % 8);
-        if (delta > maxDelta) continue;
-        const dist = dx * dx + dy * dy;
-        if (delta < bestDelta || (delta === bestDelta && (dist < bestDist || (dist === bestDist && (best === null || y < best.at[1] || (y === best.at[1] && x < best.at[0])))))) {
-          best = { at: [x, y], delta };
-          bestDelta = delta;
-          bestDist = dist;
-        }
+    for (const [x, y] of positions) {
+      if (overflows(x, y, w, h)) continue;
+      if (!openSea(x, y, w, h)) continue;
+      const dx = x + w / 2 - cx;
+      const dy = y + h / 2 - cy;
+      let angle = 0;
+      if (desired !== null && Math.hypot(dx, dy) > 1e-9 && Math.hypot(desired[0], desired[1]) > 1e-9) {
+        const cross = dx * desired[1] - dy * desired[0];
+        const dot = dx * desired[0] + dy * desired[1];
+        angle = Math.abs(Math.atan2(cross, dot));
+      }
+      const directionDelta =
+        desired === null || Math.hypot(desired[0], desired[1]) <= 1e-9 || Math.hypot(dx, dy) <= 1e-9
+          ? 0
+          : Math.max(0, Math.ceil(angle / (Math.PI / 6) - 1e-9));
+      const dist = dx * dx + dy * dy;
+      if (angle < bestAngle - 1e-9 || (Math.abs(angle - bestAngle) <= 1e-9 && (dist < bestDist || (dist === bestDist && (best === null || y < best.at[1] || (y === best.at[1] && x < best.at[0])))))) {
+        best = { at: [x, y], delta: edgeDelta + directionDelta, angle };
+        bestAngle = angle;
+        bestDist = dist;
       }
     }
     return best;
   };
 
-  /** The largest shrink (never below INSET_SCALE_MIN) that lets the inset fit in its real direction. */
+  /** The largest shrink (never below INSET_SCALE_MIN) that lets the inset fit on its real-direction edge. */
   const placeWithScale = (keys: readonly string[], desired: [number, number] | null): InsetPlacement | null => {
     const steps = Math.round((1 - INSET_SCALE_MIN) / INSET_SCALE_STEP);
-    // Keep the real compass sector whenever any scale can; a same-side fallback is the last resort.
-    const maxDeltas = desired === null ? [0] : [0, 1, SAME_SIDE_DELTA];
-    for (const maxDelta of maxDeltas) {
-      // A smaller rectangle always fits at least as well as a larger one, so binary-search the largest scale.
+    const preferred = desired === null ? 'left' : edgeOfDirection(desired[0], desired[1]);
+    const maxTotalDelta = 3;
+    const plane = planeSizeOf(keys);
+    const readableScale = plane === null ? Infinity : plane.minReadableScale;
+    const widestFrame = Math.round(params.margin * 100) >= Math.round(MARGIN_MAX * 100);
+    const baseMinScale = Math.max(readableScale, INSET_PREFERRED_MIN_SCALE);
+    const fallbackMinScale = Math.max(readableScale, INSET_SCALE_MIN);
+    const findAtScale = (
+      scale: number,
+      maxDelta: number,
+      minScale: number,
+    ): { w: number; h: number; spot: { at: [number, number]; delta: number; angle: number } } | null => {
+      if (scale + 1e-9 < minScale) return null;
+      const size = sizeOf(keys, scale);
+      if (size === null) return null;
+      let best: { w: number; h: number; spot: { at: [number, number]; delta: number; angle: number } } | null = null;
+      for (const { edge, delta: edgeDelta } of edgePriority(preferred)) {
+        if (edgeDelta > maxDelta) continue;
+        const spot = spotOnEdge(edge, size.w, size.h, desired, edgeDelta);
+        if (spot === null || spot.delta > maxDelta) continue;
+        if (
+          best === null ||
+          spot.delta < best.spot.delta ||
+          (spot.delta === best.spot.delta && spot.angle < best.spot.angle - 1e-9)
+        ) {
+          best = { w: size.w, h: size.h, spot };
+        }
+      }
+      return best;
+    };
+    const search = (maxDelta: number, minScale: number): InsetPlacement | null => {
       let lo = 0;
       let hi = steps;
+      if (minScale > 1 + 1e-9) hi = -1;
+      else if (minScale > INSET_SCALE_MIN) hi = Math.min(hi, Math.floor((1 - minScale) / INSET_SCALE_STEP + 1e-9));
       let best: InsetPlacement | null = null;
       while (lo <= hi) {
         const step = (lo + hi) >> 1;
         const scale = Number((1 - step * INSET_SCALE_STEP).toFixed(2));
-        const size = sizeOf(keys, scale);
-        const spot = size === null ? null : findSpot(size.w, size.h, desired, maxDelta);
-        if (spot === null) {
+        const found = findAtScale(scale, maxDelta, minScale);
+        if (found === null) {
           lo = step + 1;
         } else {
-          best = { keys: [...keys], w: size!.w, h: size!.h, at: spot.at, delta: spot.delta, scale };
+          best = { keys: [...keys], w: found.w, h: found.h, at: found.spot.at, delta: found.spot.delta, scale };
           hi = step - 1;
         }
       }
+      return best;
+    };
+    // Keep the insets readable and close to their real direction; shrink further only when the widest canvas still
+    // cannot fit them at the preferred scale.
+    for (let maxDelta = 0; maxDelta <= maxTotalDelta; maxDelta++) {
+      const best = search(maxDelta, baseMinScale);
       if (best !== null) return best;
+    }
+    if (widestFrame) {
+      for (let maxDelta = 0; maxDelta <= maxTotalDelta; maxDelta++) {
+        const best = search(maxDelta, fallbackMinScale);
+        if (best !== null) return best;
+      }
     }
     return null;
   };
@@ -861,6 +1074,20 @@ export function planInsets(
   }));
   const miss = placed.reduce((n, p) => n + p.delta, 0);
   const worst = placed.reduce((n, p) => Math.max(n, p.delta), 0);
+  const clusterGrouping = clusters
+    .slice(1)
+    .filter((cluster) => !cluster.indices.every((i) => mainIndices.has(i)))
+    .map((cluster) =>
+      cluster.indices
+        .map((i) => geo[i]!.key)
+        .filter(readableInsetKey)
+        .sort()
+        .join(','),
+    )
+    .filter((keys) => keys !== '')
+    .sort()
+    .join(';');
+  const complete = insetGrouping(insets) === clusterGrouping;
   if (placed.length > 0) {
     const finalCuration = makeCuration(zones, excluded, params, insets);
     const finalChecked = checkCuration(features, finalCuration);
@@ -868,7 +1095,7 @@ export function planInsets(
     const built = buildViews({ selected: finalChecked.value.selection.selected, params, insets });
     if (!built.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'views-failed' };
   }
-  return { insets, excluded, miss, worst };
+  return { insets, excluded, miss, worst, complete };
 }
 
 export function landKeysByNumbering(features: readonly ImportFeature[], curation: Curation): Map<number, string> {
@@ -1057,42 +1284,42 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
 
   const excluded = new Set<string>(zones.filter((z) => z.polygons.length === 0).map((z) => z.key));
   let insets: InsetEntry[] = [];
+  const basePlanParams: Params = { ...params };
   const planAt = (margin: number): PlanOutcome =>
-    planInsets(zones, features, excluded, { ...params, margin }, context === undefined ? {} : { context });
+    planInsets(zones, features, excluded, widenedParams(basePlanParams, margin), {
+      ...(context === undefined ? {} : { context }),
+      minInsetPiecePixels: 1,
+    });
   let planned = planAt(params.margin);
-  const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((k) => b.has(k));
-  if (planned.error === undefined && (planned.excluded.size > excluded.size || planned.worst > SAME_SIDE_DELTA)) {
-    // A zone did not fit or an inset could only sit more than 90 degrees off its real direction: grow the margin
-    // by steps and keep the smallest margin where everything that can fit at all fits and sits in its preferred
-    // compass sector. A placement on the same general side at the base margin never raises the margin.
-    const steps: number[] = [];
-    const first = Math.round(params.margin * 100);
+  if (planned.error === undefined && (!planned.complete || planned.worst > MAX_DIRECTION_MISS)) {
+    // A zone did not fit or an inset could not sit in its real direction: widen the canvas by steps (keeping the main
+    // pixel scale) until every cluster is placed as one readable inset in its real direction. Widening never goes so
+    // far that a cluster's real position falls inside the main frame (that plan has that cluster merged into main),
+    // so a remote part is never drawn both as an inset and as grey context at its real place.
+    const first = Math.round(basePlanParams.margin * 100);
     const last = Math.round(MARGIN_MAX * 100);
-    for (let c = first; c <= last; c++) steps.push(c === first ? params.margin : c / 100);
-    if (steps[steps.length - 1]! < MARGIN_MAX) steps.push(MARGIN_MAX);
-    const maxResult = steps.length > 1 ? planAt(steps[steps.length - 1]!) : planned;
-    const optimalAtStep = (value: PlanOutcome): boolean =>
-      value.error === undefined && sameSet(value.excluded, maxResult.excluded) && value.miss === maxResult.miss;
-    if (maxResult.error === undefined && !optimalAtStep(planned)) {
-      let lo = 0;
-      let hi = steps.length - 1;
-      const cache = new Map<number, PlanOutcome>([[0, planned], [hi, maxResult]]);
-      const at = (i: number): PlanOutcome => {
-        let value = cache.get(i);
-        if (value === undefined) {
-          value = planAt(steps[i]!);
-          cache.set(i, value);
-        }
-        return value;
-      };
-      if (optimalAtStep(maxResult)) {
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if (optimalAtStep(at(mid))) hi = mid;
-          else lo = mid + 1;
-        }
-        planned = at(lo);
-        if (lo > 0) params = { ...params, margin: steps[lo]! };
+    const acceptable = (value: PlanOutcome): boolean =>
+      value.error === undefined && value.complete === true && value.worst <= MAX_DIRECTION_MISS;
+    const accept = (margin: number): PlanOutcome | null => {
+      const candidate = planAt(margin);
+      if (!acceptable(candidate)) return null;
+      planned = candidate;
+      params = widenedParams(basePlanParams, margin);
+      return candidate;
+    };
+    // Coarse steps of 0.02 first, then check the step just below the first hit; odd steps only if no even one works.
+    const margins: { c: number; margin: number }[] = [];
+    for (let c = first + 1; c <= last; c++) margins.push({ c, margin: c === last ? Math.max(c / 100, MARGIN_MAX) : c / 100 });
+    for (const { c, margin } of margins.filter((entry) => (entry.c - first) % 2 === 0)) {
+      if (accept(margin) !== null) {
+        const previous = margin - 0.01;
+        if (previous > basePlanParams.margin + 1e-9) accept(previous);
+        break;
+      }
+    }
+    if (!acceptable(planned)) {
+      for (const { margin } of margins.filter((entry) => (entry.c - first) % 2 === 1)) {
+        if (accept(margin) !== null) break;
       }
     }
   }
@@ -1310,7 +1537,7 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
 
     const excludedChanged = excluded.size !== excludedBefore;
     if (excludedChanged) {
-      const replanned = planInsets(zones, features, excluded, params, context === undefined ? {} : { context });
+      const replanned = planInsets(zones, features, excluded, params, { ...(context === undefined ? {} : { context }), minInsetPiecePixels: 1 });
       if (replanned.error !== undefined) return fail(`plan:${replanned.error}`, [], attempt);
       for (const key of replanned.excluded) excluded.add(key);
       insets = replanned.insets;

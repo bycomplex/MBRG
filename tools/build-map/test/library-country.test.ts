@@ -155,7 +155,7 @@ describe('spec 052 library country generation', () => {
     expect(out.report.error).toBe('too-few-zones');
   });
 
-  it('shrinks an inset instead of raising the margin when it does not fit, keeping its real direction', () => {
+  it('widens the canvas instead of shrinking an inset below the readable scale, keeping its real direction', () => {
     const zones = [
       square('A', 'Uno', 'R', 0, 0, 2, 2),
       square('B', 'Dos', 'R', 2, 0, 4, 2),
@@ -168,11 +168,15 @@ describe('spec 052 library country generation', () => {
     if (!out.ok) return;
     expect(out.report.excluded).toStrictEqual([]);
     expect(out.report.insets).toBe(1);
-    expect(out.file.params.margin).toBe(0.02);
+    expect(out.file.params.margin).toBeGreaterThan(0.02);
+    expect(out.file.params.side % 2).toBe(0);
+    expect(out.file.params.side).toBeGreaterThan(512);
+    // The main map keeps its pixel scale (so its provinces stay readable), while the canvas gains the room.
+    expect((1 + 2 * out.file.params.margin) / out.file.params.side).toBeCloseTo((1 + 2 * 0.02) / 512, 12);
     expect(out.file.insets[0]!.scale).toBeGreaterThan(0);
-    expect(out.file.insets[0]!.scale).toBeLessThan(1);
+    expect(out.file.insets[0]!.scale).toBeLessThanOrEqual(1);
     // the island is east (and far), so the inset sits on the right half
-    expect(out.file.insets[0]!.at[0]).toBeGreaterThan(256);
+    expect(out.file.insets[0]!.at[0]).toBeGreaterThan(out.file.params.side / 2);
     expect(JSON.parse(new TextDecoder().decode(out.bytes))).toStrictEqual(out.file);
     // an inset that already fits at the main scale carries no scale member (byte-identical to before)
     const fitting = buildCountry(

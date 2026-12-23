@@ -9,12 +9,14 @@ import type { ImportFeature } from '../importer/types';
 import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type LonLat } from './encoding';
 import {
   LIBRARY_DEFAULTS,
+  MAX_DIRECTION_MISS,
   featuresOf,
   landKeysByNumbering,
   makeCuration,
   planInsets,
   prepareLibraryConversion,
   resolveZoneNames,
+  widenedParams,
   type LibraryContext,
   type QPolygon,
   type WZone,
@@ -28,7 +30,6 @@ const MERGE_DEGREES = 5.5;
 /** Region maps merge even single-zone clusters within 5.5 degrees (Fiji stays in the Melanesia main frame). */
 const MERGE_MIN_ZONES = 1;
 const MARGIN_MAX = 0.5;
-const SAME_SIDE_DELTA = 2;
 const MAX_NAME_CODE_POINTS = 80;
 const FAR_PART_MIN_MAIN_ZONES = 4;
 
@@ -240,43 +241,39 @@ export function solveMode(
   let params: Params = { ...baseParams };
   let insets: InsetEntry[] = [];
   let seas: SeaEntry[] = [];
+  const basePlanParams: Params = { ...params };
   const planAt = (margin: number) =>
-    planInsets(zones, features, excluded, { ...params, margin }, {
+    planInsets(zones, features, excluded, widenedParams(basePlanParams, margin), {
       ...(context === undefined ? {} : { context }),
       clusterOrder: 'area',
       mergeMinZones: MERGE_MIN_ZONES,
+      minInsetPiecePixels: Math.max(1, params.minPieceSize * 1.02),
     });
-  const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((k) => b.has(k));
   let planned = planAt(params.margin);
-  if (planned.error === undefined && (planned.excluded.size > excluded.size || planned.worst > SAME_SIDE_DELTA)) {
-    const steps: number[] = [];
-    const first = Math.round(params.margin * 100);
+  if (planned.error === undefined && (!planned.complete || planned.worst > MAX_DIRECTION_MISS)) {
+    const first = Math.round(basePlanParams.margin * 100);
     const last = Math.round(MARGIN_MAX * 100);
-    for (let c = first; c <= last; c++) steps.push(c === first ? params.margin : c / 100);
-    if (steps[steps.length - 1]! < MARGIN_MAX) steps.push(MARGIN_MAX);
-    const maxResult = steps.length > 1 ? planAt(steps[steps.length - 1]!) : planned;
-    const optimalAtStep = (value: ReturnType<typeof planAt>): boolean =>
-      value.error === undefined && sameSet(value.excluded, maxResult.excluded) && value.miss === maxResult.miss;
-    if (maxResult.error === undefined && !optimalAtStep(planned)) {
-      let lo = 0;
-      let hi = steps.length - 1;
-      const cache = new Map<number, ReturnType<typeof planAt>>([[0, planned], [hi, maxResult]]);
-      const at = (i: number): ReturnType<typeof planAt> => {
-        let value = cache.get(i);
-        if (value === undefined) {
-          value = planAt(steps[i]!);
-          cache.set(i, value);
-        }
-        return value;
-      };
-      if (optimalAtStep(maxResult)) {
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if (optimalAtStep(at(mid))) hi = mid;
-          else lo = mid + 1;
-        }
-        planned = at(lo);
-        if (lo > 0) params = { ...params, margin: steps[lo]! };
+    const acceptable = (value: ReturnType<typeof planAt>): boolean =>
+      value.error === undefined && value.complete === true && value.worst <= MAX_DIRECTION_MISS;
+    const accept = (margin: number): ReturnType<typeof planAt> | null => {
+      const candidate = planAt(margin);
+      if (!acceptable(candidate)) return null;
+      planned = candidate;
+      params = widenedParams(basePlanParams, margin);
+      return candidate;
+    };
+    const margins: { c: number; margin: number }[] = [];
+    for (let c = first + 1; c <= last; c++) margins.push({ c, margin: c === last ? Math.max(c / 100, MARGIN_MAX) : c / 100 });
+    for (const { c, margin } of margins.filter((entry) => (entry.c - first) % 2 === 0)) {
+      if (accept(margin) !== null) {
+        const previous = margin - 0.01;
+        if (previous > basePlanParams.margin + 1e-9) accept(previous);
+        break;
+      }
+    }
+    if (!acceptable(planned)) {
+      for (const { margin } of margins.filter((entry) => (entry.c - first) % 2 === 1)) {
+        if (accept(margin) !== null) break;
       }
     }
   }
@@ -309,6 +306,7 @@ export function solveMode(
         ...(context === undefined ? {} : { context }),
         clusterOrder: 'area',
         mergeMinZones: MERGE_MIN_ZONES,
+        minInsetPiecePixels: Math.max(1, params.minPieceSize * 1.02),
       });
       if (replanned.error !== undefined) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `plan:${replanned.error}`, errors: [] };
       for (const key of replanned.excluded) excluded.add(key);
@@ -423,6 +421,7 @@ export function solveMode(
         ...(context === undefined ? {} : { context }),
         clusterOrder: 'area',
         mergeMinZones: MERGE_MIN_ZONES,
+        minInsetPiecePixels: Math.max(1, params.minPieceSize * 1.02),
       });
       if (replanned.error !== undefined) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `plan:${replanned.error}`, errors };
       for (const key of replanned.excluded) excluded.add(key);

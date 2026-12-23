@@ -70,6 +70,11 @@ describe('map library preview inset placement matches buildViews', () => {
       expect(placed.insetRects.length, `${map.id} inset count`).toBe(built.value.insets.length);
       for (let i = 0; i < built.value.insets.length; i++) {
         const expected = built.value.insets[i]!.rect;
+        const side = map.params.side;
+        expect(
+          expected.x === 0 || expected.y === 0 || expected.x + expected.w === side || expected.y + expected.h === side,
+          `${map.id}[${i}] flush to outer edge`,
+        ).toBe(true);
         const actual = placed.insetRects[i]!;
         expect(Math.abs(actual.x - expected.x), `${map.id}[${i}].x`).toBeLessThanOrEqual(1);
         expect(Math.abs(actual.y - expected.y), `${map.id}[${i}].y`).toBeLessThanOrEqual(1);
