@@ -144,7 +144,7 @@ interface Rig {
 async function rig(withCommons = true): Promise<Rig> {
   const commons = fakeCommons();
   commons.files.set(TITLE, { sha1: ORIGINAL_SHA1, licence: 'Public domain' });
-  const verifier: CommonsVerifier | undefined = withCommons ? createCommonsVerifier({ client: createCommonsClient({ fetch: commons.fetch, timeoutMs: 200 }), clock: fakeClock(1_000_000) }) : undefined;
+  const verifier: CommonsVerifier | undefined = withCommons ? createCommonsVerifier({ client: createCommonsClient({ fetch: commons.fetch }), clock: fakeClock(1_000_000) }) : undefined;
   const { h, volume, discord } = await privateHarness({}, true, undefined, undefined, verifier);
   const ana = await signInAs(h, discord, ANA);
   const ben = await signInAs(h, discord, BEN);
@@ -168,9 +168,9 @@ const nothingStored = (r: Rig): void => {
   expect(r.h.base.store.uploadsSince(ANA.id, 0)).toBe(0);
   expect(readdirSync(join(r.folder('u-aaaaaaaaaaaaaaaaaaaaaaaaaa', 'v-aaaaaaaaaaaaaaaaaaaaaaaaaa'), '..', '..'))).toStrictEqual([]);
 };
-/** Waits until the server has asked Commons `calls` times. */
+/** Waits until the server has asked Commons `calls` times (the test's own timeout is the only limit: a cold start is slow). */
 const asked = async (r: Rig, calls: number): Promise<void> => {
-  for (let i = 0; i < 200 && r.commons.calls.length < calls; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  while (r.commons.calls.length < calls) await new Promise((resolve) => setImmediate(resolve));
   expect(r.commons.calls).toHaveLength(calls);
 };
 const hold = (r: Rig): (() => void) => {
@@ -198,7 +198,8 @@ describe('spec 052 T4.4 uploading a flagged map', () => {
   });
 
   const silent: [string, (c: FakeCommons) => void][] = [
-    ['does not answer in time', (c) => (c.answer = (_url, init) => new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason))))],
+    // What the platform rejects with when the limit passes; the limit itself is tested in commons.test.ts, with no wait here.
+    ['does not answer in time', (c) => (c.answer = async () => Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError')))],
     ['answers an error', (c) => (c.answer = async () => jsonResponse({}, 503))],
     ['answers half a body', (c) => (c.answer = async () => jsonResponse('{"batchcomplete":tr'))],
     ['answers part of the lists', (c) => (c.answer = async () => jsonResponse(pageReply(TITLE, { sha1: ORIGINAL_SHA1, licence: 'CC0' }, { continue: { tlcontinue: 'x' } })))],
