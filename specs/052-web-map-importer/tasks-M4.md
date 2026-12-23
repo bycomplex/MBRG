@@ -31,6 +31,10 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - Picker, metadata, red and amber badges apart, "Quitar banderas no válidas".
   - Done when: the button removes only red flags, and drops the atlas when none is left.
   - Run: M3 prepare tests, **[hand]** `web/strings-language`. Regression: a flagless import sends no atlas and no manifest (FR-984).
+- [ ] **T4.9 Subnational flags in the catalogue.** `medium-general`. FR-978, FR-982. After T4.6 (added 2026-12-23, approved).
+  - Spain's provinces and communities, US states and the regions of large countries, each checked file by file (source, licence, digest) as in spec 051. `PD` or `CC0` only; a region whose flag is anything else gets none.
+  - Done when: each new entry has its provenance, the digests and data are regenerated, and the picker shows them.
+  - Run: `map/{flag-catalogue,flag-catalogue-data}`, `web/{flag-catalogue,build-output}`, **[hand]** shared pins. Regression: the flags already in the catalogue and the predefined atlases byte-identical.
 - [ ] **T4.7 End-to-end and visual review.** `medium-ui`
   - Upload with one flag from each source, played by link; screenshots at 1280 and 390 px.
   - Run: that test, `web/{live-panel-flags,capture-flags}`. Regression: M3's flagless end-to-end test.
