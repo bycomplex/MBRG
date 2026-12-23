@@ -4,7 +4,7 @@
 
 import { isValidName } from '@mbrg/shared';
 import type { InsetEntry, Params, SeaEntry } from '../importer/curation';
-import type { ImportError } from '../importer/import';
+import type { ImportError, ImportFailure } from '../importer/import';
 import type { ImportFeature } from '../importer/types';
 import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type LonLat } from './encoding';
 import {
@@ -23,7 +23,8 @@ import {
 } from './country';
 import { rotateLibraryContext } from './context';
 import { assignLibraryColors, convertedTouching, type ColorFaction, type ConvertedTouching } from './colors';
-import { convertLibraryWithCrop } from './crop';
+import { contentBoxOfOutcome, convertLibraryWithCrop } from './crop';
+import { convertMap, type Converted } from '../importer/import';
 import { bboxOf, clusterZones, dropFarPieces, type RawZone } from './zones';
 
 const CLUSTER_DEGREES = 2;
@@ -281,7 +282,6 @@ export function solveMode(
   if (planned.error !== undefined) return { ok: false, params, insets, seas, excluded, attempts: 0, error: planned.error, errors: [] };
   for (const key of planned.excluded) excluded.add(key);
   insets = planned.insets;
-  let contentBox = planned.contentBox;
 
   for (let attempt = 1; attempt <= 64; attempt++) {
     const prepared = prepareLibraryConversion(features, zones, excluded, params, insets, context);
@@ -289,14 +289,19 @@ export function solveMode(
     params = prepared.value.params;
     seas = prepared.value.seas;
     const curation = prepared.value.curation;
-    const converted = convertLibraryWithCrop(
-      { curation, primary: { file: 'country.geojson', bytes: sourceBytes }, context: prepared.value.contextInput },
-      params,
-      contentBox,
-    );
-    const outcome = converted.ok ? converted.outcome : { ok: false as const, stage: converted.stage, errors: converted.errors };
+    const source = { curation, primary: { file: 'country.geojson', bytes: sourceBytes }, context: prepared.value.contextInput };
+    const full = convertMap(source);
+    let outcome: Converted | ImportFailure = full;
+    if (full.ok && full.details.bridges.length === 0) {
+      const cropped = convertLibraryWithCrop(source, params, contentBoxOfOutcome(full));
+      if (cropped.ok) {
+        outcome = cropped.outcome;
+        params = cropped.params;
+      } else {
+        outcome = { ok: false, stage: cropped.stage, errors: cropped.errors };
+      }
+    }
     if (outcome.ok) {
-      if (converted.ok) params = converted.params;
       if (outcome.details.bridges.length === 0) {
         return {
           ok: true,
@@ -330,7 +335,6 @@ export function solveMode(
       if (replanned.error !== undefined) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `plan:${replanned.error}`, errors: [] };
       for (const key of replanned.excluded) excluded.add(key);
       insets = replanned.insets;
-      contentBox = replanned.contentBox;
       continue;
     }
     let changed = false;
@@ -446,7 +450,6 @@ export function solveMode(
       if (replanned.error !== undefined) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `plan:${replanned.error}`, errors };
       for (const key of replanned.excluded) excluded.add(key);
       insets = replanned.insets;
-      contentBox = replanned.contentBox;
     }
   }
   return { ok: false, params, insets, seas, excluded, attempts: 64, error: 'too-many-attempts', errors: [] };

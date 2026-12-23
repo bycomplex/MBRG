@@ -21,6 +21,36 @@ export type LibraryCropResult =
   | { ok: true; outcome: Converted; params: Params; crop: CropRect }
   | { ok: false; stage: ImportStage; errors: ImportError[] };
 
+/** The inclusive pixel box of the selected land territories and inset rectangles in a full-frame conversion. */
+export function contentBoxOfOutcome(outcome: Converted): CropContentBox {
+  const side = outcome.width;
+  const landIds = new Set<number>();
+  for (const entry of outcome.map.territories) if (!('kind' in entry)) landIds.add(entry.id);
+  let minX = side;
+  let minY = side;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < side; y++) {
+    const row = y * side;
+    for (let x = 0; x < side; x++) {
+      if (!landIds.has(outcome.pixels[row + x]!)) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  for (const inset of outcome.details.views.insets) {
+    const rect = inset.rect;
+    if (rect.x < minX) minX = rect.x;
+    if (rect.y < minY) minY = rect.y;
+    if (rect.x + rect.w - 1 > maxX) maxX = rect.x + rect.w - 1;
+    if (rect.y + rect.h - 1 > maxY) maxY = rect.y + rect.h - 1;
+  }
+  if (minX > maxX) return { minX: 0, minY: 0, maxX: side - 1, maxY: side - 1 };
+  return { minX, minY, maxX, maxY };
+}
+
 /** The crop rectangle around the content box with the library margin (~3% of the larger content side). */
 export function libraryCropAround(box: CropContentBox, side: number): CropRect {
   const width = box.maxX - box.minX + 1;

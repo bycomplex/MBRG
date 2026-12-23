@@ -5,7 +5,7 @@
 import { isValidName } from '@mbrg/shared';
 import type { Curation, Filter, InsetEntry, Params, SeaEntry, UnitEntry } from '../importer/curation';
 import { checkCuration } from '../importer/check-curation';
-import type { Converted, ImportError, ImportFailure } from '../importer/import';
+import { convertMap, type Converted, type ImportError, type ImportFailure } from '../importer/import';
 import { numberMap } from '../importer/numbering';
 import { polygonsOf } from '../importer/pixels';
 import type { ImportFeature } from '../importer/types';
@@ -17,7 +17,7 @@ import type { SourceInput } from '../importer/read-source';
 import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type GridPoint, type LonLat } from './encoding';
 import { LIBRARY_CONTEXT_FILE, rotateLibraryContext } from './context';
 import { assignLibraryColors, convertedTouching, type ColorFaction, type ConvertedTouching } from './colors';
-import { convertLibraryWithCrop, type CropContentBox } from './crop';
+import { LIBRARY_CROP_MARGIN_SHARE, contentBoxOfOutcome, convertLibraryWithCrop } from './crop';
 import { planAutoSea, type ContextPolygons } from './sea';
 import { bboxOf, cleanName, clusterZones, dropFarPieces, type DroppedPiece, type RawPolygon, type RawZone } from './zones';
 
@@ -442,52 +442,6 @@ interface PlanOutcome {
   /** True when every non-main cluster was placed as one inset and nothing was excluded or dropped. */
   complete?: boolean;
   error?: string;
-  /** Inclusive pixel box of the selected main land and inset rectangles in the full frame. */
-  contentBox?: CropContentBox;
-}
-
-function contentBoxFromView(view: View, units: readonly Unit[]): CropContentBox | undefined {
-  let minU = Infinity;
-  let maxU = -Infinity;
-  let minV = Infinity;
-  let maxV = -Infinity;
-  for (const unit of units) {
-    if (unit.kind === 'sea') continue;
-    for (const polygon of unit.polygons) {
-      for (const ring of [polygon.outer, ...polygon.holes]) {
-        const points = view.ringToUV === undefined ? ring.coords.map(([lon, lat]) => view.toUV(lon, lat)) : view.ringToUV(ring.coords);
-        for (const [u, v] of points) {
-          if (!Number.isFinite(u) || !Number.isFinite(v)) continue;
-          if (u < minU) minU = u;
-          if (u > maxU) maxU = u;
-          if (v < minV) minV = v;
-          if (v > maxV) maxV = v;
-        }
-      }
-    }
-  }
-  if (minU > maxU) return undefined;
-  const side = view.side;
-  return {
-    minX: Math.max(0, Math.min(side - 1, Math.floor(minU))),
-    minY: Math.max(0, Math.min(side - 1, Math.floor(minV))),
-    maxX: Math.max(0, Math.min(side - 1, Math.floor(maxU))),
-    maxY: Math.max(0, Math.min(side - 1, Math.floor(maxV))),
-  };
-}
-
-function singleContentBox(
-  features: readonly ImportFeature[],
-  zones: readonly WZone[],
-  excluded: ReadonlySet<string>,
-  params: Params,
-): CropContentBox | undefined {
-  const curation = makeCuration(zones, excluded, params, []);
-  const checked = checkCuration(features, curation);
-  if (!checked.ok) return undefined;
-  const built = buildViews({ selected: checked.value.selection.selected, params, insets: [] });
-  if (!built.ok) return undefined;
-  return contentBoxFromView(built.value.main, checked.value.selection.selected);
 }
 
 function selectFilter(keys: readonly string[]): Filter[] {
@@ -561,10 +515,7 @@ export function planInsets(
     // scattered archipelago countries (TF) keep their old main frame.
     areaMode: planOptions.clusterOrder === 'area' ? 'land' : 'bbox',
   });
-  if (clusters.length <= 1) {
-    const box = singleContentBox(features, zones, excluded, params);
-    return { insets: [], excluded, miss: 0, worst: 0, complete: true, ...(box === undefined ? {} : { contentBox: box }) };
-  }
+  if (clusters.length <= 1) return { insets: [], excluded, miss: 0, worst: 0, complete: true };
 
   const curation = makeCuration(zones, excluded, params, []);
   const checked = checkCuration(features, curation);
@@ -1130,6 +1081,130 @@ export function planInsets(
     excluded.add(next.keys[0]!);
   }
 
+  /**
+   * After the real-side placements, compacts the insets: starting from the current layout, tries valid positions
+   * on each inset's real-side outer edges at its chosen scale and keeps a move only when it makes the final crop
+   * rectangle (selected main land + every inset rectangle, with the library margin) strictly smaller. Positions
+   * stay flush to the frame edge, over open water clear of grey context and other insets, within the allowed
+   * direction miss. Maps with no better fit keep their placements unchanged.
+   */
+  const strictlySmaller = (a: { area: number; perimeter: number }, b: { area: number; perimeter: number }): boolean =>
+    a.area < b.area || (a.area === b.area && a.perimeter < b.perimeter);
+  const overlapsOthers = (list: readonly InsetPlacement[], index: number, x: number, y: number, w: number, h: number): boolean =>
+    list.some(
+      (p, j) =>
+        j !== index &&
+        x < p.at[0] + p.w + insetGap &&
+        p.at[0] < x + w + insetGap &&
+        y < p.at[1] + p.h + insetGap &&
+        p.at[1] < y + h + insetGap,
+    );
+  if (mainMaxX >= mainMinX && mainMaxY >= mainMinY && placed.length > 0) {
+    for (let pass = 0; pass < 8; pass++) {
+      let moved = false;
+      for (let index = 0; index < placed.length; index++) {
+        const current = placed[index]!;
+        const desired = desiredDirection(current.keys);
+        const preferred = desired === null ? 'left' : edgeOfDirection(desired[0], desired[1]);
+        let baseMinX = mainMinX;
+        let baseMinY = mainMinY;
+        let baseMaxX = mainMaxX;
+        let baseMaxY = mainMaxY;
+        for (let j = 0; j < placed.length; j++) {
+          if (j === index) continue;
+          const p = placed[j]!;
+          if (p.at[0] < baseMinX) baseMinX = p.at[0];
+          if (p.at[1] < baseMinY) baseMinY = p.at[1];
+          if (p.at[0] + p.w - 1 > baseMaxX) baseMaxX = p.at[0] + p.w - 1;
+          if (p.at[1] + p.h - 1 > baseMaxY) baseMaxY = p.at[1] + p.h - 1;
+        }
+        const scoreAt = (x: number, y: number, w: number, h: number): { area: number; perimeter: number } => {
+          const minX = Math.min(baseMinX, x);
+          const minY = Math.min(baseMinY, y);
+          const maxX = Math.max(baseMaxX, x + w - 1);
+          const maxY = Math.max(baseMaxY, y + h - 1);
+          const contentW = maxX - minX + 1;
+          const contentH = maxY - minY + 1;
+          const margin = Math.max(1, Math.round(Math.max(contentW, contentH) * LIBRARY_CROP_MARGIN_SHARE));
+          const left = Math.max(0, minX - margin);
+          const top = Math.max(0, minY - margin);
+          const right = Math.min(side - 1, maxX + margin);
+          const bottom = Math.min(side - 1, maxY + margin);
+          const width = right - left + 1;
+          const height = bottom - top + 1;
+          return { area: width * height, perimeter: width + height };
+        };
+        const baselineScore = scoreAt(current.at[0], current.at[1], current.w, current.h);
+        const allowedMiss = Math.max(MAX_DIRECTION_MISS, current.delta);
+        let best: {
+          at: [number, number];
+          delta: number;
+          angle: number;
+          edge: Edge;
+          edgeOrder: number;
+          dist: number;
+          score: { area: number; perimeter: number };
+        } | null = null;
+        const edges = edgePriority(preferred);
+        for (let edgeOrder = 0; edgeOrder < edges.length; edgeOrder++) {
+          const { edge, delta: edgeDelta } = edges[edgeOrder]!;
+          const w = current.w;
+          const h = current.h;
+          const maxX = side - w;
+          const maxY = side - h;
+          if (maxX < 0 || maxY < 0) continue;
+          const alongX = edge === 'top' || edge === 'bottom';
+          const limit = alongX ? maxX : maxY;
+          for (let v = 0; v <= limit; v++) {
+            const x = edge === 'left' ? 0 : edge === 'right' ? maxX : v;
+            const y = edge === 'top' ? 0 : edge === 'bottom' ? maxY : v;
+            if (overlapsOthers(placed, index, x, y, w, h)) continue;
+            if (!openSea(x, y, w, h)) continue;
+            const dx = x + w / 2 - cx;
+            const dy = y + h / 2 - cy;
+            let angle = 0;
+            if (desired !== null && Math.hypot(dx, dy) > 1e-9 && Math.hypot(desired[0], desired[1]) > 1e-9) {
+              const cross = dx * desired[1] - dy * desired[0];
+              const dot = dx * desired[0] + dy * desired[1];
+              angle = Math.abs(Math.atan2(cross, dot));
+            }
+            const directionDelta =
+              desired === null || Math.hypot(desired[0], desired[1]) <= 1e-9 || Math.hypot(dx, dy) <= 1e-9
+                ? 0
+                : Math.max(0, Math.ceil(angle / (Math.PI / 6) - 1e-9));
+            const delta = edgeDelta + directionDelta;
+            if (delta > allowedMiss) continue;
+            const score = scoreAt(x, y, w, h);
+            if (!strictlySmaller(score, baselineScore)) continue;
+            const dist = dx * dx + dy * dy;
+            const candidate = { at: [x, y] as [number, number], delta, angle, edge, edgeOrder, dist, score };
+            const better =
+              best === null ||
+              score.area < best.score.area ||
+              (score.area === best.score.area &&
+                (score.perimeter < best.score.perimeter ||
+                  (score.perimeter === best.score.perimeter &&
+                    (candidate.delta < best.delta ||
+                      (candidate.delta === best.delta &&
+                        (angle < best.angle - 1e-9 ||
+                          (Math.abs(angle - best.angle) <= 1e-9 &&
+                            (edgeOrder < best.edgeOrder ||
+                              (edgeOrder === best.edgeOrder &&
+                                (dist < best.dist ||
+                                  (dist === best.dist &&
+                                    (y < best.at[1] || (y === best.at[1] && x < best.at[0])))))))))))));
+            if (better) best = candidate;
+          }
+        }
+        if (best !== null) {
+          placed[index] = { ...current, at: best.at, delta: best.delta, edge: best.edge };
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+  }
+
   const finalPlacements = placed;
   const insets: InsetEntry[] = finalPlacements.map((p) => ({
     select: selectFilter(p.keys),
@@ -1138,20 +1213,6 @@ export function planInsets(
   }));
   const miss = finalPlacements.reduce((n, p) => n + p.delta, 0);
   const worst = finalPlacements.reduce((n, p) => Math.max(n, p.delta), 0);
-  let contentBox: CropContentBox | undefined;
-  if (mainMaxX >= mainMinX && mainMaxY >= mainMinY) {
-    let minX = mainMinX;
-    let minY = mainMinY;
-    let maxX = mainMaxX;
-    let maxY = mainMaxY;
-    for (const p of finalPlacements) {
-      if (p.at[0] < minX) minX = p.at[0];
-      if (p.at[1] < minY) minY = p.at[1];
-      if (p.at[0] + p.w - 1 > maxX) maxX = p.at[0] + p.w - 1;
-      if (p.at[1] + p.h - 1 > maxY) maxY = p.at[1] + p.h - 1;
-    }
-    contentBox = { minX, minY, maxX, maxY };
-  }
   const clusterGrouping = clusters
     .slice(1)
     .filter((cluster) => !cluster.indices.every((i) => mainIndices.has(i)))
@@ -1173,14 +1234,7 @@ export function planInsets(
     const built = buildViews({ selected: finalChecked.value.selection.selected, params, insets });
     if (!built.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'views-failed' };
   }
-  return {
-    insets,
-    excluded,
-    miss,
-    worst,
-    complete,
-    ...(contentBox === undefined ? {} : { contentBox }),
-  };
+  return { insets, excluded, miss, worst, complete };
 }
 
 export function landKeysByNumbering(features: readonly ImportFeature[], curation: Curation): Map<number, string> {
@@ -1415,7 +1469,6 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
   }
   for (const key of planned.excluded) excluded.add(key);
   insets = planned.insets;
-  let contentBox = planned.contentBox;
 
   const fail = (error: string, errors: ImportError[] = [], attempts = 0): CountryOutcome => {
     const excludedZones = zones.filter((z) => excluded.has(z.key)).map((z) => ({ key: z.key, name: z.name }));
@@ -1434,15 +1487,21 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
     params = prepared.value.params;
     seas = prepared.value.seas;
     const curation = prepared.value.curation;
-    const converted = convertLibraryWithCrop(
-      { curation, primary: { file: 'country.geojson', bytes: sourceBytes }, context: prepared.value.contextInput },
-      params,
-      contentBox,
-    );
-    const outcome: Converted | ImportFailure = converted.ok ? converted.outcome : { ok: false, stage: converted.stage, errors: converted.errors };
+    let outcome: Converted | ImportFailure = convertMap({
+      curation,
+      primary: { file: 'country.geojson', bytes: sourceBytes },
+      context: prepared.value.contextInput,
+    });
     if (outcome.ok) {
-      params = converted.ok ? converted.params : params;
       if (context !== undefined && outcome.details.bridges.length > 0) return fail(`bridges:${outcome.details.bridges.length}`, [], attempt);
+      const cropped = convertLibraryWithCrop(
+        { curation, primary: { file: 'country.geojson', bytes: sourceBytes }, context: prepared.value.contextInput },
+        params,
+        contentBoxOfOutcome(outcome),
+      );
+      if (!cropped.ok) return fail(`crop:${cropped.stage}:${errorKinds(cropped.errors)}`, cropped.errors, attempt);
+      outcome = cropped.outcome;
+      params = cropped.params;
       const playable = zones.filter((z) => !excluded.has(z.key));
       if (playable.length < 2) return fail('too-few-zones-left', [], attempt);
       const rawRegions = validRegions(playable);
@@ -1631,7 +1690,6 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
       if (replanned.error !== undefined) return fail(`plan:${replanned.error}`, [], attempt);
       for (const key of replanned.excluded) excluded.add(key);
       insets = replanned.insets;
-      contentBox = replanned.contentBox;
       if (JSON.stringify(params) !== paramsBefore) {
         // Plans depend on the frame side only, which adjustments never change; params keep their new values.
       }

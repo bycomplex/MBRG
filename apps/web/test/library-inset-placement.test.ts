@@ -264,6 +264,13 @@ describe('library insets: real absorption and outer-edge placement', () => {
     600_000,
   );
 
+  it('compacts the Europe West province insets so the final crop is shorter than the old 2836 px', () => {
+    const raw = JSON.parse(
+      readFileSync(new URL('../public/library/regions/europe-west.json', import.meta.url), 'utf8'),
+    ) as { modes: { provinces: { params: { crop: { width: number; height: number } } } } };
+    expect(raw.modes.provinces.params.crop.height).toBeLessThan(2836);
+  });
+
   it(
     'never leaves an inset between chosen lands: every inset is at the clearance gap from an outer edge with open sea around it',
     async () => {
