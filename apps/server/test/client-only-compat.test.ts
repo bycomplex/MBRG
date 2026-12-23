@@ -17,7 +17,7 @@ const GOLDEN_SHA256: Readonly<Record<string, string>> = {
   'apps/server/test/golden/dev-secrets.json': '77727ba2aa271e4e7c62dadec9f6f285629d112427f10494ef1a4995f64513b8',
   'apps/server/test/golden/service-timelines.json': 'ef46ccd44da9cedfe980087bb92138242c036c308a68a58ec60d4111c50456ad',
   'apps/server/test/golden/wire-008.json': '073facff09537954aa3dbcd360a68cc6f143ca8ca2c9d940f20bdfc3a5a5f40c',
-  'apps/server/test/golden/protected-files.json': '0cb2253e0ba0da331dd875a824e36b7953930ef55f6ba73d400fcb4369f2cf35',
+  'apps/server/test/golden/protected-files.json': 'd0cadcb255866802fc837dcb15ec8fe93c1fbd8c71a7f0af31af5675211f49a9',
 };
 
 describe('spec 018 leaves the existing wire and the simulation as they were', () => {

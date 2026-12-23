@@ -78,6 +78,8 @@ const MAX_AUTHOR = 200;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const SHA1_HEX = /^[0-9a-f]{40}$/;
 const CONTROL = /[\p{Cc}\p{Cs}]/u;
+// The hosts whose files only the Commons check may vouch for, with every subdomain.
+const WIKIMEDIA_HOST = /(?:^|\.)(?:wikimedia|wikipedia)\.org$/;
 // `https`, no user info, a public-looking host name (a dot and a letter top level: no IP address, no bare name).
 const HTTPS_URL = /^https:\/\/((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59}))(?::\d{1,5})?(?:[/?#][^\s\\<>"]*)?$/i;
 
@@ -192,8 +194,9 @@ function checkEntry(raw: Record<string, unknown>, slot: number, atlas: FlagAtlas
       break;
     case 'external-url': {
       const host = httpsHost(sourceUrl);
-      // A Wikimedia address declared as an outside source would skip the Commons check.
-      if (host === undefined || host === 'wikimedia.org' || host.endsWith('.wikimedia.org')) return invalid;
+      // A Wikimedia or Wikipedia address declared as an outside source would skip the Commons check: a Wikipedia page almost
+      // always shows a Commons file.
+      if (host === undefined || WIKIMEDIA_HOST.test(host)) return invalid;
       break;
     }
     case 'own-work':

@@ -81,6 +81,10 @@ describe('spec 052 T4.1 the manifest: one entry per slot, bound to the atlas', (
       // A Commons file declared as an outside source would skip the Commons check.
       { ...external(0), sourceUrl: 'https://commons.wikimedia.org/wiki/File:Flag_of_X.svg' },
       { ...external(0), sourceUrl: 'https://upload.wikimedia.org/x.svg' },
+      // So would a Wikipedia one: its pages show Commons files.
+      { ...external(0), sourceUrl: 'https://wikipedia.org/x.svg' },
+      { ...external(0), sourceUrl: 'https://en.wikipedia.org/wiki/File:Flag_of_X.svg' },
+      { ...external(0), sourceUrl: 'https://ES.m.Wikipedia.ORG:443/wiki/Archivo:X.svg' },
       { ...commons(0), sourceUrl: 'https://commons.wikimedia.org.example.org/wiki/File:X.svg' },
       { ...commons(0), sourceUrl: 'https://en.wikipedia.org/wiki/File:X.svg' },
       { ...commons(0), sourceSha1: 'ABC' },
@@ -95,6 +99,7 @@ describe('spec 052 T4.1 the manifest: one entry per slot, bound to the atlas', (
       { ...external(0), licenceUrl: 'http://creativecommons.org/publicdomain/zero/1.0/' },
     ];
     for (const entry of bad) expect(kindsOf(JSON.parse(JSON.stringify(entry))), JSON.stringify(entry)).toStrictEqual(['invalid-provenance']);
+    for (const sourceUrl of ['https://notwikipedia.org/x.png', 'https://wikipedia.org.example.org/x.png']) expect(kindsOf({ ...external(0), sourceUrl }), sourceUrl).toStrictEqual([]);
     expect(kindsOf({ ...ownWork(0), sourceUrl: 'own-work' })).toStrictEqual([]);
     expect(kindsOf({ ...catalogue(0), licenceUrl: '' })).toStrictEqual([]);
   });
