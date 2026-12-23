@@ -11,6 +11,8 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import type { CommonsCheck } from './commons';
+import type { CheckedFlags } from './flag-package';
 import { startTimer } from './scheduler';
 import type { ValidationLimits } from './package-validation';
 
@@ -28,14 +30,15 @@ export interface ValidatedPackage {
   readonly digest: string;
   readonly territories: number;
   readonly factions: number;
-  /** The bytes the child wrote (the three files). */
+  /** The bytes the child wrote (the three files, and the atlas of a flagged map). */
   readonly bytes: number;
+  /** A flagged map only: the atlas digest, the manifest to store, and the Commons files still to confirm. */
+  readonly flags?: CheckedFlags;
 }
 
 export type ValidationOutcome =
   | ({ readonly ok: true } & ValidatedPackage)
   | { readonly ok: false; readonly kind: 'invalid-package'; readonly items: readonly string[] }
-  | { readonly ok: false; readonly kind: 'flags-not-supported' }
   | { readonly ok: false; readonly kind: 'validator-busy' }
   | { readonly ok: false; readonly kind: 'validator-timeout' }
   /** The child died or answered nonsense, or the server is shutting down: not the package's fault as far as we know. */
@@ -81,6 +84,31 @@ const HEX64 = /^[0-9a-f]{64}$/;
 
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
+const SHA1_HEX = /^[0-9a-f]{40}$/;
+/** The longest manifest text and the most flags a reply may carry (the atlas limits). */
+const MAX_PROVENANCE_CHARS = 2_097_152;
+const MAX_FLAGS = 1024;
+
+function readCommons(value: unknown): CommonsCheck[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_FLAGS) return undefined;
+  const checks: CommonsCheck[] = [];
+  for (const item of value as unknown[]) {
+    if (typeof item !== 'object' || item === null) return undefined;
+    const { slot, title, sha1 } = item as Record<string, unknown>;
+    if (!isCount(slot) || slot >= MAX_FLAGS || typeof title !== 'string' || title.length > 300 || typeof sha1 !== 'string' || !SHA1_HEX.test(sha1)) return undefined;
+    checks.push({ slot, title, sha1 });
+  }
+  return checks;
+}
+
+function readFlags(value: unknown): CheckedFlags | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const { sha256, provenanceJson, commons } = value as Record<string, unknown>;
+  const checks = readCommons(commons);
+  if (typeof sha256 !== 'string' || !HEX64.test(sha256) || typeof provenanceJson !== 'string' || provenanceJson.length > MAX_PROVENANCE_CHARS || checks === undefined) return undefined;
+  return { sha256, provenanceJson, commons: checks };
+}
+
 /** Reads the child's message into an outcome; anything that is not exactly the closed shape is undefined (a crash). */
 function readReply(value: unknown): ValidationOutcome | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
@@ -88,10 +116,12 @@ function readReply(value: unknown): ValidationOutcome | undefined {
   if (o.ok === true) {
     if (typeof o.name !== 'string' || typeof o.digest !== 'string' || !HEX64.test(o.digest)) return undefined;
     if (!isCount(o.territories) || !isCount(o.factions) || !isCount(o.bytes)) return undefined;
-    return { ok: true, name: o.name, digest: o.digest, territories: o.territories, factions: o.factions, bytes: o.bytes };
+    const facts = { ok: true as const, name: o.name, digest: o.digest, territories: o.territories, factions: o.factions, bytes: o.bytes };
+    if (o.flags === undefined) return facts;
+    const flags = readFlags(o.flags);
+    return flags === undefined ? undefined : { ...facts, flags };
   }
   if (o.ok !== false) return undefined;
-  if (o.kind === 'flags-not-supported') return { ok: false, kind: 'flags-not-supported' };
   if (o.kind === 'invalid-package' && Array.isArray(o.items) && o.items.length > 0 && o.items.length <= 64 && o.items.every((i) => typeof i === 'string' && /^[a-z0-9-]{1,40}$/.test(i))) {
     return { ok: false, kind: 'invalid-package', items: o.items as string[] };
   }

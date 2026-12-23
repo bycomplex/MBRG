@@ -392,3 +392,35 @@
   - África del Sur countries (no insets): 2048x2048 -> 2048x1892, 52.4% -> 56.8%, 2294 -> 2296 ms; no insets.
 - Absorbers for every faction before/after the crop compared equal on ES, PT, EC, FR, África del Sur provinces, Australia y Nueva Zelanda countries, Europa del Sur provinces and Europa Occidental provinces (new test in `library-inset-placement.test.ts` also checks exact cropped pixels and neighbours).
 - Tests: `npm run typecheck`; tools `library-{country,region,sea-context,cli,encoding,zones}`, `importer-{crop,curation,report,purity,language,async}`, `import-command`, `sample` (14 files, 147 tests); web `map-library`, `map-library-regions`, `import-library-insets` (36 tests), `library-inset-placement` (5 tests, 73.6 s), `map-library-region-shapes` (2 tests, 185.6 s), `label-incremental-layout`, `label-base-visibility`, `build-output`. Screenshots refreshed in `.claude/review/052-regions/`: `europe-south-provinces.png`, `europe-west-provinces.png`, `es.png`, `fr.png`, `pt.png`, `ec.png`, `africa-south-countries.png`; reviewed ES, Europa del Sur and Europa Occidental visually. Untested: Firefox, real browser upload; full regenerated-from-source byte comparison against the attached crop files (generator layout/insets were spot-checked on ES/FR/AR/Europa Occidental).
+## 2026-12-23 - M4 T4.1 provenance rules (`feat/052-m4-flags`)
+- `packages/shared/src/flag-provenance.ts` (pure): manifest `{atlasSha256, flags:[{slot, origin, licence, cellSha256, licenceUrl?, sourceUrl?, author?, sourceSha1?}]}` (`sourceSha1` is the 052 FR-979 addition to the 051 entry, `wikimedia-commons` only), licence markers, hardened Commons check, cell slicing, reply items (`<kind>` once, then `flag-<slot>-<which>`).
+- Stricter than the text where it was silent: a licence deed under `creativecommons.org/licenses/` next to `PD`/`CC0` is refused; a `*.wikimedia.org` address declared as `external-url` is `invalid-provenance` (it would skip the Commons check). `sourceUrl` is optional for `catalogue` (the own-work catalogue flag has no source page).
+- Protected pins re-pinned (`flag-provenance.ts`, `index.ts`). Tests: `shared/*`, `sim/{purity,no-regression,language}`, `server/{protected-files,lobby-secrecy,client-name-compat,client-only-compat,config-unchanged,config-secrecy}` green (601); typecheck of shared.
+- Next: T4.2.
+
+## 2026-12-23 - M4 T4.2 catalogue data
+- `npm run flag-catalogue -w @mbrg/build-map` (generator `tools/build-map/src/catalogue/generate.ts`) writes `packages/shared/src/flag-catalogue-digests.ts` (208 cells by licence, `isCatalogueFlag`) and `apps/web/src/core/flag-catalogue-data.ts` (each committed PNG in base64, ~160 KB); `apps/web/src/core/flag-catalogue.ts` loads it lazily. Nothing in the viewer imports it yet (T4.5/T4.6).
+- Protected pins re-pinned. Tests: `map/{flag-catalogue,flag-catalogue-data,flags-1815-catalogue}`, `web/{flag-catalogue,build-output,purity,anti-spoiler,live-scans,strings-language}`, shared/sim/server pin tests green; `npm run typecheck` green. Catalogue folders pinned byte-identical.
+- Next: T4.3.
+
+## 2026-12-23 - M4 T4.3 Commons client
+- `apps/server/src/service/commons.ts`: one GET per file page (`info|imageinfo|categories|templates`), no redirect, 5 s, 1 MiB, generic `user-agent` (`flag-licence-check/1.0`, no contact data or project name). A cut list, a missing or redirect page, or any failure is no answer (`unverified-flag-licence`); after one unanswered request the rest is not asked.
+- Verifier: ten requests per account per minute (in memory); a map naming more than ten Commons files is refused (`too-many-commons-flags`); 20 s budget for all files of one upload. Not wired into uploads yet (T4.4).
+- `outbound-scan.test.ts` pins `discord.ts` and `commons.ts` as the only outbound callers. Tests: `server/{commons,outbound-scan,http-accounts,service-discord,server-log-scan,http-purity,core-purity,store-purity,config-secrecy,service-seam,service-steps}` green; server typecheck green.
+- Next: T4.4.
+
+## 2026-12-23 - M4 T4.4 flagged packages
+- The validator child accepts `flags.png` + `provenance.json` (`service/flag-package.ts`: header, size, SHA-256, decode, cells, unused cells, manifest, licences, catalogue). `upload/finish` confirms Commons flags before the folder moves; `flags_sha256` and `provenance_json` are stored (schema v8, no change). Atlas served only by match link (`GET /matches/:id/map/flags.png`, `private, no-store`); the owner route still answers as for an unknown map.
+- `flags-not-supported` stays in the protocol and the log list but is no longer emitted. The new items (`atlas-*`, `flag-<n>-*`, `too-many-commons-flags`, `commons-rate-limit`) have no Spanish text in the web yet (T4.6).
+- For T4.5: the atlas PNG must hold only IHDR, IDAT and IEND, and its unused cells must be zero.
+- A map deleted while Commons is asked leaves an empty map folder, removed by the next sweep (as any commit that loses its map).
+- Tests: new `server/upload-flags`; `server/{package-validation,package-validator,validator-child,http-user-maps,http-upload,maps-flags,maps-flags-read,http-maps,http-match-map}` and the server pin, scan and service tests: 40 files, 481 passed, 1 skipped; `sim/{language,purity,no-regression}`; `npm run typecheck` green. `package-validator` timeout test failed once under parallel load and passed on its own and in the full run above.
+- Untested: real Commons (fake `fetch` only), real browsers, full suite (CI). Next: T4.5.
+
+## 2026-12-23 - M4 review round after T4.4 (`feat/052-m4-flags`)
+- `commons.ts`: up to 50 files per request (and 6,000 encoded characters), matched by title through `normalized`; `clcontinue`/`tlcontinue` followed, every request counted (10 per account per minute); cap `COMMONS_MAX_FILES` = 60 (item still `too-many-commons-flags`). Lua modules are left out of the template list (`tlnamespace`). A 429 adds `commons-rate-limit`.
+- Found against the real Commons: a single file with an upload history answers with `continue.iistart` and no `batchcomplete`, so T4.4 refused it. Fixed; real replies in `apps/server/test/fixtures/commons/`.
+- Real run by hand (19 flags, 3 requests, agent accepted): no PD flag refused by a category or template; CC BY, CC BY-SA, "Copyrighted free use" and dual PD + CC BY-SA refused. The marker rules did not change. 48 of 50 US state flags accepted in a probe (Mississippi is "Copyrighted free use"; the Georgia title used is a redirect), 6 requests.
+- Also: `wikipedia.org` refused as `external-url`; markers read after NFKC without invisible characters; a closing service answers `unavailable`; upload tests no longer depend on the clock; T4.9 added.
+- Open: Wikimedia gives 10 requests per minute per IP to a client it cannot identify and 200 to one whose user agent has contact data (mediawiki.org, Wikimedia APIs/Rate limits). Ours has none, by instruction.
+- Next: T4.5.

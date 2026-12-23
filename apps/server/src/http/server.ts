@@ -497,6 +497,11 @@ export const productionRoutes = (service: MatchService, settings: ServerSettings
     body: 'none',
     checkQuery: (ctx) => (isFlagFileName(ctx.params.file) ? flagQuery(ctx) : noQuery(ctx)),
     decide: async (ctx) => {
+      if (isFlagFileName(ctx.params.file)) {
+        // The atlas of a private map is never cached, whatever version the request names.
+        const atlas = service.matchFlagAtlas(ctx.params.id as string, ctx.params.file);
+        return atlas.ok ? { ...atlasReply(atlas.reply, undefined), cacheControl: PRIVATE_CACHE } : { kind: 'error', error: atlas.error };
+      }
       const found = service.matchMapFile(ctx.params.id as string, ctx.params.file as string);
       return found.ok ? fileReply(found.reply) : { kind: 'error', error: found.error };
     },

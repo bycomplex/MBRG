@@ -53,12 +53,12 @@ describe('spec 052 T1.5 the checks of the child: every refusal by its closed ite
     expect(await refusedWith(good, { ...LIMITS, uploadBytes: good.length - 1 })).toStrictEqual(['size-mismatch']);
   });
 
-  it('FR-964 flags are not accepted until M4: a flags.png, a provenance.json and a flags descriptor are all flags-not-supported', async () => {
+  it('FR-964 the flag files and the flags descriptor come together: one without the other is refused (the rest: upload-flags.test.ts)', async () => {
     const atlas = { name: 'flags.png', bytes: Uint8Array.from([1, 2, 3]) };
-    expect(await refusedWith(frameOf(pkg, 'M', [atlas]))).toBe('flags-not-supported');
-    expect(await refusedWith(frameOf(pkg, 'M', [{ name: 'provenance.json', bytes: bytesOf('{}') }]))).toBe('flags-not-supported');
-    const presentation = { ...JSON.parse(new TextDecoder().decode(pkg.presentation)), flags: { file: 'flags.png', width: 32, height: 24, columns: 1, count: 1, sha256: 'a'.repeat(64) } };
-    expect(await refusedWith(frameOf({ ...pkg, presentation: bytesOf(JSON.stringify(presentation)) }))).toBe('flags-not-supported');
+    expect(await refusedWith(frameOf(pkg, 'M', [atlas]))).toStrictEqual(['unknown-file']);
+    expect(await refusedWith(frameOf(pkg, 'M', [{ name: 'provenance.json', bytes: bytesOf('{}') }]))).toStrictEqual(['unknown-file']);
+    const presentation = { ...JSON.parse(new TextDecoder().decode(pkg.presentation)), flags: { file: 'flags.png', width: 64, height: 42, columns: 1, count: 1, sha256: 'a'.repeat(64) } };
+    expect(await refusedWith(frameOf({ ...pkg, presentation: bytesOf(JSON.stringify(presentation)) }))).toStrictEqual(['missing-file']);
   });
 
   it('FR-964 JSON that does not parse is invalid-json, for either file, and only that', async () => {

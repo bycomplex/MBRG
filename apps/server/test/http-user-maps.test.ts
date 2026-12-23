@@ -208,7 +208,7 @@ describe('spec 052 T1.7 refusals', () => {
     const bad = await upload(r, r.ana, frameOf({ ...pkg, ids: bytesOf('not a png at all') }));
     expect([bad.status, bad.json()]).toStrictEqual([422, { kind: 'invalid-package', items: ['invalid-png'] }]);
     const flagged = await upload(r, r.ana, frameOf(pkg, 'F', [{ name: 'flags.png', bytes: bytesOf('x') }]));
-    expect([flagged.status, flagged.text]).toStrictEqual([422, errorBody('flags-not-supported')]);
+    expect([flagged.status, flagged.json()]).toStrictEqual([422, { kind: 'invalid-package', items: ['unknown-file'] }]);
     expect(await stagingEmpties()).toStrictEqual([]);
     expect(readdirSync(join(dir, 'maps'))).toStrictEqual([]);
     expect(r.a.h.base.store.uploadsSince('123456789012345678', 0)).toBe(0);
