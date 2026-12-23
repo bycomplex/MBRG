@@ -291,3 +291,9 @@
 - Tests: `npm run typecheck`; full `tools/build-map/test` (76 files, 1,162 passed, 2 skipped); web affected tests (13 files, 134 passed: `map-library` including all-200 unique-name/margin scan, `invented-map`, `import-library-ui`, `import-library-insets`, `import-form`, `import-prepare`, `import-session`, `strings-language`, `purity`, `anti-spoiler`, `importer-bundle`, `build-output`, `libraries`). Previews regenerated and looked at in `.claude/review/052-library/` (ES, US, PT, FR, EC, MU, SB, NO, PW, TF, MY, CL, ID); report in `.claude/review/052-library/report.txt`.
 - Docs: `MEMORY.md` (4,096 bytes), `docs/board.md` spec 052 row (M3 #136 deployed, importer enabled in production 2026-12-22, library in this PR; next Municipalities + Historical, then M4), `docs/lessons/map.md`.
 - Untested: Firefox; real phone. Next: PR review and merge of `feat/052-map-library`.
+
+## 2026-12-23 - M4 T4.1 provenance rules (`feat/052-m4-flags`)
+- `packages/shared/src/flag-provenance.ts` (pure): manifest `{atlasSha256, flags:[{slot, origin, licence, cellSha256, licenceUrl?, sourceUrl?, author?, sourceSha1?}]}` (`sourceSha1` is the 052 FR-979 addition to the 051 entry, `wikimedia-commons` only), licence markers, hardened Commons check, cell slicing, reply items (`<kind>` once, then `flag-<slot>-<which>`).
+- Stricter than the text where it was silent: a licence deed under `creativecommons.org/licenses/` next to `PD`/`CC0` is refused; a `*.wikimedia.org` address declared as `external-url` is `invalid-provenance` (it would skip the Commons check). `sourceUrl` is optional for `catalogue` (the own-work catalogue flag has no source page).
+- Protected pins re-pinned (`flag-provenance.ts`, `index.ts`). Tests: `shared/*`, `sim/{purity,no-regression,language}`, `server/{protected-files,lobby-secrecy,client-name-compat,client-only-compat,config-unchanged,config-secrecy}` green (601); typecheck of shared.
+- Next: T4.2.

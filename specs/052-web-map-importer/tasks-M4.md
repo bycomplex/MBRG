@@ -8,7 +8,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
 - Commons: host allowlist, no redirects, 5 s, 1 MiB, 10 per minute, no contact data in the request. If unreachable, the upload is refused as `unverified-flag-licence` and no quota is used.
 
 ## Tasks
-- [ ] **T4.1 🔒 Provenance rules in `shared`.** `medium-core`. FR-980, FR-982, 051 FR-928–933
+- [x] **T4.1 🔒 Provenance rules in `shared`.** `medium-core`. FR-980, FR-982, 051 FR-928–933
   - Schema, bindings, licence markers, 052 gate (`PD`, `CC0`, own work). The marker list moves from `flags-1815/build-catalogue.mjs` into tests as the reference.
   - Done when: the `PD-old` + `CC BY-SA` file is refused and each forbidden marker has a case.
   - Run: `shared/{flag-atlas,presentation-flags}`, **[hand]** `shared/{package-purity,package-language}`. Regression: predefined flagged maps validate with no manifest.

@@ -32,6 +32,7 @@ const NEW_SOURCES = [
   'flag-atlas',
   'png',
   'package-check',
+  'flag-provenance',
 ];
 
 afterEach(() => {
