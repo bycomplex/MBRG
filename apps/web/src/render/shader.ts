@@ -38,7 +38,7 @@ const PICK_REACH_CONDITION = PICK_CLASSES.map((name) => `pc == C_${classConstant
 /** Spec 042: how wide, in screen pixels, the white outline of the annexed land of a round capture is (drawn inside the land). */
 export const MARK_REACH = 3.0;
 
-/** The width levels of the reference, widest first, as GLSL float literals: `4.0, 2.0, 1.0`. */
+/** The width levels of the reference, widest first, as GLSL float literals: `1.5, 1.0`. */
 const WIDTH_LIST = WIDTH_LEVELS.map((w) => w.toFixed(1)).join(', ');
 
 export const FRAGMENT_SHADER = `precision highp float;
@@ -60,6 +60,7 @@ uniform vec3 uSea;
 uniform vec3 uOutside;
 uniform vec3 uBorderColors[${BORDER_PRIORITY.length}];
 uniform float uWidths[${BORDER_PRIORITY.length}];
+uniform float uLineCap;     // widest line at this scale (lineCap of core/lines)
 uniform float uTerritoryOpacity;
 uniform float uTerritoryDarken;
 uniform sampler2D uOwnersBefore; // RG8, per entry: faction index of the owner at the earlier state of a step
@@ -175,16 +176,16 @@ void main() {
   int found = 0;
   int foundStep = 0;
   for (int wi = 0; wi < ${WIDTH_LEVELS.length}; wi++) {
-    float w = WIDTH_LEVELS[wi];
+    float w = min(WIDTH_LEVELS[wi], uLineCap);
     for (int di = 0; di < 4; di++) {
       vec2 dir = DIRS[di];
       float o = (w * 0.5 + (dir.x + dir.y) * EDGE_BIAS) / uScale;
       int b = cellAt(base + ivec2(floor(q + dir * o)));
       int c = borderClassOf(a, b);
-      if (c >= 0 && uWidths[c] == w) found |= (1 << c);
+      if (c >= 0 && min(uWidths[c], uLineCap) == w) found |= (1 << c);
       if (uFrontOn != 0) {
         int sc = stepClassOf(a, b);
-        if (sc >= 0 && uWidths[BASE_OF_STEP[sc]] == w) foundStep |= (1 << sc);
+        if (sc >= 0 && min(uWidths[BASE_OF_STEP[sc]], uLineCap) == w) foundStep |= (1 << sc);
       }
     }
   }

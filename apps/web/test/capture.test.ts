@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { annexationBox, captureCamera, captureMarks, mainAnnexationBox, readCaptureAddress } from '../src/core/capture';
+import { annexationBox, captureCamera, captureMarks, captureMarksOf, mainAnnexationBox, readCaptureAddress } from '../src/core/capture';
 import { buildPieceIndex } from '../src/core/regions';
 import { chooseScene } from '../src/core/live-address';
 import { enter } from '../src/ui/enter';
@@ -11,6 +11,7 @@ describe('spec 038 capture address (FR-713, FR-716)', () => {
   it('FR-713 reads match, round and frame kind', () => {
     expect(readCaptureAddress(`?capture=1&match=${ID}&round=3&frame=round`)).toStrictEqual({ ok: true, request: { matchId: ID, round: 3, frame: 'round' } });
     expect(readCaptureAddress(`?capture=1&match=${ID}&round=0&frame=full`)).toStrictEqual({ ok: true, request: { matchId: ID, round: 0, frame: 'full' } });
+    expect(readCaptureAddress(`?capture=1&match=${ID}&round=9&frame=final`)).toStrictEqual({ ok: true, request: { matchId: ID, round: 9, frame: 'final' } });
   });
 
   it('FR-715 anything missing, repeated or malformed is not a request (the page then signals an error)', () => {
@@ -111,6 +112,7 @@ describe('spec 038 annexation frame (FR-716, NFR-190)', () => {
     const full = captureCamera('full', undefined, { w: 2000, h: 1000 }, { width: 2000, height: 1000 });
     expect(full).toStrictEqual({ x: 1000, y: 500, scale: 1 });
     expect(captureCamera('round', undefined, image, round)).toStrictEqual(captureCamera('full', undefined, image, round));
+    expect(captureCamera('final', undefined, image, round)).toStrictEqual(captureCamera('full', undefined, image, round));
   });
 
   it('NFR-190 the same input gives the same frame', () => {
@@ -124,6 +126,14 @@ describe('spec 038 marks (FR-714)', () => {
     expect(captureMarks(0, 4)).toBeUndefined();
     expect(captureMarks(3, undefined)).toBeUndefined();
     expect(captureMarks(3, 4)).toStrictEqual({ lit: [4], dim: TOUR_PARAMS.dimMax });
+  });
+
+  it('FR-714 only the final image goes without the dim; the full map and rounds keep their marks', () => {
+    expect(captureMarksOf('round', 3, 4)).toStrictEqual({ lit: [4], dim: TOUR_PARAMS.dimMax });
+    expect(captureMarksOf('full', 3, 4)).toStrictEqual({ lit: [4], dim: TOUR_PARAMS.dimMax });
+    expect(captureMarksOf('final', 3, 4)).toBeUndefined();
+    expect(captureMarksOf('full', 0, 4)).toBeUndefined();
+    expect(captureMarksOf('final', 3, undefined)).toBeUndefined();
   });
 });
 

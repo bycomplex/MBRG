@@ -3,6 +3,7 @@
 // per load; a round change only rebuilds the owner table (two bytes per entry, never pixel data).
 import { entryKind, factionOrder } from '@mbrg/shared';
 import type { FactionId, MapData, Rgb, TerritoryId } from '@mbrg/shared';
+import { typicalSide } from './lines';
 import type { FillClass } from './theme';
 
 /** The two index bytes per pixel hold at most this many entries (plus outside). */
@@ -45,6 +46,8 @@ export interface EntryIndex {
   indexOf: Map<TerritoryId, number>;
   /** The texture data: RG8, two bytes per pixel, low byte of the entry index first. */
   indexPixels: Uint8Array;
+  /** Side of the typical faction of the map's starting owners (`typicalSide`), in map units. */
+  factionSide?: number | undefined;
 }
 
 /**
@@ -66,6 +69,7 @@ export function buildEntryIndex(map: MapData, width: number, height: number, val
   const count = width * height;
   const cells = new Uint16Array(count);
   const indexPixels = new Uint8Array(count * 2);
+  const areas = new Float64Array(entries.length + 1);
   let lastValue = 0;
   let lastIndex = 0;
   for (let p = 0; p < count; p++) {
@@ -80,10 +84,16 @@ export function buildEntryIndex(map: MapData, width: number, height: number, val
       }
     }
     cells[p] = lastIndex;
+    areas[lastIndex]!++;
     indexPixels[p * 2] = lastIndex & 255;
     indexPixels[p * 2 + 1] = lastIndex >> 8;
   }
-  return { width, height, cells, fills, ids, indexOf, indexPixels };
+  const factionAreas = new Map<FactionId, number>();
+  entries.forEach((entry, i) => {
+    if (fills[i + 1] !== 'land' || !('owner' in entry) || entry.owner === undefined) return;
+    factionAreas.set(entry.owner, (factionAreas.get(entry.owner) ?? 0) + areas[i + 1]!);
+  });
+  return { width, height, cells, fills, ids, indexOf, indexPixels, factionSide: typicalSide(factionAreas.values()) };
 }
 
 /** Faction id -> faction index 1..F, in faction order (003a). */

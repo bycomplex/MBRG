@@ -7,8 +7,8 @@ import type { Box } from './tour-camera';
 import { STRINGS } from './strings';
 import { TOUR_PARAMS } from './tour-params';
 
-/** What a capture shows: the whole map, or the annexation of the round (FR-716). */
-export type CaptureFrame = 'full' | 'round';
+/** What a capture shows: the whole map, the annexation of the round, or the finished match (FR-716). */
+export type CaptureFrame = 'full' | 'round' | 'final';
 
 export interface CaptureRequest {
   readonly matchId: string;
@@ -27,7 +27,7 @@ function single(params: URLSearchParams, name: string): string | undefined {
   return all.length === 1 ? all[0] : undefined;
 }
 
-/** Reads `?capture=1&match=<id>&round=<k>&frame=full|round`. Anything else is not a request: the page then signals an error (FR-715). */
+/** Reads `?capture=1&match=<id>&round=<k>&frame=full|round|final`. Anything else is not a request: the page then signals an error (FR-715). */
 export function readCaptureAddress(search: string): CaptureAddress {
   const params = new URLSearchParams(search);
   const matchId = single(params, 'match');
@@ -35,7 +35,7 @@ export function readCaptureAddress(search: string): CaptureAddress {
   const frame = single(params, 'frame');
   if (single(params, 'capture') !== '1' || matchId === undefined || !MATCH_ID.test(matchId)) return { ok: false };
   if (round === undefined || !DIGITS.test(round)) return { ok: false };
-  if (frame !== 'full' && frame !== 'round') return { ok: false };
+  if (frame !== 'full' && frame !== 'round' && frame !== 'final') return { ok: false };
   return { ok: true, request: { matchId, round: Number(round), frame } };
 }
 
@@ -179,9 +179,74 @@ export function roundFrame(
   return { box: mainAnnexationBox(pieces, absorber), minWidth: CAPTURE_MIN_WIDTH };
 }
 
+/** Height of the caption bar over the foot of a capture image, in CSS pixels (shared with capture-caption). */
+export const CAPTURE_CAPTION_HEIGHT = 68;
+
+/** Final capture framing: margin around the playable land box, as a share of its larger side, on each side. */
+export const FINAL_MARGIN = 0.04;
+
+/** Screen-space padding kept around the playable land so island markers never touch an edge or the caption bar. */
+export const FINAL_MARKER_PAD = 12;
+
+const clampNumber = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), max);
+
+/**
+ * The camera of the final capture: it frames all playable land (`land`, the box of every owned territory) in the visible area
+ * above the caption bar, with `FINAL_MARGIN` around it and enough screen padding for the island markers. The land is centred
+ * in that visible area; the camera is clamped to the map when that keeps the land inside its frame, and when the shape of the
+ * land or the map aspect makes the map edge show, the land frame wins. Without a land box it is the whole map view.
+ */
+export function finalCamera(land: Box | undefined, image: ImageSize, area: Viewport, captionHeight: number = CAPTURE_CAPTION_HEIGHT): Camera {
+  const full = initialCamera(image, area);
+  if (land === undefined) return full;
+  const visibleHeight = area.height - captionHeight;
+  if (!(area.width > 0) || !(visibleHeight > 0) || !(image.w > 0) || !(image.h > 0)) return full;
+  const lw = land.x1 - land.x0;
+  const lh = land.y1 - land.y0;
+  if (!(lw > 0) || !(lh > 0)) return full;
+  const margin = FINAL_MARGIN * Math.max(lw, lh);
+  const bw = lw + 2 * margin;
+  const bh = lh + 2 * margin;
+  const pad = FINAL_MARKER_PAD;
+  const scale = Math.min(area.width / bw, visibleHeight / bh, (area.width - 2 * pad) / lw, (visibleHeight - 2 * pad) / lh);
+  if (!(scale > 0) || !Number.isFinite(scale)) return full;
+  // The land centre maps to the centre of the area above the caption; the map's own centre is lower in the canvas.
+  const centreX = (land.x0 + land.x1) / 2;
+  const centreY = (land.y0 + land.y1) / 2;
+  const targetX = centreX;
+  const targetY = centreY + captionHeight / (2 * scale);
+  // Centre ranges that keep both the 4 % frame and the land (with room for island markers) inside the visible area.
+  const halfX = Math.max(0, Math.min((area.width - 2 * pad) / scale - lw, area.width / scale - bw) / 2);
+  const halfY = Math.max(0, Math.min((visibleHeight - 2 * pad) / scale - lh, visibleHeight / scale - bh) / 2);
+  const allowedX = { min: targetX - halfX, max: targetX + halfX };
+  const allowedY = { min: targetY - halfY, max: targetY + halfY };
+  let x = targetX;
+  let y = targetY;
+  if (image.w * scale >= area.width) {
+    const mapMin = area.width / (2 * scale);
+    const mapMax = image.w - area.width / (2 * scale);
+    x = clampNumber(clampNumber(x, mapMin, mapMax), allowedX.min, allowedX.max);
+  } else {
+    x = clampNumber(x, allowedX.min, allowedX.max);
+  }
+  if (image.h * scale >= visibleHeight) {
+    const mapMin = area.height / (2 * scale);
+    const mapMax = image.h - (area.height / 2 - captionHeight) / scale;
+    y = clampNumber(clampNumber(y, mapMin, mapMax), allowedY.min, allowedY.max);
+  } else {
+    y = clampNumber(y, allowedY.min, allowedY.max);
+  }
+  return { x, y, scale };
+}
+
 /** Spec 042 FR-765: the three parts of the caption of a round capture (the verb lives in the strings module). */
 export function captionOf(absorber: string, annexed: string): { readonly absorber: string; readonly verb: string; readonly annexed: string } {
   return { absorber, verb: STRINGS.captureAnnexVerb, annexed };
+}
+
+/** The caption of the finished match: the winner and the verb that says it wins the match (the verb lives in the strings module). */
+export function winnerCaptionOf(winner: string): { readonly winner: string; readonly verb: string } {
+  return { winner, verb: STRINGS.captureWinnerVerb };
 }
 
 /**
@@ -191,6 +256,7 @@ export function captionOf(absorber: string, annexed: string): { readonly absorbe
  */
 export function captureCamera(frame: CaptureFrame, box: Box | undefined, image: ImageSize, area: Viewport, minWidth: number = CAPTURE_MIN_WIDTH): Camera {
   const full = initialCamera(image, area);
+  if (frame === 'final') return finalCamera(box, image, area);
   if (frame === 'full' || box === undefined) return full;
   const w = box.x1 - box.x0;
   const h = box.y1 - box.y0;
@@ -208,4 +274,9 @@ export function captureCamera(frame: CaptureFrame, box: Box | undefined, image: 
 export function captureMarks(round: number, absorber: number | undefined): { readonly lit: readonly number[]; readonly dim: number } | undefined {
   if (round < 1 || absorber === undefined) return undefined;
   return { lit: [absorber], dim: TOUR_PARAMS.dimMax };
+}
+
+/** Only the final image keeps every colour normal; the full map and the round captures keep their marks (as before). */
+export function captureMarksOf(frame: CaptureFrame, round: number, absorber: number | undefined): { readonly lit: readonly number[]; readonly dim: number } | undefined {
+  return frame === 'final' ? undefined : captureMarks(round, absorber);
 }

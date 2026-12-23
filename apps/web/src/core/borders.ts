@@ -3,7 +3,7 @@
 // Pure: decisions use entry indexes, entry kinds and owner indexes only, never a colour (FR-137).
 import type { Rgb } from '@mbrg/shared';
 import type { Camera, Viewport } from './camera';
-import { territoryLineColor, territoryOpacity } from './lines';
+import { lineCap, territoryLineColor, territoryOpacity } from './lines';
 import type { BorderClass, FillClass, Theme } from './theme';
 
 /**
@@ -15,16 +15,18 @@ export interface IndexGrid {
   height: number;
   cells: ArrayLike<number>;
   fills: readonly FillClass[];
+  /** Side of the typical starting faction in map units (`typicalSide`): lines get thinner when it is small on screen. */
+  factionSide?: number | undefined;
 }
 
 /** Winner order when several classes meet on one screen pixel: first wins. */
 export const BORDER_PRIORITY: readonly BorderClass[] = ['faction', 'outer', 'coast', 'shore', 'sea-zone', 'territory'];
 
 /**
- * Line widths in screen pixels, widest first; a class is tested at its own width only.
+ * Line widths in screen pixels, widest first; a class is tested at its own width only. Both are capped by `lineCap`.
  * Single source for `shade` and for the GLSL port (amendment 2026-10-15).
  */
-export const WIDTH_LEVELS = [4, 2, 1] as const;
+export const WIDTH_LEVELS = [1.5, 1] as const;
 
 /**
  * Tie-break, in screen pixels. A 1-pixel line on an edge that falls exactly on a pixel boundary has
@@ -100,7 +102,9 @@ export function shade(
   }
 
   const found = new Set<BorderClass>();
-  for (const w of WIDTH_LEVELS) {
+  const cap = lineCap(grid.factionSide, cam.scale);
+  for (const level of WIDTH_LEVELS) {
+    const w = Math.min(level, cap);
     for (const [dx, dy] of [
       [1, 0],
       [-1, 0],
@@ -110,7 +114,7 @@ export function shade(
       const o = (w / 2 + (dx + dy) * EDGE_BIAS) / cam.scale;
       const b = cellAt(grid, Math.floor(px + dx * o), Math.floor(py + dy * o));
       const c = borderClass(a, b, grid.fills, owners);
-      if (c !== null && theme.width[c] === w) found.add(c);
+      if (c !== null && Math.min(theme.width[c], cap) === w) found.add(c);
     }
   }
   const border = BORDER_PRIORITY.find((c) => found.has(c)) ?? null;

@@ -74,7 +74,29 @@ export function regionBox(p: PieceIndex, pieces: readonly number[]): RegionBox {
 export function isqrt(v: bigint): bigint {
   if (v < 0n) throw new RangeError('isqrt needs a value >= 0');
   if (v < 2n) return v;
-  let x = 1n << BigInt((v.toString(2).length + 1) >> 1); // 2^ceil(bits / 2) is at least sqrt(v)
+  const bits = v.toString(2).length;
+  if (bits <= 400) {
+    // Start from the double sqrt of at most the top 102 bits (an estimate accurate to about 53 bits), then take two
+    // exact integer Newton steps; the bigint corrections below decide the floor exactly.
+    let x: bigint;
+    if (bits <= 102) {
+      x = BigInt(Math.floor(Math.sqrt(Number(v))));
+    } else {
+      let s = bits - 102;
+      if (s & 1) s++;
+      const m = Math.sqrt(Number(v >> BigInt(s)));
+      const half = s >> 1;
+      const scaled = BigInt(Math.floor(m * 1048576));
+      x = half >= 20 ? scaled << BigInt(half - 20) : scaled >> BigInt(20 - half);
+    }
+    if (x < 1n) x = 1n;
+    x = (x + v / x) >> 1n;
+    x = (x + v / x) >> 1n;
+    while (x * x > v) x -= 1n;
+    while ((x + 1n) * (x + 1n) <= v) x += 1n;
+    return x;
+  }
+  let x = 1n << BigInt((bits + 1) >> 1); // 2^ceil(bits / 2) is at least sqrt(v)
   for (;;) {
     const y = (x + v / x) >> 1n;
     if (y >= x) break;

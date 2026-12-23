@@ -381,6 +381,8 @@ export const STRINGS = {
   hudJumpConfirmLabel: 'Confirmar salto de ronda',
   // Round captures (spec 042): the caption bar reads `<absorber> anexa <annexed>`.
   captureAnnexVerb: 'anexa',
+  // Final capture: the caption bar reads `<winner> gana la partida`.
+  captureWinnerVerb: 'gana la partida',
   // Accounts with Discord (spec 048 FR-835..FR-839).
   accountSignIn: 'Entrar con Discord',
   joinTextAccount: 'Entrarás con tu cuenta de Discord y aparecerás con este nombre en la clasificación.',
