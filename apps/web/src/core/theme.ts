@@ -5,8 +5,8 @@ import type { Rgb } from '@mbrg/shared';
 export type FillClass = 'land' | 'sea' | 'outside';
 export type BorderClass = 'faction' | 'territory' | 'coast' | 'sea-zone' | 'outer' | 'shore';
 
-/** Line widths in screen (CSS) pixels that exist (amendment 2026-10-15 adds 4). */
-export type BorderWidth = 1 | 2 | 4;
+/** Line widths in screen (CSS) pixels that exist (thin lines on every map and screen, user 2026-12-23; were 1, 2 and 4). */
+export type BorderWidth = 1 | 1.5;
 
 /** Territory line parameters (spec Definitions): S0, S1, Amax, D. */
 export interface TerritoryLineParams {
@@ -75,12 +75,12 @@ export const BORDER_COLORS: Readonly<Record<Exclude<BorderClass, 'territory'>, R
 };
 
 export const BORDER_WIDTHS: Readonly<Record<BorderClass, BorderWidth>> = {
-  faction: 4,
-  outer: 2,
+  faction: 1.5,
+  outer: 1.5,
   coast: 1,
   'sea-zone': 1,
   shore: 1,
-  territory: 4,
+  territory: 1.5,
 };
 
 /** Initial territory line values (tuned in T9). */

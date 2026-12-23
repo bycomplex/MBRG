@@ -192,15 +192,15 @@ describe('FR-179 the colour front', () => {
   it('FR-180 the line between the eliminated territory and the absorber goes from the faction line to the territory line', () => {
     const at = (f: number, fx: number) => shadeAt(ROW, BEFORE, AFTER, FRONT, f, cam, vp, fx, 4);
     // edge at map x = 2, fx = (2 - 4) * 8 + 32 = 16; the pixel on either side is in the band
-    expect(at(0, 16.8).color).toStrictEqual(FACTION_LINE);
-    expect(at(0, 16.8).border).toBe('absorbed');
+    expect(at(0, 16.6).color).toStrictEqual(FACTION_LINE);
+    expect(at(0, 16.6).border).toBe('absorbed');
     // f = 0.25: alpha 0.825, line (88, 50.75, 39.5) over the absorber fill
-    expect(at(0.25, 16.8).color).toStrictEqual([108, 49, 40]);
+    expect(at(0.25, 16.6).color).toStrictEqual([108, 49, 40]);
     // f = 0.5: alpha 0.65, line (102, 42.5, 35)
-    expect(at(0.5, 16.8).color).toStrictEqual([136, 42, 37]);
-    expect(at(0.5, 15.2).color).toStrictEqual([136, 42, 37]);
+    expect(at(0.5, 16.6).color).toStrictEqual([136, 42, 37]);
+    expect(at(0.5, 15.4).color).toStrictEqual([136, 42, 37]);
     // f = 1 is the later drawing: the two entries now share an owner, so the edge is a territory line
-    expect(at(1, 16.8).border).toBe('territory');
+    expect(at(1, 16.6).border).toBe('territory');
   });
 
   it('FR-180 two transferred territories get a territory line whose colour goes from the eliminated to the absorber colour', () => {
@@ -211,14 +211,14 @@ describe('FR-179 the colour front', () => {
     const c: Camera = { x: 3, y: 1, scale: 8 };
     const v: Viewport = { width: 48, height: 16 };
     // edge between the two at map x = 3, fx = 24; front 0, 1/3, 2/3, 1 over x = 1..4, so at 0.5 the left side is coloured
-    const left = shadeAt(two, before, after, front, 0.5, c, v, 23.2, 4);
-    const right = shadeAt(two, before, after, front, 0.5, c, v, 24.8, 4);
+    const left = shadeAt(two, before, after, front, 0.5, c, v, 23.4, 4);
+    const right = shadeAt(two, before, after, front, 0.5, c, v, 24.6, 4);
     expect(left.border).toBe('territory');
     expect(left.color).toStrictEqual([163, 36, 51]);
     expect(right.border).toBe('territory');
     expect(right.color).toStrictEqual([51, 36, 163]);
     // at 0 it is the earlier territory line (eliminated colour darkened), at 1 the later one
-    expect(shadeAt(two, before, after, front, 0, c, v, 24.8, 4).color).toStrictEqual([
+    expect(shadeAt(two, before, after, front, 0, c, v, 24.6, 4).color).toStrictEqual([
       Math.round(E[0] * 0.7 + Math.floor(E[0] * 0.65) * 0.3),
       Math.round(E[1] * 0.7 + Math.floor(E[1] * 0.65) * 0.3),
       Math.round(E[2] * 0.7 + Math.floor(E[2] * 0.65) * 0.3),
@@ -240,7 +240,7 @@ describe('FR-180 lines of other pairs stay as they are', () => {
     const cam = { x: 8, y: 5, scale: 8 };
     const vp = { width: 32, height: 32 };
     for (const f of [0, 0.3, 0.5, 0.9]) {
-      for (const fx of [15.2, 16.8]) {
+      for (const fx of [15.4, 16.6]) {
         const shaded = shadeAt(MIXED, MIXED_BEFORE, MIXED_AFTER, MIXED_FRONT, f, cam, vp, fx, 16);
         expect(shaded.border, `f ${f} fx ${fx}`).toBe('faction');
         expect(shaded.color).toStrictEqual(FACTION_LINE);
@@ -252,7 +252,7 @@ describe('FR-180 lines of other pairs stay as they are', () => {
     const cam = { x: 2, y: 2, scale: 8 };
     const vp = { width: 32, height: 32 };
     // map point (2.1, 1.9): absorbed edge on the left, faction edge below
-    const shaded = shadeAt(JUNCTION, JUNCTION_BEFORE, JUNCTION_AFTER, JUNCTION_FRONT, 0.5, cam, vp, 16.8, 15.2);
+    const shaded = shadeAt(JUNCTION, JUNCTION_BEFORE, JUNCTION_AFTER, JUNCTION_FRONT, 0.5, cam, vp, 16.6, 15.4);
     expect(shaded.border).toBe('faction');
     expect(shaded.color).toStrictEqual(FACTION_LINE);
   });
@@ -260,8 +260,8 @@ describe('FR-180 lines of other pairs stay as they are', () => {
   it('FR-180 where the interpolated line meets an outer line, the interpolated line wins', () => {
     const cam = { x: 2, y: 2, scale: 8 };
     const vp = { width: 32, height: 32 };
-    // map point (2.1, 0.05): absorbed edge on the left (4 px), outside the image above (2 px)
-    const shaded = shadeAt(JUNCTION, JUNCTION_BEFORE, JUNCTION_AFTER, JUNCTION_FRONT, 0.5, cam, vp, 16.8, 0.4);
+    // map point (2.1, 0.05): absorbed edge on the left, outside the image above
+    const shaded = shadeAt(JUNCTION, JUNCTION_BEFORE, JUNCTION_AFTER, JUNCTION_FRONT, 0.5, cam, vp, 16.6, 0.4);
     expect(shaded.border).toBe('absorbed');
     expect(shaded.color).toStrictEqual([136, 42, 37]);
   });

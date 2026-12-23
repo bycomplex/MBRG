@@ -28,7 +28,7 @@ import { MAX_FACTIONS, TABLE_WIDTH, packOwnerTable, tableRows } from '../core/en
 import type { EntryIndex } from '../core/entries';
 import type { FrontField } from '../core/front';
 import { scaledFade } from '../core/detail-scale';
-import { territoryOpacity } from '../core/lines';
+import { lineCap, territoryOpacity } from '../core/lines';
 import { PICK_WHITE } from '../core/pick-outline';
 import type { MapTheme } from '../core/theme';
 import { FRAGMENT_SHADER, VERTEX_SHADER } from './shader';
@@ -205,6 +205,7 @@ export function createMapScene(index: EntryIndex, factionColors: readonly Rgb[],
       uOutside: { value: rgb01(theme.outside) },
       uBorderColors: { value: BORDER_PRIORITY.map((c) => (c === 'territory' ? new Vector3() : rgb01(theme.border[c]))) },
       uWidths: { value: BORDER_PRIORITY.map((c) => theme.width[c]) },
+      uLineCap: { value: lineCap(undefined, 1) },
       uTerritoryOpacity: { value: 0 },
       uTerritoryDarken: { value: theme.territoryLine.darken },
     },
@@ -240,6 +241,7 @@ export function createMapScene(index: EntryIndex, factionColors: readonly Rgb[],
       (u.uDevice!.value as Vector2).set(device.width, device.height);
       u.uScale!.value = cam.scale;
       u.uDpr!.value = view.dpr;
+      u.uLineCap!.value = lineCap(index.factionSide, cam.scale);
       u.uTerritoryOpacity!.value = territoryOpacity(cam.scale, scaledFade(theme.territoryLine, view.detail ?? 1));
     },
     setFront(front: MapFront | undefined): void {
