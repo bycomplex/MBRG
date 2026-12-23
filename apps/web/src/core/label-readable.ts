@@ -796,9 +796,12 @@ export function placeReadableFactions(
     const region = main.get(faction)!;
     const name = names.get(faction)!;
     let far: readonly LabelTier[] | undefined;
-    if (previous?.farTiers !== undefined) far = previous.farTiers.get(faction);
+    const prevPieces = previous?.piecesByFaction.get(faction);
+    if (previous?.farTiers !== undefined && prevPieces !== undefined) {
+      const prevFar = previous.farTiers.get(faction);
+      if (prevFar !== undefined && samePieces(prevPieces, region.pieces)) far = prevFar;
+    }
     if (far === undefined && previous?.fallback?.has(faction) === true) {
-      const prevPieces = previous.piecesByFaction.get(faction);
       const prevTiers = previous.tiers.get(faction);
       if (prevPieces !== undefined && prevTiers !== undefined && samePieces(prevPieces, region.pieces)) far = prevTiers;
     }
