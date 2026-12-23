@@ -67,9 +67,15 @@ const MARKERS: readonly (readonly [string, RegExp])[] = [
   ['non-free', /non ?free/],
 ];
 
-/** The first forbidden-licence marker a licence name, category or template carries, or undefined. */
+// Characters that show nothing (soft hyphen, zero width, joiners, direction marks, variation selectors).
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
+
+/**
+ * The first forbidden-licence marker a licence name, category or template carries, or undefined. Read as it looks: compatibility
+ * forms (full width letters and the like) are folded and invisible characters dropped first.
+ */
 export function forbiddenLicenceMarker(text: string): string | undefined {
-  const plain = text.toLowerCase().replace(/[\s_\u2010-\u2015-]+/g, ' ');
+  const plain = text.normalize('NFKC').replace(INVISIBLE, '').toLowerCase().replace(/[\s_\u2010-\u2015-]+/g, ' ');
   return MARKERS.find(([, pattern]) => pattern.test(plain))?.[0];
 }
 

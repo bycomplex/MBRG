@@ -41,7 +41,7 @@ const GOLDEN_SHA256: Readonly<Record<string, string>> = {
   'apps/server/test/golden/dev-secrets.json': '77727ba2aa271e4e7c62dadec9f6f285629d112427f10494ef1a4995f64513b8',
   'apps/server/test/golden/service-timelines.json': 'ef46ccd44da9cedfe980087bb92138242c036c308a68a58ec60d4111c50456ad',
   'apps/server/test/golden/wire-008.json': '073facff09537954aa3dbcd360a68cc6f143ca8ca2c9d940f20bdfc3a5a5f40c',
-  'apps/server/test/golden/protected-files.json': 'd0cadcb255866802fc837dcb15ec8fe93c1fbd8c71a7f0af31af5675211f49a9',
+  'apps/server/test/golden/protected-files.json': '8e6e65ca7a6cd407e3a8a891d17eac5780c28c1a4f88b89fe2a6cb8f7b0c29ee',
 };
 
 const ERROR_KINDS_BEFORE = [

@@ -176,6 +176,17 @@ describe('spec 052 T4.1 the hardened Commons check', () => {
     expect(checkCommonsLicence('Public domain', ['Template:PD-old', tag])).toMatchObject({ kind: 'forbidden-flag-licence', marker });
   });
 
+  it.each([
+    ['full width letters', 'Category:\uff23\uff23 \uff22\uff39-\uff33\uff21 4.0', 'cc-by-sa'],
+    ['a soft hyphen', 'Category:CC B\u00adY-SA 4.0', 'cc-by-sa'],
+    ['a zero width space', 'Template:Cc\u200b-by-nc', 'cc-by-nc'],
+    ['a zero width joiner and a byte order mark', 'Template:GF\u200dD\ufeffL', 'gfdl'],
+    ['a combining grapheme joiner', 'Category:Attri\u034fbution', 'attribution'],
+  ])('FR-933 a marker hidden by %s is still seen', (_how, tag, marker) => {
+    expect(forbiddenLicenceMarker(tag)).toBe(marker);
+    expect(checkCommonsLicence('Public domain', ['Template:PD-old', tag])).toMatchObject({ kind: 'forbidden-flag-licence', marker });
+  });
+
   it('FR-933 a summary that is not PD or CC0 is refused; missing metadata is unverified', () => {
     expect(checkCommonsLicence('CC BY 4.0', PD_TAGS)).toMatchObject({ marker: 'cc-by' });
     expect(checkCommonsLicence('No restrictions', PD_TAGS)).toStrictEqual({ kind: 'forbidden-flag-licence', marker: 'unknown', licence: 'No restrictions' });

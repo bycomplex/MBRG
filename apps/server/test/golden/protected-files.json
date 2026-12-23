@@ -25,7 +25,7 @@
   "packages/shared/src/faction-order.ts": "3474a5fa573d99ee799bbe8313e1ee0311e995666486d2a9e94e03e0145cc19e",
   "packages/shared/src/flag-atlas.ts": "e92937ef0a6042dd338dcf4c66ebc98ac256b8763dc0f208d627fa12ecc78f53",
   "packages/shared/src/flag-catalogue-digests.ts": "b4e7b7716337d692f45305cd40b32e2f04ec94e479eb52bdfe50368442f17483",
-  "packages/shared/src/flag-provenance.ts": "110c2467c21b3b8a322dec99a9695883f2fbe9f81716d4d9d396563784864edd",
+  "packages/shared/src/flag-provenance.ts": "98832f00f7380bdb1b6e5f45cc6bdd8cea8e8e25b950b89193921ca5f16b7ea0",
   "packages/shared/src/id-image.ts": "3c736ea2e4af2cc92b6fefce3e9e543c292649b852dff03f164cda2a309c2020",
   "packages/shared/src/ids.ts": "1109c47edbf6310c7ba26d0bc50ef836639172a674ce43c481a8bb391e2cb881",
   "packages/shared/src/image-input.ts": "9b2e7f20f6d267c042ac39fc2110daa44cad976e53e3b3a33126829704ac2696",
