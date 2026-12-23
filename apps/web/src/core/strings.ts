@@ -762,7 +762,7 @@ export const STRINGS = {
   libRegionStats: '{count} facciones · aprox. {time}',
   libRegionProvincesNameSuffix: '{name} · Provincias',
   libRegionModeAnnounce: '{name}. Elige cómo jugar: {text}',
-  libSlowConversionNote: 'Puede tardar entre 10 y 20 segundos en este equipo.',
+  libSlowConversionNote: 'Los mapas grandes pueden tardar un poco, sobre todo en el móvil.',
   libStageInProgress: 'En curso',
   libZonesCount: '{count} zonas',
   libZonesAndRegions: '{count} zonas · {total} regiones',

@@ -13,8 +13,9 @@ import { refuseFile, type ConvertedPackage, type JobStage } from '../core/import
 import type { ImportSession } from '../core/import-session';
 import { INVENTED_COUNTS, inventedMap, type InventedCount } from '../core/invented-map';
 import {
+  LIBRARY_CONTEXT_URL,
   LIBRARY_INDEX_URL,
-  excludedZoneNames,
+  excludedZones,
   libraryCountryUrl,
   libraryRegionRequest,
   libraryRegionThumbUrl,
@@ -45,6 +46,60 @@ export const FEATURED_COUNTRY_IDS: readonly string[] = ['ES', 'IT', 'MX'];
 
 const GUIDE_GEOBOUNDARIES_URL = 'https://www.geoboundaries.org';
 const GUIDE_AZGAAR_URL = 'https://azgaar.github.io/Fantasy-Map-Generator/';
+
+type LoadBytes = (url: string) => Promise<Uint8Array | null>;
+
+const CONTEXT_TIMEOUT_MS = 30_000;
+const defaultLoadBytes: LoadBytes = (url) => loadLibraryBytes(url);
+/** One shared context download per loader, i.e. per page: the default loader is a module constant. */
+const contextLoads = new WeakMap<LoadBytes, Promise<Blob | null>>();
+
+/** The context as a Blob, or null when it is missing or not a complete feature collection. */
+function contextBlobOf(bytes: Uint8Array | null): Blob | null {
+  if (bytes === null) return null;
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { features?: unknown };
+    if (!Array.isArray(parsed.features) || parsed.features.length === 0) return null;
+  } catch {
+    return null;
+  }
+  return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/geo+json' });
+}
+
+/** Fetches the shared neighbours file once; a failed or hung download is forgotten so that a retry asks again. */
+function loadContext(load: LoadBytes): Promise<Blob | null> {
+  const known = contextLoads.get(load);
+  if (known !== undefined) return known;
+  const pending: Promise<Blob | null> = new Promise<Blob | null>((resolve) => {
+    const settle = (blob: Blob | null): void => {
+      cancelTimeout();
+      if (blob === null && contextLoads.get(load) === pending) contextLoads.delete(load);
+      resolve(blob);
+    };
+    const cancelTimeout = after(CONTEXT_TIMEOUT_MS, () => settle(null));
+    void load(LIBRARY_CONTEXT_URL).then(
+      (bytes) => settle(contextBlobOf(bytes)),
+      () => settle(null),
+    );
+  });
+  contextLoads.set(load, pending);
+  return pending;
+}
+
+/** Names for the "left out" warning: a country whose every zone is left out is named once, by its own name. */
+function leftOutNames(map: LibraryMap, parts: readonly LibraryRegion[], regionId: string | undefined): string[] {
+  const excluded = excludedZones(map);
+  const countries = parts.find((part) => part.id === regionId)?.countries ?? [];
+  const zones = parts.flatMap((part) => part.zones);
+  const out = new Set(excluded.map((zone) => zone.key));
+  const names = new Set<string>();
+  for (const zone of excluded) {
+    const owner = zones.find((z) => z.key === zone.key)?.country;
+    const whole = owner !== undefined && zones.every((z) => z.country !== owner || out.has(z.key));
+    names.add((whole ? countries.find((c) => c.id === owner)?.name : undefined) ?? zone.name);
+  }
+  return [...names];
+}
 
 export function filterNonFeatured(countries: readonly LibraryIndexEntry[]): LibraryIndexEntry[] {
   const featured = new Set(FEATURED_COUNTRY_IDS);
@@ -532,7 +587,7 @@ function libStageLabel(stage: JobStage): string {
 }
 
 export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps): () => void {
-  const loadBytes = deps.loadBytes ?? ((url: string) => loadLibraryBytes(url));
+  const loadBytes = deps.loadBytes ?? defaultLoadBytes;
   const nextSeed = deps.randomUint32 ?? (() => randomUint32());
 
   let disposed = false;
@@ -878,7 +933,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     });
   };
 
-  const renderProgress = (name: string): { update: (stage: JobStage) => void; setUploading: () => void; cancelBtn: HTMLButtonElement } => {
+  const renderProgress = (name: string, startSlow = false): { isSlow: () => boolean; update: (stage: JobStage) => void; setUploading: () => void; cancelBtn: HTMLButtonElement } => {
     parent.replaceChildren();
     setOwnFileButton(false);
     renderStepper(2);
@@ -899,12 +954,18 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     slowNote.textContent = STRINGS.libSlowConversionNote;
     slowNote.hidden = true;
     clearSlowTimer();
+    // Once the screen says "En curso" it never shows a percentage again, upload included.
+    let slow = startSlow;
+    const showSlow = (): void => {
+      slow = true;
+      pctText.textContent = STRINGS.libStageInProgress;
+      track.removeAttribute('aria-valuenow');
+    };
     cancelSlowTimer = after(4000, () => {
       cancelSlowTimer = undefined;
       if (!disposed && creating) {
         slowNote.hidden = false;
-        pctText.textContent = STRINGS.libStageInProgress;
-        track.removeAttribute('aria-valuenow');
+        showSlow();
       }
     });
 
@@ -925,8 +986,10 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       const info = stageInfoOf(stage);
       const activeIdx = STAGE_PROGRESS.findIndex((s) => s.stage === stage);
       stageText.textContent = libStageLabel(stage);
-      pctText.textContent = `${info.pct} %`;
-      track.setAttribute('aria-valuenow', String(info.pct));
+      if (!slow) {
+        pctText.textContent = `${info.pct} %`;
+        track.setAttribute('aria-valuenow', String(info.pct));
+      }
       fill.style.width = `${info.pct}%`;
       STAGE_PROGRESS.forEach((s, idx) => {
         const r = rows.get(s.stage)!;
@@ -948,8 +1011,11 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       slowNote.hidden = true;
       fill.className = 'conv-prog-fill';
       stageText.textContent = STRINGS.libUploadingLabel;
-      pctText.textContent = '100 %';
-      track.setAttribute('aria-valuenow', '100');
+      if (slow) showSlow();
+      else {
+        pctText.textContent = '100 %';
+        track.setAttribute('aria-valuenow', '100');
+      }
       fill.style.width = '100%';
       for (const s of STAGE_PROGRESS) {
         const r = rows.get(s.stage)!;
@@ -960,7 +1026,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     };
 
     update('reading');
-    return { update, setUploading, cancelBtn };
+    if (slow) showSlow();
+    return { isSlow: () => slow, update, setUploading, cancelBtn };
   };
 
   const renderErrors = (
@@ -1008,10 +1075,10 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     }
   };
 
-  const uploadPackage = (pkg: ConvertedPackage, trimmed: string, nameErrorEl: HTMLElement): void => {
+  const uploadPackage = (pkg: ConvertedPackage, trimmed: string, nameErrorEl: HTMLElement, slow = false): void => {
     if (disposed || creating) return;
     creating = true;
-    const progress = renderProgress(trimmed);
+    const progress = renderProgress(trimmed, slow);
     progress.setUploading();
     const files = [
       { name: 'map.json', bytes: pkg.files['map.json'] },
@@ -1073,35 +1140,53 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       render();
     });
 
-    const request =
-      chosenSource === 'region' && chosenRegion !== undefined
-        ? libraryRegionRequest(chosenRegionParts, chosenRegion.id, { name: trimmed, mode: chosenRegionMode })
-        : libraryRequest(chosenMap, { name: trimmed, grouping: chosenGrouping });
-    void deps.session
-      .run(request, (stage) => {
-        if (!cancelled && !disposed) progress.update(stage);
-      })
-      .then((res) => {
-        if (cancelled || disposed) return;
-        clearSlowTimer();
-        if (!res.ok) {
-          creating = false;
-          if (res.problem === 'cancelled') {
-            step = 2;
-            render();
+    const retry = (): void => {
+      if (!creating) startCreate(nameErrorEl);
+    };
+    const convert = (context: Blob | undefined): void => {
+      const shared = context === undefined ? {} : { context };
+      const request =
+        chosenSource === 'region' && chosenRegion !== undefined
+          ? libraryRegionRequest(chosenRegionParts, chosenRegion.id, { name: trimmed, mode: chosenRegionMode, ...shared })
+          : libraryRequest(chosenMap, { name: trimmed, grouping: chosenGrouping, ...shared });
+      void deps.session
+        .run(request, (stage) => {
+          if (!cancelled && !disposed) progress.update(stage);
+        })
+        .then((res) => {
+          if (cancelled || disposed) return;
+          clearSlowTimer();
+          if (!res.ok) {
+            creating = false;
+            if (res.problem === 'cancelled') {
+              step = 2;
+              render();
+              return;
+            }
+            renderErrors(STRINGS.convErrTitle, jobFailureItems(res), { retry });
             return;
           }
-          renderErrors(STRINGS.convErrTitle, jobFailureItems(res), {
-            retry: () => {
-              if (!creating) startCreate(nameErrorEl);
-            },
-          });
-          return;
-        }
-        const pkg = res.package;
+          const pkg = res.package;
+          creating = false;
+          uploadPackage(pkg, trimmed, nameErrorEl, progress.isSlow());
+        });
+    };
+
+    // Maps with sea were placed expecting their grey neighbours: never convert them without the shared file.
+    if ((chosenMap.seas ?? []).length === 0) {
+      convert(undefined);
+      return;
+    }
+    void loadContext(loadBytes).then((context) => {
+      if (cancelled || disposed) return;
+      if (context === null) {
+        clearSlowTimer();
         creating = false;
-        uploadPackage(pkg, trimmed, nameErrorEl);
-      });
+        renderErrors(STRINGS.convErrTitle, [{ title: STRINGS.libLoadError, detail: '' }], { retry });
+        return;
+      }
+      convert(context);
+    });
   };
 
   const renderGuide = (): void => {
@@ -1884,7 +1969,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
     const excludedEl = h('p', 'lib-excluded-line', side);
     const updateExcluded = (map: LibraryMap): void => {
-      const excluded = excludedZoneNames(map);
+      const excluded = leftOutNames(map, isRegion ? selectedRegionParts : [], selectedRegion?.id);
       excludedEl.hidden = excluded.length === 0;
       excludedEl.textContent = excluded.length > 0 ? fillTemplate(STRINGS.libExcludedLine, { names: excluded.join(', ') }) : '';
     };

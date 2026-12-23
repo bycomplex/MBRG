@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OwnMap } from '@mbrg/protocol';
 import type { ImportSession } from '../src/core/import-session';
 import {
+  LIBRARY_CONTEXT_URL,
   LIBRARY_INDEX_URL,
   libraryCountryUrl,
   libraryRegionThumbUrl,
@@ -9,7 +10,7 @@ import {
   type LibraryIndex,
   type LibraryMap,
 } from '../src/core/map-library';
-import { STRINGS } from '../src/core/strings';
+import { STRINGS, fillTemplate } from '../src/core/strings';
 import {
   FEATURED_COUNTRY_IDS,
   filterNonFeatured,
@@ -234,7 +235,10 @@ function encodeRingBase64Url(points: readonly [number, number][]): string {
   return out;
 }
 
-function encodedCountryJson(opts: { id: string; name: string; withRegions: boolean; withExcluded?: boolean }): Uint8Array {
+const SEA = [{ name: 'Mar Uno', lon: 1, lat: 1 }];
+const CONTEXT_BYTES = encodeJson({ type: 'FeatureCollection', features: [{}] });
+
+function encodedCountryJson(opts: { id: string; name: string; withRegions: boolean; withExcluded?: boolean; withSea?: boolean }): Uint8Array {
   const zones: { k: string; n: string; r?: string }[] = opts.withRegions
     ? [
         { k: 'z1', n: 'Madrid', r: 'Centro' },
@@ -267,6 +271,7 @@ function encodedCountryJson(opts: { id: string; name: string; withRegions: boole
     params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false },
     insets: [],
     exclude,
+    ...(opts.withSea ? { seas: SEA } : {}),
   });
 }
 
@@ -837,7 +842,15 @@ describe('map library UI: Regiones tab', () => {
     ],
   };
 
-  function makeSubregion(id: string, name: string, continent: string, c1: [string, string], c2: [string, string]): Uint8Array {
+  function makeSubregion(
+    id: string,
+    name: string,
+    continent: string,
+    c1: [string, string],
+    c2: [string, string],
+    extra: { seas?: unknown; excludeSecond?: boolean } = {},
+  ): Uint8Array {
+    const seas = extra.seas === undefined ? {} : { seas: extra.seas };
     return encodeJson({
       v: 1,
       id,
@@ -863,16 +876,18 @@ describe('map library UI: Regiones tab', () => {
         countries: {
           params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false },
           insets: [],
-          exclude: [],
+          exclude: extra.excludeSecond ? [c2[0]] : [],
           omit: [],
           leftOut: [],
+          ...seas,
         },
         provinces: {
           params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false },
           insets: [],
-          exclude: [],
+          exclude: extra.excludeSecond ? [`${c2[0]}:z1`] : [],
           omit: [],
           leftOut: [],
+          ...seas,
         },
       },
     });
@@ -971,7 +986,7 @@ describe('map library UI: Regiones tab', () => {
     else (globalThis as unknown as { window: unknown }).window = prevWin;
   });
 
-  it('derives continents dynamically, uses real SVG thumbs, and hides provinces on whole continents', async () => {
+  it('derives continents dynamically, uses real thumbnails, and hides provinces on whole continents', async () => {
     const { parent } = setupRegions();
     await flush();
     findOne(parent, (el) => el.id === 'lib-tab-regions')!.click();
@@ -1292,6 +1307,160 @@ describe('map library UI: Regiones tab', () => {
     await flush();
     expect(findOne(s3.parent, (el) => el.id === 'lib-reg-continue')).toBeDefined();
     expect(allText(s3.parent)).not.toContain('Descargando mapa');
+  });
+
+  const seaFiles = (context: () => Promise<Uint8Array | null>) => (url: string): Promise<Uint8Array | null> => {
+    if (url === LIBRARY_CONTEXT_URL) return context();
+    if (url === libraryCountryUrl('ES')) {
+      return Promise.resolve(encodedCountryJson({ id: 'ES', name: 'España', withRegions: false, withSea: true }));
+    }
+    if (url === libraryRegionUrl('eu-east')) {
+      return Promise.resolve(
+        makeSubregion('eu-east', 'Europa del Este', 'Europa', ['PL', 'Polonia'], ['UA', 'Ucrania'], { seas: SEA }),
+      );
+    }
+    return Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null);
+  };
+
+  const click = (parent: FakeEl, pred: (el: FakeEl) => boolean): void => findOne(parent, pred)!.click();
+  const create = (parent: FakeEl): void => click(parent, (el) => el.textContent === STRINGS.libCreateBtn);
+
+  async function openSeaMap(parent: FakeEl, which: 'country' | 'region'): Promise<void> {
+    await flush();
+    if (which === 'region') {
+      click(parent, (el) => el.id === 'lib-tab-regions');
+      await flush();
+      click(parent, (el) => el.dataset.continent === 'Europa');
+      click(parent, (el) => el.dataset.regionId === 'eu-east');
+      click(parent, (el) => el.id === 'lib-reg-continue');
+    } else {
+      click(parent, (el) => el.dataset.countryId === 'ES');
+    }
+    await flush(10);
+  }
+
+  const contextFetches = (calls: readonly unknown[][]): number => calls.filter((c) => c[0] === LIBRARY_CONTEXT_URL).length;
+
+  for (const which of ['country', 'region'] as const) {
+    it(`sends the shared neighbours file with a ${which} map and fetches it once`, async () => {
+      const s = setupRegions({
+        loadBytes: seaFiles(() => Promise.resolve(CONTEXT_BYTES)),
+        sessionRun: (() => Promise.resolve({ ok: false, problem: 'worker-failed' })) as ImportSession['run'],
+      });
+      await openSeaMap(s.parent, which);
+      expect(contextFetches(s.loadBytes.mock.calls)).toBe(0);
+      create(s.parent);
+      await flush(20);
+      click(s.parent, (el) => el.textContent === STRINGS.createRetry);
+      await flush(20);
+      expect(s.runCalls).toHaveLength(2);
+      for (const call of s.runCalls) expect((call as { context?: unknown }).context).toBeInstanceOf(Blob);
+      expect(contextFetches(s.loadBytes.mock.calls)).toBe(1);
+    });
+  }
+
+  it('does not fetch or send the neighbours file for a map without sea', async () => {
+    const s = setupRegions();
+    await openSeaMap(s.parent, 'region');
+    create(s.parent);
+    await flush(20);
+    expect((s.runCalls[0] as { context?: unknown }).context).toBeUndefined();
+    expect(contextFetches(s.loadBytes.mock.calls)).toBe(0);
+  });
+
+  it('never converts without the neighbours file: load error, then retry downloads it again', async () => {
+    const answers = [null, CONTEXT_BYTES.slice(0, 20), CONTEXT_BYTES];
+    const s = setupRegions({ loadBytes: seaFiles(() => Promise.resolve(answers.shift()!)) });
+    await openSeaMap(s.parent, 'region');
+    create(s.parent);
+    for (let failed = 0; failed < 2; failed++) {
+      await flush(20);
+      expect(allText(s.parent)).toContain(STRINGS.libLoadError);
+      expect(s.runCalls).toHaveLength(0);
+      click(s.parent, (el) => el.textContent === STRINGS.createRetry);
+    }
+    await flush(20);
+    expect(s.runCalls).toHaveLength(1);
+    expect(contextFetches(s.loadBytes.mock.calls)).toBe(3);
+  });
+
+  it('gives up on a neighbours download that never answers', async () => {
+    vi.useFakeTimers();
+    const s = setupRegions({ loadBytes: seaFiles(() => new Promise(() => {})) });
+    await openSeaMap(s.parent, 'region');
+    create(s.parent);
+    vi.advanceTimersByTime(30_000);
+    await flush(20);
+    expect(allText(s.parent)).toContain(STRINGS.libLoadError);
+    expect(s.runCalls).toHaveLength(0);
+  });
+
+  it('starts no stale conversion after cancel, another pick or leaving while the file loads', async () => {
+    let resolveContext!: (v: Uint8Array) => void;
+    const files = seaFiles(() => new Promise((r) => (resolveContext = r)));
+    const s = setupRegions({ loadBytes: files });
+    await openSeaMap(s.parent, 'region');
+    create(s.parent);
+    click(s.parent, (el) => el.textContent === STRINGS.libCancelBtn);
+    click(s.parent, (el) => el.textContent === STRINGS.libBackChooseBtn);
+    click(s.parent, (el) => el.id === 'lib-tab-countries');
+    await openSeaMap(s.parent, 'country');
+    create(s.parent);
+    resolveContext(CONTEXT_BYTES);
+    await flush(20);
+    expect(s.runCalls).toHaveLength(1);
+    expect((s.runCalls[0] as { name: string }).name).toBe('España');
+
+    const gone = setupRegions({ loadBytes: files });
+    await openSeaMap(gone.parent, 'region');
+    create(gone.parent);
+    gone.dispose();
+    resolveContext(CONTEXT_BYTES);
+    await flush(20);
+    expect(gone.runCalls).toHaveLength(0);
+  });
+
+  it('never goes back from "En curso" to a percentage', async () => {
+    vi.useFakeTimers();
+    let stage!: (s: 'writing') => void;
+    let resolveRun!: (v: unknown) => void;
+    const s = setupRegions({
+      sessionRun: ((_req: unknown, onStage: (x: 'writing') => void) => {
+        stage = onStage;
+        return new Promise((r) => (resolveRun = r));
+      }) as unknown as ImportSession['run'],
+    });
+    s.uploadOwnMap.mockImplementation(() => new Promise(() => {}));
+    await openSeaMap(s.parent, 'region');
+    create(s.parent);
+    vi.advanceTimersByTime(4000);
+    const shown = (): [string, string | null] => [
+      findOne(s.parent, (el) => el.className === 'conv-prog-pct hud-num')!.textContent,
+      findOne(s.parent, (el) => el.getAttribute('role') === 'progressbar')!.getAttribute('aria-valuenow'),
+    ];
+    stage('writing');
+    expect(shown()).toStrictEqual([STRINGS.libStageInProgress, null]);
+    resolveRun({ ok: true, package: fakePkg() });
+    await flush(10);
+    expect(allText(s.parent)).toContain(STRINGS.libUploadingLabel);
+    expect(shown()).toStrictEqual([STRINGS.libStageInProgress, null]);
+  });
+
+  it('names a wholly left-out country by its country name, in provinces mode too', async () => {
+    const s = setupRegions({
+      loadBytes: (url) =>
+        url === libraryRegionUrl('eu-east')
+          ? Promise.resolve(
+              makeSubregion('eu-east', 'Europa del Este', 'Europa', ['PL', 'Polonia'], ['UA', 'Ucrania'], { excludeSecond: true }),
+            )
+          : Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null),
+    });
+    await openSeaMap(s.parent, 'region');
+    const line = (): string => findOne(s.parent, (el) => el.className === 'lib-excluded-line')!.textContent;
+    const expected = fillTemplate(STRINGS.libExcludedLine, { names: 'Ucrania' });
+    expect(line()).toBe(expected);
+    click(s.parent, (el) => el.id === 'lib-grp-provinces');
+    expect(line()).toBe(expected);
   });
 
   it('clears sticky region error when switching tabs', async () => {

@@ -348,3 +348,13 @@
 - Data, thumbnails, index: regenerated 200 country files (12 changed: CO, EC, FM, FR, IN, NL, NO, NZ, PF, RU, TF, US), 25 region files and `index.json`; refreshed all review PNGs with context (45 maps, 5 contact sheets, fr/pt/us, viewer captures) under `.claude/review/052-regions/`. Viewer edge report (not changed yet): full-frame viewer rasters `viewer-africa-central.png` and `viewer-europe.png` still show context land cut straight at the stored square frame edges: africa-central top 2048/2048 and right 2048/2048 grey, bottom 1321/2048, left 903/2048; Europe right 1980/2048, bottom 1418/2048, top 1299/2048, left 543/2048 grey.
 - Tests: `npm run typecheck`; `tools/build-map/test/library-{region,country,zones,sea-context,cli}` and `importer-{pixels,views}`; `apps/web/test/{map-library,map-library-regions,map-library-region-shapes,import-library-insets,import-library-ui,libraries,build-output}` (all green; full suite in CI). Untested: Firefox; real browser upload.
 - Next: review and merge `feat/052-region-maps`; delete `/data/mbrg.sqlite.pre-v8` on 2026-12-28; next delivery: country flag on country maps, Municipalities + Historical, then M4.
+
+## 2026-12-23 - Region data joined with the Regiones screen (spec 052 region maps)
+- Branch `feat/052-region-maps-ui`: merged `origin/feat/052-region-maps` (`db7f7def`).
+- Library conversions of maps with sea (countries and regions) now pass the shared `context.geojson`: fetched once per page, only when needed; missing, truncated or silent for 30 s shows the load error with retry and converts nothing; cancel or leaving while it loads starts nothing.
+- Progress keeps "En curso" (upload included) once shown; new slow-conversion note; the left-out line names a wholly excluded country by its country name in provinces mode.
+- Tests: `npm run typecheck`; `apps/web/test/{import-library-ui,import-library-insets,map-library*,anti-spoiler,strings-language,build-output,live-scans,tour-scans,map-view-scan,map-view-tour-scan}` green.
+- Real headless Chrome, production build, real local server with a fake Discord sign-in, 1280 / 390 px (conversion, click to upload, localhost, desktop PC): Europa del Sur provinces 2.8 / 4.3 s; Europa countries 3.2 / 3.9 s; África Central countries 1.9 / 2.2 s; España provinces 2.6 / 2.8 s. All saved and playable, with sea and grey neighbours in the viewer. Captures in `.claude/review/052-integration/`.
+- Seen, not changed: the step 2/3 preview draws land only (no grey neighbours); at 390 px the import header title truncates to "Impo..."; Europa del Sur provinces borders swamp the smallest provinces at phone overview zoom.
+- Untested: Firefox, real phone, real Discord sign-in.
+- Next: review of `feat/052-region-maps-ui` (no PR).
