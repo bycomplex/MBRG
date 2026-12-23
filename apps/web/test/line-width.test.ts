@@ -9,7 +9,7 @@ import { shadeTransition } from '../src/core/transition-shade';
 import { createMapScene } from '../src/render/map-scene';
 import { DEV_MAP, DEV_PRESENTATION } from './helpers/dev-map';
 
-// The faction line gets thinner where the typical starting faction is small on screen, and stays 4 px elsewhere.
+// The faction line gets thinner where the typical starting faction is small on screen, and is 1.5 px elsewhere.
 
 const COLORS: Rgb[] = [
   [0, 0, 0],
@@ -36,12 +36,12 @@ function lineColumns(grid: IndexGrid): number[] {
 }
 
 describe('line width cap', () => {
-  it('stays between 1 px and today faction width, and is today width without a size', () => {
+  it('stays between 1 px and the faction width, and is the faction width without a size', () => {
     expect(LINE_CAP.max).toBe(BORDER_WIDTHS.faction);
-    expect(lineCap(undefined, 0.01)).toBe(4);
+    expect(lineCap(undefined, 0.01)).toBe(1.5);
     expect(lineCap(1, 0.01)).toBe(1);
-    expect(lineCap(16, 1)).toBe(2);
-    expect(lineCap(1000, 1)).toBe(4);
+    expect(lineCap(10, 1)).toBe(1.25);
+    expect(lineCap(1000, 1)).toBe(1.5);
   });
 
   it('is continuous and never falls while zooming in', () => {
@@ -52,7 +52,7 @@ describe('line width cap', () => {
       expect(cap - last).toBeLessThan(0.05);
       last = cap;
     }
-    expect(last).toBe(4);
+    expect(last).toBe(1.5);
   });
 
   it('typical side is area weighted: many tiny islands do not thin a map of large factions', () => {
@@ -60,9 +60,8 @@ describe('line width cap', () => {
     expect(typicalSide([0, 0])).toBeUndefined();
   });
 
-  it('draws 4 px on large factions and 1 px on tiny ones, in the plain and the step drawing', () => {
-    expect(lineColumns(halves())).toStrictEqual([18, 19, 20, 21]);
-    expect(lineColumns(halves(100))).toStrictEqual([18, 19, 20, 21]);
+  it('draws 1.5 px on large factions and 1 px on tiny ones, in the plain and the step drawing', () => {
+    expect(lineColumns(halves())).toStrictEqual([19, 20]);
     expect(lineColumns(halves(16))).toStrictEqual([19, 20]);
     expect(lineColumns(halves(4))).toHaveLength(1);
 

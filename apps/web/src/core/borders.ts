@@ -26,7 +26,7 @@ export const BORDER_PRIORITY: readonly BorderClass[] = ['faction', 'outer', 'coa
  * Line widths in screen pixels, widest first; a class is tested at its own width only. Both are capped by `lineCap`.
  * Single source for `shade` and for the GLSL port (amendment 2026-10-15).
  */
-export const WIDTH_LEVELS = [4, 2, 1] as const;
+export const WIDTH_LEVELS = [1.5, 1] as const;
 
 /**
  * Tie-break, in screen pixels. A 1-pixel line on an edge that falls exactly on a pixel boundary has

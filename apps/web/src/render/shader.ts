@@ -38,7 +38,7 @@ const PICK_REACH_CONDITION = PICK_CLASSES.map((name) => `pc == C_${classConstant
 /** Spec 042: how wide, in screen pixels, the white outline of the annexed land of a round capture is (drawn inside the land). */
 export const MARK_REACH = 3.0;
 
-/** The width levels of the reference, widest first, as GLSL float literals: `4.0, 2.0, 1.0`. */
+/** The width levels of the reference, widest first, as GLSL float literals: `1.5, 1.0`. */
 const WIDTH_LIST = WIDTH_LEVELS.map((w) => w.toFixed(1)).join(', ');
 
 export const FRAGMENT_SHADER = `precision highp float;

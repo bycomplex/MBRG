@@ -65,8 +65,8 @@ const PAIRS: Record<BorderClass, [number, number]> = {
   shore: [4, 0],
 };
 const SCALES = [0.5, 1, 3, 4, 5, 7, 8, 10, 16, 32];
-/** Amendment 2026-10-15: faction and territory lines are 4 px, outer 2 px, the rest 1 px. */
-const WIDTHS: Record<BorderClass, number> = { faction: 4, territory: 4, coast: 1, 'sea-zone': 1, outer: 2, shore: 1 };
+/** User 2026-12-23: faction, territory and outer lines are 1.5 px, the rest 1 px. A line on a pixel boundary covers round(w x dpr) device pixels. */
+const WIDTHS: Record<BorderClass, number> = { faction: 1.5, territory: 1.5, coast: 1, 'sea-zone': 1, outer: 1.5, shore: 1 };
 
 /** Two halves of a 64 x 64 grid split at 32 (vertical edge) or at row 32 (horizontal edge). */
 function halves(a: number, b: number, vertical: boolean): IndexGrid {
@@ -111,7 +111,7 @@ describe('FR-138 border class of the edge between two values', () => {
     const same: Rgb[] = [FACTION_COLORS[0]!, FACTION_COLORS[1]!, FACTION_COLORS[1]!, FACTION_COLORS[3]!];
     const grid = halves(1, 2, true);
     const img = render(grid, OWNERS, { x: 32, y: 32, scale: 16 }, 1, VP, same);
-    expect(runOf(img, BORDER_COLORS.faction, 4, true).length).toBe(4);
+    expect(runOf(img, BORDER_COLORS.faction, 4, true).length).toBe(2);
     // Different colours for one faction's two territories: still a territory line, no faction line.
     const img2 = render(halves(1, 3, true), OWNERS, { x: 32, y: 32, scale: 16 }, 1, VP, same);
     expect(runOf(img2, BORDER_COLORS.faction, 4, true).length).toBe(0);
@@ -203,15 +203,15 @@ describe('FR-136 fill colours', () => {
 });
 
 describe('FR-139 border widths in screen pixels', () => {
-  it('FR-139 the width settings are 4 for faction and territory, 2 for outer and 1 for coast, sea-zone and shore', () => {
+  it('FR-139 the width settings are 1.5 for faction, territory and outer and 1 for coast, sea-zone and shore', () => {
     expect(BORDER_WIDTHS).toStrictEqual(WIDTHS);
-    expect(BORDER_WIDTHS.faction).toBe(4);
+    expect(BORDER_WIDTHS.faction).toBe(1.5);
     expect(BORDER_WIDTHS.territory).toBe(BORDER_WIDTHS.faction);
     expect(THEME.width).toBe(BORDER_WIDTHS);
   });
 
-  it('FR-139 the width levels are 4, 2, 1 from the widest, and every theme width is one of them', () => {
-    expect(WIDTH_LEVELS).toStrictEqual([4, 2, 1]);
+  it('FR-139 the width levels are 1.5 and 1 from the widest, and every theme width is one of them', () => {
+    expect(WIDTH_LEVELS).toStrictEqual([1.5, 1]);
     for (const [cls, w] of Object.entries(THEME.width)) {
       expect(WIDTH_LEVELS as readonly number[], cls).toContain(w);
     }
@@ -231,7 +231,7 @@ describe('FR-139 border widths in screen pixels', () => {
             for (const line of [0, 2, 5]) {
               const run = runOf(img, BORDER_COLORS[cls as Exclude<BorderClass, 'territory'>], line, vertical);
               const label = `${cls} ${vertical ? 'vertical' : 'horizontal'} scale ${scale} dpr ${dpr} line ${line}`;
-              expect(run.length, label).toBe(WIDTHS[cls] * dpr);
+              expect(run.length, label).toBe(Math.round(WIDTHS[cls] * dpr));
               expect(run[run.length - 1]! - run[0]! + 1, `${label} contiguous`).toBe(run.length);
               // A 1 css px line on an edge exactly on a pixel boundary sits half a pixel to one side.
               const centre = (run[0]! + run[run.length - 1]! + 1) / 2;
@@ -278,23 +278,23 @@ describe('FR-139 border widths in screen pixels', () => {
     for (const scale of [1, 4, 16, 32]) {
       const img = render(grid, OWNERS, { x: 32, y: 32, scale }, 1, { width: 20, height: 16 });
       for (let line = 0; line < img.height; line++) {
-        expect(runOf(img, BORDER_COLORS.faction, line, true).length, `scale ${scale} row ${line}`).toBe(4);
+        expect(runOf(img, BORDER_COLORS.faction, line, true).length, `scale ${scale} row ${line}`).toBe(2);
       }
     }
   });
 
-  it('FR-139 the territory line is 4 screen pixels wide at the maximum scale', () => {
+  it('FR-139 the territory line is 1.5 screen pixels wide at the maximum scale', () => {
     const grid = halves(1, 3, true);
     const fill = FACTION_COLORS[1]!;
     const line = [0, 1, 2].map((i) => Math.floor(fill[i]! * THEME.territoryLine.darken)) as Rgb;
     const expected = blend(fill, line, THEME.territoryLine.maxOpacity);
     for (const dpr of [1, 2]) {
       const img = render(grid, OWNERS, { x: 32, y: 32, scale: 32 }, dpr);
-      expect(runOf(img, expected, 4, true).length).toBe(4 * dpr);
+      expect(runOf(img, expected, 4, true).length).toBe(Math.round(1.5 * dpr));
     }
   });
 
-  it('FR-139 faction and territory bands are 4 screen pixels, centred on the edge and continuous, at scales 1 to 32 and DPR 1 and 2', () => {
+  it('FR-139 faction and territory bands are 1.5 screen pixels, centred on the edge and continuous, at scales 1 to 32 and DPR 1 and 2', () => {
     const fill = FACTION_COLORS[1]!;
     const lineColor = [0, 1, 2].map((i) => Math.floor(fill[i]! * THEME.territoryLine.darken)) as Rgb;
     for (const [cls, b] of [['faction', 2], ['territory', 3]] as const) {
@@ -311,8 +311,8 @@ describe('FR-139 border widths in screen pixels', () => {
             for (const line of [0, 3, 6]) {
               const run = runOf(img, colour, line, vertical);
               const label = `${cls} ${vertical ? 'vertical' : 'horizontal'} scale ${scale} dpr ${dpr} line ${line}`;
-              expect(run.length, label).toBeGreaterThanOrEqual(4 * dpr - 0.5);
-              expect(run.length, label).toBeLessThanOrEqual(4 * dpr + 0.5);
+              expect(run.length, label).toBeGreaterThanOrEqual(1.5 * dpr - 0.5);
+              expect(run.length, label).toBeLessThanOrEqual(1.5 * dpr + 0.5);
               expect(run[run.length - 1]! - run[0]! + 1, `${label} contiguous`).toBe(run.length);
               expect(Math.abs((run[0]! + run[run.length - 1]! + 1) / 2 - edge), `${label} centred`).toBeLessThanOrEqual(0.5);
             }
@@ -331,8 +331,8 @@ describe('FR-139 border widths in screen pixels', () => {
     const territory = blend(fill, lineColor, territoryOpacity(16, THEME.territoryLine));
     const faction = runOf(img, BORDER_COLORS.faction, 2, true);
     const horizontal = runOf(img, territory, 2, false);
-    expect(faction.length).toBe(4);
-    expect(horizontal.length).toBe(4);
+    expect(faction.length).toBe(2);
+    expect(horizontal.length).toBe(2);
   });
 
   it('FR-139 the same border has the same width in every displayed round (owner table change)', () => {
@@ -361,7 +361,7 @@ describe('FR-138 territory lines and absorption', () => {
       const alpha = territoryOpacity(scale, THEME.territoryLine);
       const img = render(grid, OWNERS, { x: 32, y: 32, scale });
       const expected = blend(fill, lineColor, alpha);
-      expect(runOf(img, expected, 3, true).length, `scale ${scale}`).toBe(4);
+      expect(runOf(img, expected, 3, true).length, `scale ${scale}`).toBe(2);
       // Everything else on the row is the plain fill.
       let other = 0;
       for (let x = 0; x < img.width; x++) if (!eq(img.at(x, 3), fill) && !eq(img.at(x, 3), expected)) other++;
@@ -379,13 +379,13 @@ describe('FR-138 territory lines and absorption', () => {
   it('FR-138 absorption turns the faction border into a territory line in the same render', () => {
     const scale = 16;
     const before = render(grid2(), OWNERS, { x: 32, y: 32, scale });
-    expect(runOf(before, BORDER_COLORS.faction, 3, true).length).toBe(4);
+    expect(runOf(before, BORDER_COLORS.faction, 3, true).length).toBe(2);
     // Same grid and same camera: only the owner table changes, entry 2 now belongs to faction 1.
     const absorbed = ownersOf({ 1: 1, 2: 1, 3: 1, 6: 3 }, 6);
     const after = render(grid2(), absorbed, { x: 32, y: 32, scale });
     expect(runOf(after, BORDER_COLORS.faction, 3, true).length).toBe(0);
     const expected = blend(FACTION_COLORS[1]!, lineColor, territoryOpacity(scale, THEME.territoryLine));
-    expect(runOf(after, expected, 3, true).length).toBe(4);
+    expect(runOf(after, expected, 3, true).length).toBe(2);
     // Fills on both sides now have the absorber colour.
     expect(eq(after.at(18, 3), FACTION_COLORS[1]!)).toBe(true);
   });
@@ -408,7 +408,7 @@ describe('FR-138 territory lines and absorption', () => {
         };
         const before = painted(OWNERS);
         const after = painted(absorbed);
-        expect(before.length, `scale ${scale} dpr ${dpr}`).toBe(4 * dpr * VP.height * dpr);
+        expect(before.length, `scale ${scale} dpr ${dpr}`).toBe(Math.round(1.5 * dpr) * VP.height * dpr);
         expect(after, `scale ${scale} dpr ${dpr}`).toStrictEqual(before);
       }
     }
@@ -424,11 +424,11 @@ describe('FR-138 territory lines and absorption', () => {
     const t = gridOf(64, 64, (x, y) => (x < 32 ? (y < 32 ? 1 : 3) : 2), KINDS);
     const img = render(t, OWNERS, { x: 32, y: 32, scale: 16 }, 1, { width: 20, height: 20 });
     const territory = blend(FACTION_COLORS[1]!, lineColor, territoryOpacity(16, THEME.territoryLine));
-    // Faction band: columns 8 to 11 on every row, including the rows of the territory band.
-    for (let y = 0; y < 20; y++) for (let x = 8; x < 12; x++) expect(eq(img.at(x, y), BORDER_COLORS.faction), `${x},${y}`).toBe(true);
-    // Territory band: rows 8 to 11, left of the faction band only.
-    for (let x = 0; x < 8; x++) {
-      for (let y = 0; y < 20; y++) expect(eq(img.at(x, y), territory), `${x},${y}`).toBe(y >= 8 && y < 12);
+    // Faction band: columns 9 and 10 on every row, including the rows of the territory band.
+    for (let y = 0; y < 20; y++) for (let x = 9; x < 11; x++) expect(eq(img.at(x, y), BORDER_COLORS.faction), `${x},${y}`).toBe(true);
+    // Territory band: rows 9 and 10, left of the faction band only.
+    for (let x = 0; x < 9; x++) {
+      for (let y = 0; y < 20; y++) expect(eq(img.at(x, y), territory), `${x},${y}`).toBe(y >= 9 && y < 11);
     }
   });
 
@@ -438,11 +438,11 @@ describe('FR-138 territory lines and absorption', () => {
     const img = render(g, OWNERS, { x: 32, y: 32, scale: 16 }, 1, { width: 20, height: 20 });
     // Sea pixels (right of the vertical edge, below the horizontal one) are plain sea.
     for (let y = 10; y < 20; y++) for (let x = 10; x < 20; x++) expect(eq(img.at(x, y), SEA), `${x},${y}`).toBe(true);
-    // The land side of the coast: one pixel of the coast colour, not four.
+    // The land side of the coast: one pixel of the coast colour.
     expect(runOf(img, BORDER_COLORS.coast, 15, true)).toStrictEqual([9]);
     expect(runOf(img, BORDER_COLORS.coast, 15, true).length).toBe(1);
-    // Above the junction the faction line is still four pixels wide.
-    expect(runOf(img, BORDER_COLORS.faction, 3, true).length).toBe(4);
+    // Above the junction the faction line keeps its width.
+    expect(runOf(img, BORDER_COLORS.faction, 3, true).length).toBe(2);
     // The coast line along the horizontal edge (land of entry 2) is one pixel tall.
     expect(runOf(img, BORDER_COLORS.coast, 15, false)).toStrictEqual([9]);
   });
@@ -453,8 +453,8 @@ describe('FR-138 territory lines and absorption', () => {
     const img = render(g, OWNERS, { x: 32, y: 32, scale: 16 }, 1, { width: 20, height: 20 });
     const territory = blend(FACTION_COLORS[1]!, lineColor, territoryOpacity(16, THEME.territoryLine));
     for (const y of [3, 8, 9, 10, 11, 15]) expect(eq(img.at(9, y), BORDER_COLORS.coast), `coast at 9,${y}`).toBe(true);
-    // Away from the coast the territory band is still four rows tall.
-    expect(runOf(img, territory, 4, false)).toStrictEqual([8, 9, 10, 11]);
+    // Away from the coast the territory band keeps its two rows.
+    expect(runOf(img, territory, 4, false)).toStrictEqual([9, 10]);
   });
 
   it('FR-139 a 2 map unit wide territory at scale 0.5 is fully covered by its two lines', () => {
@@ -528,7 +528,7 @@ describe('FR-138 quadripoint and image edge', () => {
     }
   });
 
-  it('FR-138 a land territory touching the image edge gets an outer line 2 pixels wide, centred on the edge', () => {
+  it('FR-138 a land territory touching the image edge gets an outer line 1.5 pixels wide, centred on the edge', () => {
     const grid = gridOf(64, 8, () => 1, KINDS);
     const img = render(grid, OWNERS, { x: 0, y: 4, scale: 1 });
     const run = runOf(img, BORDER_COLORS.outer, 4, true);
@@ -583,11 +583,11 @@ describe('FR-140 classes do not depend on the camera', () => {
       const s = shade(grid, OWNERS, FACTION_COLORS, THEME, { x: 32, y: 32, scale }, vp, 9.75, 4);
       expect(s.border, `scale ${scale}`).toBe('faction');
       expect(s.fill).toBe('land');
-      // 4 px line: 1.75 screen pixels from the edge is inside it, 2.25 is outside, whatever the scale.
-      expect(shade(grid, OWNERS, FACTION_COLORS, THEME, { x: 32, y: 32, scale }, vp, 8.25, 4).border, `scale ${scale} inside`).toBe('faction');
-      expect(shade(grid, OWNERS, FACTION_COLORS, THEME, { x: 32, y: 32, scale }, vp, 7.75, 4).border, `scale ${scale} outside`).toBeNull();
-      expect(shade(grid, OWNERS, FACTION_COLORS, THEME, { x: 32, y: 32, scale }, vp, 11.75, 4).border, `scale ${scale} inside right`).toBe('faction');
-      expect(shade(grid, OWNERS, FACTION_COLORS, THEME, { x: 32, y: 32, scale }, vp, 12.25, 4).border, `scale ${scale} outside right`).toBeNull();
+      // 1.5 px line: 0.65 screen pixel from the edge is inside it, 0.85 is outside, whatever the scale.
+      expect(shade(grid, OWNERS, FACTION_COLORS, THEME, { x: 32, y: 32, scale }, vp, 9.35, 4).border, `scale ${scale} inside`).toBe('faction');
+      expect(shade(grid, OWNERS, FACTION_COLORS, THEME, { x: 32, y: 32, scale }, vp, 9.15, 4).border, `scale ${scale} outside`).toBeNull();
+      expect(shade(grid, OWNERS, FACTION_COLORS, THEME, { x: 32, y: 32, scale }, vp, 10.65, 4).border, `scale ${scale} inside right`).toBe('faction');
+      expect(shade(grid, OWNERS, FACTION_COLORS, THEME, { x: 32, y: 32, scale }, vp, 10.85, 4).border, `scale ${scale} outside right`).toBeNull();
     }
   });
 

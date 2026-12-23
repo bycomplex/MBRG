@@ -46,7 +46,7 @@ export const REVIEW_SET: readonly ReviewScene[] = [
   { label: 'fit-round-1', seed: 1, round: 1, look: 'Alemania absorbed by Francia, no line between them' },
   { label: 'fit-round-2', seed: 1, round: 2, look: 'second absorption' },
   { label: 'fit-round-4', seed: 1, round: 4, look: 'one faction left, only coast and sea-zone lines' },
-  { label: 'faction-border-round-0', seed: 1, round: 0, camera: at(REVIEW_POINTS.factionBorder, 8), look: '4 px faction line, step shape' },
+  { label: 'faction-border-round-0', seed: 1, round: 0, camera: at(REVIEW_POINTS.factionBorder, 8), look: '1.5 px faction line, step shape' },
   { label: 'faction-border-round-1', seed: 1, round: 1, camera: at(REVIEW_POINTS.factionBorder, 8), look: 'the same line after one absorption' },
   { label: 'former-border-round-0', seed: 1, round: 0, camera: at(REVIEW_POINTS.formerBorder, 8), look: 'Alemania - Francia faction border' },
   { label: 'former-border-round-1', seed: 1, round: 1, camera: at(REVIEW_POINTS.formerBorder, 8), look: 'the same edge, now a faint territory line' },

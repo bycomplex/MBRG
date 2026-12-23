@@ -20,8 +20,8 @@ export function territoryLineColor(owner: Rgb, darken: number): Rgb {
   return [Math.floor(owner[0] * darken), Math.floor(owner[1] * darken), Math.floor(owner[2] * darken)];
 }
 
-/** Line width cap in CSS pixels: never thinner than `min`, never wider than `max` (today's faction line). */
-export const LINE_CAP = { min: 1, max: 4, perSide: 1 / 8 } as const;
+/** Line width cap in CSS pixels: never thinner than `min`, never wider than `max`, on every map and screen. */
+export const LINE_CAP = { min: 1, max: 1.5, perSide: 1 / 8 } as const;
 
 /**
  * Widest line drawn at a scale: an eighth of the side, on screen, of the typical starting faction (`factionSide`,
