@@ -1,8 +1,8 @@
 // What a map image is (spec 038 FR-717 to FR-724, NFR-191). Pure: the address of the capture page, the size of each image kind and the
 // bounded cache. Nothing here names a member, a server of Discord or a community key: a capture is told apart by (match, round, kind) only.
 
-/** The round image zoomed on the annexation, or the whole map (FR-716). */
-export type CaptureFrame = 'round' | 'full';
+/** The round image zoomed on the annexation, the whole map, or the finished match (FR-716). */
+export type CaptureFrame = 'round' | 'full' | 'final';
 
 export interface CaptureJob {
   readonly matchId: string;
@@ -37,9 +37,9 @@ export interface Size {
   readonly height: number;
 }
 
-/** The pixel size of a capture: the round image is fixed; the full map keeps the map's aspect with its longer side at most 4096 (never enlarged). */
+/** The pixel size of a capture: the round and final images are fixed; the full map keeps the map's aspect with its longer side at most 4096 (never enlarged). */
 export function captureSize(frame: CaptureFrame, map: Size | undefined): Size | undefined {
-  if (frame === 'round') return ROUND_SIZE;
+  if (frame === 'round' || frame === 'final') return ROUND_SIZE;
   if (map === undefined || !(map.width > 0) || !(map.height > 0)) return undefined;
   const longer = Math.max(map.width, map.height);
   const k = Math.min(1, FULL_LONGER_SIDE / longer);

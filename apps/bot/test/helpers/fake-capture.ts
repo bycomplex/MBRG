@@ -1,5 +1,5 @@
 // A browser, a clock and a service of captures without Chrome (spec 038 tests). Nothing runs by itself: timers fire when the test says.
-import type { CaptureJob } from '../../src/core/capture';
+import type { CaptureFrame, CaptureJob } from '../../src/core/capture';
 import type { BrowserDriver, BrowserSession, CaptureService, Missed, Shot } from '../../src/io/capture';
 
 export interface FakeTimers {
@@ -100,22 +100,36 @@ export interface FakeService extends CaptureService {
   /** Spec 045: the reason a request that gives nothing reports. */
   reason: Missed;
   hold: boolean;
+  /** When set with `hold`, only requests of this frame wait. */
+  holdFrame: CaptureFrame | undefined;
+  /** While set, requests of this frame give no image (other frames keep `mode`). */
+  failFrame: CaptureFrame | undefined;
   release(): void;
-  /** Releases only the held requests of one round (two late images finishing out of order). */
+  /** Releases only the held round images of one round (two late images finishing out of order). */
   releaseRound(round: number): void;
+  /** Releases only the held requests of one frame (the final image). */
+  releaseFrame(frame: CaptureFrame): void;
 }
 
 export function fakeService(): FakeService {
-  const waiting: { round: number; go: () => void }[] = [];
+  const waiting: { round: number; frame: CaptureFrame; go: () => void }[] = [];
   const service: FakeService = {
     requests: [],
     revealed: [],
     mode: 'image',
     reason: 'failed',
     hold: false,
+    holdFrame: undefined,
+    failFrame: undefined,
     release: () => waiting.splice(0).forEach((held) => held.go()),
     releaseRound(round) {
-      for (const held of waiting.filter((w) => w.round === round)) {
+      for (const held of waiting.filter((w) => w.round === round && w.frame === 'round')) {
+        waiting.splice(waiting.indexOf(held), 1);
+        held.go();
+      }
+    },
+    releaseFrame(frame) {
+      for (const held of waiting.filter((w) => w.frame === frame)) {
         waiting.splice(waiting.indexOf(held), 1);
         held.go();
       }
@@ -123,8 +137,10 @@ export function fakeService(): FakeService {
     reveal: (matchId, round) => void service.revealed.push({ matchId, round }),
     async request(job, missed) {
       service.requests.push(job);
-      if (service.hold) await new Promise<void>((resolve) => waiting.push({ round: job.round, go: resolve }));
-      if (service.mode === 'image') return new Uint8Array([137, 80, 78, 71, job.round]);
+      if (service.hold && (service.holdFrame === undefined || service.holdFrame === job.frame)) {
+        await new Promise<void>((resolve) => waiting.push({ round: job.round, frame: job.frame, go: resolve }));
+      }
+      if (service.mode === 'image' && service.failFrame !== job.frame) return new Uint8Array([137, 80, 78, 71, job.round]);
       missed?.(service.reason);
       return undefined;
     },

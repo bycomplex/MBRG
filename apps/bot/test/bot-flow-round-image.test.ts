@@ -81,21 +81,22 @@ describe('FR-753 the announcement carries its image', () => {
     expect(imageEdits(bot)).toHaveLength(0);
   });
 
-  it('FR-717 only round-applied events ask for an image, each for its own round, after the round was revealed to the service', async () => {
+  it('FR-717 round-applied events ask for their round image after revealing the round, and match-finished asks for the final image', async () => {
     const { fake, bot, capture } = await world();
     revealRound1(fake);
     applyRound1(fake);
     revealRound2Forced(fake);
     finishRound2(fake);
     await waitFor(() => texts(bot).includes(TEXTS.finished));
-    expect(capture.requests.map((r) => [r.round, r.frame])).toStrictEqual([[1, 'round'], [2, 'round']]);
-    // FR-719: every request was announced as revealed before it was made, and never above the revealed round.
+    await waitFor(() => imageEdits(bot).length === 1);
+    expect(capture.requests.map((r) => [r.round, r.frame])).toStrictEqual([[1, 'round'], [2, 'round'], [2, 'final']]);
+    // FR-719: every round request was announced as revealed before it was made, and never above the revealed round.
     expect(capture.revealed.map((r) => r.round)).toStrictEqual([1, 2]);
     expect(imagePosts(bot).map((p) => [p.message.text, p.message.image?.name])).toStrictEqual([
       [TEXTS.applied1, 'round-1.png'],
       [TEXTS.applied2, 'round-2.png'],
     ]);
-    expect(imageEdits(bot)).toHaveLength(0);
+    expect(imageEdits(bot).map((e) => [e.messageId, e.message.image?.name])).toStrictEqual([[idOf(bot, TEXTS.finished), 'final-2.png']]);
   });
 });
 
@@ -261,6 +262,10 @@ describe('spec 045 a late round image is added to its announcement', () => {
       [idOf(bot, TEXTS.applied1), 'round-1.png'],
     ]);
     expect(imagePosts(bot)).toHaveLength(0);
+    capture.releaseFrame('final');
+    await waitFor(() => imageEdits(bot).length === 3);
+    expect(imageEdits(bot)[2]!.messageId).toBe(idOf(bot, TEXTS.finished));
+    expect(imageEdits(bot)[2]!.message.image?.name).toBe('final-2.png');
   });
 
   it('FR-788 the image is still added when the channel stopped following meanwhile', async () => {
