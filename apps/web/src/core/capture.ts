@@ -7,8 +7,8 @@ import type { Box } from './tour-camera';
 import { STRINGS } from './strings';
 import { TOUR_PARAMS } from './tour-params';
 
-/** What a capture shows: the whole map, or the annexation of the round (FR-716). */
-export type CaptureFrame = 'full' | 'round';
+/** What a capture shows: the whole map, the annexation of the round, or the finished match (FR-716). */
+export type CaptureFrame = 'full' | 'round' | 'final';
 
 export interface CaptureRequest {
   readonly matchId: string;
@@ -27,7 +27,7 @@ function single(params: URLSearchParams, name: string): string | undefined {
   return all.length === 1 ? all[0] : undefined;
 }
 
-/** Reads `?capture=1&match=<id>&round=<k>&frame=full|round`. Anything else is not a request: the page then signals an error (FR-715). */
+/** Reads `?capture=1&match=<id>&round=<k>&frame=full|round|final`. Anything else is not a request: the page then signals an error (FR-715). */
 export function readCaptureAddress(search: string): CaptureAddress {
   const params = new URLSearchParams(search);
   const matchId = single(params, 'match');
@@ -35,7 +35,7 @@ export function readCaptureAddress(search: string): CaptureAddress {
   const frame = single(params, 'frame');
   if (single(params, 'capture') !== '1' || matchId === undefined || !MATCH_ID.test(matchId)) return { ok: false };
   if (round === undefined || !DIGITS.test(round)) return { ok: false };
-  if (frame !== 'full' && frame !== 'round') return { ok: false };
+  if (frame !== 'full' && frame !== 'round' && frame !== 'final') return { ok: false };
   return { ok: true, request: { matchId, round: Number(round), frame } };
 }
 
@@ -184,6 +184,11 @@ export function captionOf(absorber: string, annexed: string): { readonly absorbe
   return { absorber, verb: STRINGS.captureAnnexVerb, annexed };
 }
 
+/** The caption of the finished match: the winner and the verb that says it wins the match (the verb lives in the strings module). */
+export function winnerCaptionOf(winner: string): { readonly winner: string; readonly verb: string } {
+  return { winner, verb: STRINGS.captureWinnerVerb };
+}
+
 /**
  * The camera of a capture for a drawing area (CSS pixels, no inset). The full map is the viewer's default view. The round frame is the
  * annexation `box` widened by 15 % of its larger side on each side, at least `minWidth` of the map width wide (20 % unless given),
@@ -191,7 +196,7 @@ export function captionOf(absorber: string, annexed: string): { readonly absorbe
  */
 export function captureCamera(frame: CaptureFrame, box: Box | undefined, image: ImageSize, area: Viewport, minWidth: number = CAPTURE_MIN_WIDTH): Camera {
   const full = initialCamera(image, area);
-  if (frame === 'full' || box === undefined) return full;
+  if (frame !== 'round' || box === undefined) return full;
   const w = box.x1 - box.x0;
   const h = box.y1 - box.y0;
   const margin = CAPTURE_MARGIN * Math.max(w, h);
@@ -208,4 +213,9 @@ export function captureCamera(frame: CaptureFrame, box: Box | undefined, image: 
 export function captureMarks(round: number, absorber: number | undefined): { readonly lit: readonly number[]; readonly dim: number } | undefined {
   if (round < 1 || absorber === undefined) return undefined;
   return { lit: [absorber], dim: TOUR_PARAMS.dimMax };
+}
+
+/** Only a round capture dims the map around the absorber; the full map and the final image keep every color normal. */
+export function captureMarksOf(frame: CaptureFrame, round: number, absorber: number | undefined): { readonly lit: readonly number[]; readonly dim: number } | undefined {
+  return frame === 'round' ? captureMarks(round, absorber) : undefined;
 }

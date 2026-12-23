@@ -3,7 +3,7 @@
 // draws the state after round k and then tells the page's state to the capturing browser: `data-capture` on the document element is
 // "ready" once the frame is complete (map, labels, marks) or "error" when the match or the round cannot be shown.
 import type { MapData, PresentationData, Rgb } from '@mbrg/shared';
-import { captionOf, captureCamera, captureMarks, roundFrame } from '../core/capture';
+import { captionOf, captureCamera, captureMarksOf, roundFrame, winnerCaptionOf } from '../core/capture';
 import type { CaptureRequest } from '../core/capture';
 import type { FlagBounds } from '../core/flags';
 import { checkCapabilities, checkCounts } from '../core/capabilities';
@@ -18,7 +18,7 @@ import type { PieceIndex } from '../core/regions';
 import type { Box } from '../core/tour-camera';
 import { THEME } from '../core/theme';
 import { probeCapabilities } from '../render/renderer';
-import { buildCaption } from './capture-caption';
+import { buildCaption, buildWinnerCaption } from './capture-caption';
 import { loadCapture, readCaptureAtlas } from './capture-load';
 import { prepareFlagAtlas } from './flag-image';
 import { pageServerOrigin } from './live-config';
@@ -72,8 +72,10 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   const atlasUrl = preparedAtlas?.url;
   const atlasBounds = preparedAtlas?.bounds;
   const owners = ownersOf(data.state.owners);
+  const winner = request.frame === 'final' ? data.match.winner : undefined;
+  if (request.frame === 'final' && winner === undefined) return false;
   const absorber = data.record === undefined ? undefined : factionIndexOf(map).get(data.record.absorber);
-  const marks = captureMarks(request.round, absorber);
+  const marks = captureMarksOf(request.frame, request.round, absorber);
   const area = { width: canvas.clientWidth, height: canvas.clientHeight };
   // Spec 042: a round capture outlines the land annexed in the round (the record's `transferred`) and names who annexed whom.
   const round = request.frame === 'round' && data.record !== undefined ? data.record : undefined;
@@ -121,6 +123,10 @@ async function draw(request: CaptureRequest): Promise<boolean> {
     const nameOf = (id: number): string => presentation.factions.find((f) => f.id === id)?.name ?? '';
     addCaption(captionOf(nameOf(round.absorber), nameOf(round.eliminated)), round, colors.value, atlasUrl, atlasBounds, presentation);
   }
+  if (request.frame === 'final' && winner !== undefined) {
+    const winnerName = presentation.factions.find((f) => f.id === winner)?.name ?? '';
+    addWinnerCaption(winnerCaptionOf(winnerName), winner, colors.value, atlasUrl, atlasBounds, presentation);
+  }
   await painted();
   return true;
 }
@@ -141,6 +147,25 @@ function addCaption(
     annexedId: round.eliminated,
     absorberRgb: colors.get(round.absorber) ?? [255, 255, 255],
     annexedRgb: colors.get(round.eliminated) ?? [255, 255, 255],
+    flags: descriptor === undefined ? undefined : { presentation, descriptor, atlasUrl, bounds: atlasBounds },
+  });
+  document.body.appendChild(bar);
+}
+
+/** The caption bar of the finished match: the winner's flag or swatch, their name and that they win the match. */
+function addWinnerCaption(
+  parts: ReturnType<typeof winnerCaptionOf>,
+  winnerId: number,
+  colors: ReadonlyMap<number, Rgb>,
+  atlasUrl: string | undefined,
+  atlasBounds: readonly FlagBounds[] | undefined,
+  presentation: PresentationData,
+): void {
+  const descriptor = presentation.flags;
+  const bar = buildWinnerCaption({
+    parts,
+    winnerId,
+    winnerRgb: colors.get(winnerId) ?? [255, 255, 255],
     flags: descriptor === undefined ? undefined : { presentation, descriptor, atlasUrl, bounds: atlasBounds },
   });
   document.body.appendChild(bar);

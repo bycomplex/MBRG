@@ -44,6 +44,14 @@ describe('spec 038 capture service (FR-717 to FR-726)', () => {
     expect(mapReads).toStrictEqual(['world']);
   });
 
+  it('FR-723 the final image is shot at 1600 x 900 from the final address without reading the map size', async () => {
+    const { service, driver, mapReads } = setup();
+    const image = await service.request(job(2, 'final'));
+    expect(image?.length).toBe(100);
+    expect(driver.shots).toStrictEqual([{ url: `https://viewer.example/?capture=1&match=${MATCH}&round=2&frame=final`, width: 1600, height: 900, timeoutMs: 20_000 }]);
+    expect(mapReads).toStrictEqual([]);
+  });
+
   it('FR-723 a full map whose size cannot be read is a failure, logged', async () => {
     const driver = fakeDriver();
     const logs: string[] = [];

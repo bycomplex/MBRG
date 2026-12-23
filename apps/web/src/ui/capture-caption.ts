@@ -42,6 +42,19 @@ export interface CaptionInput {
   readonly flags: CaptionFlags | undefined;
 }
 
+export interface WinnerCaptionParts {
+  readonly winner: string;
+  readonly verb: string;
+}
+
+export interface WinnerCaptionInput {
+  readonly parts: WinnerCaptionParts;
+  readonly winnerId: number;
+  readonly winnerRgb: Rgb;
+  /** Undefined on a flagless map: the caption shows a colour swatch. */
+  readonly flags: CaptionFlags | undefined;
+}
+
 function nameSpan(text: string): HTMLElement {
   const node = document.createElement('span');
   node.textContent = text;
@@ -129,5 +142,22 @@ export function buildCaption(input: CaptionInput): HTMLElement {
   const absorberIcon = sideIcon(presentation, descriptor, atlasUrl, bounds, input.absorberId, input.absorberRgb);
   const annexedIcon = sideIcon(presentation, descriptor, atlasUrl, bounds, input.annexedId, input.annexedRgb);
   bar.append(absorberIcon, nameSpan(parts.absorber), verbSpan(parts.verb), annexedIcon, nameSpan(parts.annexed));
+  return bar;
+}
+
+/** Builds the caption bar of the finished match: the winner's flag or colour swatch, their name and that they win the match. */
+export function buildWinnerCaption(input: WinnerCaptionInput): HTMLElement {
+  const bar = document.createElement('div');
+  bar.style.cssText = BAR_CSS;
+  const parts = input.parts;
+  if (input.flags === undefined) {
+    const swatch = document.createElement('span');
+    swatch.style.cssText = `flex:none;width:26px;height:26px;border-radius:5px;border:3px solid #fff;background:${rgbCss(input.winnerRgb) ?? 'rgb(255,255,255)'};`;
+    bar.append(swatch, nameSpan(parts.winner), verbSpan(parts.verb));
+    return bar;
+  }
+  const { presentation, descriptor, atlasUrl, bounds } = input.flags;
+  const icon = sideIcon(presentation, descriptor, atlasUrl, bounds, input.winnerId, input.winnerRgb);
+  bar.append(icon, nameSpan(parts.winner), verbSpan(parts.verb));
   return bar;
 }

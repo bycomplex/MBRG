@@ -33,7 +33,7 @@ export interface Poster {
 /** Runs `tick` every `ms` until the returned function is called. */
 export type Every = (ms: number, tick: () => void) => () => void;
 
-const roundImage = (round: number, data: Uint8Array): ImageFile => ({ name: `round-${round}.png`, data });
+const captureImage = (kind: 'round' | 'final', round: number, data: Uint8Array): ImageFile => ({ name: `${kind}-${round}.png`, data });
 
 const everyMs: Every = (ms, tick) => {
   const timer = setInterval(tick, ms);
@@ -165,7 +165,14 @@ export function createFollower(options: FollowerOptions): Follower {
    * by then; without one, or when Discord refuses the edit, the announcement stays as text. One line says how it ended (FR-791).
    */
   async function addLateImage(
-    late: { readonly shot: Promise<Uint8Array | undefined>; readonly round: number; readonly mapId: string; readonly elapsed: () => number; readonly missed: () => Missed },
+    late: {
+      readonly shot: Promise<Uint8Array | undefined>;
+      readonly kind: 'round' | 'final';
+      readonly round: number;
+      readonly mapId: string;
+      readonly elapsed: () => number;
+      readonly missed: () => Missed;
+    },
     channelId: string,
     messageId: string | undefined,
     message: OutMessage,
@@ -176,7 +183,7 @@ export function createFollower(options: FollowerOptions): Follower {
     else if (messageId === undefined) reason = 'edit-failed';
     else {
       try {
-        await poster.edit(channelId, messageId, { ...message, image: roundImage(late.round, png) });
+        await poster.edit(channelId, messageId, { ...message, image: captureImage(late.kind, late.round, png) });
       } catch {
         reason = 'edit-failed';
       }
@@ -250,6 +257,15 @@ export function createFollower(options: FollowerOptions): Follower {
         cancelLimit = after(IMAGE_WAIT_MS, () => resolve('late'));
       });
     }
+    // The finished match asks for its final image at once: it never holds the winner message, the board or the close of the channel.
+    let finalShot: Promise<Uint8Array | undefined> | undefined;
+    let finalMissed: Missed = 'failed';
+    const finalRound = entry.appliedRounds;
+    if (event.type === 'match-finished' && options.capture !== undefined) {
+      finalShot = options.capture.request({ matchId: entry.matchId, mapId: entry.mapId, round: finalRound, frame: 'final' }, (reason) => {
+        finalMissed = reason;
+      });
+    }
     let messages: OutMessage[];
     try {
       const extras = await extrasFor(channelId, entry.matchId, needOf(event, entry));
@@ -269,7 +285,7 @@ export function createFollower(options: FollowerOptions): Follower {
       cancelLimit?.();
       if (first === 'late') late = shot;
       else if (first === undefined) without = missed;
-      else image = roundImage(round, first);
+      else image = captureImage('round', round, first);
     }
     let firstId: string | undefined;
     for (const [i, message] of messages.entries()) {
@@ -292,7 +308,8 @@ export function createFollower(options: FollowerOptions): Follower {
         firstId = id;
         // Only now is the announcement out: a post that threw makes the event come again, and nothing is edited for it (FR-790).
         if (without !== undefined) log(imageMissingLine(round, entry.mapId, without, elapsed()));
-        if (late !== undefined) void addLateImage({ shot: late, round, mapId: entry.mapId, elapsed, missed: () => missed }, channelId, id, base);
+        if (late !== undefined) void addLateImage({ shot: late, kind: 'round', round, mapId: entry.mapId, elapsed, missed: () => missed }, channelId, id, base);
+        if (finalShot !== undefined) void addLateImage({ shot: finalShot, kind: 'final', round: finalRound, mapId: entry.mapId, elapsed, missed: () => finalMissed }, channelId, id, base);
       }
       registerSent(boards, channelId, id, message);
     }

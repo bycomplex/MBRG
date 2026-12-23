@@ -78,6 +78,13 @@ describe('FR-927 FR-915 one verified atlas request only for a flagged round capt
     expect(calls).toStrictEqual([]);
   });
 
+  it('FR-927 the final capture of a flagged map reads the atlas once for the winner caption', async () => {
+    const { net, calls } = fakeNet(BYTES);
+    const got = await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 4, frame: 'final' }, { mapId: 'world' }, FLAGGED);
+    expect(got).toStrictEqual({ descriptor: DESC, bytes: BYTES });
+    expect(calls).toStrictEqual(['world:flags.png']);
+  });
+
   it('NFR-264 a full-map capture makes zero flag requests', async () => {
     const { net, calls } = fakeNet(BYTES);
     expect(await readCaptureAtlas(net, { matchId: 'm'.repeat(16), round: 2, frame: 'full' }, { mapId: 'world' }, FLAGGED)).toBeUndefined();
