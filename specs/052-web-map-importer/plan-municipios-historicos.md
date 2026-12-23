@@ -73,8 +73,17 @@ Show dynamic credit in library screen before "Crear mapa" (current `lib-credit-l
 
 Offline (`tools/build-map/src/library/`): `geo-boundaries.ts`, `historical.ts`, `credits.ts` (license allowlist); tables `data/library/municipalities.json`, `data/library/historical.json`; CLI `cli/library-municipalities.ts`, `cli/library-historical.ts` (or subcommands). Outputs: `apps/web/public/library/municipalities/{index.json,<ISO2>.json,<ISO2>-<part>.json}`, `.../historical/{index.json,<year>-<zone>.json}`, `PROVENANCE.md` sections, separate budgets. Web: pure readers `core/municipalities-library.ts`, `core/historical-library.ts` (return `LibraryMap`, reuse `libraryRequest`), UI tabs in `ui/import-library.ts`, strings in `core/strings.ts`; fix `colors.ts` first. Tests: `tools/build-map/test/library-{municipalities,historical}.test.ts`, `apps/web/test/map-library-{municipalities,historical}.test.ts`, UI credit/tab tests, license scan.
 
-## 7. Risks and decisions for the user
+## 7. Risks and decisions
 
-Decisions: (1) include only municipality-equivalent levels or also FR/IT/DE/AR/US sub-state levels and PT freguesias; verify Portugal ADM2 source; (2) split ES by province (52) or autonomous community (17), BR by state (27), and split US/MX by state for readability; (3) accept attribution licenses (CC BY 4.0/3.0/IGO, Etalab, DL-DE-BY) with credits despite spec 052 D6 keeping CC BY flags out until 053; (4) approve the 12 Cliopatria combinations, English names vs reviewed Spanish table, modern years, 26-32% gaps in 700 Mediterráneo / 1300 Sudeste Asiático; (5) credits only at creation + PROVENANCE or persistent in match; (6) new budgets (11 files ~16.2 MiB vs current 12 MiB); (7) Azgaar guide only vs preconfigured path.
+Decisions (user, 2026-12-23):
+
+1. Include countries whose data has no municipalities, under the real name of the level ("EE. UU. por condados", "Francia por distritos").
+2. Spain by autonomous community, with the option to go down to one province. Brazil by state. Mexico whole and by state.
+3. Historical: the nine combinations before 2000; the three modern ones (year 2000) are dropped because Regions covers them. Names in Spanish.
+4. Attribution licences (CC BY, Etalab, DL-DE-BY) are accepted for map data, with visible credit. Flags stay PD/CC0 only.
+5. Credit during a match: one small line at the bottom right of the map, above the panel (above the tabs on phones). Pressing it shows data source, licence and changes made. In Discord, once in the message that opens the match; not on round images.
+6. Azgaar: a short guide with the steps, no special path.
+
+Open: how the credit travels with an uploaded map (a format or `MatchState` change needs the user's yes), separate size budgets, and the Portugal ADM2 source (not published until it is confirmed).
 
 Risks: license metadata errors (Portugal) and CC BY change/attribution duty; colour crash >1,220 zones; slow conversion >3k zones and tiny/duplicate zones; Cliopatria sparsity and vanishing tiny polities. Unmeasured: real Chrome/Web Worker, historical conversions, remaining whole-country conversions.
