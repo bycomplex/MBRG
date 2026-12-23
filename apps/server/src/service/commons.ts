@@ -142,15 +142,19 @@ interface Batch {
   readonly broken: Set<string>;
 }
 
-/** The continuation keys the client follows. */
-const CONTINUE_KEYS = ['continue', 'clcontinue', 'tlcontinue'];
+/** The continuation keys the client follows. `iistart` walks the older versions of a file, which are not wanted. */
+const CONTINUE_KEYS = ['continue', 'clcontinue', 'tlcontinue', 'iistart'];
 
 /** The parameters of the next request, or null when every list is whole; a failure when that cannot be told. */
 function continuation(body: Record<string, unknown>): Record<string, string> | null | CommonsFailure {
   const next = body.continue;
   if (next === undefined) return body.batchcomplete === true ? null : 'partial';
   if (!isObject(next) || Object.entries(next).some(([key, value]) => !CONTINUE_KEYS.includes(key) || typeof value !== 'string')) return 'partial';
-  return next as Record<string, string>;
+  const params = next as Record<string, string>;
+  if (params.clcontinue !== undefined || params.tlcontinue !== undefined) return params;
+  // Only older file versions are left (a file uploaded more than once): `continue` names the parts already whole.
+  const whole = (params.continue ?? '').split('|');
+  return params.iistart !== undefined && whole.includes('categories') && whole.includes('templates') ? null : 'partial';
 }
 
 /** Adds one reply to the batch. `first` is the reply of the first request, the only one whose file facts are of the current version. */

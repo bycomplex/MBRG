@@ -1,0 +1,1059 @@
+{
+ "titles": [
+  "File:Flag_of_Ohio.svg",
+  "File:Flag of the Basque Country.svg",
+  "File:Flag of Province of Almería.svg",
+  "File:Flag of Nowhere Zzz.svg"
+ ],
+ "replies": [
+  {
+   "continue": {
+    "tlcontinue": "361734|10|Derivative_versions",
+    "continue": "||info|imageinfo|categories"
+   },
+   "query": {
+    "normalized": [
+     {
+      "fromencoded": false,
+      "from": "File:Flag_of_Ohio.svg",
+      "to": "File:Flag of Ohio.svg"
+     }
+    ],
+    "pages": [
+     {
+      "ns": 6,
+      "title": "File:Flag of Nowhere Zzz.svg",
+      "missing": true,
+      "contentmodel": "wikitext",
+      "pagelanguage": "en",
+      "pagelanguagehtmlcode": "en",
+      "pagelanguagedir": "ltr",
+      "imagerepository": ""
+     },
+     {
+      "pageid": 355153,
+      "ns": 6,
+      "title": "File:Flag of Ohio.svg",
+      "contentmodel": "wikitext",
+      "pagelanguage": "en",
+      "pagelanguagehtmlcode": "en",
+      "pagelanguagedir": "ltr",
+      "touched": "2026-12-03T20:02:19Z",
+      "lastrevid": 1301254282,
+      "length": 1387,
+      "imagerepository": "local",
+      "imageinfo": [
+       {
+        "sha1": "88f883d5d78caf0243f527b7ef984fab11a29bd8",
+        "extmetadata": {
+         "LicenseShortName": {
+          "value": "Public domain",
+          "source": "commons-desc-page",
+          "hidden": ""
+         }
+        }
+       }
+      ],
+      "categories": [
+       {
+        "ns": 14,
+        "title": "Category:CC-PD-Mark"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Files with derivative versions"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Flags with red disks (tricolor)"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Flags with stars, left (chevron)"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Inscribed flags, O"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Ohio state flag"
+       },
+       {
+        "ns": 14,
+        "title": "Category:PD-old-100-expired"
+       },
+       {
+        "ns": 14,
+        "title": "Category:PD images from US patents"
+       },
+       {
+        "ns": 14,
+        "title": "Category:SVG flags of Ohio"
+       },
+       {
+        "ns": 14,
+        "title": "Category:SVG pennants of the United States"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Valid SVG created with Text Editor:Emblems"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Vectorizations"
+       },
+       {
+        "ns": 14,
+        "title": "Category:With insignia"
+       }
+      ],
+      "templates": [
+       {
+        "ns": 10,
+        "title": "Template:And"
+       },
+       {
+        "ns": 10,
+        "title": "Template:AutVec"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Autotranslate"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Based"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Bg"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Category namespace only"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Cc-pd-mark-footer"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Chr"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Clear"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Conj"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Conj-and"
+       },
+       {
+        "ns": 10,
+        "title": "Template:CountryAdjective"
+       },
+       {
+        "ns": 10,
+        "title": "Template:CountryAdjective/en"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Created with"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Created with/en"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Created with/layout"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Created with HandSVG"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Created with Text Editor"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Created with Text Editor/en"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Creator"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Creator template without image"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Derivative versions"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Derivative versions/i18n/en"
+       },
+       {
+        "ns": 10,
+        "title": "Template:En"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Es"
+       },
+       {
+        "ns": 10,
+        "title": "Template:F"
+       },
+       {
+        "ns": 10,
+        "title": "Template:F/layout"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Fr"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Haw"
+       },
+       {
+        "ns": 10,
+        "title": "Template:I18n/COA"
+       },
+       {
+        "ns": 10,
+        "title": "Template:I18n/original"
+       },
+       {
+        "ns": 10,
+        "title": "Template:I18n/vector"
+       },
+       {
+        "ns": 10,
+        "title": "Template:IfNum"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Iffile"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Igen"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Igen/cwt"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Igen/par"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Igen/sub"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Igen/top"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Image generation"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Infobox template tag"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Information"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Information field"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Insignia"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Insignia/en"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Insignia/layout"
+       },
+       {
+        "ns": 10,
+        "title": "Template:La"
+       },
+       {
+        "ns": 10,
+        "title": "Template:LangSwitch"
+       },
+       {
+        "ns": 10,
+        "title": "Template:License template tag"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Namespace only"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Nationality"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Nl"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Non-copyright restriction"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Nv"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Own based"
+       },
+       {
+        "ns": 10,
+        "title": "Template:PD-Layout"
+       },
+       {
+        "ns": 10,
+        "title": "Template:PD-US-expired-text"
+       },
+       {
+        "ns": 10,
+        "title": "Template:PD-US-patent-no notice"
+       },
+       {
+        "ns": 10,
+        "title": "Template:PD-old-X-expired"
+       },
+       {
+        "ns": 10,
+        "title": "Template:PD-old-auto-expired"
+       },
+       {
+        "ns": 10,
+        "title": "Template:PD-old-text"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Pdc"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Restriction-Layout"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Ru"
+       },
+       {
+        "ns": 10,
+        "title": "Template:SDC-PD-old"
+       },
+       {
+        "ns": 10,
+        "title": "Template:SDC statement exist"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Sr"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Str ≤ len"
+       },
+       {
+        "ns": 10,
+        "title": "Template:T/main"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Tl"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Trim"
+       },
+       {
+        "ns": 10,
+        "title": "Template:U"
+       },
+       {
+        "ns": 10,
+        "title": "Template:ValidSVG"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Valid SVG"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Valid SVG/en"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Vi"
+       },
+       {
+        "ns": 10,
+        "title": "Template:W"
+       },
+       {
+        "ns": 10,
+        "title": "Template:We"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Wf"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Wn"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Works of authors who died more than 100 years ago"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Wr"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Years since"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Authority control"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Authority control/conf"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Autotranslate"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Calendar"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Char"
+       },
+       {
+        "ns": 828,
+        "title": "Module:City"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Color2dec"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Complex date"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Core"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Creator"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Creator/styles.css"
+       },
+       {
+        "ns": 828,
+        "title": "Module:DateI18n"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Description"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Error"
+       },
+       {
+        "ns": 828,
+        "title": "Module:I18n/complex date"
+       },
+       {
+        "ns": 828,
+        "title": "Module:I18n/creator"
+       },
+       {
+        "ns": 828,
+        "title": "Module:I18n/name"
+       },
+       {
+        "ns": 828,
+        "title": "Module:ISOdate"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Igenmod"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Information"
+       },
+       {
+        "ns": 828,
+        "title": "Module:IsNum"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Iteration"
+       },
+       {
+        "ns": 828,
+        "title": "Module:LangSwitch"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Linguistic"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Logoform"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Message box"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Name"
+       },
+       {
+        "ns": 828,
+        "title": "Module:NationAndOccupation"
+       },
+       {
+        "ns": 828,
+        "title": "Module:NationAndOccupation/CountryAdjective2iso"
+       },
+       {
+        "ns": 828,
+        "title": "Module:NationAndOccupation/nationalityLUT"
+       },
+       {
+        "ns": 828,
+        "title": "Module:SDC tracking"
+       },
+       {
+        "ns": 828,
+        "title": "Module:TNT"
+       },
+       {
+        "ns": 828,
+        "title": "Module:TNT/config"
+       },
+       {
+        "ns": 828,
+        "title": "Module:TagQS"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Wikidata date"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Wikidata label"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Yesno"
+       }
+      ]
+     },
+     {
+      "pageid": 437465,
+      "ns": 6,
+      "title": "File:Flag of the Basque Country.svg",
+      "contentmodel": "wikitext",
+      "pagelanguage": "en",
+      "pagelanguagehtmlcode": "en",
+      "pagelanguagedir": "ltr",
+      "touched": "2026-11-14T19:51:31Z",
+      "lastrevid": 1301256134,
+      "length": 2735,
+      "imagerepository": "local",
+      "imageinfo": [
+       {
+        "sha1": "b804455c928619811f4c790172425ddafad3f798",
+        "extmetadata": {
+         "LicenseShortName": {
+          "value": "CC BY-SA 2.5",
+          "source": "commons-desc-page",
+          "hidden": ""
+         }
+        }
+       }
+      ],
+      "categories": [
+       {
+        "ns": 14,
+        "title": "Category:CC-BY-SA-2.5"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Files with derivative versions"
+       },
+       {
+        "ns": 14,
+        "title": "Category:SVG Ikurrina"
+       },
+       {
+        "ns": 14,
+        "title": "Category:SVG flags of Spain - aspect ratio of 25:14"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Self-published work"
+       },
+       {
+        "ns": 14,
+        "title": "Category:With insignia"
+       }
+      ]
+     },
+     {
+      "pageid": 203161584,
+      "ns": 6,
+      "title": "File:Flag of Province of Almería.svg",
+      "contentmodel": "wikitext",
+      "pagelanguage": "en",
+      "pagelanguagehtmlcode": "en",
+      "pagelanguagedir": "ltr",
+      "touched": "2026-11-12T21:43:27Z",
+      "lastrevid": 1300469100,
+      "length": 1058,
+      "imagerepository": "local",
+      "imageinfo": [
+       {
+        "sha1": "404f2d3baafc5477c5a47b445f442c33d8776794",
+        "extmetadata": {
+         "LicenseShortName": {
+          "value": "CC0",
+          "source": "commons-desc-page",
+          "hidden": ""
+         }
+        }
+       }
+      ],
+      "categories": [
+       {
+        "ns": 14,
+        "title": "Category:CC-Zero"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Creative Commons CC0 1.0 Universal Public Domain Dedication missing SDC copyright license"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Flags of the province of Almería"
+       },
+       {
+        "ns": 14,
+        "title": "Category:SVG flags of provinces of Spain"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Self-published work"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Self-published work missing SDC copyright license"
+       }
+      ]
+     }
+    ]
+   },
+   "limits": {
+    "categories": 500,
+    "templates": 500
+   }
+  },
+  {
+   "continue": {
+    "tlcontinue": "442194|10|Valid_SVG",
+    "continue": "||info|imageinfo|categories"
+   },
+   "limits": {
+    "categories": 500,
+    "templates": 500
+   },
+   "query": {
+    "normalized": [
+     {
+      "fromencoded": false,
+      "from": "File:Flag_of_Ohio.svg",
+      "to": "File:Flag of Ohio.svg"
+     }
+    ],
+    "pages": [
+     {
+      "ns": 6,
+      "title": "File:Flag of Nowhere Zzz.svg",
+      "missing": true
+     },
+     {
+      "pageid": 355153,
+      "ns": 6,
+      "title": "File:Flag of Ohio.svg"
+     },
+     {
+      "pageid": 437465,
+      "ns": 6,
+      "title": "File:Flag of the Basque Country.svg",
+      "templates": [
+       {
+        "ns": 10,
+        "title": "Template:An"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Ar"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Ast"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Br"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Ca"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Category namespace only"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Cc-by-sa-2.5"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Cc-by-sa-layout"
+       },
+       {
+        "ns": 10,
+        "title": "Template:De"
+       },
+       {
+        "ns": 10,
+        "title": "Template:DerivativeVersions"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Derivative versions"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Derivative versions/i18n/en"
+       },
+       {
+        "ns": 10,
+        "title": "Template:El"
+       },
+       {
+        "ns": 10,
+        "title": "Template:En"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Eo"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Es"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Eu"
+       },
+       {
+        "ns": 10,
+        "title": "Template:F"
+       },
+       {
+        "ns": 10,
+        "title": "Template:F/layout"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Gl"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Iffile"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Infobox template tag"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Information"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Insignia"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Insignia/en"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Insignia/layout"
+       },
+       {
+        "ns": 10,
+        "title": "Template:It"
+       },
+       {
+        "ns": 10,
+        "title": "Template:License template tag"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Mt"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Namespace only"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Nb"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Nl"
+       },
+       {
+        "ns": 10,
+        "title": "Template:No"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Non-copyright restriction"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Original text"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Original text/i18n/en"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Own"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Pt"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Restriction-Layout"
+       },
+       {
+        "ns": 10,
+        "title": "Template:SDC statement has value"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Self"
+       },
+       {
+        "ns": 10,
+        "title": "Template:W"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Autotranslate"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Core"
+       },
+       {
+        "ns": 828,
+        "title": "Module:DateI18n"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Description"
+       },
+       {
+        "ns": 828,
+        "title": "Module:ISOdate"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Information"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Iteration"
+       },
+       {
+        "ns": 828,
+        "title": "Module:SDC tracking"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Self"
+       }
+      ]
+     },
+     {
+      "pageid": 203161584,
+      "ns": 6,
+      "title": "File:Flag of Province of Almería.svg"
+     }
+    ]
+   }
+  },
+  {
+   "batchcomplete": true,
+   "limits": {
+    "categories": 500,
+    "templates": 500
+   },
+   "query": {
+    "normalized": [
+     {
+      "fromencoded": false,
+      "from": "File:Flag_of_Ohio.svg",
+      "to": "File:Flag of Ohio.svg"
+     }
+    ],
+    "pages": [
+     {
+      "ns": 6,
+      "title": "File:Flag of Nowhere Zzz.svg",
+      "missing": true
+     },
+     {
+      "pageid": 355153,
+      "ns": 6,
+      "title": "File:Flag of Ohio.svg"
+     },
+     {
+      "pageid": 437465,
+      "ns": 6,
+      "title": "File:Flag of the Basque Country.svg"
+     },
+     {
+      "pageid": 203161584,
+      "ns": 6,
+      "title": "File:Flag of Province of Almería.svg",
+      "templates": [
+       {
+        "ns": 10,
+        "title": "Template:CC-Layout"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Cc-zero"
+       },
+       {
+        "ns": 10,
+        "title": "Template:En"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Es"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Infobox template tag"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Information"
+       },
+       {
+        "ns": 10,
+        "title": "Template:License template tag"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Own"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Self"
+       },
+       {
+        "ns": 10,
+        "title": "Template:W"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Core"
+       },
+       {
+        "ns": 828,
+        "title": "Module:DateI18n"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Description"
+       },
+       {
+        "ns": 828,
+        "title": "Module:ISOdate"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Information"
+       },
+       {
+        "ns": 828,
+        "title": "Module:SDC tracking"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Self"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

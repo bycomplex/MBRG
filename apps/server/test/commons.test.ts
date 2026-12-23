@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COMMONS_BATCH, COMMONS_MAX_FILES, COMMONS_MAX_REPLY_BYTES, COMMONS_MAX_TITLES_LENGTH, COMMONS_PER_MINUTE, commonsBatches, createCommonsClient, createCommonsVerifier } from '../src/service/commons';
 import type { CommonsCheck, CommonsClient, CommonsClientOptions, CommonsResult } from '../src/service/commons';
@@ -28,6 +29,12 @@ const many = (commons: FakeCommons, n: number): CommonsCheck[] =>
     commons.files.set(`File:F${slot}.svg`, GOOD);
     return check({ slot, title: `File:F${slot}.svg` });
   });
+interface Recorded {
+  readonly titles: string[];
+  readonly replies: unknown[];
+}
+/** Real answers of Commons (December 2026), cut to a few pages. */
+const recorded = (name: string): Recorded => JSON.parse(readFileSync(new URL(`./fixtures/commons/${name}.json`, import.meta.url), 'utf8')) as Recorded;
 /** Answers the requests with these replies, in order. */
 const script = (commons: FakeCommons, replies: readonly unknown[]): void => {
   let next = 0;
@@ -80,6 +87,7 @@ describe('spec 052 T4.3 no whole answer is no answer', () => {
     ['no page', (c) => (c.answer = async () => jsonResponse({ batchcomplete: true, query: { pages: [] } })), 'malformed'],
     ['a list cut short whose continuation does not move', (c) => (c.answer = async () => jsonResponse(pageReply(TITLE, GOOD, { continue: { clcontinue: 'x' } }))), 'partial'],
     ['a continuation of an unknown kind', (c) => (c.answer = async () => jsonResponse(pageReply(TITLE, GOOD, { continue: { llcontinue: 'x' } }))), 'partial'],
+    ['only older versions left with the lists not said whole', (c) => (c.answer = async () => jsonResponse(pageReply(TITLE, GOOD, { batchcomplete: false, continue: { iistart: '2001', continue: '||info|categories' } }))), 'partial'],
     ['a page that was not asked for', (c) => (c.answer = async () => jsonResponse(reply([pageOf(TITLE, GOOD), pageOf('File:Other.svg', GOOD)]))), 'malformed'],
     ['the same page twice', (c) => (c.answer = async () => jsonResponse(reply([pageOf(TITLE, GOOD), pageOf(TITLE, GOOD)]))), 'malformed'],
     ['a rename of a title that was not asked', (c) => (c.answer = async () => jsonResponse({ batchcomplete: true, query: { normalized: [{ fromencoded: false, from: 'File:Y.svg', to: TITLE }], pages: [pageOf(TITLE, GOOD)] } })), 'malformed'],
@@ -150,6 +158,33 @@ describe('spec 052 T4.3 several files in one request', () => {
     const { commons, verifier } = rig();
     script(commons, [pageReply(TITLE, GOOD, { batchcomplete: false, continue: { tlcontinue: '1|10|X', continue: '||info' } }), '{"batch']);
     expect(await verifier.verify('ana', [check()])).toStrictEqual(unverified);
+  });
+
+  it('FR-982 the real answer for a file uploaded more than once is whole, and the current version is the one compared', async () => {
+    const { commons, client, verifier } = rig();
+    const { titles, replies } = recorded('history');
+    script(commons, replies);
+    const found = await one(client, titles[0]!);
+    // The first reply has no `batchcomplete`: only older versions are left, so nothing more is asked.
+    expect(commons.calls).toHaveLength(1);
+    expect(found).toMatchObject({ ok: true, value: { sha1: 'abf7a9fa001f7ac0b01fe33be2fa069bb47f7899', licence: 'Public domain' } });
+    script(commons, replies);
+    expect(await verifier.verify('ana', [check({ title: titles[0]!, sha1: 'abf7a9fa001f7ac0b01fe33be2fa069bb47f7899' })])).toStrictEqual({ ok: true });
+  });
+
+  it('FR-933 the real continued answer of four files: PD and CC0 pass, CC BY-SA and a missing page do not', async () => {
+    const { commons, client } = rig();
+    const { titles, replies } = recorded('batch');
+    script(commons, replies);
+    const found = await client.files(titles);
+    expect(commons.calls).toHaveLength(3);
+    const checks = titles.map((title, slot) => {
+      const file = found.get(title)!;
+      return check({ slot, title, sha1: file.ok ? file.value.sha1 : SHA1 });
+    });
+    script(commons, replies);
+    const verdict = await createCommonsVerifier({ client, clock: fakeClock(1) }).verify('ana', checks);
+    expect(verdict).toStrictEqual(refused('forbidden-flag-licence', 'unverified-flag-licence', 'flag-1-cc-by-sa', 'flag-3-unverified'));
   });
 
   it('NFR-280 titles go in batches the API and a URL can carry', () => {
