@@ -42,6 +42,7 @@ const ADDED_BY_052_M4 = [
   'flagCellBytes',
   'checkFlagProvenance',
   'flagErrorItems',
+  'isCatalogueFlag',
 ];
 
 describe('no regression', () => {

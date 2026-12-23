@@ -33,6 +33,7 @@ const NEW_SOURCES = [
   'png',
   'package-check',
   'flag-provenance',
+  'flag-catalogue-digests',
 ];
 
 afterEach(() => {

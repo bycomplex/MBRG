@@ -12,7 +12,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - Schema, bindings, licence markers, 052 gate (`PD`, `CC0`, own work). The marker list moves from `flags-1815/build-catalogue.mjs` into tests as the reference.
   - Done when: the `PD-old` + `CC BY-SA` file is refused and each forbidden marker has a case.
   - Run: `shared/{flag-atlas,presentation-flags}`, **[hand]** `shared/{package-purity,package-language}`. Regression: predefined flagged maps validate with no manifest.
-- [ ] **T4.2 Catalogue data.** `medium-general`. FR-979.1
+- [x] **T4.2 Catalogue data.** `medium-general`. FR-979.1
   - Generator: digests for the server, and a lazy JS chunk with the cells for the viewer (the build may not emit `.png` or `.json`).
   - Done when: a test regenerates both from the committed PNGs and finds no difference.
   - Run: **[hand]** `map/{flag-catalogue,flags-1815-catalogue}`, `web/build-output`. Regression: catalogue folders byte-identical.

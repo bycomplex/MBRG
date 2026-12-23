@@ -59,3 +59,4 @@ export {
   checkFlagProvenance,
   flagErrorItems,
 } from './flag-provenance';
+export { isCatalogueFlag } from './flag-catalogue-digests';

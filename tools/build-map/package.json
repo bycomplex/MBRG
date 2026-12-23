@@ -11,6 +11,7 @@
     "extract": "tsx src/cli/extract.ts",
     "import-map": "tsx src/cli/import.ts",
     "library-map": "tsx src/cli/library.ts",
+    "flag-catalogue": "tsx src/cli/flag-catalogue.ts",
     "scale:prototype": "tsx src/cli/scale-prototype.ts",
     "scale:import": "tsx src/cli/scale-import.ts"
   },

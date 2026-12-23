@@ -297,3 +297,8 @@
 - Stricter than the text where it was silent: a licence deed under `creativecommons.org/licenses/` next to `PD`/`CC0` is refused; a `*.wikimedia.org` address declared as `external-url` is `invalid-provenance` (it would skip the Commons check). `sourceUrl` is optional for `catalogue` (the own-work catalogue flag has no source page).
 - Protected pins re-pinned (`flag-provenance.ts`, `index.ts`). Tests: `shared/*`, `sim/{purity,no-regression,language}`, `server/{protected-files,lobby-secrecy,client-name-compat,client-only-compat,config-unchanged,config-secrecy}` green (601); typecheck of shared.
 - Next: T4.2.
+
+## 2026-12-23 - M4 T4.2 catalogue data
+- `npm run flag-catalogue -w @mbrg/build-map` (generator `tools/build-map/src/catalogue/generate.ts`) writes `packages/shared/src/flag-catalogue-digests.ts` (208 cells by licence, `isCatalogueFlag`) and `apps/web/src/core/flag-catalogue-data.ts` (each committed PNG in base64, ~160 KB); `apps/web/src/core/flag-catalogue.ts` loads it lazily. Nothing in the viewer imports it yet (T4.5/T4.6).
+- Protected pins re-pinned. Tests: `map/{flag-catalogue,flag-catalogue-data,flags-1815-catalogue}`, `web/{flag-catalogue,build-output,purity,anti-spoiler,live-scans,strings-language}`, shared/sim/server pin tests green; `npm run typecheck` green. Catalogue folders pinned byte-identical.
+- Next: T4.3.
