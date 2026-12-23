@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { productionRoutes } from '../../src/http/server';
+import type { CommonsVerifier } from '../../src/service/commons';
 import { createBoundMaps } from '../../src/service/maps';
 import { VIEWER, browser, startWithAccounts } from './account-flow';
 import { CLIENT_CREDENTIAL } from './server-harness';
@@ -24,7 +25,7 @@ export const TIMING = { i: 120, l1: 30, l2: 10 };
 export const ORIGIN = { origin: VIEWER, 'content-type': 'application/json' };
 const LIMITS = { commands: 100_000, reads: 100_000, submissions: 100_000, anonymous: 100_000, createSource: 100_000, createAll: 100_000, joinSource: 100_000, joinMatch: 100_000, account: 100_000 };
 
-export async function privateHarness(options: ServerHarnessOptions = {}, switchOn = true, rules: typeof RULES = RULES, cacheSize?: number) {
+export async function privateHarness(options: ServerHarnessOptions = {}, switchOn = true, rules: typeof RULES = RULES, cacheSize?: number, commons?: CommonsVerifier) {
   const dir = await mkdtemp(join(tmpdir(), 'mbrg-own-'));
   dirs.push(dir);
   const volume = volumeIn(dir);
@@ -35,7 +36,7 @@ export async function privateHarness(options: ServerHarnessOptions = {}, switchO
       { namespace: 'discord', credential: DISCORD_CREDENTIAL },
       { namespace: 'web', credential: CLIENT_CREDENTIAL },
     ],
-    ...(switchOn ? { userMaps: { directory: join(dir, 'user-maps'), validator: inProcessValidator(), caps: { uploadsPerDay: 1000, uploadsPerMinute: 1000 } } } : {}),
+    ...(switchOn ? { userMaps: { directory: join(dir, 'user-maps'), validator: inProcessValidator(), caps: { uploadsPerDay: 1000, uploadsPerMinute: 1000 }, ...(commons === undefined ? {} : { commons }) } } : {}),
     service: { boundMaps: createBoundMaps(volume.versionDir, cacheSize), publicCreation: rules },
     ...options,
   });

@@ -125,6 +125,8 @@ export interface BoundMaps {
   load(version: { readonly id: string; readonly mapId: string }, storedDigest: string): unknown;
   /** One of the three files of a version as stored (FR-977), or null when it cannot be read. */
   file(version: { readonly id: string; readonly mapId: string }, name: MapFileName): MapFile | null;
+  /** The flag atlas of a version, verified (spec 050 FR-907), as `MapCatalog.flagAtlas` answers for a listed map. */
+  flagAtlas(version: { readonly id: string; readonly mapId: string }, name: FlagFileName): FlagAtlas | 'absent' | 'unreadable';
 }
 
 export function createBoundMaps(folderOf: (mapId: string, versionId: string) => string, capacity: number = BOUND_MAP_CACHE): BoundMaps {
@@ -132,6 +134,9 @@ export function createBoundMaps(folderOf: (mapId: string, versionId: string) => 
   return {
     file(version, name) {
       return createMapCatalog({ [version.mapId]: folderOf(version.mapId, version.id) }).file!(version.mapId, name) ?? null;
+    },
+    flagAtlas(version, name) {
+      return createMapCatalog({ [version.mapId]: folderOf(version.mapId, version.id) }).flagAtlas!(version.mapId, name) ?? 'unreadable';
     },
     load(version, storedDigest) {
       const cached = verified.get(version.id);

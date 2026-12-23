@@ -543,10 +543,12 @@ export interface MatchService {
    */
   matchMap(matchId: string): ReadOutcome<MatchMap>;
   /**
-   * One file of that version: as `matchMap`, and `unknown-path` for any other name than the three (a flag atlas too: a
-   * version holds none yet), `unavailable` when it cannot be read.
+   * One file of that version: as `matchMap`, and `unknown-path` for any other name than the three, `unavailable` when it
+   * cannot be read.
    */
   matchMapFile(matchId: string, name: string): ReadOutcome<MapFile>;
+  /** The flag atlas of that version: as `matchMap`, and `unknown-path` when it declares no atlas of this name. */
+  matchFlagAtlas(matchId: string, name: string): ReadOutcome<FlagAtlas>;
   /** Registers a subscriber of every event stored after this call (FR-290); returns the function that removes it. */
   subscribe(listener: MatchListener): () => void;
   /** Deletes the memo entries past the 24 h retention, host tokens in plain form included (FR-238); returns how many. */
@@ -2093,6 +2095,17 @@ export function createMatchService(options: ServiceOptions): MatchService {
         if (!found.ok) return found;
         const file = boundMaps?.file(found.reply, name) ?? null;
         return file === null ? { ok: false, error: errorReply('unavailable') } : { ok: true, reply: file };
+      });
+    },
+
+    matchFlagAtlas(matchId: string, name: string): ReadOutcome<FlagAtlas> {
+      if (!isFlagFileName(name)) return { ok: false, error: errorReply('unknown-path') };
+      return read(() => {
+        const found = boundVersionOf(matchId);
+        if (!found.ok) return found;
+        const atlas = boundMaps?.flagAtlas(found.reply, name) ?? 'unreadable';
+        if (atlas === 'absent') return { ok: false, error: errorReply('unknown-path') };
+        return atlas === 'unreadable' ? { ok: false, error: errorReply('unavailable') } : { ok: true, reply: atlas };
       });
     },
 

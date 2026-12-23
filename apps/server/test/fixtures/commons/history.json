@@ -1,0 +1,139 @@
+{
+ "titles": [
+  "File:Flag of Andalusia.svg"
+ ],
+ "replies": [
+  {
+   "continue": {
+    "iistart": "2007-11-03T17:18:09Z",
+    "continue": "||info|categories|templates"
+   },
+   "query": {
+    "pages": [
+     {
+      "pageid": 3014264,
+      "ns": 6,
+      "title": "File:Flag of Andalusia.svg",
+      "contentmodel": "wikitext",
+      "pagelanguage": "en",
+      "pagelanguagehtmlcode": "en",
+      "pagelanguagedir": "ltr",
+      "touched": "2025-12-07T22:59:49Z",
+      "lastrevid": 1127407367,
+      "length": 248,
+      "imagerepository": "local",
+      "imageinfo": [
+       {
+        "sha1": "abf7a9fa001f7ac0b01fe33be2fa069bb47f7899",
+        "extmetadata": {
+         "LicenseShortName": {
+          "value": "Public domain",
+          "source": "commons-desc-page",
+          "hidden": ""
+         }
+        }
+       }
+      ],
+      "categories": [
+       {
+        "ns": 14,
+        "title": "Category:PD-self"
+       },
+       {
+        "ns": 14,
+        "title": "Category:SVG flags of Andalusia"
+       },
+       {
+        "ns": 14,
+        "title": "Category:Self-published work"
+       }
+      ],
+      "templates": [
+       {
+        "ns": 10,
+        "title": "Template:Infobox template tag"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Information"
+       },
+       {
+        "ns": 10,
+        "title": "Template:License template tag"
+       },
+       {
+        "ns": 10,
+        "title": "Template:Own"
+       },
+       {
+        "ns": 10,
+        "title": "Template:PD-Layout"
+       },
+       {
+        "ns": 10,
+        "title": "Template:PD-self"
+       },
+       {
+        "ns": 10,
+        "title": "Template:SDC statement has value"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Core"
+       },
+       {
+        "ns": 828,
+        "title": "Module:DateI18n"
+       },
+       {
+        "ns": 828,
+        "title": "Module:ISOdate"
+       },
+       {
+        "ns": 828,
+        "title": "Module:Information"
+       },
+       {
+        "ns": 828,
+        "title": "Module:SDC tracking"
+       }
+      ]
+     }
+    ]
+   },
+   "limits": {
+    "categories": 500,
+    "templates": 500
+   }
+  },
+  {
+   "batchcomplete": true,
+   "limits": {
+    "categories": 500,
+    "templates": 500
+   },
+   "query": {
+    "pages": [
+     {
+      "pageid": 3014264,
+      "ns": 6,
+      "title": "File:Flag of Andalusia.svg",
+      "imagerepository": "local",
+      "imageinfo": [
+       {
+        "sha1": "2f2ec6e14d92b70caee7b3da39e021b7d3532adc",
+        "extmetadata": {
+         "LicenseShortName": {
+          "value": "Public domain",
+          "source": "commons-desc-page",
+          "hidden": ""
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

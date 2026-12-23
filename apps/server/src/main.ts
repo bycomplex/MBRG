@@ -13,6 +13,7 @@ import { createBoundMaps, createMapCatalog } from './service/maps';
 import { createAccountService } from './service/accounts';
 import { createDiscordOAuth } from './service/discord';
 import { createMatchService } from './service/matches';
+import { createCommonsClient, createCommonsVerifier } from './service/commons';
 import { createPackageValidator } from './service/package-validator';
 import { createUserMapService } from './service/user-maps';
 import { createUserMapVolume } from './service/user-map-files';
@@ -97,7 +98,7 @@ const start = async (): Promise<void> => {
           onEvent: (event) => log({ event: 'validator', what: event.slice('validator-'.length) as 'busy' | 'timeout' | 'out-of-memory' | 'crashed' }),
         })
       : undefined;
-  const userMaps = manages && validator !== undefined ? createUserMapService({ store, clock, settings: caps, volume, validator, log }) : undefined;
+  const userMaps = manages && validator !== undefined ? createUserMapService({ store, clock, settings: caps, volume, validator, commons: createCommonsVerifier({ client: createCommonsClient(), clock }), log }) : undefined;
   const server = createServer({ service, settings, clock, log, streams, accounts, ...(userMaps === undefined ? {} : { userMaps }) });
   // The shutdown closes the service once; the private maps stop with it (the sweep timer, the child that may be running).
   const closing = {

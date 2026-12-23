@@ -3,7 +3,7 @@
 // fixed file names; no text of a request (a file name, a map name) ever reaches a path.
 //   <dir>/staging/<stagingId>          the upload body while it arrives (one file)
 //   <dir>/staging/<stagingId>.out      the folder the validator child creates when the package is good
-//   <dir>/maps/<mapId>/<versionId>/    the three files of a committed version (map.json, ids.png, presentation.json)
+//   <dir>/maps/<mapId>/<versionId>/    the files of a committed version (map.json, ids.png, presentation.json, flags.png if flagged)
 
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { open, readFile, rename, rm } from 'node:fs/promises';

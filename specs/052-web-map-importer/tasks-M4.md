@@ -8,18 +8,18 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
 - Commons: host allowlist, no redirects, 5 s, 1 MiB, 10 per minute, no contact data in the request. If unreachable, the upload is refused as `unverified-flag-licence` and no quota is used.
 
 ## Tasks
-- [ ] **T4.1 🔒 Provenance rules in `shared`.** `medium-core`. FR-980, FR-982, 051 FR-928–933
+- [x] **T4.1 🔒 Provenance rules in `shared`.** `medium-core`. FR-980, FR-982, 051 FR-928–933
   - Schema, bindings, licence markers, 052 gate (`PD`, `CC0`, own work). The marker list moves from `flags-1815/build-catalogue.mjs` into tests as the reference.
   - Done when: the `PD-old` + `CC BY-SA` file is refused and each forbidden marker has a case.
   - Run: `shared/{flag-atlas,presentation-flags}`, **[hand]** `shared/{package-purity,package-language}`. Regression: predefined flagged maps validate with no manifest.
-- [ ] **T4.2 Catalogue data.** `medium-general`. FR-979.1
+- [x] **T4.2 Catalogue data.** `medium-general`. FR-979.1
   - Generator: digests for the server, and a lazy JS chunk with the cells for the viewer (the build may not emit `.png` or `.json`).
   - Done when: a test regenerates both from the committed PNGs and finds no difference.
   - Run: **[hand]** `map/{flag-catalogue,flags-1815-catalogue}`, `web/build-output`. Regression: catalogue folders byte-identical.
-- [ ] **T4.3 🔒 Commons client.** `medium-core`. FR-982, NFR-280
+- [x] **T4.3 🔒 Commons client.** `medium-core`. FR-982, NFR-280
   - Done when: tests with a fake `fetch` cover redirect, other host, oversize, timeout, missing file, wrong SHA-1 and dual template; a scan pins this and `discord.ts` as the only outbound callers.
   - Run: `server/http-accounts`, **[hand]** `server/{server-log-scan,http-purity}`. Regression: Discord sign-in requests unchanged.
-- [ ] **T4.4 🔒 Accept flagged packages.** `medium-core`. FR-964, FR-977, FR-982
+- [x] **T4.4 🔒 Accept flagged packages.** `medium-core`. FR-964, FR-977, FR-982
   - Validator decodes the atlas and checks cells; provenance stored; atlas served by match link.
   - Done when: `flags.webp`, SVG, a wrong cell and `CC BY` are refused by kind; no quota is used when Commons is down.
   - Run: M1 validator and upload tests, **[hand]** `server/{maps-flags,maps-flags-read,http-maps}`. Regression: flagless user maps still upload; predefined atlases keep their cache rules.
@@ -31,6 +31,10 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - Picker, metadata, red and amber badges apart, "Quitar banderas no válidas".
   - Done when: the button removes only red flags, and drops the atlas when none is left.
   - Run: M3 prepare tests, **[hand]** `web/strings-language`. Regression: a flagless import sends no atlas and no manifest (FR-984).
+- [ ] **T4.9 Subnational flags in the catalogue.** `medium-general`. FR-978, FR-982. After T4.6 (added 2026-12-23, approved).
+  - Spain's provinces and communities, US states and the regions of large countries, each checked file by file (source, licence, digest) as in spec 051. `PD` or `CC0` only; a region whose flag is anything else gets none.
+  - Done when: each new entry has its provenance, the digests and data are regenerated, and the picker shows them.
+  - Run: `map/{flag-catalogue,flag-catalogue-data}`, `web/{flag-catalogue,build-output}`, **[hand]** shared pins. Regression: the flags already in the catalogue and the predefined atlases byte-identical.
 - [ ] **T4.7 End-to-end and visual review.** `medium-ui`
   - Upload with one flag from each source, played by link; screenshots at 1280 and 390 px.
   - Run: that test, `web/{live-panel-flags,capture-flags}`. Regression: M3's flagless end-to-end test.

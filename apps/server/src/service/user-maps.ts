@@ -5,8 +5,9 @@
 // An upload goes through four steps, and the daily quota is charged only by the last one:
 //   open    every refusal that needs no body byte (slot, daily quota, map count, account and volume space, validator queue);
 //   stream  the route writes the body into the staging file the sink gives (the frame header is checked as soon as it arrives);
-//   finish  the child validates and writes the package; the folder moves into `maps/<mapId>/<versionId>`; one transaction
-//           re-checks the quotas, stores the map, its first version and the upload;
+//   finish  the child validates and writes the package; a flagged one has its Commons flags confirmed (nothing is stored or
+//           counted without an answer); the folder moves into `maps/<mapId>/<versionId>`; one transaction re-checks the quotas,
+//           stores the map, its version and the upload;
 //   abort   whatever happened, the staging file goes and the slot is given back.
 // A kill between the move and the commit leaves a folder with no row: the sweep removes it at the next start.
 //
@@ -15,6 +16,7 @@
 
 import { MAP_FILE_NAMES, UPLOAD_HEADER_MAX, UPLOAD_PREFIX_LENGTH, errorReply, isUserMapId, readUploadHeader } from '@mbrg/protocol';
 import type { ErrorReply, MapFileName, OwnMap, OwnMapList } from '@mbrg/protocol';
+import { flagErrorItems } from '@mbrg/shared';
 import type { UploadSink } from '../http/body';
 import type { LogSink } from '../http/log';
 import { UPLOAD_REFUSALS } from '../http/log';
@@ -23,6 +25,7 @@ import type { RandomBytes } from '../secret';
 import { StoreError } from '../store/store';
 import type { Store } from '../store/store';
 import type { Clock } from '../clock';
+import type { CommonsVerifier } from './commons';
 import { STAGING_MAX_AGE_MS } from './settings';
 import type { UserMapsSettings } from './settings';
 import type { Scheduler, SchedulerHandle } from './scheduler';
@@ -73,6 +76,8 @@ export interface UserMapServiceOptions {
   readonly settings: UserMapsSettings;
   readonly volume: UserMapVolume;
   readonly validator: PackageValidator;
+  /** The Commons check of the `wikimedia-commons` flags (spec 052 FR-982); omitted, such a flag is never confirmed. */
+  readonly commons?: CommonsVerifier;
   /** The source of the ids (a test passes its own); production: the platform's. */
   readonly random?: RandomBytes;
   readonly log: LogSink;
@@ -282,8 +287,6 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
     switch (outcome.kind) {
       case 'invalid-package':
         return refused('invalid-package', outcome.items ?? []);
-      case 'flags-not-supported':
-        return refused('flags-not-supported');
       case 'validator-busy':
         return refused('validator-busy');
       case 'validator-timeout':
@@ -301,6 +304,19 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
       // Whatever the child wrote before it was stopped goes with the staged upload (the sink's abort removes the file).
       await volume.removeStaging(state.staging).catch(() => undefined);
       return fail(failureOf(outcome));
+    }
+    const checks = outcome.flags?.commons ?? [];
+    if (checks.length > 0) {
+      // The slot stays taken while Commons is asked; what may change meanwhile is read again inside the transaction.
+      const confirmed =
+        options.commons === undefined
+          ? { ok: false as const, items: flagErrorItems(checks.map(({ slot }) => ({ kind: 'unverified-flag-licence' as const, slot }))) }
+          : await options.commons.verify(owner, checks);
+      if (closed || !confirmed.ok) {
+        await volume.removeStaging(state.staging).catch(() => undefined);
+        // A service closing meanwhile says so, whatever Commons answered: the package may be fine.
+        return fail(closed || confirmed.ok ? refused('unavailable') : refused('invalid-package', confirmed.items));
+      }
     }
     const replaced = state.mapId;
     const mapId = replaced ?? `u-${draw(26)}`;
@@ -339,8 +355,8 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
             bytes: outcome.bytes,
             territories: outcome.territories,
             factions: outcome.factions,
-            flagsSha256: null,
-            provenanceJson: null,
+            flagsSha256: outcome.flags?.sha256 ?? null,
+            provenanceJson: outcome.flags?.provenanceJson ?? null,
             createdMs: now,
           });
           // FR-972, FR-973: at once with no match in lobby or running (the same transaction creates matches), pending otherwise.
@@ -429,7 +445,7 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
     const fixed = MAP_FILE_NAMES.find((n) => n === name);
     const found = guarded(() => ownMapOf(owner, mapId));
     if (!found.ok) return found;
-    // A flag atlas is not stored in this milestone: it is as unknown as the map itself.
+    // A flag atlas is served by match link only (FR-977): on this route it is as unknown as the map itself.
     if (found.reply === undefined || fixed === undefined) return fail(unknownMap);
     try {
       return { ok: true, reply: { name: fixed, bytes: await volume.readFile(found.reply.id, found.reply.active, fixed) } };

@@ -7,6 +7,8 @@ import { inflateSync } from 'node:zlib';
 import { UPLOAD_PREFIX_LENGTH, mapDigestBytes, readUploadHeader } from '@mbrg/protocol';
 import type { UploadEntry } from '@mbrg/protocol';
 import { checkPackage, decodeIdPng, readPngHeader, withinPngLimits } from '@mbrg/shared';
+import { checkFlags, declaredFlags, flagFileItems } from './flag-package';
+import type { CheckedFlags } from './flag-package';
 import { sha256Bytes } from './ids';
 
 /** The caps the child applies (the settings' `userMaps` values it needs). */
@@ -22,11 +24,12 @@ export interface ValidationLimits {
 /** Why a package is refused, besides the kinds `checkPackage` reports (all closed identifiers). */
 export const VALIDATION_ITEMS = ['invalid-json', 'invalid-png', 'image-too-large', 'too-many-territories', 'too-many-factions', 'package-too-heavy'] as const;
 
-/** The three files a valid package holds, as stored. */
+/** The files of a valid package, as stored: the three core ones, and the atlas of a flagged map. */
 export interface PackageBytes {
   readonly 'map.json': Uint8Array;
   readonly 'ids.png': Uint8Array;
   readonly 'presentation.json': Uint8Array;
+  readonly 'flags.png'?: Uint8Array;
 }
 
 export type PackageVerdict =
@@ -37,10 +40,10 @@ export type PackageVerdict =
       readonly territories: number;
       readonly factions: number;
       readonly files: PackageBytes;
+      /** Present for a flagged map only. */
+      readonly flags?: CheckedFlags;
     }
-  | { readonly ok: false; readonly kind: 'invalid-package'; readonly items: readonly string[] }
-  /** The package carries a flag atlas, a provenance manifest or a `flags` descriptor: not accepted until spec 052 M4. */
-  | { readonly ok: false; readonly kind: 'flags-not-supported' };
+  | { readonly ok: false; readonly kind: 'invalid-package'; readonly items: readonly string[] };
 
 const refused = (...items: string[]): PackageVerdict => ({ ok: false, kind: 'invalid-package', items });
 
@@ -70,9 +73,6 @@ function countsOf(map: unknown): { territories: number; factions: number } | und
   return { territories: list.length, factions: owners.size };
 }
 
-const hasOwnFlags = (presentation: unknown): boolean =>
-  typeof presentation === 'object' && presentation !== null && !Array.isArray(presentation) && Object.hasOwn(presentation, 'flags');
-
 /** Splits a frame into its files by the header it declares. Errors are the closed frame items of the protocol. */
 function split(frame: Uint8Array): { ok: true; name: string; files: Map<string, Uint8Array> } | { ok: false; item: string } {
   const read = readUploadHeader(frame, frame.length);
@@ -84,15 +84,14 @@ function split(frame: Uint8Array): { ok: true; name: string; files: Map<string, 
 
 /**
  * Re-validates every byte of an upload frame (FR-964), trusting nothing the client says. The order is the cheap checks first:
- * frame, flags, JSON, header of the image against the side cap, counts, then the decode and `checkPackage`.
+ * frame, JSON, the flag files against the descriptor, header of the image against the side cap, counts, then the decode,
+ * `checkPackage` and, for a flagged map, the atlas and its provenance.
  */
 export async function validatePackage(frame: Uint8Array, limits: ValidationLimits): Promise<PackageVerdict> {
   if (frame.length > limits.uploadBytes || frame.length < UPLOAD_PREFIX_LENGTH) return refused('size-mismatch');
   const framed = split(frame);
   if (!framed.ok) return refused(framed.item);
   const { files } = framed;
-  // Spec 052 M1 accepts the three core files only. A flag atlas or a provenance manifest belongs to M4.
-  if (files.has('flags.png') || files.has('provenance.json')) return { ok: false, kind: 'flags-not-supported' };
   const mapBytes = files.get('map.json') as Uint8Array;
   const imageBytes = files.get('ids.png') as Uint8Array;
   const presentationBytes = files.get('presentation.json') as Uint8Array;
@@ -100,7 +99,11 @@ export async function validatePackage(frame: Uint8Array, limits: ValidationLimit
   const map = parse(mapBytes);
   const presentation = parse(presentationBytes);
   if (!map.ok || !presentation.ok) return refused('invalid-json');
-  if (hasOwnFlags(presentation.value)) return { ok: false, kind: 'flags-not-supported' };
+  const descriptor = declaredFlags(presentation.value);
+  const atlas = files.get('flags.png');
+  const manifest = files.get('provenance.json');
+  const flagItems = flagFileItems(descriptor, atlas !== undefined, manifest !== undefined);
+  if (flagItems.length > 0) return refused(...flagItems);
 
   // The image header decides the size before a single pixel is inflated.
   const header = readPngHeader(imageBytes);
@@ -122,6 +125,10 @@ export async function validatePackage(frame: Uint8Array, limits: ValidationLimit
   const errors = checkPackage(map.value, presentation.value, image.value.width, image.value.height, image.value.values);
   if (errors.length > 0) return refused(...new Set(errors.map((e) => e.kind)));
 
+  // A descriptor that is not one was refused by `checkPackage`; a declared one has both its files (`flagFileItems`).
+  const flags = descriptor === undefined || descriptor === null ? undefined : await checkFlags(descriptor, atlas as Uint8Array, manifest as Uint8Array, boundedInflate);
+  if (flags !== undefined && !flags.ok) return refused(...flags.items);
+
   const digest = sha256Bytes(mapDigestBytes({ 'map.json': mapBytes, 'ids.png': imageBytes, 'presentation.json': presentationBytes }));
   const factions = countsOf(map.value) as { territories: number; factions: number };
   return {
@@ -130,6 +137,7 @@ export async function validatePackage(frame: Uint8Array, limits: ValidationLimit
     digest,
     territories: factions.territories,
     factions: factions.factions,
-    files: { 'map.json': mapBytes, 'ids.png': imageBytes, 'presentation.json': presentationBytes },
+    files: { 'map.json': mapBytes, 'ids.png': imageBytes, 'presentation.json': presentationBytes, ...(flags === undefined ? {} : { 'flags.png': atlas as Uint8Array }) },
+    ...(flags === undefined ? {} : { flags: flags.flags }),
   };
 }

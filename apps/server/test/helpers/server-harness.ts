@@ -17,6 +17,7 @@ import { DEFAULT_LIMITS } from '../../src/service/settings';
 import { DEFAULT_USER_MAPS } from '../../src/service/settings';
 import type { AccountSettings, Limits, ServerSettings, UserMapsSettings } from '../../src/service/settings';
 import type { PackageValidator } from '../../src/service/package-validator';
+import type { CommonsVerifier } from '../../src/service/commons';
 import { createUserMapService } from '../../src/service/user-maps';
 import type { UserMapService } from '../../src/service/user-maps';
 import { createUserMapVolume } from '../../src/service/user-map-files';
@@ -73,7 +74,7 @@ export interface ServerHarnessOptions {
    * Spec 052: private maps ON. The service is built over the harness store and clock, with the given volume folder and validator
    * (a fake or the real child); `caps` change the settings' defaults. Omitted: the switch is off and no user-map service exists.
    */
-  readonly userMaps?: { readonly directory: string; readonly validator: PackageValidator; readonly caps?: Partial<UserMapsSettings>; readonly random?: RandomBytes; readonly wrapVolume?: (volume: UserMapVolume) => UserMapVolume };
+  readonly userMaps?: { readonly directory: string; readonly validator: PackageValidator; readonly caps?: Partial<UserMapsSettings>; readonly random?: RandomBytes; readonly wrapVolume?: (volume: UserMapVolume) => UserMapVolume; readonly commons?: CommonsVerifier };
 }
 
 export interface ServerHarness {
@@ -230,7 +231,7 @@ export async function startServer(options: ServerHarnessOptions = {}): Promise<S
   const userMaps =
     options.userMaps === undefined || volume === undefined || settings.userMaps === undefined
       ? undefined
-      : createUserMapService({ store, clock: base.clock, settings: settings.userMaps, volume, validator: options.userMaps.validator, log, ...(options.userMaps.random === undefined ? {} : { random: options.userMaps.random }) });
+      : createUserMapService({ store, clock: base.clock, settings: settings.userMaps, volume, validator: options.userMaps.validator, log, ...(options.userMaps.commons === undefined ? {} : { commons: options.userMaps.commons }), ...(options.userMaps.random === undefined ? {} : { random: options.userMaps.random }) });
   const routes = (options.routes ?? testRoutes)(service, settings, accounts, userMaps);
   const scheduler = fakeScheduler(base.clock);
   const streams = createStreamHub({ service, scheduler, clock: base.clock });
