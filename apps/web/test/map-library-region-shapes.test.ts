@@ -210,9 +210,10 @@ describe('spec 052 region map shapes', () => {
             continue;
           }
           if (outcome.details.bridges.length > 0) problems.push(`${entry.id}-${mode}: ${outcome.details.bridges.length} bridges`);
+          const fullSide = map.params.side;
           for (const inset of outcome.details.views.insets) {
             const { x, y, w, h } = inset.rect;
-            if (!(x === 0 || y === 0 || x + w === outcome.width || y + h === outcome.width)) {
+            if (!(x === 0 || y === 0 || x + w === fullSide || y + h === fullSide)) {
               problems.push(`${entry.id}-${mode}: inset [${x},${y},${w},${h}] not flush to the outer edge`);
             }
           }

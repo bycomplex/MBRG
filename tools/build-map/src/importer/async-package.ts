@@ -65,10 +65,10 @@ export async function encodeIdPng(width: number, height: number, pixels: Uint32A
 
 /** The files of a conversion: the two JSON texts of the CLI, the encoded and re-read id image and the flag atlas. */
 export async function encodePackage(converted: Converted): Promise<{ ok: true; files: BuildFiles } | ImportFailure> {
-  const { map, presentation, pixels, width, flags, preview } = converted;
-  const image = await encodeIdPng(width, width, pixels);
+  const { map, presentation, pixels, width, height, flags, preview } = converted;
+  const image = await encodeIdPng(width, height, pixels);
   const decoded = await decodeIdPng(image, (zlib, maxOutput) => pipe(zlib as Uint8Array<ArrayBuffer>, new DecompressionStream('deflate'), maxOutput));
-  const errors = checkRoundTrip(decoded, width, width, pixels);
+  const errors = checkRoundTrip(decoded, width, height, pixels);
   if (errors.length > 0) return { ok: false, stage: 'self-check', errors, preview };
   return { ok: true, files: { map: formatJson(map), presentation: formatJson(presentation), image, ...(flags === undefined ? {} : { flags }) } };
 }
@@ -79,6 +79,6 @@ export async function buildPackageAsync(input: ConvertInput): Promise<ImportOutc
   if (!converted.ok) return converted;
   const encoded = await encodePackage(converted);
   if (!encoded.ok) return encoded;
-  const { map, presentation, pixels, width, details, preview } = converted;
-  return { ok: true, map, presentation, pixels, width, files: encoded.files, details, preview };
+  const { map, presentation, pixels, width, height, details, preview } = converted;
+  return { ok: true, map, presentation, pixels, width, height, files: encoded.files, details, preview };
 }

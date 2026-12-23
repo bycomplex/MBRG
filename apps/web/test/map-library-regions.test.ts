@@ -235,6 +235,16 @@ describe('spec 052 map library regions: index, search and files', () => {
         expect(region.modes.provinces).toBeDefined();
         for (const mode of [region.modes.countries, region.modes.provinces!]) {
           expect(mode.leftOut.length, `${entry.id} readability list`).toBeGreaterThanOrEqual(0);
+          expect(mode.params.crop, `${entry.id} crop`).toBeDefined();
+          const crop = mode.params.crop!;
+          expect(crop.x, `${entry.id} crop x`).toBeGreaterThanOrEqual(0);
+          expect(crop.y, `${entry.id} crop y`).toBeGreaterThanOrEqual(0);
+          expect(crop.width, `${entry.id} crop width`).toBeGreaterThan(0);
+          expect(crop.height, `${entry.id} crop height`).toBeGreaterThan(0);
+          expect(crop.x + crop.width, `${entry.id} crop right`).toBeLessThanOrEqual(mode.params.side);
+          expect(crop.y + crop.height, `${entry.id} crop bottom`).toBeLessThanOrEqual(mode.params.side);
+          expect(crop.width, `${entry.id} crop within frame`).toBeLessThanOrEqual(mode.params.side);
+          expect(crop.height, `${entry.id} crop within frame`).toBeLessThanOrEqual(mode.params.side);
           for (const inset of mode.insets) {
             if (inset.scale !== undefined) {
               expect(inset.scale).toBeGreaterThan(0);
@@ -337,9 +347,17 @@ describe('spec 052 map library regions: index, search and files', () => {
           z.polygons.map((p) => ({ outer: { coords: p.outer }, holes: p.holes.map((h) => ({ coords: h })) })),
         );
         const view = outcome.details.views.main;
-        const raster = rasterize(outcome.width, [{ value: 1, polygons: polygons.flatMap((p) => polygonsOf(view, [p])) }]);
+        const side = map.params.side;
+        const crop = map.params.crop ?? { x: 0, y: 0, width: side, height: side };
+        const raster = rasterize(side, [{ value: 1, polygons: polygons.flatMap((p) => polygonsOf(view, [p])) }]);
         const zeros: number[] = [];
-        for (let i = 0; i < raster.length; i++) if (raster[i] === 1 && outcome.pixels[i] === 0) zeros.push(i);
+        for (let cy = 0; cy < outcome.height; cy++) {
+          for (let cx = 0; cx < outcome.width; cx++) {
+            const full = (cy + crop.y) * side + cx + crop.x;
+            const cropped = cy * outcome.width + cx;
+            if (raster[full] === 1 && outcome.pixels[cropped] === 0) zeros.push(cropped);
+          }
+        }
         // Missing provinces would leave territory-sized grey areas; only tiny lake/shore pixels may stay other land.
         expect(zeros.length, `${regionId}:${iso} grey pixels inside country`).toBeLessThanOrEqual(10);
         const pending = new Set(zeros);
@@ -354,7 +372,12 @@ describe('spec 052 map library regions: index, search and files', () => {
             size++;
             const x = p % outcome.width;
             const y = (p - x) / outcome.width;
-            for (const q of [x > 0 ? p - 1 : -1, x + 1 < outcome.width ? p + 1 : -1, y > 0 ? p - outcome.width : -1, y + 1 < outcome.width ? p + outcome.width : -1]) {
+            for (const q of [
+              x > 0 ? p - 1 : -1,
+              x + 1 < outcome.width ? p + 1 : -1,
+              y > 0 ? p - outcome.width : -1,
+              y + 1 < outcome.height ? p + outcome.width : -1,
+            ]) {
               if (q >= 0 && pending.has(q)) {
                 pending.delete(q);
                 queue.push(q);
@@ -399,12 +422,18 @@ describe('spec 052 map library regions: index, search and files', () => {
         const withoutContext = await convert(false);
         expect(withContext.details.views.insets.length, `${id}-${mode} insets`).toBe(target.modes[mode]!.insets.length);
         let differences = 0;
-        const inInset = new Uint8Array(withContext.width * withContext.width);
+        const params = target.modes[mode]!.params;
+        const crop = params.crop ?? { x: 0, y: 0, width: withContext.width, height: withContext.height };
+        const inInset = new Uint8Array(withContext.pixels.length);
         for (const inset of withContext.details.views.insets) {
           const { x, y, w, h } = inset.rect;
-          for (let row = y; row < y + h; row++) {
-            for (let col = x; col < x + w; col++) {
-              const i = row * withContext.width + col;
+          for (let row = 0; row < h; row++) {
+            const cy = y + row - crop.y;
+            if (cy < 0 || cy >= withContext.height) continue;
+            for (let col = 0; col < w; col++) {
+              const cx = x + col - crop.x;
+              if (cx < 0 || cx >= withContext.width) continue;
+              const i = cy * withContext.width + cx;
               inInset[i] = 1;
               if ((withContext.pixels[i] === 0) !== (withoutContext.pixels[i] === 0)) differences++;
             }

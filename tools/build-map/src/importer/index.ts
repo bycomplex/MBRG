@@ -3,7 +3,7 @@
 export { buildPackageAsync, encodeIdPng, encodePackage } from './async-package';
 export { checkCuration, planCuration, type CurationPlan, type CurationStageError } from './check-curation';
 export { CURATION_MAX_BYTES, parseCuration, usedProperties } from './curation';
-export type { Curation, Filter, GroupBy, Params, SeaEntry, FactionEntry, UnitEntry, InsetEntry } from './curation';
+export type { Curation, CropRect, Filter, GroupBy, Params, SeaEntry, FactionEntry, UnitEntry, InsetEntry } from './curation';
 export { CURATION_KIND_ORDER } from './errors';
 export { MAX_FACTIONS, type Faction, type Territory } from './grouping';
 export { convertMap } from './import';

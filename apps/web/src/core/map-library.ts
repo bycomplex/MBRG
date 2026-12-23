@@ -422,7 +422,7 @@ function parseTiling(value: unknown): LibraryRead<ImportTiling> {
 
 function parseParams(value: unknown): LibraryRead<ImportParams> {
   if (!isRec(value)) return fail('country.params');
-  const allowed = ['side', 'margin', 'minPieceSize', 'projection', 'gapFill', 'contextGap', 'exclaveReach', 'enclosedReach', 'tiling'];
+  const allowed = ['side', 'margin', 'minPieceSize', 'projection', 'gapFill', 'contextGap', 'exclaveReach', 'enclosedReach', 'tiling', 'crop'];
   for (const key of Object.keys(value)) if (!allowed.includes(key)) return fail(`country.params.${key}`);
   const side = own(value, 'side');
   const margin = own(value, 'margin');
@@ -461,6 +461,18 @@ function parseParams(value: unknown): LibraryRead<ImportParams> {
       if (!parsed.ok) return parsed;
       out.tiling = parsed.value;
     }
+  }
+  if (Object.hasOwn(value, 'crop')) {
+    const rawCrop = own(value, 'crop');
+    if (!isRec(rawCrop)) return fail('country.params.crop');
+    for (const key of Object.keys(rawCrop)) if (!['x', 'y', 'width', 'height'].includes(key)) return fail(`country.params.crop.${key}`);
+    const x = own(rawCrop, 'x');
+    const y = own(rawCrop, 'y');
+    const width = own(rawCrop, 'width');
+    const height = own(rawCrop, 'height');
+    if (!isInt(x) || x < 0 || !isInt(width) || width < 1 || x + width > side) return fail('country.params.crop');
+    if (!isInt(y) || y < 0 || !isInt(height) || height < 1 || y + height > side) return fail('country.params.crop');
+    out.crop = { x, y, width, height };
   }
   return { ok: true, value: out };
 }

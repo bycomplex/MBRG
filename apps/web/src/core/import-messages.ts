@@ -58,6 +58,7 @@ export interface PreparedMap {
 export interface ConvertedPackage {
   files: { 'map.json': Uint8Array; 'presentation.json': Uint8Array; 'ids.png': Uint8Array };
   width: number;
+  height: number;
   territories: number;
   factions: number;
   /** FR-962: the viewer limits the package exceeds. */

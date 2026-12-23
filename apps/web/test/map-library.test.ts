@@ -49,7 +49,7 @@ async function convertToPackage(request: Extract<JobRequest, { job: 'convert' }>
   return done;
 }
 
-async function expectValidPackage(request: Extract<JobRequest, { job: 'convert' }>): Promise<{ territories: number; land: number; factions: number; width: number }> {
+async function expectValidPackage(request: Extract<JobRequest, { job: 'convert' }>): Promise<{ territories: number; land: number; factions: number; width: number; height: number }> {
   const result = await convertToPackage(request);
   const files = result.package.files;
   const decoded = await parsePackage(
@@ -66,7 +66,13 @@ async function expectValidPackage(request: Extract<JobRequest, { job: 'convert' 
   expect(errors).toStrictEqual([]);
   const map = JSON.parse(new TextDecoder().decode(files['map.json'])) as { territories: { owner?: number }[] };
   const land = map.territories.filter((t) => t.owner !== undefined).length;
-  return { territories: result.package.territories, land, factions: result.package.factions, width: result.package.width };
+  return {
+    territories: result.package.territories,
+    land,
+    factions: result.package.factions,
+    width: result.package.width,
+    height: result.package.height,
+  };
 }
 
 function validMap(): LibraryMap {
@@ -318,6 +324,16 @@ describe('spec 052 map library readers and search', () => {
       expect(parsed.value.params.side, entry.id).toBeGreaterThanOrEqual(2048);
       expect(parsed.value.params.side, entry.id).toBeLessThanOrEqual(4096);
       expect((1 + 2 * parsed.value.params.margin) / parsed.value.params.side, entry.id).toBeCloseTo(1.04 / 2048, 12);
+      expect(parsed.value.params.crop, `${entry.id} crop`).toBeDefined();
+      const crop = parsed.value.params.crop!;
+      expect(crop.x, `${entry.id} crop x`).toBeGreaterThanOrEqual(0);
+      expect(crop.y, `${entry.id} crop y`).toBeGreaterThanOrEqual(0);
+      expect(crop.width, `${entry.id} crop width`).toBeGreaterThan(0);
+      expect(crop.height, `${entry.id} crop height`).toBeGreaterThan(0);
+      expect(crop.x + crop.width, `${entry.id} crop right`).toBeLessThanOrEqual(parsed.value.params.side);
+      expect(crop.y + crop.height, `${entry.id} crop bottom`).toBeLessThanOrEqual(parsed.value.params.side);
+      expect(crop.width, `${entry.id} crop within frame`).toBeLessThanOrEqual(parsed.value.params.side);
+      expect(crop.height, `${entry.id} crop within frame`).toBeLessThanOrEqual(parsed.value.params.side);
       for (const inset of parsed.value.insets) {
         if (inset.scale !== undefined) {
           expect(inset.scale, entry.id).toBeGreaterThan(0);
@@ -394,6 +410,11 @@ describe('spec 052 map library readers and search', () => {
     expect(expectFail((raw) => raw.exclude.push('NO-EXISTE'))).toContain('country.exclude');
     expect(expectFail((raw) => (raw.params.side = 1))).toBe('country.params.side');
     expect(expectFail((raw) => (raw.params.tiling = 5))).toBe('country.params.tiling');
+    expect(expectFail((raw) => (raw.params.crop.x = -1))).toBe('country.params.crop');
+    expect(expectFail((raw) => (raw.params.crop.width = 0))).toBe('country.params.crop');
+    expect(expectFail((raw) => (raw.params.crop.x = raw.params.side - raw.params.crop.width + 1))).toBe('country.params.crop');
+    expect(expectFail((raw) => (raw.params.crop.extra = 1))).toBe('country.params.crop.extra');
+    expect(expectFail((raw) => (raw.params.crop = 'crop'))).toBe('country.params.crop');
     // Region plans store tiling as a plain object after JSON serialisation (`{ zones: {} }`), which is valid.
     const tiled = rawEs();
     tiled.params.tiling = { zones: {} };
@@ -590,12 +611,14 @@ describe('spec 052 real conversions through runJob', () => {
       expect(zones.factions).toBe(52);
       expect(zones.land).toBe(52);
       expect(zones.territories).toBeGreaterThan(52);
-      expect(zones.width).toBe(es.params.side);
+      expect(zones.width).toBe(es.params.crop!.width);
+      expect(zones.height).toBe(es.params.crop!.height);
       const regions = await expectValidPackage(libraryRequest(es, { name: 'España regiones', grouping: 'regions', context: contextBlob() }));
       expect(regions.factions).toBe(19);
       expect(regions.land).toBe(52);
       expect(regions.territories).toBeGreaterThan(52);
-      expect(regions.width).toBe(es.params.side);
+      expect(regions.width).toBe(es.params.crop!.width);
+      expect(regions.height).toBe(es.params.crop!.height);
     },
     120_000,
   );
@@ -609,7 +632,8 @@ describe('spec 052 real conversions through runJob', () => {
       expect(result.factions).toBe(33);
       expect(result.land).toBe(33);
       expect(result.territories).toBeGreaterThan(33);
-      expect(result.width).toBe(2048);
+      expect(result.width).toBe(id.value.params.crop!.width);
+      expect(result.height).toBe(id.value.params.crop!.height);
     },
     120_000,
   );
@@ -633,7 +657,8 @@ describe('spec 052 real conversions through runJob', () => {
         expect(result.factions, id).toBe(playable.length);
         expect(result.land, id).toBe(playable.length);
         expect(result.territories, id).toBeGreaterThan(playable.length);
-        expect(result.width, id).toBe(map.params.side);
+        expect(result.width, id).toBe(map.params.crop!.width);
+        expect(result.height, id).toBe(map.params.crop!.height);
       }
       const us = readLibraryCountry(readLibrary('countries/US.json'));
       if (!us.ok) throw new Error(us.error);
@@ -683,12 +708,17 @@ describe('spec 052 real conversions through runJob', () => {
         expect(withContext.details.views.insets).toHaveLength(map.insets.length);
         let differences = 0;
         let contextPixels = 0;
-        const inInset = new Uint8Array(withContext.width * withContext.width);
+        const crop = map.params.crop ?? { x: 0, y: 0, width: withContext.width, height: withContext.height };
+        const inInset = new Uint8Array(withContext.pixels.length);
         for (const inset of withContext.details.views.insets) {
           const { x, y, w, h } = inset.rect;
-          for (let row = y; row < y + h; row++) {
-            for (let col = x; col < x + w; col++) {
-              const i = row * withContext.width + col;
+          for (let row = 0; row < h; row++) {
+            const cy = y + row - crop.y;
+            if (cy < 0 || cy >= withContext.height) continue;
+            for (let col = 0; col < w; col++) {
+              const cx = x + col - crop.x;
+              if (cx < 0 || cx >= withContext.width) continue;
+              const i = cy * withContext.width + cx;
               inInset[i] = 1;
               if ((withContext.pixels[i] === 0) !== (withoutContext.pixels[i] === 0)) differences++;
             }
@@ -709,7 +739,7 @@ describe('spec 052 real conversions through runJob', () => {
     async () => {
       const invented = inventedMap(4821, 36);
       const result = await expectValidPackage(libraryRequest(invented, { name: 'Inventado 4821', grouping: 'zones' }));
-      expect(result).toStrictEqual({ territories: 36, land: 36, factions: 36, width: 2048 });
+      expect(result).toStrictEqual({ territories: 36, land: 36, factions: 36, width: 2048, height: 2048 });
     },
     120_000,
   );

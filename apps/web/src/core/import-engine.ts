@@ -150,16 +150,17 @@ async function convert(request: JobRequest & { job: 'convert' }, post: Post): Pr
   post({ type: 'stage', stage: 'encoding' });
   const encoded = await encodePackage(converted);
   if (!encoded.ok) return failed(encoded.stage, encoded.errors);
-  const { map, presentation, width, details } = converted;
+  const { map, presentation, width, height, details } = converted;
   const entries = details.numbering.land.length + details.numbering.sea.length;
   return {
     ok: true,
     package: {
       files: { 'map.json': encoded.files.map, 'presentation.json': encoded.files.presentation, 'ids.png': encoded.files.image },
       width,
+      height,
       territories: map.territories.length,
       factions: details.numbering.factions.length,
-      warnings: viewerLimits(map, presentation, width, width, entries, details.numbering.factions).warnings,
+      warnings: viewerLimits(map, presentation, width, height, entries, details.numbering.factions).warnings,
     },
   };
 }

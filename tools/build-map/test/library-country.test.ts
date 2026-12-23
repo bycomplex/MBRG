@@ -59,6 +59,31 @@ describe('spec 052 library country generation', () => {
     expect(JSON.parse(new TextDecoder().decode(first.bytes))).toStrictEqual(first.file);
   });
 
+  it('stores a tight optional crop even for a map without insets, keeping the same pixels inside it', () => {
+    const zones = [
+      square('A', 'Uno', 'R', 0, 0, 2, 2),
+      square('B', 'Dos', 'R', 2, 0, 4, 2),
+      square('C', 'Tres', 'R', 0, 2, 2, 4),
+      square('D', 'Cuatro', 'R', 2, 2, 4, 4),
+    ];
+    const out = buildCountry({ id: 'ZC', name: 'Pais Recorte', zones }, { side: 256, margin: 0.05, minPieceSize: 8 });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.file.insets).toHaveLength(0);
+    const crop = out.file.params.crop;
+    expect(crop).toBeDefined();
+    if (crop === undefined) return;
+    expect(crop.x).toBeGreaterThanOrEqual(0);
+    expect(crop.y).toBeGreaterThanOrEqual(0);
+    expect(crop.width).toBeGreaterThan(0);
+    expect(crop.height).toBeGreaterThan(0);
+    expect(crop.x + crop.width).toBeLessThanOrEqual(out.file.params.side);
+    expect(crop.y + crop.height).toBeLessThanOrEqual(out.file.params.side);
+    expect(crop.width).toBeLessThanOrEqual(out.file.params.side);
+    expect(crop.height).toBeLessThanOrEqual(out.file.params.side);
+    expect(crop.width * crop.height).toBeLessThanOrEqual(out.file.params.side * out.file.params.side);
+  });
+
   it('drops small pieces far from a zone main piece (Easter Island case) and leaves the rest intact', () => {
     const zones = sampleZones();
     zones[0]!.polygons.push({

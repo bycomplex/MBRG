@@ -118,14 +118,21 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Cost:** on the municipalities map some round images take longer (from about 3 s to 5-6 s on a desktop PC). Accepted because decision 12 already covers that case.
 - **Where:** PR #140.
 
+### 19. Library maps cropped tight around their content
+- **Problem:** library maps were full square rasters with wasted sea around their land, and insets placed by finding any free water could land in the wrong sea.
+- **Decision:** insets sit on the outer edge matching their real geographic direction over open main sea, with a clearance gap; when they do not fit, the canvas is widened keeping the main map's pixel scale and parity instead of shrinking provinces. Every library map stores an optional `params.crop`: the rectangle around the selected main land plus inset rectangles and about 3% of the larger side. The importer applies it after all pixel steps with the same pixels and scale, drops sea zones with no remaining pixels, rejects a crop that hides chosen land or leaves a territory without neighbours, and stays byte-identical when `crop` is absent.
+- **Rejected:** keeping square frames or resampling/scaling to crop; hiding insets between selected islands; per-map inset lists.
+- **Cost:** inset maps still convert the full widened square before cropping, so generation and conversion are slower; delivered maps are rectangular.
+- **Where:** 052, `tools/build-map/src/importer/{curation,import,async-package}.ts`, `tools/build-map/src/library/{country,region,crop}.ts`, `apps/web/test/library-inset-placement.test.ts`.
+
 ## Way of working
 
-### 19. Development with AI agents, under human control
+### 20. Development with AI agents, under human control
 - **Decision:** agents write code from decisions approved by a person. Whenever possible, a different model from the one that wrote the code reviews it, and nothing is merged without green tests and an explicit yes.
 - **Lesson:** review and real screenshots find things the tests do not see: countries drawn twice, a title cut off on a phone, names that vanished. An agent saying "done" is not proof.
 - **Where:** `AGENTS.md`.
 
-### 20. Less paperwork, according to risk
+### 21. Less paperwork, according to risk
 - **Problem:** at first every change carried a spec, a plan and tasks. That protected the delicate parts and slowed down the small ones.
 - **Decision:** match the process to the risk. Full documents will be dropped once 052 is closed.
 

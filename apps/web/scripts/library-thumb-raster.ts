@@ -42,7 +42,7 @@ export function regionThumbnailOutcome(
     clusterPolygons: [],
   }));
   const built = featuresOf(zones);
-  const baseParams = original.value.params;
+  const { crop: _storedCrop, ...baseParams } = original.value.params;
   const margin = Math.max(baseParams.margin, THUMB_CONVERSION_MARGIN);
   const params = { ...baseParams, margin, minPieceSize: 1 };
   const insets = margin > baseParams.margin ? [] : original.value.insets;

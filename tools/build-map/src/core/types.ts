@@ -185,6 +185,8 @@ export type PreviewEntry = { id: number; kind: 'land'; owner: number } | { id: n
  */
 export interface PreviewSource {
   width: number;
+  /** Image height when it differs from the width (rectangular cropped maps); absent means width. */
+  height?: number;
   pixels: Uint32Array;
   factions: { id: number; color?: string }[];
   entries: PreviewEntry[];

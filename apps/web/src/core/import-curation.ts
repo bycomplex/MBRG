@@ -1,6 +1,6 @@
 // Spec 052 FR-958, FR-959: the browser importer's state, its conversion to the curation file the worker reads, and the
 // export/load of that file. Pure; the state is plain JSON (records and arrays), the curation is the importer's type.
-import type { Curation, CurationError, FactionEntry, Filter, GroupBy, Params, SeaEntry, UnitEntry } from '@mbrg/build-map/importer';
+import type { CropRect, Curation, CurationError, FactionEntry, Filter, GroupBy, Params, SeaEntry, UnitEntry } from '@mbrg/build-map/importer';
 import { parseCuration } from '@mbrg/build-map/importer';
 import { SIDE_MAX, type JobFailure } from './import-messages';
 
@@ -32,6 +32,8 @@ export interface ImportParams {
   exclaveReach?: number;
   enclosedReach?: number;
   tiling?: false | ImportTiling;
+  /** Optional crop of the W x W frame (library maps); the editable form leaves it untouched. */
+  crop?: CropRect;
 }
 
 /**
@@ -138,6 +140,7 @@ function cleanParams(params: ImportParams): ImportParams {
   if (params.enclosedReach !== undefined) out.enclosedReach = params.enclosedReach;
   if (params.tiling === false) out.tiling = false;
   else if (params.tiling !== undefined) out.tiling = cleanTiling(params.tiling);
+  if (params.crop !== undefined) out.crop = { x: params.crop.x, y: params.crop.y, width: params.crop.width, height: params.crop.height };
   return out;
 }
 
@@ -192,6 +195,7 @@ export function curationOf(state: ImportState): Curation {
     ...(file.params.exclaveReach === undefined ? {} : { exclaveReach: file.params.exclaveReach }),
     ...(file.params.enclosedReach === undefined ? {} : { enclosedReach: file.params.enclosedReach }),
     ...(file.params.tiling === undefined ? {} : { tiling: file.params.tiling === false ? false : parsedTiling(file.params.tiling) }),
+    ...(file.params.crop === undefined ? {} : { crop: { ...file.params.crop } }),
   };
   const curation: Curation = {
     primary: file.primary,
@@ -277,6 +281,7 @@ export function stateOfCuration(curation: Curation, mapName = ''): ImportState {
     ...(curation.params.exclaveReach === undefined ? {} : { exclaveReach: curation.params.exclaveReach }),
     ...(curation.params.enclosedReach === undefined ? {} : { enclosedReach: curation.params.enclosedReach }),
     ...(curation.params.tiling === undefined ? {} : { tiling: curation.params.tiling === false ? false : stateTiling(curation.params.tiling) }),
+    ...(curation.params.crop === undefined ? {} : { crop: { ...curation.params.crop } }),
   };
   const territoryBy = groupOf(curation.territoryBy);
   const factionBy = groupOf(curation.factionBy);

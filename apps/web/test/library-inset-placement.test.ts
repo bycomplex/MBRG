@@ -39,8 +39,9 @@ type Converted = {
 };
 const cache = new Map<string, Converted>();
 
-async function loadConverted(spec: string): Promise<Converted> {
-  const cached = cache.get(spec);
+async function loadConverted(spec: string, withoutCrop = false): Promise<Converted> {
+  const key = `${spec}:${withoutCrop ? 'full' : 'cropped'}`;
+  const cached = cache.get(key);
   if (cached !== undefined) return cached;
   const [id, mode] = spec.split(':') as [string, 'countries' | 'provinces' | 'c'];
   let map: LibraryMap;
@@ -57,16 +58,21 @@ async function loadConverted(spec: string): Promise<Converted> {
   }
   const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
   if (!curation.ok) throw new Error(`${spec}: ${JSON.stringify(curation.errors)}`);
+  let parsedCuration = curation.value as Curation;
+  if (withoutCrop && parsedCuration.params.crop !== undefined) {
+    const { crop: _crop, ...params } = parsedCuration.params;
+    parsedCuration = { ...parsedCuration, params };
+  }
   const rotated = rotateContextBytes(readLibrary('context.geojson'), request.contextRotation ?? 0);
   if (!rotated.ok) throw new Error(`${spec}: ${JSON.stringify(rotated.errors)}`);
   const outcome = convertMap({
-    curation: curation.value as Curation,
-    primary: { file: curation.value.primary, bytes: new TextEncoder().encode(await request.file.text()) },
+    curation: parsedCuration,
+    primary: { file: parsedCuration.primary, bytes: new TextEncoder().encode(await request.file.text()) },
     context: [{ file: 'context.geojson', bytes: rotated.value }],
   });
   if (!outcome.ok) throw new Error(`${spec}: conversion failed ${outcome.stage}`);
   const value = { map, outcome };
-  cache.set(spec, value);
+  cache.set(key, value);
   return value;
 }
 
@@ -213,13 +219,59 @@ describe('library insets: real absorption and outer-edge placement', () => {
   );
 
   it(
-    'never leaves an inset between chosen lands: every inset is flush to an outer edge with open sea around it',
+    'keeps every absorption candidate before and after the final crop (all factions of the named maps and both Europe regions)',
+    async () => {
+      const specs = [
+        'ES:c',
+        'PT:c',
+        'EC:c',
+        'FR:c',
+        'africa-south:provinces',
+        'oceania-australia:countries',
+        'europe-south:provinces',
+        'europe-west:provinces',
+      ];
+      for (const spec of specs) {
+        const cropped = await loadConverted(spec);
+        const full = await loadConverted(spec, true);
+        expect(cropped.map.params.crop, `${spec} stored crop`).toBeDefined();
+        expect([full.outcome.width, full.outcome.height], `${spec} full frame`).toStrictEqual([
+          full.map.params.side,
+          full.map.params.side,
+        ]);
+        const crop = cropped.map.params.crop!;
+        expect([cropped.outcome.width, cropped.outcome.height], `${spec} cropped size`).toStrictEqual([
+          crop.width,
+          crop.height,
+        ]);
+        let mismatches = 0;
+        for (let y = 0; y < crop.height; y++) {
+          for (let x = 0; x < crop.width; x++) {
+            const expected = full.outcome.pixels[(y + crop.y) * full.outcome.width + x + crop.x];
+            if (cropped.outcome.pixels[y * crop.width + x] !== expected) mismatches++;
+          }
+        }
+        expect(mismatches, `${spec} cropped pixels equal the full-frame pixels`).toBe(0);
+        for (const entry of cropped.outcome.map.territories) {
+          expect(entry.neighbors.length, `${spec} entry ${entry.id} has neighbours`).toBeGreaterThan(0);
+        }
+        const before = allCandidates(full);
+        const after = allCandidates(cropped);
+        expect([...after.keys()].sort(), `${spec} faction names`).toStrictEqual([...before.keys()].sort());
+        for (const [name, list] of before) expect(after.get(name), `${spec} ${name} candidates`).toStrictEqual(list);
+      }
+    },
+    600_000,
+  );
+
+  it(
+    'never leaves an inset between chosen lands: every inset is at the clearance gap from an outer edge with open sea around it',
     async () => {
       const specs = ['europe-south:provinces', 'ES:c', 'PT:c', 'FR:c', 'europe-west:provinces'];
       for (const spec of specs) {
         const converted = await loadConverted(spec);
         const { map, outcome } = converted;
-        const side = outcome.width;
+        const side = map.params.side;
         const insets = insetKeys(map);
         const mainZones = map.zones.filter((z) => !map.exclude.includes(z.key) && !insets.has(z.key));
         const mainView = outcome.details.views.main;
@@ -240,12 +292,22 @@ describe('library insets: real absorption and outer-edge placement', () => {
         const landIn = (x: number, y: number, w: number, h: number): number =>
           prefix[(y + h) * stride + x + w]! - prefix[y * stride + x + w]! - prefix[(y + h) * stride + x]! + prefix[y * stride + x]!;
         expect(outcome.details.views.insets.length, `${spec} inset count`).toBe(map.insets.length);
+        const crop = map.params.crop!;
         for (const inset of outcome.details.views.insets) {
           const { x, y, w, h } = inset.rect;
           expect(
             x === 0 || y === 0 || x + w === side || y + h === side,
             `${spec} inset [${x},${y},${w},${h}] not flush to an outer edge of ${side}`,
           ).toBe(true);
+          // After the final crop every inset sits inside the new rectangle near its border.
+          const cx = x - crop.x;
+          const cy = y - crop.y;
+          expect(cx, `${spec} inset left inside crop`).toBeGreaterThanOrEqual(0);
+          expect(cy, `${spec} inset top inside crop`).toBeGreaterThanOrEqual(0);
+          expect(cx + w, `${spec} inset right inside crop`).toBeLessThanOrEqual(crop.width);
+          expect(cy + h, `${spec} inset bottom inside crop`).toBeLessThanOrEqual(crop.height);
+          const border = Math.min(cx, cy, crop.width - (cx + w), crop.height - (cy + h));
+          expect(border, `${spec} inset [${x},${y},${w},${h}] border distance`).toBeLessThanOrEqual(Math.round(side * 0.06));
           const gap = Math.max(2, Math.round(side * 0.03));
           const x0 = Math.max(0, x - gap);
           const y0 = Math.max(0, y - gap);
@@ -258,6 +320,24 @@ describe('library insets: real absorption and outer-edge placement', () => {
     300_000,
   );
 });
+
+/** Absorption candidates by player-facing name for every faction at round 0. */
+function allCandidates(converted: Converted): Map<string, string[]> {
+  const { outcome } = converted;
+  const nameOf = new Map(outcome.presentation.factions.map((f) => [f.id, f.name]));
+  const initial = getState(outcome.map, 1, 0);
+  if (!initial.ok) throw new Error('state failed');
+  const result = new Map<string, string[]>();
+  for (const faction of outcome.presentation.factions) {
+    const candidates = absorptionCandidatesOf(outcome.map, initial.value, faction.id);
+    if (!candidates.ok) throw new Error(JSON.stringify(candidates.errors));
+    result.set(
+      faction.name ?? `#${faction.id}`,
+      candidates.value.map((id) => nameOf.get(id) ?? `#${id}`).sort(),
+    );
+  }
+  return result;
+}
 
 function insetRectOf(converted: Converted, zoneKey: string): { x: number; y: number; w: number; h: number } {
   const index = converted.map.insets.findIndex((inset) =>
