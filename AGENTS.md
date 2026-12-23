@@ -69,5 +69,5 @@ Rules name a tier, never a model. One table maps tiers to models.
 - 🚫 Never link or junction `node_modules` (or any workspace folder) into another directory, and never `git worktree remove --force` one that has such links: git follows them and deletes the real files. A worktree gets its own `npm install`.
 
 ## Memory
-- `MEMORY.md` (~4 KB max): current state (3 lines), decisions with why, limits, general lessons. Area lessons go to `docs/lessons/<area>.md`; per-spec detail to `PROGRESS.md`; live tasks to `docs/board.md`.
+- `MEMORY.md` (~4 KB max): current state (3 lines), decisions with why, limits, general lessons. Area lessons go to `docs/lessons/<area>.md`; per-spec detail to `PROGRESS.md`; live tasks to `docs/board.md`. Important architecture, product and design decisions go to `docs/decisions.md`, in the PR that applies them.
 - Update it in the feature PR. Summarize or delete what no longer adds value. Never store secrets or personal data.
