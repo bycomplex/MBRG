@@ -44,10 +44,11 @@ describe('spec 052 T1.5 the validator parent: every way a child ends', () => {
     }
   });
 
-  it('FR-964 the closed refusals of the child pass through: invalid package (its items) and flags-not-supported', async () => {
+  it('FR-964 the replies of the child pass through closed: an invalid package (its items), a flagged one; another shape is a crash', async () => {
     const { validator } = make();
     expect(await validator.validate(job('invalid'))).toStrictEqual({ ok: false, kind: 'invalid-package', items: ['invalid-png', 'duplicate-color'] });
-    expect(await validator.validate(job('flags'))).toStrictEqual({ ok: false, kind: 'flags-not-supported' });
+    expect(await validator.validate(job('flags'))).toMatchObject({ ok: true, flags: { sha256: 'a'.repeat(64), commons: [{ slot: 0, title: 'File:X.svg', sha1: 'b'.repeat(40) }] } });
+    expect(await validator.validate(job('badflags'))).toStrictEqual({ ok: false, kind: 'unavailable' });
   });
 
   it('FR-965 a child that outlives the timeout is killed: validator-timeout, and the event is closed', async () => {

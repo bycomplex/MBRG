@@ -308,3 +308,11 @@
 - Verifier: ten requests per account per minute (in memory); a map naming more than ten Commons files is refused (`too-many-commons-flags`); 20 s budget for all files of one upload. Not wired into uploads yet (T4.4).
 - `outbound-scan.test.ts` pins `discord.ts` and `commons.ts` as the only outbound callers. Tests: `server/{commons,outbound-scan,http-accounts,service-discord,server-log-scan,http-purity,core-purity,store-purity,config-secrecy,service-seam,service-steps}` green; server typecheck green.
 - Next: T4.4.
+
+## 2026-12-23 - M4 T4.4 flagged packages
+- The validator child accepts `flags.png` + `provenance.json` (`service/flag-package.ts`: header, size, SHA-256, decode, cells, unused cells, manifest, licences, catalogue). `upload/finish` confirms Commons flags before the folder moves; `flags_sha256` and `provenance_json` are stored (schema v8, no change). Atlas served only by match link (`GET /matches/:id/map/flags.png`, `private, no-store`); the owner route still answers as for an unknown map.
+- `flags-not-supported` stays in the protocol and the log list but is no longer emitted. The new items (`atlas-*`, `flag-<n>-*`, `too-many-commons-flags`, `commons-rate-limit`) have no Spanish text in the web yet (T4.6).
+- For T4.5: the atlas PNG must hold only IHDR, IDAT and IEND, and its unused cells must be zero.
+- A map deleted while Commons is asked leaves an empty map folder, removed by the next sweep (as any commit that loses its map).
+- Tests: new `server/upload-flags`; `server/{package-validation,package-validator,validator-child,http-user-maps,http-upload,maps-flags,maps-flags-read,http-maps,http-match-map}` and the server pin, scan and service tests: 40 files, 481 passed, 1 skipped; `sim/{language,purity,no-regression}`; `npm run typecheck` green. `package-validator` timeout test failed once under parallel load and passed on its own and in the full run above.
+- Untested: real Commons (fake `fetch` only), real browsers, full suite (CI). Next: T4.5.

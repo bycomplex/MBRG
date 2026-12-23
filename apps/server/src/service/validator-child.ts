@@ -8,6 +8,7 @@
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { validatePackage } from './package-validation';
+import type { CheckedFlags } from './flag-package';
 import type { PackageBytes, ValidationLimits } from './package-validation';
 
 /** What the parent passes as the one argument (JSON): the staged upload, the folder to create, and the caps. */
@@ -19,11 +20,10 @@ export interface ChildJob {
 
 /** The one message the child sends. Only closed fields. */
 export type ChildReply =
-  | { readonly ok: true; readonly name: string; readonly digest: string; readonly territories: number; readonly factions: number; readonly bytes: number }
-  | { readonly ok: false; readonly kind: 'invalid-package'; readonly items: readonly string[] }
-  | { readonly ok: false; readonly kind: 'flags-not-supported' };
+  | { readonly ok: true; readonly name: string; readonly digest: string; readonly territories: number; readonly factions: number; readonly bytes: number; readonly flags?: CheckedFlags }
+  | { readonly ok: false; readonly kind: 'invalid-package'; readonly items: readonly string[] };
 
-const FILE_ORDER = ['map.json', 'ids.png', 'presentation.json'] as const;
+const FILE_ORDER = ['map.json', 'ids.png', 'presentation.json', 'flags.png'] as const;
 
 function writeFlushed(path: string, bytes: Uint8Array): void {
   const fd = openSync(path, 'wx');
@@ -55,8 +55,10 @@ function store(outDir: string, files: PackageBytes): number {
   let total = 0;
   try {
     for (const name of FILE_ORDER) {
-      writeFlushed(join(outDir, name), files[name]);
-      total += files[name].length;
+      const bytes = files[name];
+      if (bytes === undefined) continue;
+      writeFlushed(join(outDir, name), bytes);
+      total += bytes.length;
     }
     flushFolder(outDir);
   } catch (error) {
@@ -72,7 +74,7 @@ export async function runJob(job: ChildJob): Promise<ChildReply> {
   const verdict = await validatePackage(new Uint8Array(readFileSync(job.staged)), job.limits);
   if (!verdict.ok) return verdict;
   const bytes = store(job.outDir, verdict.files);
-  return { ok: true, name: verdict.name, digest: verdict.digest, territories: verdict.territories, factions: verdict.factions, bytes };
+  return { ok: true, name: verdict.name, digest: verdict.digest, territories: verdict.territories, factions: verdict.factions, bytes, ...(verdict.flags === undefined ? {} : { flags: verdict.flags }) };
 }
 
 async function main(): Promise<void> {

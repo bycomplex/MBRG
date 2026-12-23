@@ -19,7 +19,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
 - [x] **T4.3 🔒 Commons client.** `medium-core`. FR-982, NFR-280
   - Done when: tests with a fake `fetch` cover redirect, other host, oversize, timeout, missing file, wrong SHA-1 and dual template; a scan pins this and `discord.ts` as the only outbound callers.
   - Run: `server/http-accounts`, **[hand]** `server/{server-log-scan,http-purity}`. Regression: Discord sign-in requests unchanged.
-- [ ] **T4.4 🔒 Accept flagged packages.** `medium-core`. FR-964, FR-977, FR-982
+- [x] **T4.4 🔒 Accept flagged packages.** `medium-core`. FR-964, FR-977, FR-982
   - Validator decodes the atlas and checks cells; provenance stored; atlas served by match link.
   - Done when: `flags.webp`, SVG, a wrong cell and `CC BY` are refused by kind; no quota is used when Commons is down.
   - Run: M1 validator and upload tests, **[hand]** `server/{maps-flags,maps-flags-read,http-maps}`. Regression: flagless user maps still upload; predefined atlases keep their cache rules.

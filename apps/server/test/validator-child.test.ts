@@ -85,7 +85,7 @@ describe('spec 052 T1.5 the real process', () => {
       const refused = await validator.validate(stage(scratch(), frameOf({ ...pkg, ids: bytesOf('not a png') })));
       expect(refused).toStrictEqual({ ok: false, kind: 'invalid-package', items: ['invalid-png'] });
       const flagged = await validator.validate(stage(scratch(), frameOf(pkg, 'F', [{ name: 'flags.png', bytes: bytesOf('x') }])));
-      expect(flagged).toStrictEqual({ ok: false, kind: 'flags-not-supported' });
+      expect(flagged).toStrictEqual({ ok: false, kind: 'invalid-package', items: ['unknown-file'] });
     } finally {
       await validator.close();
     }
