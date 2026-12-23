@@ -8,7 +8,7 @@ Read before touching the viewer, labels, the live model or the interface.
 - NFR-43 round-change budget is 200 ms (D20, user). The browser is 1.6-2x slower than Node: measure in the browser before promising a budget.
 - Kept as they are (user, 2026-11-15): camera and label `minPx` on phone.
 - Goldens (009): `tours.json` is independent (BigInt model); `tour-frame-pins.json` are regression pins made by the code under test; both are hand-run via `npx tsx`. NFR-63 is held by pinned SHA-256 of earlier goldens and `maps/dev`.
-- Border widths (2026-12-23, user): faction, territory and outer 1.5 CSS px, the rest 1; `lineCap` (`core/lines.ts`) thins them to 1 px when the typical starting faction is small on screen (one width per map, not per edge). Test widths in device pixels as `round(w x dpr)`.
+- Border widths (2026-12-23, user): faction, territory and outer 1.5 CSS px, the rest 1; `lineCap` (`core/lines.ts`) thins them to 1 px when the typical starting faction is small on screen (one width per map, not per edge). Test widths in device pixels as `round(w x dpr)` at DPR 1 and 2 only (at DPR 3, 1.5 px covers 4, not 5).
 
 ## Lessons
 - Live model: the retry/reconnect policy lives in the pure model (inputs failed/opened/bytes/dropped/tick; effects arm-timer/open-stream{via}). A protocol-fault resync must not reset the failure count on a mere byte or read (only an accepted frame does), or a bad server gives a 1 s loop.

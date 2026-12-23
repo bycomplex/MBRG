@@ -65,7 +65,7 @@ const PAIRS: Record<BorderClass, [number, number]> = {
   shore: [4, 0],
 };
 const SCALES = [0.5, 1, 3, 4, 5, 7, 8, 10, 16, 32];
-/** User 2026-12-23: faction, territory and outer lines are 1.5 px, the rest 1 px. A line on a pixel boundary covers round(w x dpr) device pixels. */
+/** User 2026-12-23: faction, territory and outer lines are 1.5 px, the rest 1 px. A line on a pixel boundary covers round(w x dpr) device pixels at DPR 1 and 2 (at DPR 3, 1.5 px covers 4). */
 const WIDTHS: Record<BorderClass, number> = { faction: 1.5, territory: 1.5, coast: 1, 'sea-zone': 1, outer: 1.5, shore: 1 };
 
 /** Two halves of a 64 x 64 grid split at 32 (vertical edge) or at row 32 (horizontal edge). */
