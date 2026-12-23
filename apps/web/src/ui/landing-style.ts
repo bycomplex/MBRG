@@ -571,37 +571,36 @@ export const LANDING_CSS = `
   padding: 12px 12px 24px;
   gap: 12px;
 }
-.hud[data-layout="phone"] .create-topbar {
-  padding: 10px;
-  flex-wrap: nowrap;
-  gap: 8px;
+.hud[data-layout="phone"] .create-page .create-topbar {
+  padding: 10px 12px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
 }
-.hud[data-layout="phone"] .create-topbar-left {
+.hud[data-layout="phone"] .create-page .create-topbar-left {
   flex: 1 1 auto;
   min-width: 0;
   gap: 8px;
 }
-.hud[data-layout="phone"] .create-back {
+.hud[data-layout="phone"] .create-page .create-back {
   min-height: 44px;
   padding: 0 10px;
   flex: none;
 }
-.hud[data-layout="phone"] .create-heading {
+.hud[data-layout="phone"] .create-page .create-heading {
   font-size: 16px;
   letter-spacing: 0.06em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.2;
   min-width: 0;
 }
-.hud[data-layout="phone"] .create-topbar .account {
+.hud[data-layout="phone"] .create-page .create-topbar .account {
   flex: none;
+  margin-left: auto;
 }
-.hud[data-layout="phone"] .create-topbar .account-chip {
+.hud[data-layout="phone"] .create-page .create-topbar .account-chip {
   max-width: 112px;
   min-height: 40px;
 }
-.hud[data-layout="phone"] .create-topbar .account-signin {
+.hud[data-layout="phone"] .create-page .create-topbar .account-signin {
   min-height: 40px;
   padding: 0 10px;
   font-size: 11px;
