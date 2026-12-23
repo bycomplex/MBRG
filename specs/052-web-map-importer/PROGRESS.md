@@ -302,3 +302,9 @@
 - `npm run flag-catalogue -w @mbrg/build-map` (generator `tools/build-map/src/catalogue/generate.ts`) writes `packages/shared/src/flag-catalogue-digests.ts` (208 cells by licence, `isCatalogueFlag`) and `apps/web/src/core/flag-catalogue-data.ts` (each committed PNG in base64, ~160 KB); `apps/web/src/core/flag-catalogue.ts` loads it lazily. Nothing in the viewer imports it yet (T4.5/T4.6).
 - Protected pins re-pinned. Tests: `map/{flag-catalogue,flag-catalogue-data,flags-1815-catalogue}`, `web/{flag-catalogue,build-output,purity,anti-spoiler,live-scans,strings-language}`, shared/sim/server pin tests green; `npm run typecheck` green. Catalogue folders pinned byte-identical.
 - Next: T4.3.
+
+## 2026-12-23 - M4 T4.3 Commons client
+- `apps/server/src/service/commons.ts`: one GET per file page (`info|imageinfo|categories|templates`), no redirect, 5 s, 1 MiB, generic `user-agent` (`flag-licence-check/1.0`, no contact data or project name). A cut list, a missing or redirect page, or any failure is no answer (`unverified-flag-licence`); after one unanswered request the rest is not asked.
+- Verifier: ten requests per account per minute (in memory); a map naming more than ten Commons files is refused (`too-many-commons-flags`); 20 s budget for all files of one upload. Not wired into uploads yet (T4.4).
+- `outbound-scan.test.ts` pins `discord.ts` and `commons.ts` as the only outbound callers. Tests: `server/{commons,outbound-scan,http-accounts,service-discord,server-log-scan,http-purity,core-purity,store-purity,config-secrecy,service-seam,service-steps}` green; server typecheck green.
+- Next: T4.4.

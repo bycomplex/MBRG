@@ -16,7 +16,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - Generator: digests for the server, and a lazy JS chunk with the cells for the viewer (the build may not emit `.png` or `.json`).
   - Done when: a test regenerates both from the committed PNGs and finds no difference.
   - Run: **[hand]** `map/{flag-catalogue,flags-1815-catalogue}`, `web/build-output`. Regression: catalogue folders byte-identical.
-- [ ] **T4.3 🔒 Commons client.** `medium-core`. FR-982, NFR-280
+- [x] **T4.3 🔒 Commons client.** `medium-core`. FR-982, NFR-280
   - Done when: tests with a fake `fetch` cover redirect, other host, oversize, timeout, missing file, wrong SHA-1 and dual template; a scan pins this and `discord.ts` as the only outbound callers.
   - Run: `server/http-accounts`, **[hand]** `server/{server-log-scan,http-purity}`. Regression: Discord sign-in requests unchanged.
 - [ ] **T4.4 🔒 Accept flagged packages.** `medium-core`. FR-964, FR-977, FR-982
