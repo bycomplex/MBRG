@@ -1,0 +1,134 @@
+# Project decisions
+
+The important decisions behind FactionFall (internal name: MBRG): the problem, what was rejected and what it cost. The detail is in the spec cited in each entry (`specs/archive/`).
+
+✎ marks an explanation added when this document was written: the reason was not recorded at the time.
+
+**The project in one sentence:** a spectator battle royale on political maps. Each round a random faction falls and a neighbour takes its territory. Nobody controls anything: people play by predicting who falls, who absorbs it and who wins, from Discord or the web.
+
+## Foundations
+
+### 1. Rewrite from scratch (October 2026)
+- **Problem:** the alpha worked, but its 4x4 test maps hid the bugs that appeared with real maps, mostly in borders and labels.
+- **Decision:** keep the old code under the `legacy-v0.1` tag and rebuild it with specs, a pure engine and a real-size map from the start.
+- **Rejected:** patching the alpha further ✎.
+- **Cost:** throwing away a viewer that already worked. In return, the server, bot, viewer and tests share one engine.
+- **Where:** 001, 003a.
+
+### 2. A short seed cannot be the secret
+- **Problem:** the engine and the maps are public. With a 32-bit seed, anyone can try all 4.3 billion combinations in minutes, compare them with 4-6 rounds already played and learn the rest of the match.
+- **Decision:** one 256-bit secret per match. Each round's seed is derived from it with HMAC-SHA-256. The hash of the secret is published when the match is created and the secret itself when it ends, so anyone can check that nothing was rigged.
+- **Rejected:** a single 32-bit seed; random stored seeds with no public commitment, because nobody could verify them.
+- **Known limit:** whoever can read the database knows the future. The operator is trusted by design, and the threat model says so.
+- **Where:** 008.
+
+### 3. A pure, deterministic engine
+- **Problem:** the server, viewer, bot and tests must all reach the same result.
+- **Decision:** `shared` and `sim` have no I/O, clock or system randomness. Same map and same seed, same match. Tests scan the code so that nobody breaks the rule.
+- **Consequence:** any match can be replayed and compared byte by byte. Changing a rule forces a review of the reference tests, on purpose.
+- **Where:** 001 and `docs/constitution.md`.
+
+### 4. The map is an image of identifiers
+- **Problem:** with polygons, two neighbours might not share exactly the same border: gaps, overlaps and adjacencies that did not match the drawing.
+- **Decision:** each pixel stores the number of its territory. Adjacency comes from that same image, and the GPU paints colours and borders from it (the technique used by Europa Universalis IV).
+- **Consequence:** what is drawn and what the rules say cannot contradict each other. Conquering a territory changes one value in a table; nothing is redrawn.
+- **Cost:** detail depends on the resolution, and tiny territories disappear unless they are handled separately.
+- **Where:** 003a, 004.
+
+### 5. Store the owner on the territory, not a list on the faction
+- **Decision:** match state is plain JSON: territory → owner.
+- **Why:** other game modes will be rule changes, not format changes.
+- **Where:** 001.
+
+### 6. Very few dependencies
+- **Decision:** TypeScript, Vite, Three.js and Vitest. Every new dependency is justified and approved. The database is the SQLite built into Node.
+- **Consequence:** some parts others would import are written here, such as the PNG reader and the map projections. More code to maintain, less to update and watch.
+- **Where:** `docs/constitution.md`, 004, 008, 028.
+
+## Server and game
+
+### 7. Two phases per round
+- **Problem:** guessing the victim and the absorber at once gives a single moment of tension, and the absorber is predicted blind.
+- **Decision:** players first predict who falls, that is revealed, and then they predict who absorbs it. The harder the guess, the more points it gives.
+- **Consequence:** the server knows the absorber during the second phase, so it does not store, log or send it until the round is applied.
+- **Where:** 008.
+
+### 8. HTTP and server-sent events (SSE)
+- **Decision:** commands go over HTTP and the live feed over Server-Sent Events, with no libraries.
+- **Why:** the live feed only goes from server to client, so a two-way channel (WebSockets) adds nothing ✎.
+- **Where:** 008.
+
+### 9. The sea connects too, in zones of similar size
+- **Problem:** a faction on an island could never be absorbed. With whole seas as single zones, 62 Indian Ocean factions were direct neighbours, from the Red Sea to southern Australia.
+- **Decision:** sharing a sea zone counts as being neighbours, and oceans are split automatically into zones of controlled size.
+- **Where:** 002, 035.
+
+### 10. Server-side sessions and Discord sign-in
+- **Decision:** sign in with Discord asking only for identity, with no email or password. The session lives on the server, which stores only its hash.
+- **Rejected:** signed tokens (JWT) in the cookie. Signing out or deleting the account must take effect immediately.
+- **Where:** 048.
+
+### 11. The server does not know which Discord a match comes from
+- **Problem:** history and rankings are needed per community, without storing which communities they are.
+- **Decision:** the bot sends a hash of the identifier, always in the request body and never in the URL, which ends up in logs.
+- **Known limit:** this is a pseudonym, not anonymity: anyone who already has the identifier can compute the same hash ✎.
+- **Where:** 024, 025.
+
+## Discord and performance
+
+### 12. The image that arrives late
+- **Problem:** in a real match on a map of 8,778 territories, 17 of the first 29 rounds were posted without an image.
+- **Diagnosis:** the logs showed that the image was being made, but in 5.6-7.8 s, and the bot stopped waiting at 6. Almost all the time went into computing and drawing; keeping the browser open saved nothing.
+- **Decision:** post the text at 6 s and add the image later by editing the message.
+- **Rejected:** waiting longer, because it shortens the time to predict the next round.
+- **Where:** 045.
+
+### 13. The Discord image is a capture of the viewer
+- **Decision:** a headless browser opens the viewer in capture mode. There is no second renderer to keep in step.
+- **Cost:** the first version was slow. Computing only the labels that will be visible took the full municipalities map from 39 to 11.7 s, with a byte-identical image.
+- **Rejected:** caching label placement. After that improvement it saved almost nothing and complicated the format.
+- **Where:** 038, 040, 044.
+
+## User maps
+
+### 14. Conversion runs in the browser
+- **Problem:** converting a map uses a lot of CPU and starts from an unknown file.
+- **Decision:** the user's browser converts it; the server never runs that part. It receives the finished package and checks all of it, because it does not trust it.
+- **Isolation:** the check runs in a separate process with limited memory and time. If it crashes, running matches are not affected.
+- **Where:** 048 (scope), 052.
+
+### 15. Private maps, by link only
+- **Decision:** an uploaded map belongs to its owner and is played through a link. Publishing it for everyone needs moderation and credits, so that was left for a later delivery.
+- **Detail:** each match is tied to one version of the map; editing it does not change a running match. A map that is someone else's, deleted or nonexistent gives the same answer, so as not to reveal which ones exist.
+- **Where:** 052.
+
+### 16. Flag licences
+- **Problem:** all the flags of a map go into one image. A share-alike licence on one of them could affect the whole. Also, on Wikimedia a design can be public domain while the drawing is not.
+- **Decision:** for now only public domain, CC0 or own work, with the source recorded.
+- **Where:** 050, 051, 052.
+
+### 17. A ready-to-use map library (December 2026)
+- **Problem:** the importer worked, but it required finding a GeoJSON file and understanding it.
+- **Decision:** offer countries, regions and fictional maps already prepared. Only two ways to play: each country is a faction, or each province is.
+- **Where:** 052 (regions in progress).
+
+### 18. One name, one place
+- **Problem:** labels used one placement from afar and another up close, and jumped when zooming.
+- **Decision:** the close-up placement is used at every zoom level. If that would make a name disappear, the original placement stays.
+- **Cost:** on the municipalities map some round images take longer (from about 3 s to 5-6 s on a desktop PC). Accepted because decision 12 already covers that case.
+- **Where:** PR #140.
+
+## Way of working
+
+### 19. Development with AI agents, under human control
+- **Decision:** agents write code from decisions approved by a person. Whenever possible, a different model from the one that wrote the code reviews it, and nothing is merged without green tests and an explicit yes.
+- **Lesson:** review and real screenshots find things the tests do not see: countries drawn twice, a title cut off on a phone, names that vanished. An agent saying "done" is not proof.
+- **Where:** `AGENTS.md`.
+
+### 20. Less paperwork, according to risk
+- **Problem:** at first every change carried a spec, a plan and tasks. That protected the delicate parts and slowed down the small ones.
+- **Decision:** match the process to the risk. Full documents will be dropped once 052 is closed.
+
+## Adding a decision
+
+Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.
