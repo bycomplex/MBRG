@@ -3,17 +3,20 @@
 // Pure and deterministic: no file system, no clock, no randomness.
 
 import { isValidName } from '@mbrg/shared';
-import type { Curation, Filter, InsetEntry, Params, UnitEntry } from '../importer/curation';
+import type { Curation, Filter, InsetEntry, Params, SeaEntry, UnitEntry } from '../importer/curation';
 import { checkCuration } from '../importer/check-curation';
 import { convertMap, type ImportError } from '../importer/import';
 import { numberMap } from '../importer/numbering';
 import { polygonsOf } from '../importer/pixels';
 import type { ImportFeature } from '../importer/types';
 import type { Unit } from '../importer/units';
-import { INSET_MARGIN_SHARE, buildViews } from '../importer/views';
+import { INSET_MARGIN_SHARE, beyondHorizon, buildViews, visiblePolygons, type View } from '../importer/views';
 import { rasterize } from '../core/rasterize';
 import type { SourcePolygon } from '../core/types';
+import type { SourceInput } from '../importer/read-source';
 import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type GridPoint, type LonLat } from './encoding';
+import { LIBRARY_CONTEXT_FILE, rotateLibraryContext } from './context';
+import { planAutoSea, type ContextPolygons } from './sea';
 import { bboxOf, cleanName, clusterZones, dropFarPieces, type DroppedPiece, type RawPolygon, type RawZone } from './zones';
 
 /** The fixed import parameters of a library map before per-country adjustments. */
@@ -31,6 +34,10 @@ const SAME_SIDE_DELTA = 2;
 /** Spec 052 map library: an inset is shrunk only as much as needed to fit (largest scale first), never below this. */
 const INSET_SCALE_MIN = 0.1;
 const INSET_SCALE_STEP = 0.01;
+/** A substantial cluster just outside the main frame by at most this share of the side widens the main frame instead of an inset. */
+const FRAME_WIDEN_SHARE = 0.12;
+/** Minimum share of the main land's projected area for a just-outside cluster to widen the frame (small islands stay insets). */
+const FRAME_WIDEN_MIN_SHARE = 0.02;
 const MAX_NAME_CODE_POINTS = 80;
 
 /** One zone entry of the stored country file. */
@@ -50,7 +57,10 @@ export interface StoredCountry {
   geometry: [number, string[][]][];
   params: Params;
   insets: InsetEntry[];
+  seas?: SeaEntry[];
   exclude: string[];
+  /** Longitude rotation applied to the stored geometry and to the shared context before conversion, degrees. */
+  rotation?: number;
 }
 
 export interface ExcludedZone {
@@ -79,6 +89,10 @@ export interface CountryReport {
   bytes: number;
   params: Params;
   attempts: number;
+  /** Automatic sea seeds stored in the file (absent/0 when the map has no sea). */
+  seas?: number;
+  /** Why this coastal country fell back to the old map without sea and grey neighbours. */
+  fallback?: string;
   error?: string;
 }
 
@@ -99,6 +113,8 @@ export interface BuildCountryOptions {
   minPieceSize?: number;
   /** Reviewable raw region name -> Spanish name table of this country; a used region missing here fails the country. */
   regions?: Readonly<Record<string, string>>;
+  /** Shared world-land context; when present, coastal countries get automatic sea seeds, ocean tiling and grey neighbours. */
+  context?: LibraryContext;
 }
 
 export interface QPolygon {
@@ -112,6 +128,8 @@ export interface WZone {
   key: string;
   name: string;
   region?: string;
+  /** Natural Earth raw `region` value (used to group unreadable provinces into player-facing regions). */
+  sourceRegion?: string;
   polygons: QPolygon[];
   /** Original (pre-far-piece-drop) polygons, used only to keep zone clusters connected across dropped loose islets. */
   clusterPolygons: RawPolygon[];
@@ -289,14 +307,21 @@ export function excludedList(zones: readonly WZone[], excluded: ReadonlySet<stri
   return zones.filter((z) => excluded.has(z.key)).map((z) => z.key);
 }
 
-export function makeCuration(zones: readonly WZone[], excluded: ReadonlySet<string>, params: Params, insets: InsetEntry[]): Curation {
+export function makeCuration(
+  zones: readonly WZone[],
+  excluded: ReadonlySet<string>,
+  params: Params,
+  insets: InsetEntry[],
+  context: readonly string[] = [],
+  seas: readonly SeaEntry[] = [],
+): Curation {
   const playable = zones.filter((z) => !excluded.has(z.key));
   const names = uniqueFactionNames(playable.map((z) => z.name));
   const factions = playable.map((zone, i) => ({ key: zone.key, name: names[i]! }));
   const units = new Map<string, UnitEntry>();
   const curation: Curation = {
     primary: 'country.geojson',
-    context: [],
+    context: [...context],
     columns: { key: 'key', name: ['name'] },
     select: [],
     exclude: excludedList(zones, excluded),
@@ -305,10 +330,70 @@ export function makeCuration(zones: readonly WZone[], excluded: ReadonlySet<stri
     territoryNames: new Map(),
     factions,
     factionBy: { property: 'key' },
-    seas: [],
+    seas: [...seas],
     insets,
   };
   return curation;
+}
+
+export interface LibraryContext {
+  bytes: Uint8Array;
+  polygons: ContextPolygons;
+}
+
+export interface PreparedConversion {
+  params: Params;
+  curation: Curation;
+  contextInput: SourceInput[];
+  seas: SeaEntry[];
+}
+
+export type PreparedConversionOutcome = { ok: true; value: PreparedConversion } | { ok: false; error: string };
+
+/**
+ * Builds the curation of one conversion attempt and, when a shared context is available and the map has water,
+ * adds automatic sea seeds, ocean tiling and the context source. A map with no water (a landlocked country with
+ * context filling the frame) keeps the old no-sea curation bytes.
+ */
+export function prepareLibraryConversion(
+  features: readonly ImportFeature[],
+  zones: readonly WZone[],
+  excluded: ReadonlySet<string>,
+  params: Params,
+  insets: InsetEntry[],
+  context: LibraryContext | undefined,
+): PreparedConversionOutcome {
+  const initial = makeCuration(zones, excluded, params, insets);
+  if (context === undefined) return { ok: true, value: { params, curation: initial, contextInput: [], seas: [] } };
+  const checked = checkCuration(features, initial);
+  if (!checked.ok) return { ok: true, value: { params, curation: initial, contextInput: [], seas: [] } };
+  const auto = planAutoSea({
+    selected: checked.value.selection.selected,
+    other: checked.value.selection.other,
+    context: context.polygons,
+    params,
+    insets,
+  });
+  if (!auto.ok) return { ok: false, error: `auto-sea:${auto.error}` };
+  if (auto.seeds.length === 0) return { ok: true, value: { params, curation: initial, contextInput: [], seas: [] } };
+  const existingTiling = params.tiling === false || params.tiling === undefined ? { zones: new Map<string, number>() } : params.tiling;
+  const seaParams: Params = {
+    ...params,
+    // One and a half ocean seeds per land territory keeps sea tiles large enough that facing coasts share a
+    // zone (Madagascar-Mozambique, Cuba-Haití, Malta-Italy, Japan-Korea) while Iceland never reaches Germany.
+    tiling: { ...existingTiling, targetTiles: Math.max(1, Math.round(checked.value.selection.selected.length * 1.5)) },
+    enclosedReach: 1,
+  };
+  const curation = makeCuration(zones, excluded, seaParams, insets, [LIBRARY_CONTEXT_FILE], auto.seeds);
+  return {
+    ok: true,
+    value: {
+      params: seaParams,
+      curation,
+      contextInput: [{ file: LIBRARY_CONTEXT_FILE, bytes: context.bytes }],
+      seas: auto.seeds,
+    },
+  };
 }
 
 function validRegions(playable: readonly WZone[]): { ok: boolean; names: string[] } {
@@ -349,39 +434,191 @@ function selectFilter(keys: readonly string[]): Filter[] {
   return [{ property: 'key', in: [...keys] }];
 }
 
+export interface PlanInsetsOptions {
+  context?: LibraryContext;
+  /** Regions pick the largest land mass as main body even when another cluster has more small provinces. */
+  clusterOrder?: 'count' | 'area';
+  mergeMinZones?: number;
+}
+
 export function planInsets(
   zones: readonly WZone[],
   features: readonly ImportFeature[],
   baseExcluded: ReadonlySet<string>,
   params: Params,
+  planOptions: PlanInsetsOptions = {},
 ): PlanOutcome {
+  const context = planOptions.context;
   const excluded = new Set(baseExcluded);
   const candidates = zones.filter((z) => !excluded.has(z.key) && z.polygons.length > 0);
   if (candidates.length === 0) return { insets: [], excluded, miss: 0, worst: 0, error: 'no-zones' };
 
   const geo = candidates.map((z) => ({ key: z.key, polygons: z.clusterPolygons }));
-  const clusters = clusterZones(geo, CLUSTER_DEGREES, { threshold: MERGE_DEGREES, minSize: MERGE_MIN_ZONES });
+  const clusters = clusterZones(geo, CLUSTER_DEGREES, {
+    threshold: MERGE_DEGREES,
+    minSize: planOptions.mergeMinZones ?? MERGE_MIN_ZONES,
+    order: planOptions.clusterOrder ?? 'count',
+    // Region plans pick the largest land mass; single-country plans keep the historical bounding-box area so
+    // scattered archipelago countries (TF) keep their old main frame.
+    areaMode: planOptions.clusterOrder === 'area' ? 'land' : 'bbox',
+  });
   if (clusters.length <= 1) return { insets: [], excluded, miss: 0, worst: 0 };
-
-  const mainKeys = new Set(clusters[0]!.indices.map((i) => geo[i]!.key));
-  const mainZones = zones.filter((z) => mainKeys.has(z.key) && !excluded.has(z.key));
-  if (mainZones.length === 0) return { insets: [], excluded, miss: 0, worst: 0, error: 'no-main-cluster' };
 
   const curation = makeCuration(zones, excluded, params, []);
   const checked = checkCuration(features, curation);
   if (!checked.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'curation-failed' };
   const unitsByKey = new Map<string, Unit>();
   for (const unit of checked.value.selection.selected) unitsByKey.set(unit.key, unit);
-  const mainUnits: Unit[] = [];
-  for (const zone of mainZones) {
-    const unit = unitsByKey.get(zone.key);
-    if (unit !== undefined) mainUnits.push(unit);
-  }
-  const baseViews = buildViews({ selected: mainUnits, params, insets: [] });
-  if (!baseViews.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'main-view-failed' };
-  const mainView = baseViews.value.main;
+
+  // An outlier cluster whose real position already falls inside the main frame is part of the main body:
+  // an inset for it would duplicate the country with its grey context at the real place. Merge such clusters
+  // into main (widening the frame if needed) and keep insets only for land really outside the frame.
   const side = params.side;
-  const mainPixels = rasterize(side, [{ value: 1, polygons: mainUnits.flatMap((u) => polygonsOf(mainView, u.polygons)) }]);
+  const mainIndices = new Set(clusters[0]!.indices);
+  let mainUnits: Unit[] = [];
+  let baseMainView: View | undefined;
+  for (;;) {
+    // Build the ordered main units from all cluster indices currently included.
+    mainUnits = [];
+    for (let i = 0; i < candidates.length; i++) {
+      if (!mainIndices.has(i)) continue;
+      const unit = unitsByKey.get(candidates[i]!.key);
+      if (unit !== undefined) mainUnits.push(unit);
+    }
+    if (mainUnits.length === 0) return { insets: [], excluded, miss: 0, worst: 0, error: 'no-main-cluster' };
+    const baseViews = buildViews({ selected: mainUnits, params, insets: [] });
+    if (!baseViews.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'main-view-failed' };
+    baseMainView = baseViews.value.main;
+    const beyond = beyondHorizon(baseMainView.lon0, baseMainView.lat0);
+    const view = baseMainView;
+    const segmentInRect = (x1: number, y1: number, x2: number, y2: number): boolean => {
+      // Liang-Barsky: does any positive-length part of the segment lie strictly inside [0, side]^2?
+      let t0 = 0;
+      let t1 = 1;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const clip = (p: number, q: number): boolean => {
+        if (p === 0) return q > 0;
+        const r = q / p;
+        if (p < 0) {
+          if (r > t1) return false;
+          if (r > t0) t0 = r;
+        } else {
+          if (r < t0) return false;
+          if (r < t1) t1 = r;
+        }
+        return true;
+      };
+      return clip(-dx, x1) && clip(dx, side - x1) && clip(-dy, y1) && clip(dy, side - y1) && t0 < t1;
+    };
+    const pointInRing = (x: number, y: number, pts: readonly (readonly [number, number])[]): boolean => {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i]![0];
+        const yi = pts[i]![1];
+        const xj = pts[j]![0];
+        const yj = pts[j]![1];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    };
+    const ringTouchesFrame = (pts: readonly (readonly [number, number])[]): boolean => {
+      for (let k = 0; k < pts.length; k++) {
+        const [x1, y1] = pts[k]!;
+        if (x1 > 0 && x1 < side && y1 > 0 && y1 < side) return true;
+        const [x2, y2] = pts[(k + 1) % pts.length]!;
+        if (segmentInRect(x1, y1, x2, y2)) return true;
+      }
+      // A ring that surrounds the whole frame: any frame corner inside the ring.
+      for (const [cx, cy] of [[0, 0], [side, 0], [side, side], [0, side]] as const) {
+        if (pointInRing(cx, cy, pts)) return true;
+      }
+      return false;
+    };
+    const bounds = (
+      units: readonly Unit[],
+      checkHorizon: boolean,
+    ): { minU: number; maxU: number; minV: number; maxV: number; any: boolean; outside: boolean; area: number; touchesFrame: boolean } => {
+      let minU = Infinity;
+      let maxU = -Infinity;
+      let minV = Infinity;
+      let maxV = -Infinity;
+      let any = false;
+      let outside = false;
+      let area = 0;
+      let touchesFrame = false;
+      const ringArea = (coords: readonly (readonly [number, number])[], testFrame: boolean): number => {
+        const pts: [number, number][] = [];
+        for (const [lon, lat] of coords) {
+          if (checkHorizon && beyond(lon, lat)) {
+            outside = true;
+            return 0;
+          }
+          const [u, v] = view.toUV(lon, lat);
+          if (!Number.isFinite(u) || !Number.isFinite(v)) return 0;
+          pts.push([u, v]);
+          any = true;
+          if (u < minU) minU = u;
+          if (u > maxU) maxU = u;
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+        if (testFrame && !touchesFrame && ringTouchesFrame(pts)) touchesFrame = true;
+        let sum = 0;
+        for (let k = 0; k < pts.length; k++) {
+          const [x1, y1] = pts[k]!;
+          const [x2, y2] = pts[(k + 1) % pts.length]!;
+          sum += x1 * y2 - x2 * y1;
+        }
+        return Math.abs(sum) / 2;
+      };
+      for (const unit of units) {
+        for (const polygon of unit.polygons) {
+          const outer = ringArea(polygon.outer.coords, true);
+          let holes = 0;
+          for (const hole of polygon.holes) holes += ringArea(hole.coords, false);
+          area += Math.max(0, outer - holes);
+        }
+      }
+      return { minU, maxU, minV, maxV, any, outside, area, touchesFrame };
+    };
+    const mainArea = bounds(mainUnits, false).area;
+    let added = false;
+    for (const cluster of clusters) {
+      if (cluster.indices.every((i) => mainIndices.has(i))) continue;
+      const clusterUnits: Unit[] = [];
+      for (const index of cluster.indices) {
+        const unit = unitsByKey.get(geo[index]!.key);
+        if (unit !== undefined) clusterUnits.push(unit);
+      }
+      const box = bounds(clusterUnits, true);
+      // Land beyond the Lambert horizon or well outside the square frame is genuinely inset land. A cluster whose
+      // real position intersects the frame merges into main; a substantial cluster just beyond one edge (New
+      // Zealand next to Australia) widens the frame too, while small remote islands stay as insets. This keeps a
+      // selected country from being drawn both as an inset and as grey context at its real place. Tiny clusters
+      // (below readability) do not merge into main, so unreadable micro-islands cannot stretch the main frame.
+      const frameSlack = side * FRAME_WIDEN_SHARE;
+      const overlaps = box.touchesFrame;
+      const closeOutside =
+        box.maxU > -frameSlack && box.minU < side + frameSlack && box.maxV > -frameSlack && box.minV < side + frameSlack;
+      const substantial = box.area >= mainArea * FRAME_WIDEN_MIN_SHARE;
+      if (!box.outside && box.any && box.area >= params.minPieceSize && (overlaps || (closeOutside && substantial))) {
+        for (const index of cluster.indices) mainIndices.add(index);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+  const mainView = baseMainView!;
+  const mainLayer = { value: 1, polygons: mainUnits.flatMap((u) => polygonsOf(mainView, u.polygons)) };
+  const contextLayer = {
+    value: 2,
+    polygons:
+      context === undefined
+        ? []
+        : context.polygons.flatMap((polygons) => polygonsOf(mainView, visiblePolygons(mainView, polygons))),
+  };
+  const mainPixels = rasterize(side, [mainLayer, contextLayer]);
   const stride = side + 1;
   const prefix = new Uint32Array(stride * stride);
   let sumX = 0;
@@ -393,12 +630,15 @@ export function planInsets(
     const prevRow = y * stride;
     let rowSum = 0;
     for (let x = 0; x < side; x++) {
-      if (mainPixels[row + x] === 1) {
-        rowSum++;
+      const value = mainPixels[row + x];
+      if (value === 1) {
         sumX += x + 0.5;
         sumY += y + 0.5;
         count++;
       }
+      // Insets are placed only over open water (no main land and no grey context land), so they never cover
+      // neighbouring countries and their own sea touches the main sea at the rectangle edge (no bridges).
+      if (value === 1 || value === 2) rowSum++;
       prefix[outRow + x + 1] = prefix[prevRow + x + 1]! + rowSum;
     }
   }
@@ -478,6 +718,7 @@ export function planInsets(
   }
   let pending: Candidate[] = [];
   for (let c = 1; c < clusters.length; c++) {
+    if (clusters[c]!.indices.every((i) => mainIndices.has(i))) continue;
     const keys = clusters[c]!.indices.map((i) => geo[i]!.key);
     const size = sizeOf(keys);
     if (size !== null) {
@@ -645,7 +886,7 @@ export function landKeysByNumbering(features: readonly ImportFeature[], curation
  * by one constant (circular mean) so its vertices sit in one usual range; geometry, shared borders and distances
  * stay identical because rotation is rigid.
  */
-export function rotateZones(zones: RawZone[]): RawZone[] {
+export function rotateZonesWithShift(zones: RawZone[]): { zones: RawZone[]; shift: number } {
   let west = Infinity;
   let east = -Infinity;
   let sumSin = 0;
@@ -661,7 +902,7 @@ export function rotateZones(zones: RawZone[]): RawZone[] {
       }
     }
   }
-  if (!(east - west > 180)) return zones;
+  if (!(east - west > 180)) return { zones, shift: 0 };
   let shift = -(Math.atan2(sumSin, sumCos) * 180) / Math.PI;
   shift = ((shift % 360) + 360) % 360;
   const wrap = (lon: number): number => {
@@ -670,13 +911,20 @@ export function rotateZones(zones: RawZone[]): RawZone[] {
     while (value <= -180) value += 360;
     return value;
   };
-  return zones.map((zone) => ({
-    ...zone,
-    polygons: zone.polygons.map((polygon) => ({
-      outer: polygon.outer.map(([lon, lat]) => [wrap(lon), lat] as LonLat),
-      holes: polygon.holes.map((hole) => hole.map(([lon, lat]) => [wrap(lon), lat] as LonLat)),
+  return {
+    shift,
+    zones: zones.map((zone) => ({
+      ...zone,
+      polygons: zone.polygons.map((polygon) => ({
+        outer: polygon.outer.map(([lon, lat]) => [wrap(lon), lat] as LonLat),
+        holes: polygon.holes.map((hole) => hole.map(([lon, lat]) => [wrap(lon), lat] as LonLat)),
+      })),
     })),
-  }));
+  };
+}
+
+export function rotateZones(zones: RawZone[]): RawZone[] {
+  return rotateZonesWithShift(zones).zones;
 }
 
 function errorKinds(errors: readonly ImportError[]): string[] {
@@ -691,8 +939,31 @@ function errorKinds(errors: readonly ImportError[]): string[] {
  * minimum piece size, and excludes zones that still do not fit.
  */
 export function buildCountry(input: BuildCountryInput, options: BuildCountryOptions = {}): CountryOutcome {
+  if (options.context === undefined) return buildCountryCore(input, options, false);
+  const primary = buildCountryCore(input, options, true);
+  const unsafe = !primary.ok
+    ? primary.report.error ?? 'failed'
+    : primary.report.seas === undefined || primary.report.seas === 0
+      ? 'no-sea'
+      : primary.report.excluded.length > 0
+        ? `excluded:${primary.report.excluded.map((e) => e.key).join(',')}`
+        : undefined;
+  if (unsafe === undefined) return primary;
+  // A country whose sea/context conversion failed, lost a zone or needed a bridge keeps the old land-only map,
+  // with its old shapes and zones, and is listed in the report as a fallback (unsafe) map.
+  if (primary.ok && unsafe === 'no-sea') {
+    // A coastless country has no water to seed; its old map is the right result and it is not an unsafe fallback.
+    return buildCountryCore(input, { ...options, context: undefined }, false);
+  }
+  const fallback = buildCountryCore(input, { ...options, context: undefined }, false);
+  if (fallback.ok) return { ...fallback, report: { ...fallback.report, fallback: unsafe } };
+  return { ...primary, report: { ...primary.report, fallback: unsafe } };
+}
+
+function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions, useContext: boolean): CountryOutcome {
   const id = input.id;
   const name = input.name;
+  const sourceContext = useContext ? options.context : undefined;
   const baseParams: Params = {
     ...LIBRARY_DEFAULTS,
     ...(options.side === undefined ? {} : { side: options.side }),
@@ -700,7 +971,11 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
     ...(options.minPieceSize === undefined ? {} : { minPieceSize: options.minPieceSize }),
   };
   let params: Params = { ...baseParams };
-  const rawZones = rotateZones([...input.zones]);
+  let seas: SeaEntry[] = [];
+  const rotatedInput = rotateZonesWithShift([...input.zones]);
+  const rawZones = rotatedInput.zones;
+  const rotation = rotatedInput.shift;
+  const context = sourceContext === undefined ? undefined : rotateLibraryContext(sourceContext, rotation);
   let droppedPieces: ZoneDroppedPieces[] = [];
   const reportBase = (extra: Partial<CountryReport>): CountryReport => ({
     id,
@@ -739,7 +1014,11 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
   }));
   const filtered = filteredBase.map((zone, index) => ({ ...zone, name: resolvedNames[index]! }));
   const geoForCluster = rawZones.map((z) => ({ polygons: z.polygons }));
-  const rawClusters = clusterZones(geoForCluster, CLUSTER_DEGREES, { threshold: MERGE_DEGREES, minSize: MERGE_MIN_ZONES });
+  const rawClusters = clusterZones(geoForCluster, CLUSTER_DEGREES, {
+    threshold: MERGE_DEGREES,
+    minSize: MERGE_MIN_ZONES,
+    areaMode: 'bbox',
+  });
   const mainIndices = rawClusters[0]!.indices;
   const mainPolys = mainIndices.flatMap((i) => filtered[i]!.polygons);
   const mainBox = bboxOf(mainPolys);
@@ -777,7 +1056,8 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
 
   const excluded = new Set<string>(zones.filter((z) => z.polygons.length === 0).map((z) => z.key));
   let insets: InsetEntry[] = [];
-  const planAt = (margin: number): PlanOutcome => planInsets(zones, features, excluded, { ...params, margin });
+  const planAt = (margin: number): PlanOutcome =>
+    planInsets(zones, features, excluded, { ...params, margin }, context === undefined ? {} : { context });
   let planned = planAt(params.margin);
   const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((k) => b.has(k));
   if (planned.error === undefined && (planned.excluded.size > excluded.size || planned.worst > SAME_SIDE_DELTA)) {
@@ -833,13 +1113,18 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
   };
 
   for (let attempt = 1; attempt <= 48; attempt++) {
-    const curation = makeCuration(zones, excluded, params, insets);
+    const prepared = prepareLibraryConversion(features, zones, excluded, params, insets, context);
+    if (!prepared.ok) return fail(prepared.error, [], attempt);
+    params = prepared.value.params;
+    seas = prepared.value.seas;
+    const curation = prepared.value.curation;
     const outcome = convertMap({
       curation,
       primary: { file: 'country.geojson', bytes: sourceBytes },
-      context: [],
+      context: prepared.value.contextInput,
     });
     if (outcome.ok) {
+      if (context !== undefined && outcome.details.bridges.length > 0) return fail(`bridges:${outcome.details.bridges.length}`, [], attempt);
       const playable = zones.filter((z) => !excluded.has(z.key));
       if (playable.length < 2) return fail('too-few-zones-left', [], attempt);
       const rawRegions = validRegions(playable);
@@ -888,7 +1173,9 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
         geometry,
         params,
         insets,
+        ...(seas.length === 0 ? {} : { seas }),
         exclude: excludedList(zones, excluded),
+        ...(seas.length === 0 || rotation === 0 ? {} : { rotation }),
       };
       const bytes = new TextEncoder().encode(JSON.stringify(stored));
       const report: CountryReport = {
@@ -904,6 +1191,7 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
         bytes: bytes.length,
         params,
         attempts: attempt,
+        ...(seas.length === 0 ? {} : { seas: seas.length }),
       };
       return { ok: true, file: stored, bytes, report };
     }
@@ -980,7 +1268,7 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
 
     const excludedChanged = excluded.size !== excludedBefore;
     if (excludedChanged) {
-      const replanned = planInsets(zones, features, excluded, params);
+      const replanned = planInsets(zones, features, excluded, params, context === undefined ? {} : { context });
       if (replanned.error !== undefined) return fail(`plan:${replanned.error}`, [], attempt);
       for (const key of replanned.excluded) excluded.add(key);
       insets = replanned.insets;

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { isValidColor, isValidName, checkPackage } from '@mbrg/shared';
-import { parseCuration, type Curation } from '@mbrg/build-map/importer';
+import { convertMap, parseCuration, rotateContextBytes, type Curation } from '@mbrg/build-map/importer';
+import { buildMainView } from '../../../tools/build-map/src/importer/views';
 import { checkBrowserCuration } from '../src/core/import-curation';
 import { runJob } from '../src/core/import-engine';
 import type { JobRequest, JobResults } from '../src/core/import-messages';
@@ -13,6 +14,8 @@ import {
   parseLibraryIndex,
   readLibraryCountry,
   readLibraryIndex,
+  readLibraryRegion,
+  regionLibraryMap,
   searchLibraryCountries,
   type LibraryMap,
 } from '../src/core/map-library';
@@ -22,6 +25,12 @@ import { inflateStream } from '../src/ui/load';
 
 const LIBRARY = new URL('../public/library/', import.meta.url);
 const readLibrary = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(name, LIBRARY)));
+const contextBlob = (): Blob => {
+  const bytes = readLibrary('context.geojson');
+  const copy = new ArrayBuffer(bytes.length);
+  new Uint8Array(copy).set(bytes);
+  return new Blob([copy]);
+};
 
 async function convertToPackage(request: Extract<JobRequest, { job: 'convert' }>): Promise<Extract<JobResults['convert'], { ok: true }>> {
   let done: JobResults['convert'] | undefined;
@@ -33,7 +42,7 @@ async function convertToPackage(request: Extract<JobRequest, { job: 'convert' }>
   return done;
 }
 
-async function expectValidPackage(request: Extract<JobRequest, { job: 'convert' }>): Promise<{ territories: number; factions: number; width: number }> {
+async function expectValidPackage(request: Extract<JobRequest, { job: 'convert' }>): Promise<{ territories: number; land: number; factions: number; width: number }> {
   const result = await convertToPackage(request);
   const files = result.package.files;
   const decoded = await parsePackage(
@@ -48,7 +57,9 @@ async function expectValidPackage(request: Extract<JobRequest, { job: 'convert' 
   if (!decoded.ok) throw new Error(JSON.stringify(decoded));
   const errors = checkPackage(decoded.value.map, decoded.value.presentation, decoded.value.width, decoded.value.height, decoded.value.values);
   expect(errors).toStrictEqual([]);
-  return { territories: result.package.territories, factions: result.package.factions, width: result.package.width };
+  const map = JSON.parse(new TextDecoder().decode(files['map.json'])) as { territories: { owner?: number }[] };
+  const land = map.territories.filter((t) => t.owner !== undefined).length;
+  return { territories: result.package.territories, land, factions: result.package.factions, width: result.package.width };
 }
 
 function validMap(): LibraryMap {
@@ -60,6 +71,88 @@ function validMap(): LibraryMap {
 
 function rawEs(): Record<string, any> {
   return JSON.parse(new TextDecoder().decode(readLibrary('countries/ES.json'))) as Record<string, any>;
+}
+
+function insetKeysOf(map: LibraryMap): Set<string> {
+  const keys = new Set<string>();
+  for (const inset of map.insets) {
+    for (const filter of inset.select) {
+      if ('in' in filter) for (const value of filter.in) keys.add(String(value));
+      else if ('eq' in filter) keys.add(String(filter.eq));
+    }
+  }
+  return keys;
+}
+
+/** True when a projected ring has positive-area overlap with the frame [0, side]^2. */
+function ringTouchesFrame(pts: readonly (readonly [number, number])[], side: number): boolean {
+  const segment = (x1: number, y1: number, x2: number, y2: number): boolean => {
+    let t0 = 0;
+    let t1 = 1;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const clip = (p: number, q: number): boolean => {
+      if (p === 0) return q > 0;
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+      return true;
+    };
+    return clip(-dx, x1) && clip(dx, side - x1) && clip(-dy, y1) && clip(dy, side - y1) && t0 < t1;
+  };
+  const pointIn = (x: number, y: number): boolean => {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i]!;
+      const [xj, yj] = pts[j]!;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, y1] = pts[i]!;
+    if (x1 > 0 && x1 < side && y1 > 0 && y1 < side) return true;
+    const [x2, y2] = pts[(i + 1) % pts.length]!;
+    if (segment(x1, y1, x2, y2)) return true;
+  }
+  for (const [cx, cy] of [[0, 0], [side, 0], [side, side], [0, side]] as const) if (pointIn(cx, cy)) return true;
+  return false;
+}
+
+/** Names of selected zones shown in an inset whose real position still overlaps the main frame. */
+function insetZonesInsideMainFrame(map: LibraryMap): string[] {
+  if (map.insets.length === 0) return [];
+  const excluded = new Set(map.exclude);
+  const insetKeys = insetKeysOf(map);
+  const mainZones = map.zones.filter((z) => !excluded.has(z.key) && !insetKeys.has(z.key));
+  const units = mainZones.map((z) => ({
+    key: z.key,
+    kind: 'land' as const,
+    polygons: z.polygons.map((p) => ({
+      outer: { coords: p.outer as [number, number][] },
+      holes: p.holes.map((h) => ({ coords: h as [number, number][] })),
+    })),
+  }));
+  const built = buildMainView({ units: units as never, params: map.params as never });
+  if (!built.ok) return [`main-view:${built.errors[0]?.kind ?? 'error'}`];
+  const view = built.value;
+  const bad: string[] = [];
+  for (const zone of map.zones) {
+    if (excluded.has(zone.key) || !insetKeys.has(zone.key)) continue;
+    for (const polygon of zone.polygons) {
+      const pts = view.ringToUV ? view.ringToUV(polygon.outer) : polygon.outer.map(([lon, lat]) => view.toUV(lon, lat));
+      if (ringTouchesFrame(pts, map.params.side)) {
+        bad.push(`${zone.key}=${zone.name}`);
+        break;
+      }
+    }
+  }
+  return bad;
 }
 
 describe('spec 052 map library readers and search', () => {
@@ -103,7 +196,11 @@ describe('spec 052 map library readers and search', () => {
     expect(map.exclude).toStrictEqual([]);
     expect(map.regions).toHaveLength(19);
     expect(map.insets).toHaveLength(1);
-    expect(map.params).toMatchObject({ side: 2048, projection: 'laea', tiling: false });
+    expect(map.params).toMatchObject({ side: 2048, projection: 'laea' });
+    expect(map.params.tiling).not.toBe(false);
+    expect(map.params.tiling).toMatchObject({ targetTiles: 78 });
+    expect(map.seas).toHaveLength(4);
+    expect(map.rotation).toBeUndefined();
     expect(map.params.margin).toBeGreaterThanOrEqual(0.02);
     expect(map.params.minPieceSize).toBeGreaterThanOrEqual(1);
     expect(map.params.minPieceSize).toBeLessThanOrEqual(40);
@@ -121,9 +218,11 @@ describe('spec 052 map library readers and search', () => {
     const sc = readLibraryCountry(readLibrary('countries/SC.json'));
     expect(sc.ok).toBe(true);
     if (!sc.ok) return;
-    expect(sc.value.exclude.length).toBeGreaterThan(0);
-    expect(excludedZoneNames(sc.value)).toContain('Islas Exteriores');
-    expect(sc.value.zones.length - sc.value.exclude.length).toBe(sc.value.zones.filter((z) => !sc.value.exclude.includes(z.key)).length);
+    // Sea and context let every single-country zone fit now (no excluded zones in the library).
+    expect(sc.value.exclude).toStrictEqual([]);
+    expect(excludedZoneNames(sc.value)).toStrictEqual([]);
+    const first = sc.value.zones[0]!;
+    expect(excludedZoneNames({ ...sc.value, exclude: [first.key] })).toStrictEqual([first.name]);
     const id = readLibraryCountry(readLibrary('countries/ID.json'));
     expect(id.ok).toBe(true);
     if (!id.ok) return;
@@ -148,6 +247,10 @@ describe('spec 052 map library readers and search', () => {
       expect(read.value.exclude, id).toStrictEqual([]);
       expect(read.value.params.margin, id).toBe(0.02);
       expect(read.value.insets.length, id).toBeGreaterThan(0);
+    }
+    for (const id of ['ES', 'PT', 'EC', 'FR']) {
+      const read = readLibraryCountry(readLibrary(`countries/${id}.json`));
+      if (!read.ok) throw new Error(`${id}: ${read.error}`);
       expect(read.value.insets.some((inset) => inset.scale !== undefined && inset.scale < 1), id).toBe(true);
     }
     for (const id of ['MU', 'SB']) {
@@ -172,11 +275,16 @@ describe('spec 052 map library readers and search', () => {
     expect(esInset[0]).toBeLessThan(512);
     expect(esInset[1]).toBeGreaterThan(1024);
     const hawaii = insetOf('US', 'USA-3517');
-    expect(hawaii[0]).toBeLessThan(512);
+    expect(hawaii[0]).toBeLessThan(1024);
     expect(hawaii[1]).toBeGreaterThan(512);
-    const alaska = insetOf('US', 'USA-3563');
-    expect(alaska[0]).toBeLessThan(1024);
-    expect(alaska[1]).toBeLessThan(512);
+    // Alaska's real position overlaps the main frame, so it is drawn in the main body (never duplicated in an inset).
+    const us = readLibraryCountry(readLibrary('countries/US.json'));
+    if (!us.ok) throw new Error(us.error);
+    const usInsetKeys = us.value.insets.flatMap((inset) =>
+      inset.select.flatMap((filter) => ('in' in filter ? filter.in.map(String) : [])),
+    );
+    expect(usInsetKeys).not.toContain('USA-3563');
+    expect(usInsetKeys).toContain('USA-3517');
     const azores = insetOf('PT', 'PRT-735');
     expect(azores[0]).toBeLessThan(512);
     expect(insetOf('EC', 'ECU-1270')[0]).toBeLessThan(512);
@@ -216,6 +324,39 @@ describe('spec 052 map library readers and search', () => {
     expect(ar.value.zones.map((zone) => zone.name)).toContain('Buenos Aires (ciudad)');
   });
 
+  it('never shows a selected zone in an inset while its real position overlaps the main frame (all 200 countries and every region map)', () => {
+    const index = readLibraryIndex(readLibrary('index.json'));
+    if (!index.ok) throw new Error(index.error);
+    expect(index.value.countries).toHaveLength(200);
+    const problems: string[] = [];
+    const check = (label: string, map: LibraryMap): void => {
+      for (const bad of insetZonesInsideMainFrame(map)) problems.push(`${label}: ${bad}`);
+    };
+    for (const entry of index.value.countries) {
+      const parsed = readLibraryCountry(readLibrary(`countries/${entry.id}.json`));
+      if (!parsed.ok) throw new Error(`${entry.id}: ${parsed.error}`);
+      check(entry.id, parsed.value);
+    }
+    for (const entry of index.value.regions) {
+      const target = (() => {
+        const parsed = readLibraryRegion(readLibrary(`regions/${entry.id}.json`));
+        if (!parsed.ok) throw new Error(`${entry.id}: ${parsed.error}`);
+        return parsed.value;
+      })();
+      const regions =
+        target.parts.length === 0
+          ? [target]
+          : [target, ...target.parts.map((part) => {
+              const parsed = readLibraryRegion(readLibrary(`regions/${part}.json`));
+              if (!parsed.ok) throw new Error(`${part}: ${parsed.error}`);
+              return parsed.value;
+            })];
+      check(`${entry.id}-countries`, regionLibraryMap(regions, entry.id, 'countries'));
+      if (target.modes.provinces !== undefined) check(`${entry.id}-provinces`, regionLibraryMap(regions, entry.id, 'provinces'));
+    }
+    expect(problems).toStrictEqual([]);
+  });
+
   it('rejects malformed country files with a path-like error', () => {
     const expectFail = (change: (raw: Record<string, any>) => void): string => {
       const raw = rawEs();
@@ -231,7 +372,11 @@ describe('spec 052 map library readers and search', () => {
     expect(expectFail((raw) => raw.geometry.push([0, []]))).toContain('country.geometry');
     expect(expectFail((raw) => raw.exclude.push('NO-EXISTE'))).toContain('country.exclude');
     expect(expectFail((raw) => (raw.params.side = 1))).toBe('country.params.side');
-    expect(expectFail((raw) => (raw.params.tiling = { zones: {} }))).toBe('country.params.tiling');
+    expect(expectFail((raw) => (raw.params.tiling = 5))).toBe('country.params.tiling');
+    // Region plans store tiling as a plain object after JSON serialisation (`{ zones: {} }`), which is valid.
+    const tiled = rawEs();
+    tiled.params.tiling = { zones: {} };
+    expect(parseLibraryCountry(tiled).ok).toBe(true);
     expect(expectFail((raw) => (raw.insets[0].at = [1.5, 2]))).toContain('country.insets[0].at');
     for (const bad of [0, -0.1, 1.01, '0.5']) {
       expect(expectFail((raw) => (raw.insets[0].scale = bad)), String(bad)).toBe('country.insets[0].scale');
@@ -286,9 +431,19 @@ describe('spec 052 libraryRequest', () => {
     const parsedZones = parseCuration(new TextEncoder().encode(zones.curation), 'curation.json');
     expect(parsedZones.ok).toBe(true);
     if (!parsedZones.ok) return;
-    expect(parsedZones.value.params.tiling).toBe(false);
+    expect(parsedZones.value.params.tiling).not.toBe(false);
+    expect(parsedZones.value.params.tiling).toMatchObject({ targetTiles: 78 });
+    expect(parsedZones.value.context).toStrictEqual([]);
     expect(parsedZones.value.insets).toStrictEqual(map.insets);
     expect(parsedZones.value.exclude).toStrictEqual(map.exclude);
+    expect(parsedZones.value.seas).toHaveLength(4);
+    expect(zones.context).toBeUndefined();
+    // With the shared context Blob, the curation names it (and carries the captured map's rotation if any).
+    const withContext = libraryRequest(map, { name: 'España', grouping: 'zones', context: contextBlob() });
+    const parsedWith = parseCuration(new TextEncoder().encode(withContext.curation), 'curation.json');
+    expect(parsedWith.ok).toBe(true);
+    if (parsedWith.ok) expect(parsedWith.value.context).toStrictEqual(['context.geojson']);
+    expect(withContext.context).toBeDefined();
     expect(parsedZones.value.factions).toHaveLength(52);
     expect(new Set(parsedZones.value.factions.map((f) => f.name)).size).toBe(52);
     expect(new Set(parsedZones.value.factions.map((f) => f.color)).size).toBe(52);
@@ -352,10 +507,16 @@ describe('spec 052 real conversions through runJob', () => {
     'converts Spain (zones and regions) and checks the package',
     async () => {
       const es = validMap();
-      const zones = await expectValidPackage(libraryRequest(es, { name: 'España', grouping: 'zones' }));
-      expect(zones).toStrictEqual({ territories: 52, factions: 52, width: 2048 });
-      const regions = await expectValidPackage(libraryRequest(es, { name: 'España regiones', grouping: 'regions' }));
-      expect(regions).toStrictEqual({ territories: 52, factions: 19, width: 2048 });
+      const zones = await expectValidPackage(libraryRequest(es, { name: 'España', grouping: 'zones', context: contextBlob() }));
+      expect(zones.factions).toBe(52);
+      expect(zones.land).toBe(52);
+      expect(zones.territories).toBeGreaterThan(52);
+      expect(zones.width).toBe(2048);
+      const regions = await expectValidPackage(libraryRequest(es, { name: 'España regiones', grouping: 'regions', context: contextBlob() }));
+      expect(regions.factions).toBe(19);
+      expect(regions.land).toBe(52);
+      expect(regions.territories).toBeGreaterThan(52);
+      expect(regions.width).toBe(2048);
     },
     120_000,
   );
@@ -365,10 +526,103 @@ describe('spec 052 real conversions through runJob', () => {
     async () => {
       const id = readLibraryCountry(readLibrary('countries/ID.json'));
       if (!id.ok) throw new Error(id.error);
-      const result = await expectValidPackage(libraryRequest(id.value, { name: 'Indonesia', grouping: 'zones' }));
-      expect(result).toStrictEqual({ territories: 33, factions: 33, width: 2048 });
+      const result = await expectValidPackage(libraryRequest(id.value, { name: 'Indonesia', grouping: 'zones', context: contextBlob() }));
+      expect(result.factions).toBe(33);
+      expect(result.land).toBe(33);
+      expect(result.territories).toBeGreaterThan(33);
+      expect(result.width).toBe(2048);
     },
     120_000,
+  );
+
+  it(
+    'gives coastal single-country maps sea, grey context, scaled insets and rotation-safe neighbours; AZ and MW fall back',
+    async () => {
+      for (const id of ['ES', 'US', 'AR', 'ID', 'FR']) {
+        const parsed = readLibraryCountry(readLibrary(`countries/${id}.json`));
+        expect(parsed.ok, id).toBe(true);
+        if (!parsed.ok) continue;
+        const map = parsed.value;
+        expect(map.seas?.length ?? 0, `${id} seas`).toBeGreaterThan(0);
+        expect(map.params.tiling, `${id} tiling`).not.toBe(false);
+        expect(map.params.enclosedReach, `${id} enclosed reach`).toBe(1);
+        const playable = map.zones.filter((zone) => !map.exclude.includes(zone.key));
+        const request = libraryRequest(map, { name: id, grouping: 'zones', context: contextBlob() });
+        expect(request.context, `${id} context blob`).toBeDefined();
+        if (map.rotation !== undefined) expect(request.contextRotation, `${id} rotation`).toBe(map.rotation);
+        const result = await expectValidPackage(request);
+        expect(result.factions, id).toBe(playable.length);
+        expect(result.land, id).toBe(playable.length);
+        expect(result.territories, id).toBeGreaterThan(playable.length);
+        expect(result.width, id).toBe(2048);
+      }
+      const us = readLibraryCountry(readLibrary('countries/US.json'));
+      if (!us.ok) throw new Error(us.error);
+      expect(us.value.rotation).toBeDefined();
+      expect(us.value.insets.length).toBeGreaterThan(0);
+      const es = readLibraryCountry(readLibrary('countries/ES.json'));
+      if (!es.ok) throw new Error(es.error);
+      expect(es.value.insets.some((inset) => inset.scale !== undefined && inset.scale < 1)).toBe(true);
+      // Unsafe sea candidates (they needed bridge lines) keep their old land-only map and are reported by the CLI.
+      for (const id of ['AZ', 'MW']) {
+        const fallback = readLibraryCountry(readLibrary(`countries/${id}.json`));
+        expect(fallback.ok, id).toBe(true);
+        if (!fallback.ok) continue;
+        expect(fallback.value.seas, `${id} fallback seas`).toBeUndefined();
+        expect(fallback.value.params.tiling, `${id} fallback tiling`).toBe(false);
+      }
+    },
+    180_000,
+  );
+
+  it(
+    'draws no grey context land inside inset rectangles (single countries, with rotation)',
+    async () => {
+      for (const id of ['ES', 'FR', 'US']) {
+        const parsed = readLibraryCountry(readLibrary(`countries/${id}.json`));
+        if (!parsed.ok) throw new Error(`${id}: ${parsed.error}`);
+        const map = parsed.value;
+        expect(map.insets.length, `${id} insets`).toBeGreaterThan(0);
+        const convert = async (withContext: boolean) => {
+          const request = libraryRequest(map, { name: id, grouping: 'zones', ...(withContext ? { context: contextBlob() } : {}) });
+          const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
+          if (!curation.ok) throw new Error(`${id}: ${JSON.stringify(curation.errors)}`);
+          const source = new TextEncoder().encode(await request.file.text());
+          const outcome = convertMap({
+            curation: curation.value,
+            primary: { file: curation.value.primary, bytes: source },
+            context:
+              withContext && request.context !== undefined
+                ? [{ file: 'context.geojson', bytes: rotateContextBytes(readLibrary('context.geojson'), request.contextRotation ?? 0) }]
+                : [],
+          });
+          if (!outcome.ok) throw new Error(`${id}: conversion failed ${outcome.stage}`);
+          return outcome;
+        };
+        const withContext = await convert(true);
+        const withoutContext = await convert(false);
+        expect(withContext.details.views.insets).toHaveLength(map.insets.length);
+        let differences = 0;
+        let contextPixels = 0;
+        const inInset = new Uint8Array(withContext.width * withContext.width);
+        for (const inset of withContext.details.views.insets) {
+          const { x, y, w, h } = inset.rect;
+          for (let row = y; row < y + h; row++) {
+            for (let col = x; col < x + w; col++) {
+              const i = row * withContext.width + col;
+              inInset[i] = 1;
+              if ((withContext.pixels[i] === 0) !== (withoutContext.pixels[i] === 0)) differences++;
+            }
+          }
+        }
+        for (let i = 0; i < withContext.pixels.length; i++) {
+          if (inInset[i] === 0 && withContext.pixels[i] === 0 && withoutContext.pixels[i] !== 0) contextPixels++;
+        }
+        expect(differences, `${id} context drawn inside an inset`).toBe(0);
+        expect(contextPixels, `${id} grey context outside insets`).toBeGreaterThan(100);
+      }
+    },
+    240_000,
   );
 
   it(
@@ -376,7 +630,7 @@ describe('spec 052 real conversions through runJob', () => {
     async () => {
       const invented = inventedMap(4821, 36);
       const result = await expectValidPackage(libraryRequest(invented, { name: 'Inventado 4821', grouping: 'zones' }));
-      expect(result).toStrictEqual({ territories: 36, factions: 36, width: 2048 });
+      expect(result).toStrictEqual({ territories: 36, land: 36, factions: 36, width: 2048 });
     },
     120_000,
   );

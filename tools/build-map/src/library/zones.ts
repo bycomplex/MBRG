@@ -58,6 +58,12 @@ function readRing(value: unknown): LonLat[] | null {
   return out.length >= 4 ? out : null;
 }
 
+/** Reads one GeoJSON Polygon/MultiPolygon geometry into raw polygons; null when malformed. */
+export function readGeometryPolygons(geometry: unknown): RawPolygon[] | null {
+  if (!isObject(geometry) || (geometry.type !== 'Polygon' && geometry.type !== 'MultiPolygon')) return null;
+  return readGeometry(geometry);
+}
+
 function readGeometry(geometry: unknown): RawPolygon[] | null {
   if (!isObject(geometry)) return null;
   const type = geometry.type;
@@ -205,12 +211,52 @@ function boxesGap(a: readonly Bbox[], b: readonly Bbox[]): number {
   return best;
 }
 
+function ringLandArea(ring: readonly (readonly [number, number])[]): number {
+  let sum = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [x1, y1] = ring[i]!;
+    const [x2, y2] = ring[(i + 1) % ring.length]!;
+    sum += x1 * y2 - x2 * y1;
+  }
+  return Math.abs(sum) / 2;
+}
+
+/** Sum of polygon land areas (square degrees, holes removed): islands do not inflate a cluster like a huge bbox. */
+function zoneLandArea(zones: readonly { polygons: readonly RawPolygon[] }[]): number {
+  let total = 0;
+  for (const zone of zones) {
+    for (const polygon of zone.polygons) {
+      let area = ringLandArea(polygon.outer);
+      for (const hole of polygon.holes) area -= ringLandArea(hole);
+      if (area > 0) total += area;
+    }
+  }
+  return total;
+}
+
 /**
  * Groups zones whose polygon boxes are within `threshold` degrees of each other and, when `merge` is given,
  * merges two large groups (`minSize` zones each) whose boxes are within `mergeThreshold` degrees (Malaysia's
- * peninsula and Borneo states stay one main map, while lone outlying islands stay as insets).
+ * peninsula and Borneo states stay one main map, while lone outlying islands stay as insets). `areaMode: 'land'`
+ * ranks clusters by polygon land area (region maps pick Australia over scattered Pacific islands); `'bbox'` keeps
+ * the historical bounding-box area for single-country frames.
  */
-export function clusterZones(zones: readonly { polygons: readonly RawPolygon[] }[], threshold: number, merge?: { threshold: number; minSize: number }): ZoneCluster[] {
+export function clusterZones(
+  zones: readonly { polygons: readonly RawPolygon[] }[],
+  threshold: number,
+  merge?: { threshold: number; minSize: number; order?: 'count' | 'area'; areaMode?: 'land' | 'bbox' },
+): ZoneCluster[] {
+  const clusterArea = (indices: readonly number[]): number => {
+    if (merge?.areaMode === 'bbox') {
+      let area = 0;
+      for (const index of indices) {
+        const box = bboxOf(zones[index]!.polygons);
+        if (box !== null) area += bboxArea(box);
+      }
+      return area;
+    }
+    return zoneLandArea(indices.map((index) => zones[index]!));
+  };
   const boxes = zones.map((zone) => zone.polygons.map((polygon) => polygonBbox(polygon)).filter((box): box is Bbox => box !== null));
   const parent = zones.map((_, i) => i);
   const find = (i: number): number => {
@@ -288,14 +334,13 @@ export function clusterZones(zones: readonly { polygons: readonly RawPolygon[] }
     const out: ZoneCluster[] = [];
     for (const indices of merged.values()) {
       indices.sort((a, b) => a - b);
-      let area = 0;
-      for (const index of indices) {
-        const box = bboxOf(zones[index]!.polygons);
-        if (box !== null) area += bboxArea(box);
-      }
-      out.push({ indices, area });
+      out.push({ indices, area: clusterArea(indices) });
     }
-    out.sort((a, b) => b.indices.length - a.indices.length || b.area - a.area || a.indices[0]! - b.indices[0]!);
+    const order = merge.order ?? 'count';
+    out.sort((a, b) => {
+      if (order === 'area' && a.area !== b.area) return b.area - a.area;
+      return b.indices.length - a.indices.length || b.area - a.area || a.indices[0]! - b.indices[0]!;
+    });
     return out;
   }
   const groups = new Map<number, number[]>();
@@ -307,15 +352,36 @@ export function clusterZones(zones: readonly { polygons: readonly RawPolygon[] }
   }
   const out: ZoneCluster[] = [];
   for (const indices of groups.values()) {
-    let area = 0;
-    for (const index of indices) {
-      const box = bboxOf(zones[index]!.polygons);
-      if (box !== null) area += bboxArea(box);
-    }
-    out.push({ indices, area });
+    out.push({ indices, area: clusterArea(indices) });
   }
   out.sort((a, b) => b.indices.length - a.indices.length || b.area - a.area || a.indices[0]! - b.indices[0]!);
   return out;
+}
+
+/** Applies the reviewed zone overrides (for example Crimea pending decision) to the extracted zones. Pure. */
+export function applyZoneOverrides(
+  zonesByIso: Map<string, RawZone[]>,
+  overrides: Readonly<Record<string, { zones: readonly string[]; adm0: string }>> | undefined,
+): void {
+  if (overrides === undefined) return;
+  for (const override of Object.values(overrides)) {
+    const wanted = new Set(override.zones);
+    for (const [iso, zones] of [...zonesByIso]) {
+      const moved = zones.filter((zone) => wanted.has(zone.key));
+      if (moved.length === 0) continue;
+      if (iso === override.adm0) {
+        moved.length = 0;
+        continue;
+      }
+      const rest = zones.filter((zone) => !wanted.has(zone.key));
+      if (rest.length === 0) zonesByIso.delete(iso);
+      else zonesByIso.set(iso, rest);
+      const target = zonesByIso.get(override.adm0);
+      if (target === undefined) zonesByIso.set(override.adm0, [...moved]);
+      else target.push(...moved);
+      moved.length = 0;
+    }
+  }
 }
 
 /** Extracts every named admin-1 zone grouped by country, keeping countries with at least `minZones` zones. */

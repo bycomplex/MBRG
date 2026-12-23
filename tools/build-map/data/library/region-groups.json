@@ -1,5 +1,20 @@
 {
   "v": 1,
+  "excludeCountries": {
+    "TF": "Territorios Australes Franceses",
+    "IO": "Territorio Británico del Océano Índico",
+    "SH": "Santa Elena"
+  },
+  "zoneOverrides": {
+    "crimea": {
+      "zones": [
+        "RUS-283",
+        "RUS-5482"
+      ],
+      "adm0": "RU",
+      "note": "Crimea and Sevastopol: Natural Earth assigns both to Russia (raw region Volga). Kept under this one reviewed entry pending the user decision; change adm0 to another ISO2 (for example UA) or remove this entry to restore the source assignment."
+    }
+  },
   "continents": [
     {
       "id": "europe",
@@ -19,11 +34,14 @@
             "LU": "Luxemburgo",
             "MC": "Mónaco",
             "NL": "Países Bajos"
-          }
+          },
+          "aliases": [
+            "Europa del Oeste"
+          ]
         },
         {
           "id": "europe-east",
-          "name": "Europa Oriental",
+          "name": "Europa del Este",
           "countries": {
             "BG": "Bulgaria",
             "BY": "Bielorrusia",
@@ -35,7 +53,11 @@
             "RU": "Rusia",
             "SK": "Eslovaquia",
             "UA": "Ucrania"
-          }
+          },
+          "aliases": [
+            "Europa oriental",
+            "Europa del este"
+          ]
         },
         {
           "id": "europe-north",
@@ -56,7 +78,11 @@
             "LV": "Letonia",
             "NO": "Noruega",
             "SE": "Suecia"
-          }
+          },
+          "aliases": [
+            "Escandinavia",
+            "Europa septentrional"
+          ]
         },
         {
           "id": "europe-south",
@@ -78,7 +104,11 @@
             "SM": "San Marino",
             "VA": "Vaticano",
             "XK": "Kosovo"
-          }
+          },
+          "aliases": [
+            "Balcanes",
+            "Europa meridional"
+          ]
         }
       ],
       "countryZoneFilters": {
@@ -106,7 +136,11 @@
             "MA": "Marruecos",
             "SD": "Sudán",
             "TN": "Túnez"
-          }
+          },
+          "aliases": [
+            "Magreb",
+            "África septentrional"
+          ]
         },
         {
           "id": "africa-west",
@@ -129,7 +163,10 @@
             "SL": "Sierra Leona",
             "SN": "Senegal",
             "TG": "Togo"
-          }
+          },
+          "aliases": [
+            "África del Oeste"
+          ]
         },
         {
           "id": "africa-central",
@@ -144,11 +181,14 @@
             "GQ": "Guinea Ecuatorial",
             "ST": "Santo Tomé y Príncipe",
             "TD": "Chad"
-          }
+          },
+          "aliases": [
+            "África media"
+          ]
         },
         {
           "id": "africa-east",
-          "name": "África Oriental",
+          "name": "África del Este",
           "countries": {
             "BI": "Burundi",
             "DJ": "Yibuti",
@@ -170,7 +210,10 @@
             "UG": "Uganda",
             "ZM": "Zambia",
             "ZW": "Zimbabue"
-          }
+          },
+          "aliases": [
+            "África oriental"
+          ]
         },
         {
           "id": "africa-south",
@@ -181,7 +224,10 @@
             "NA": "Namibia",
             "SZ": "Esuatini",
             "ZA": "Sudáfrica"
-          }
+          },
+          "aliases": [
+            "África austral"
+          ]
         }
       ]
     },
@@ -211,7 +257,12 @@
             "SY": "Siria",
             "TR": "Turquía",
             "YE": "Yemen"
-          }
+          },
+          "aliases": [
+            "Oriente Medio",
+            "Oriente Próximo",
+            "Asia del Oeste"
+          ]
         },
         {
           "id": "asia-central",
@@ -222,7 +273,10 @@
             "TJ": "Tayikistán",
             "TM": "Turkmenistán",
             "UZ": "Uzbekistán"
-          }
+          },
+          "aliases": [
+            "Asia interior"
+          ]
         },
         {
           "id": "asia-south",
@@ -237,11 +291,15 @@
             "MV": "Maldivas",
             "NP": "Nepal",
             "PK": "Pakistán"
-          }
+          },
+          "aliases": [
+            "Asia meridional",
+            "Subcontinente indio"
+          ]
         },
         {
           "id": "asia-east",
-          "name": "Asia Oriental",
+          "name": "Asia del Este",
           "countries": {
             "CN": "China",
             "HK": "RAE de Hong Kong (China)",
@@ -251,11 +309,14 @@
             "MN": "Mongolia",
             "MO": "Macao",
             "TW": "Taiwán"
-          }
+          },
+          "aliases": [
+            "Asia oriental"
+          ]
         },
         {
           "id": "asia-south-east",
-          "name": "Asia Sudoriental",
+          "name": "Sudeste Asiático",
           "countries": {
             "BN": "Brunéi",
             "ID": "Indonesia",
@@ -268,7 +329,12 @@
             "TH": "Tailandia",
             "TL": "Timor-Leste",
             "VN": "Vietnam"
-          }
+          },
+          "aliases": [
+            "Sudeste asiático",
+            "Asia sudoriental",
+            "Sudeste de Asia"
+          ]
         }
       ],
       "extraCountries": {
@@ -281,7 +347,7 @@
       "subregions": [
         {
           "id": "america-north",
-          "name": "América del Norte",
+          "name": "Norteamérica",
           "countries": {
             "BM": "Bermudas",
             "CA": "Canadá",
@@ -289,11 +355,14 @@
             "MX": "México",
             "PM": "San Pedro y Miquelón",
             "US": "Estados Unidos"
-          }
+          },
+          "aliases": [
+            "América del Norte"
+          ]
         },
         {
           "id": "america-central",
-          "name": "América Central",
+          "name": "Centroamérica",
           "countries": {
             "BZ": "Belice",
             "CR": "Costa Rica",
@@ -302,7 +371,10 @@
             "NI": "Nicaragua",
             "PA": "Panamá",
             "SV": "El Salvador"
-          }
+          },
+          "aliases": [
+            "América Central"
+          ]
         },
         {
           "id": "america-caribbean",
@@ -332,11 +404,15 @@
             "VC": "San Vicente y las Granadinas",
             "VG": "Islas Vírgenes Británicas",
             "VI": "Islas Vírgenes de EE. UU."
-          }
+          },
+          "aliases": [
+            "Antillas",
+            "América insular"
+          ]
         },
         {
           "id": "america-south",
-          "name": "América del Sur",
+          "name": "Sudamérica",
           "countries": {
             "AR": "Argentina",
             "BL": "San Bartolomé",
@@ -353,7 +429,11 @@
             "SR": "Surinam",
             "UY": "Uruguay",
             "VE": "Venezuela"
-          }
+          },
+          "aliases": [
+            "América del Sur",
+            "Suramérica"
+          ]
         }
       ]
     },
@@ -368,7 +448,10 @@
             "AU": "Australia",
             "NF": "Isla Norfolk",
             "NZ": "Nueva Zelanda"
-          }
+          },
+          "aliases": [
+            "Australasia"
+          ]
         },
         {
           "id": "oceania-melanesia",
@@ -380,31 +463,27 @@
             "SB": "Islas Salomón",
             "VU": "Vanuatu"
           }
-        },
-        {
-          "id": "oceania-pacific",
-          "name": "Islas del Pacífico",
-          "countries": {
-            "AS": "Samoa Americana",
-            "CK": "Islas Cook",
-            "FM": "Micronesia",
-            "GU": "Guam",
-            "KI": "Kiribati",
-            "MH": "Islas Marshall",
-            "MP": "Islas Marianas del Norte",
-            "NR": "Nauru",
-            "NU": "Niue",
-            "PF": "Polinesia Francesa",
-            "PN": "Islas Pitcairn",
-            "PW": "Palaos",
-            "TO": "Tonga",
-            "TV": "Tuvalu",
-            "UM": "Islas menores alejadas de EE. UU.",
-            "WF": "Wallis y Futuna",
-            "WS": "Samoa"
-          }
         }
-      ]
+      ],
+      "extraCountries": {
+        "AS": "Samoa Americana",
+        "CK": "Islas Cook",
+        "FM": "Micronesia",
+        "GU": "Guam",
+        "KI": "Kiribati",
+        "MH": "Islas Marshall",
+        "MP": "Islas Marianas del Norte",
+        "NR": "Nauru",
+        "NU": "Niue",
+        "PF": "Polinesia Francesa",
+        "PN": "Islas Pitcairn",
+        "PW": "Palaos",
+        "TO": "Tonga",
+        "TV": "Tuvalu",
+        "UM": "Islas menores alejadas de EE. UU.",
+        "WF": "Wallis y Futuna",
+        "WS": "Samoa"
+      }
     }
   ]
 }

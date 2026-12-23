@@ -227,10 +227,11 @@ export interface BrowserCurationCheck {
   readonly sideTooLarge?: { readonly side: number; readonly cap: number };
 }
 
-/** FR-958, FR-965, spec 052 map library: the parts of a saved curation the v1 browser form cannot run. Insets are allowed (`libraryRequest`). Pure. */
-export function checkBrowserCuration(curation: Curation): BrowserCurationCheck {
+/** FR-958, FR-965, spec 052 map library: the parts of a saved curation the v1 browser form cannot run. Insets and (for library maps) one context are allowed. Pure. */
+export function checkBrowserCuration(curation: Curation, allowContext = false): BrowserCurationCheck {
   const errors: CurationError[] = [];
-  if (curation.context.length > 0) errors.push({ kind: 'invalid-curation', path: 'context' });
+  if (!allowContext && curation.context.length > 0) errors.push({ kind: 'invalid-curation', path: 'context' });
+  if (allowContext && curation.context.length > 1) errors.push({ kind: 'invalid-curation', path: 'context' });
   if (curation.flags !== undefined) errors.push({ kind: 'invalid-curation', path: 'flags' });
   const tiling = curation.params.tiling;
   if (tiling !== false && tiling !== undefined && tiling.names !== undefined) errors.push({ kind: 'invalid-curation', path: 'params.tiling.names' });

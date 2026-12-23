@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { convertMap, parseCuration } from '@mbrg/build-map/importer';
+import { convertMap, parseCuration, rotateContextBytes } from '@mbrg/build-map/importer';
 import {
   libraryRegionRequest,
   libraryRequest,
@@ -14,6 +14,12 @@ import { placeLibraryMap } from '../src/ui/import-library';
 
 const LIBRARY = new URL('../public/library/', import.meta.url);
 const readLibrary = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(name, LIBRARY)));
+const contextBytes = readLibrary('context.geojson');
+const blobOf = (bytes: Uint8Array): Blob => {
+  const copy = new ArrayBuffer(bytes.length);
+  new Uint8Array(copy).set(bytes);
+  return new Blob([copy]);
+};
 
 function readRegion(id: string): LibraryRegion {
   const parsed = readLibraryRegion(readLibrary(`regions/${id}.json`));
@@ -58,6 +64,7 @@ describe('spec 052 region map shapes', () => {
       if (!index.ok) throw new Error(index.error);
       const problems: string[] = [];
       const centres: Record<string, Record<string, [number, number]>> = {};
+      const candidateNames = new Map<string, Record<string, string[]>>();
       let maps = 0;
       for (const entry of index.value.regions) {
         const target = readRegion(entry.id);
@@ -180,32 +187,121 @@ describe('spec 052 region map shapes', () => {
               }
             }
           }
-          // Every playable zone converts and has visible pixels in the real package output.
-          const request = libraryRegionRequest(regions, entry.id, { name: target.name, mode });
+          // Every playable zone converts through the real map pipeline (with grey context and rotation) and
+          // has visible pixels; no bridge lines, every territory reachable, every faction has absorption candidates.
+          const request = libraryRegionRequest(regions, entry.id, { name: target.name, mode, context: blobOf(contextBytes) });
           const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
           if (!curation.ok) throw new Error(`${entry.id}-${mode}: ${JSON.stringify(curation.errors)}`);
           const source = new TextEncoder().encode(await request.file.text());
-          const outcome = convertMap({ curation: curation.value, primary: { file: curation.value.primary, bytes: source }, context: [] });
+          const rotatedContext = rotateContextBytes(contextBytes, request.contextRotation ?? 0);
+          const outcome = convertMap({
+            curation: curation.value,
+            primary: { file: curation.value.primary, bytes: source },
+            context: request.context === undefined ? [] : [{ file: 'context.geojson', bytes: rotatedContext }],
+          });
           if (!outcome.ok) {
             problems.push(`${entry.id}-${mode}: conversion failed ${JSON.stringify(outcome.errors).slice(0, 300)}`);
             continue;
           }
-          if (outcome.map.territories.length !== playable.length) {
-            problems.push(`${entry.id}-${mode}: territories ${outcome.map.territories.length} != playable ${playable.length}`);
-          }
+          if (outcome.details.bridges.length > 0) problems.push(`${entry.id}-${mode}: ${outcome.details.bridges.length} bridges`);
+          const landTerritories = outcome.map.territories.filter((t) => 'owner' in t).length;
           if (outcome.presentation.factions.length !== playable.length) {
             problems.push(`${entry.id}-${mode}: factions ${outcome.presentation.factions.length} != playable ${playable.length}`);
+          }
+          if (landTerritories !== playable.length) {
+            problems.push(`${entry.id}-${mode}: land territories ${landTerritories} != playable ${playable.length}`);
           }
           const present = new Set<number>();
           for (const value of outcome.pixels) if (value !== 0) present.add(value);
           for (const territory of outcome.map.territories) {
             if (!present.has(territory.id)) problems.push(`${entry.id}-${mode}: territory ${territory.id} has no visible pixels`);
           }
-          if (present.size < playable.length) problems.push(`${entry.id}-${mode}: visible entries ${present.size} < playable ${playable.length}`);
+          if (present.size !== outcome.map.territories.length) problems.push(`${entry.id}-${mode}: visible entries ${present.size} != territories ${outcome.map.territories.length}`);
+          // Mutual-adjacency connectivity of the whole map.
+          const byId = new Map(outcome.map.territories.map((t) => [t.id, t]));
+          const seen = new Set<number>([outcome.map.territories[0]!.id]);
+          const queue = [outcome.map.territories[0]!.id];
+          while (queue.length > 0) {
+            const cur = queue.shift()!;
+            for (const n of byId.get(cur)!.neighbors) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+          }
+          if (seen.size !== outcome.map.territories.length) problems.push(`${entry.id}-${mode}: map not connected ${seen.size}/${outcome.map.territories.length}`);
+          if (mode === 'countries') {
+            // Absorption candidates (FR-76): land neighbours and land sharing a sea zone, widening through sea hops.
+            const seaIds = new Set(outcome.map.territories.filter((t) => !('owner' in t)).map((t) => t.id));
+            const mutual = new Map<number, Set<number>>();
+            for (const t of outcome.map.territories) {
+              const set = new Set<number>();
+              for (const n of t.neighbors) {
+                const other = byId.get(n);
+                if (other !== undefined && other.neighbors.includes(t.id)) set.add(n);
+              }
+              mutual.set(t.id, set);
+            }
+            const factionName = new Map(outcome.presentation.factions.map((f) => [f.id, f.name]));
+            const landOwner = (id: number): number | undefined => {
+              const t = byId.get(id);
+              return t !== undefined && 'owner' in t ? t.owner : undefined;
+            };
+            const candidatesOf = (fid: number): string[] => {
+              const coast = new Set<number>();
+              const found = new Set<number>();
+              for (const t of outcome.map.territories) {
+                if (!('owner' in t) || t.owner !== fid) continue;
+                for (const n of mutual.get(t.id) ?? []) {
+                  if (seaIds.has(n)) coast.add(n);
+                  else {
+                    const owner = landOwner(n);
+                    if (owner !== undefined && owner !== fid) found.add(owner);
+                  }
+                }
+              }
+              const touchers = (z: number): void => {
+                for (const n of mutual.get(z) ?? []) {
+                  if (seaIds.has(n)) continue;
+                  const owner = landOwner(n);
+                  if (owner !== undefined && owner !== fid) found.add(owner);
+                }
+              };
+              for (const z of coast) touchers(z);
+              if (found.size === 0) {
+                const visited = new Set<number>([...coast]);
+                let frontier = [...coast];
+                for (;;) {
+                  const next = new Set<number>();
+                  for (const z of frontier) for (const n of mutual.get(z) ?? []) if (seaIds.has(n) && !visited.has(n)) { visited.add(n); next.add(n); }
+                  if (next.size === 0) break;
+                  for (const z of next) touchers(z);
+                  if (found.size > 0) break;
+                  frontier = [...next];
+                }
+              }
+              return [...found].map((id) => factionName.get(id) ?? String(id)).sort();
+            };
+            const record: Record<string, string[]> = {};
+            for (const faction of outcome.presentation.factions) record[faction.name ?? String(faction.id)] = candidatesOf(faction.id);
+            for (const [name, list] of Object.entries(record)) if (list.length === 0) problems.push(`${entry.id}-countries: ${name} has no candidates`);
+            candidateNames.set(entry.id, record);
+          }
         }
       }
       expect(maps).toBeGreaterThanOrEqual(45);
       expect(problems).toStrictEqual([]);
+      // Named adjacency checks on the converted maps.
+      const north = candidateNames.get('europe-north')!;
+      expect(north['Islandia']).toEqual(expect.arrayContaining(['Noruega', 'Reino Unido']));
+      expect(north['Islandia']).not.toContain('Alemania');
+      expect(north['Irlanda']).toContain('Reino Unido');
+      expect(candidateNames.get('europe-south')!['Malta']).toContain('Italia');
+      expect(candidateNames.get('asia-west')!['Chipre']).toContain('Turquía');
+      expect(candidateNames.get('asia-south')!['Sri Lanka']).toContain('India');
+      expect(candidateNames.get('asia-east')!['Japón']).toEqual(expect.arrayContaining(['Corea del Sur', 'Corea del Norte']));
+      expect(candidateNames.get('america-caribbean')!['Cuba']).toEqual(expect.arrayContaining(['Haití', 'Jamaica', 'Bahamas']));
+      expect(candidateNames.get('africa-east')!['Madagascar']).toContain('Mozambique');
+      expect(candidateNames.get('africa-east')!['Mauricio']).toContain('Madagascar');
+      // Enclosed waters stay lakes or their own sea, never crossing the continent.
+      const asiaCentral = candidateNames.get('asia-central')!;
+      expect(Object.values(asiaCentral).flat()).not.toContain('Rusia');
       const america = centres['america-countries']!;
       expect(america.CA![1]).toBeLessThan(america.US![1]);
       expect(america.US![1]).toBeLessThan(america.MX![1]);
@@ -223,26 +319,37 @@ describe('spec 052 region map shapes', () => {
   );
 
   it(
-    'keeps the live single-country maps (RU, US, FJ, NZ) compact and visible',
+    'gives single-country island and rotated maps (RU, US, FJ, NZ) sea, grey neighbours and no bridges, compact and visible',
     async () => {
     const index = readLibraryIndex(readLibrary('index.json'));
     if (!index.ok) throw new Error(index.error);
-    // Kiribati (KI) has a single source zone, so it is not in the single-country library; it is checked in Islas del Pacífico above.
+    // Kiribati (KI) has a single source zone, so it is not in the single-country library; it is checked in Oceania above.
     expect(index.value.countries.some((c) => c.id === 'KI')).toBe(false);
     for (const id of ['RU', 'US', 'FJ', 'NZ']) {
       const parsed = readLibraryCountry(readLibrary(`countries/${id}.json`));
       expect(parsed.ok, id).toBe(true);
       if (!parsed.ok) continue;
       const map = parsed.value;
-      const request = libraryRequest(map, { name: id, grouping: 'zones' });
+      expect(map.seas?.length ?? 0, id).toBeGreaterThan(0);
+      expect(map.rotation, id).toBeDefined();
+      const request = libraryRequest(map, { name: id, grouping: 'zones', context: blobOf(contextBytes) });
+      expect(request.contextRotation, `${id} rotation in request`).toBe(map.rotation);
       const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
       if (!curation.ok) throw new Error(`${id}: ${JSON.stringify(curation.errors)}`);
+      expect(curation.value.context).toStrictEqual(['context.geojson']);
       const source = new TextEncoder().encode(await request.file.text());
-      const outcome = convertMap({ curation: curation.value, primary: { file: curation.value.primary, bytes: source }, context: [] });
+      const outcome = convertMap({
+        curation: curation.value,
+        primary: { file: curation.value.primary, bytes: source },
+        context: [{ file: 'context.geojson', bytes: rotateContextBytes(contextBytes, request.contextRotation ?? 0) }],
+      });
       expect(outcome.ok, id).toBe(true);
       if (!outcome.ok) continue;
+      expect(outcome.details.bridges.length, `${id} bridges`).toBe(0);
       const playable = map.zones.filter((z) => !map.exclude.includes(z.key));
-      expect(outcome.map.territories.length, id).toBe(playable.length);
+      expect(outcome.map.territories.filter((t) => 'owner' in t).length, id).toBe(playable.length);
+      expect(outcome.presentation.factions.length, id).toBe(playable.length);
+      expect(outcome.map.territories.length, id).toBeGreaterThan(playable.length);
       const present = new Set<number>();
       for (const value of outcome.pixels) if (value !== 0) present.add(value);
       for (const territory of outcome.map.territories) expect(present.has(territory.id), `${id}:${territory.id}`).toBe(true);
@@ -259,6 +366,6 @@ describe('spec 052 region map shapes', () => {
     expect(ru.value.zones.some((z) => z.name === 'Chukotka')).toBe(true);
     expect(ru.value.zones.some((z) => z.name === 'Moscú (región)')).toBe(true);
     },
-    120_000,
+    180_000,
   );
 });
