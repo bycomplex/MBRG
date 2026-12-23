@@ -191,7 +191,13 @@ export function quantizeWZone(zone: RawZone, step: number): WZone {
       holes: gridHoles.map((h) => gridToClosedLonLat(h, step) as LonLat[]),
     });
   }
-  return { key: zone.key, name: zone.name, polygons, clusterPolygons: zone.polygons };
+  return {
+    key: zone.key,
+    name: zone.name,
+    ...(zone.region === undefined ? {} : { region: zone.region, sourceRegion: zone.region }),
+    polygons,
+    clusterPolygons: zone.polygons,
+  };
 }
 
 function errorKinds(errors: readonly ImportError[]): string {
@@ -219,6 +225,8 @@ export function solveMode(
   baseExcluded: ReadonlySet<string>,
   baseParams: Params,
   context?: LibraryContext,
+  readabilityLog?: Set<string>,
+  keepBelowMin?: ReadonlySet<string>,
 ): SolveResult {
   const excluded = new Set(baseExcluded);
   let params: Params = { ...baseParams };
@@ -310,8 +318,20 @@ export function solveMode(
         // least params.minPieceSize pixels (default 40, about 6x6 px at 2048). Below that it is left out and listed.
         const zoneKeys = new Set(zones.map((z) => z.key));
         const unknown = below.filter((e) => !zoneKeys.has(e.territory));
-        for (const e of below) if (zoneKeys.has(e.territory)) excluded.add(e.territory);
+        let lowered = params.minPieceSize;
+        for (const e of below) {
+          if (!zoneKeys.has(e.territory)) continue;
+          // A region group of a country whose whole land is readable stays even when its own piece is under
+          // the general threshold (Malta's Gozo or Hong Kong's Kowloon); everything else below still leaves.
+          if (keepBelowMin?.has(e.territory) && e.largest >= 1) {
+            if (e.largest < lowered) lowered = e.largest;
+          } else {
+            excluded.add(e.territory);
+            readabilityLog?.add(e.territory);
+          }
+        }
         if (unknown.length > 0) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: `pixels:${errorKinds(unknown)}`, errors: unknown };
+        if (lowered < params.minPieceSize) params = { ...params, minPieceSize: lowered };
         changed = true;
       }
       const unreachable = errors.filter((e): e is Extract<ImportError, { kind: 'unreachable-exclave' }> => e.kind === 'unreachable-exclave');
@@ -406,6 +426,14 @@ export function solveMode(
   return { ok: false, params, insets, seas, excluded, attempts: 64, error: 'too-many-attempts', errors: [] };
 }
 
+export interface ProvinceGroupsTable {
+  v: number;
+  /** Spanish/common player-facing names for Natural Earth `region` values, by country ISO. */
+  nameTranslations: Record<string, Record<string, string>>;
+  /** Explicit reviewed assignment for provinces missing the `region` attribute, by country ISO then raw zone key. */
+  missingRegions: Record<string, Record<string, string>>;
+}
+
 export interface SubregionBuildInput {
   id: string;
   name: string;
@@ -420,6 +448,8 @@ export interface SubregionBuildInput {
   rotation?: number;
   /** ISO codes intentionally left out of the mode plans (reviewed table). */
   excludedCountries?: ReadonlySet<string>;
+  /** Reviewed province grouping names and explicit gap assignments. */
+  provinceGroups?: ProvinceGroupsTable;
 }
 
 export interface SubregionBuildOutcome {
@@ -448,32 +478,340 @@ function storedMode(result: SolveResult, zones: readonly WZone[], excluded: Read
   };
 }
 
+/** Share of unreadable provinces from which a country groups its provinces by Natural Earth region. */
+export const UNREADABLE_GROUP_SHARE = 0.14;
+
+function rawKeyOf(zoneKey: string, iso: string): string {
+  const prefix = `${iso}:`;
+  return zoneKey.startsWith(prefix) ? zoneKey.slice(prefix.length) : zoneKey;
+}
+
+function zoneBBox(zone: WZone): { west: number; south: number; east: number; north: number } | null {
+  let west = Infinity;
+  let south = Infinity;
+  let east = -Infinity;
+  let north = -Infinity;
+  for (const polygon of zone.polygons) {
+    for (const [lon, lat] of polygon.outer) {
+      if (lon < west) west = lon;
+      if (lon > east) east = lon;
+      if (lat < south) south = lat;
+      if (lat > north) north = lat;
+    }
+  }
+  return west > east ? null : { west, south, east, north };
+}
+
+function boxGap(a: { west: number; south: number; east: number; north: number }, b: { west: number; south: number; east: number; north: number }): number {
+  const dx = a.east < b.west ? b.west - a.east : b.east < a.west ? a.west - b.east : 0;
+  const dy = a.north < b.south ? b.south - a.north : b.north < a.south ? a.south - b.north : 0;
+  return Math.hypot(dx, dy);
+}
+
+/** Zone edge keys (undirected grid edges) and lengths in grid units. */
+function zoneEdges(zone: WZone, edges: Map<string, number>, visit: (key: string, length: number) => void): void {
+  const addRing = (ring: readonly [number, number][]): void => {
+    const n = ring.length;
+    if (n < 2) return;
+    for (let i = 0; i < n; i++) {
+      const a = ring[i]!;
+      const b = ring[(i + 1) % n]!;
+      const ka = `${a[0]},${a[1]}`;
+      const kb = `${b[0]},${b[1]}`;
+      const key = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+      let len = edges.get(key);
+      if (len === undefined) {
+        len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        edges.set(key, len);
+      }
+      visit(key, len);
+    }
+  };
+  for (const polygon of zone.polygons) {
+    addRing(polygon.gridOuter.map(([x, y]) => [x, y] as [number, number]));
+    for (const hole of polygon.gridHoles) addRing(hole.map(([x, y]) => [x, y] as [number, number]));
+  }
+}
+
+function makeZoneNamesUnique(zones: WZone[], countryOf: ReadonlyMap<string, string>, countryNameOf: ReadonlyMap<string, string>): WZone[] {
+  const names = zones.map((z) => z.name);
+  const groups = new Map<string, number[]>();
+  names.forEach((name, index) => {
+    const list = groups.get(name);
+    if (list === undefined) groups.set(name, [index]);
+    else list.push(index);
+  });
+  for (const [base, indices] of groups) {
+    if (indices.length < 2) continue;
+    indices.forEach((index) => {
+      const iso = countryOf.get(zones[index]!.key) ?? '';
+      const countryName = countryNameOf.get(iso) ?? iso;
+      names[index] = nameWithSuffix(base, ` (${countryName})`);
+    });
+  }
+  const used = new Set<string>();
+  for (let i = 0; i < zones.length; i++) {
+    let name = names[i]!;
+    if (!isValidName(name) || used.has(name)) {
+      const iso = countryOf.get(zones[i]!.key) ?? '';
+      const countryName = countryNameOf.get(iso) ?? iso;
+      let n = 2;
+      let candidate = nameWithSuffix(name, ` (${countryName})`);
+      while (used.has(candidate)) candidate = nameWithSuffix(name, ` (${countryName} ${n++})`);
+      name = candidate;
+    }
+    used.add(name);
+    names[i] = name;
+  }
+  return zones.map((zone, i) => (zone.name === names[i] ? zone : { ...zone, name: names[i]! }));
+}
+
+/**
+ * Replaces unreadable province zones so no selected country keeps a hole:
+ * a) a country with at least 14% unreadable provinces and a complete Natural Earth `region` attribute
+ *    (or explicit reviewed gap assignments) groups all its provinces by region;
+ * b) any other unreadable province joins the readable same-country neighbour with the longest shared border,
+ *    or the nearest same-country readable neighbour when it is an island;
+ * c) a country with no readable province becomes one territory with the country name if the whole country is
+ *    readable, or is excluded as a whole country (key added to `provinceExcluded`).
+ */
+function transformUnreadableProvinces(
+  zones: WZone[],
+  unreadable: ReadonlySet<string>,
+  input: SubregionBuildInput,
+  activeExcluded: ReadonlySet<string>,
+  groupedCountries: Set<string>,
+  groupedZoneKeys: Set<string>,
+  provinceExcluded: Set<string>,
+): WZone[] {
+  const countryOf = input.countryOf;
+  const countryNameOf = new Map(input.countries.map((c) => [c.id, c.name]));
+  const table = input.provinceGroups;
+  const byCountry = new Map<string, WZone[]>();
+  for (const zone of zones) {
+    const iso = countryOf.get(zone.key) ?? '';
+    const list = byCountry.get(iso);
+    if (list === undefined) byCountry.set(iso, [zone]);
+    else list.push(zone);
+  }
+  const consumed = new Set<string>();
+  const replacements = new Map<string, WZone>();
+  const record = (anchor: string, consumedKeys: readonly string[], final: WZone): void => {
+    for (const key of consumedKeys) consumed.add(key);
+    replacements.set(anchor, final);
+  };
+  for (const [iso, list] of byCountry) {
+    const active = list.filter((z) => !activeExcluded.has(z.key));
+    const unreadableHere = active.filter((z) => unreadable.has(z.key));
+    if (unreadableHere.length === 0) continue;
+    const readable = active.filter((z) => !unreadable.has(z.key));
+
+    // a) Group the whole country by Natural Earth region when enough provinces are unreadable and regions are complete.
+    if (!groupedCountries.has(iso) && unreadableHere.length / active.length >= UNREADABLE_GROUP_SHARE && table !== undefined) {
+      const rawRegion = new Map<string, string>();
+      let complete = true;
+      for (const zone of active) {
+        const rawKey = rawKeyOf(zone.key, iso);
+        const region = zone.sourceRegion ?? table.missingRegions[iso]?.[rawKey];
+        if (region === undefined || region === '') {
+          complete = false;
+          break;
+        }
+        rawRegion.set(zone.key, region);
+      }
+      if (complete) {
+        groupedCountries.add(iso);
+        const byRegion = new Map<string, WZone[]>();
+        for (const zone of active) {
+          const region = rawRegion.get(zone.key)!;
+          const members = byRegion.get(region);
+          if (members === undefined) byRegion.set(region, [zone]);
+          else members.push(zone);
+        }
+        for (const [region, members] of byRegion) {
+          const anchor = members[0]!.key;
+          groupedZoneKeys.add(anchor);
+          const translated = byRegion.size === 1 ? countryNameOf.get(iso) ?? region : table.nameTranslations[iso]?.[region] ?? region;
+          record(anchor, members.map((z) => z.key), {
+            key: anchor,
+            name: translated,
+            polygons: members.flatMap((z) => z.polygons),
+            clusterPolygons: members.flatMap((z) => z.clusterPolygons),
+          });
+        }
+        continue;
+      }
+    }
+
+    // c) No readable province in the country: one country territory, or whole country out when already single.
+    if (readable.length === 0) {
+      if (active.length === 1) {
+        provinceExcluded.add(active[0]!.key);
+        continue;
+      }
+      const anchor = active[0]!.key;
+      const name = countryNameOf.get(iso) ?? active[0]!.name;
+      record(anchor, active.map((z) => z.key), {
+        key: anchor,
+        name,
+        polygons: active.flatMap((z) => z.polygons),
+        clusterPolygons: active.flatMap((z) => z.clusterPolygons),
+      });
+      continue;
+    }
+
+    // b) Merge each unreadable province into the readable same-country neighbour with the longest shared border,
+    //    or the nearest readable one for an island.
+    const edgeLengths = new Map<string, number>();
+    const readableEdges = new Map<string, number[]>();
+    readable.forEach((zone, index) => {
+      const seen = new Set<string>();
+      zoneEdges(zone, edgeLengths, (key, length) => {
+        if (seen.has(key)) return;
+        seen.add(key);
+        const owners = readableEdges.get(key);
+        if (owners === undefined) readableEdges.set(key, [index]);
+        else owners.push(index);
+      });
+    });
+    const readableBoxes = readable.map((zone) => zoneBBox(zone));
+    const edgeLength = (zone: WZone, key: string): number => edgeLengths.get(key) ?? 0;
+    const assigned = new Map<number, { zone: WZone; bordered: boolean }[]>();
+    for (const zone of unreadableHere) {
+      const border = new Float64Array(readable.length);
+      const seen = new Set<string>();
+      zoneEdges(zone, edgeLengths, (key) => {
+        if (seen.has(key)) return;
+        seen.add(key);
+        const owners = readableEdges.get(key);
+        if (owners === undefined) return;
+        const length = edgeLength(zone, key);
+        for (const owner of owners) border[owner] = border[owner]! + length;
+      });
+      let best = -1;
+      let bestBorder = 0;
+      for (let i = 0; i < readable.length; i++) {
+        if (border[i]! > bestBorder) {
+          bestBorder = border[i]!;
+          best = i;
+        }
+      }
+      if (best < 0) {
+        const box = zoneBBox(zone);
+        let bestGap = Infinity;
+        for (let i = 0; i < readable.length; i++) {
+          const other = readableBoxes[i];
+          const gap = box === null || other === undefined || other === null ? Infinity : boxGap(box, other);
+          if (gap < bestGap) {
+            bestGap = gap;
+            best = i;
+          }
+        }
+      }
+      if (best < 0) best = 0;
+      const list = assigned.get(best);
+      if (list === undefined) assigned.set(best, [{ zone, bordered: bestBorder > 0 }]);
+      else list.push({ zone, bordered: bestBorder > 0 });
+    }
+    for (const [targetIndex, sources] of assigned) {
+      const target = readable[targetIndex]!;
+      // A land neighbour's polygons fill the shared-border hole. An unreadable island has no shared border and
+      // every island piece is below minPieceSize, so cleanup would drop its pixels anyway: keep its name in the
+      // nearest same-country territory and do not stretch that territory (or its frame) across an ocean.
+      const bordered = sources.filter((source) => source.bordered).map((source) => source.zone);
+      // When a grouped country collapses to one territory (Malta: Gozo and the south-east below readability),
+      // name that territory after the country itself rather than an arbitrary surviving region.
+      const collapseName =
+        groupedCountries.has(iso) && readable.length === 1 && sources.length === unreadableHere.length
+          ? countryNameOf.get(iso)
+          : undefined;
+      record(target.key, [target.key, ...sources.map((source) => source.zone.key)], {
+        ...target,
+        ...(collapseName === undefined ? {} : { name: collapseName }),
+        polygons: bordered.length === 0 ? target.polygons : [...target.polygons, ...bordered.flatMap((z) => z.polygons)],
+        clusterPolygons: target.clusterPolygons,
+      });
+    }
+  }
+  if (consumed.size === 0) return zones;
+  const out: WZone[] = [];
+  for (const zone of zones) {
+    if (!consumed.has(zone.key)) {
+      out.push(zone);
+      continue;
+    }
+    const replacement = replacements.get(zone.key);
+    if (replacement !== undefined) out.push(replacement);
+  }
+  return makeZoneNamesUnique(out, countryOf, countryNameOf);
+}
+
 /** Builds one subregion file: provinces once, plus the plans of both modes (countries and provinces). */
 export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuildOutcome {
   const rotation = input.rotation ?? 0;
   const context = input.context === undefined ? undefined : rotateLibraryContext(input.context, rotation);
   const excludedCountries = input.excludedCountries ?? new Set<string>();
-  const zones = input.rawZones.map((z) => quantizeWZone(z, input.step));
-  const { features, geojson } = featuresOf(zones);
-  const sourceBytes = new TextEncoder().encode(JSON.stringify(geojson));
+  let zones = input.rawZones.map((z) => quantizeWZone(z, input.step));
   const baseExcluded = new Set(
-    zones.filter((z) => z.polygons.length === 0 || excludedCountries.has(input.countryOf.get(z.key) ?? '')).map((z) => z.key),
+    zones.filter((z) => excludedCountries.has(input.countryOf.get(z.key) ?? '')).map((z) => z.key),
   );
 
-  // Provinces mode: every province is a zone and a faction.
-  const provincesResult = solveMode(zones, features, sourceBytes, baseExcluded, LIBRARY_DEFAULTS, context);
-  if (!provincesResult.ok) {
+  // Provinces mode: every readable province, region group or merged province is a zone and a faction.
+  // Unreadable provinces (including zones whose quantized geometry vanished) are transformed (grouped by region,
+  // merged into their longest-border neighbour, or merged into their whole country) until no hole remains.
+  const provinceExcluded = new Set<string>();
+  const groupedCountries = new Set<string>();
+  const groupedZoneKeys = new Set<string>();
+  let provincesResult: SolveResult | undefined;
+  for (let pass = 0; pass < 16; pass++) {
+    const inactive = new Set([...baseExcluded, ...provinceExcluded]);
+    const zeroPoly = new Set<string>();
+    for (const zone of zones) if (zone.polygons.length === 0 && !inactive.has(zone.key)) zeroPoly.add(zone.key);
+    const solveExcluded = new Set([...inactive, ...zeroPoly]);
+    const built = featuresOf(zones);
+    const sourceBytes = new TextEncoder().encode(JSON.stringify(built.geojson));
+    const readability = new Set<string>();
+    const result = solveMode(zones, built.features, sourceBytes, solveExcluded, LIBRARY_DEFAULTS, context, readability, groupedZoneKeys);
+    if (!result.ok) {
+      const report: RegionReport = {
+        id: input.id, name: input.name, continent: input.continent, ok: false,
+        countries: input.countries.length, provinces: zones.length, countriesZones: 0, provincesZones: 0,
+        omitted: 0, excludedCountries: 0, excludedProvinces: 0, leftOut: [], bytes: 0,
+        error: `provinces:${result.error ?? 'unknown'}`,
+      };
+      return { stored: {} as StoredRegion, bytes: new Uint8Array(), report, wzones: zones };
+    }
+    const unreadable = new Set([...readability, ...zeroPoly]);
+    for (const key of result.excluded) if (!solveExcluded.has(key) && !readability.has(key)) unreadable.add(key);
+    if (unreadable.size === 0) {
+      provincesResult = result;
+      break;
+    }
+    const beforeKeys = zones.map((z) => z.key).join('|');
+    const beforeExcluded = provinceExcluded.size;
+    zones = transformUnreadableProvinces(zones, unreadable, input, inactive, groupedCountries, groupedZoneKeys, provinceExcluded);
+    if (zones.map((z) => z.key).join('|') === beforeKeys && provinceExcluded.size === beforeExcluded) {
+      const report: RegionReport = {
+        id: input.id, name: input.name, continent: input.continent, ok: false,
+        countries: input.countries.length, provinces: zones.length, countriesZones: 0, provincesZones: 0,
+        omitted: 0, excludedCountries: 0, excludedProvinces: 0, leftOut: [], bytes: 0,
+        error: `provinces:readability-no-progress`,
+      };
+      return { stored: {} as StoredRegion, bytes: new Uint8Array(), report, wzones: zones };
+    }
+  }
+  if (provincesResult === undefined) {
     const report: RegionReport = {
       id: input.id, name: input.name, continent: input.continent, ok: false,
       countries: input.countries.length, provinces: zones.length, countriesZones: 0, provincesZones: 0,
       omitted: 0, excludedCountries: 0, excludedProvinces: 0, leftOut: [], bytes: 0,
-      error: `provinces:${provincesResult.error ?? 'unknown'}`,
+      error: 'provinces:readability-too-many-passes',
     };
     return { stored: {} as StoredRegion, bytes: new Uint8Array(), report, wzones: zones };
   }
 
   // Countries mode: one merged zone per country; far parts of a country with a main body are left out and listed.
-  const omitKeys = omittedZoneKeys(input.rawZones, input.countryOf);
+  const omitKeys = omittedZoneKeys(zones.map((z) => ({ key: z.key, name: z.name, polygons: z.clusterPolygons })), input.countryOf);
   const nameOfZone = new Map(zones.map((z) => [z.key, z.name]));
   const countryName = new Map(input.countries.map((c) => [c.id, c.name]));
   const extraLeftOut: string[] = [];
@@ -573,6 +911,7 @@ export interface ContinentBuildInput {
   rotation?: number;
   /** ISO codes intentionally left out (reviewed table). */
   excludedCountries?: ReadonlySet<string>;
+  provinceGroups?: ProvinceGroupsTable;
 }
 
 /** Builds a whole-continent descriptor (countries mode only), reusing the subregion files. */

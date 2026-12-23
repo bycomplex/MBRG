@@ -184,7 +184,7 @@ describe('spec 052 library country generation', () => {
           square('B', 'Dos', 'R', 2, 0, 4, 2),
           square('C', 'Tres', 'R', 4, 0, 6, 2),
           square('D', 'Cuatro', 'R', 6, 0, 8, 2),
-          square('I', 'Isla', 'I', 2, 5, 2.3, 5.3),
+          square('I', 'Isla', 'I', 2, 12, 2.3, 12.3),
         ],
       },
       { side: 512, margin: 0.02, minPieceSize: 4 },

@@ -283,6 +283,10 @@ function runRegionWorker(opts: Options & { continent: string }): number {
     process.stderr.write('region-groups.json not found next to the names file\n');
     return 1;
   }
+  const provinceGroupsPath = join(dirname(opts.names), 'province-groups.json');
+  const provinceGroups = existsSync(provinceGroupsPath)
+    ? (JSON.parse(readFileSync(provinceGroupsPath, 'utf8')) as import('../library/region').ProvinceGroupsTable)
+    : undefined;
   const continent = groups.continents.find((c) => c.id === opts.continent);
   if (continent === undefined) {
     process.stderr.write(`unknown continent: ${opts.continent}\n`);
@@ -393,6 +397,7 @@ function runRegionWorker(opts: Options & { continent: string }): number {
         ...(context === undefined ? {} : { context }),
         ...(rotation === 0 ? {} : { rotation }),
         ...(excludedCountries.size === 0 ? {} : { excludedCountries }),
+        ...(provinceGroups === undefined ? {} : { provinceGroups }),
       });
       const ms = Date.now() - started;
       if (!outcome.report.ok) {
@@ -448,6 +453,7 @@ function runRegionWorker(opts: Options & { continent: string }): number {
       ...(context === undefined ? {} : { context }),
       ...(rotation === 0 ? {} : { rotation }),
       ...(excludedCountries.size === 0 ? {} : { excludedCountries }),
+      ...(provinceGroups === undefined ? {} : { provinceGroups }),
     });
     const ms = Date.now() - started;
     if (!outcome.report.ok) {

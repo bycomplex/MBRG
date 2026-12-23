@@ -10,7 +10,7 @@ import { numberMap } from '../importer/numbering';
 import { polygonsOf } from '../importer/pixels';
 import type { ImportFeature } from '../importer/types';
 import type { Unit } from '../importer/units';
-import { INSET_MARGIN_SHARE, buildViews, visiblePolygons } from '../importer/views';
+import { INSET_MARGIN_SHARE, beyondHorizon, buildViews, visiblePolygons, type View } from '../importer/views';
 import { rasterize } from '../core/rasterize';
 import type { SourcePolygon } from '../core/types';
 import type { SourceInput } from '../importer/read-source';
@@ -34,6 +34,10 @@ const SAME_SIDE_DELTA = 2;
 /** Spec 052 map library: an inset is shrunk only as much as needed to fit (largest scale first), never below this. */
 const INSET_SCALE_MIN = 0.1;
 const INSET_SCALE_STEP = 0.01;
+/** A substantial cluster just outside the main frame by at most this share of the side widens the main frame instead of an inset. */
+const FRAME_WIDEN_SHARE = 0.12;
+/** Minimum share of the main land's projected area for a just-outside cluster to widen the frame (small islands stay insets). */
+const FRAME_WIDEN_MIN_SHARE = 0.02;
 const MAX_NAME_CODE_POINTS = 80;
 
 /** One zone entry of the stored country file. */
@@ -124,6 +128,8 @@ export interface WZone {
   key: string;
   name: string;
   region?: string;
+  /** Natural Earth raw `region` value (used to group unreadable provinces into player-facing regions). */
+  sourceRegion?: string;
   polygons: QPolygon[];
   /** Original (pre-far-piece-drop) polygons, used only to keep zone clusters connected across dropped loose islets. */
   clusterPolygons: RawPolygon[];
@@ -452,27 +458,158 @@ export function planInsets(
     threshold: MERGE_DEGREES,
     minSize: planOptions.mergeMinZones ?? MERGE_MIN_ZONES,
     order: planOptions.clusterOrder ?? 'count',
+    // Region plans pick the largest land mass; single-country plans keep the historical bounding-box area so
+    // scattered archipelago countries (TF) keep their old main frame.
+    areaMode: planOptions.clusterOrder === 'area' ? 'land' : 'bbox',
   });
   if (clusters.length <= 1) return { insets: [], excluded, miss: 0, worst: 0 };
-
-  const mainKeys = new Set(clusters[0]!.indices.map((i) => geo[i]!.key));
-  const mainZones = zones.filter((z) => mainKeys.has(z.key) && !excluded.has(z.key));
-  if (mainZones.length === 0) return { insets: [], excluded, miss: 0, worst: 0, error: 'no-main-cluster' };
 
   const curation = makeCuration(zones, excluded, params, []);
   const checked = checkCuration(features, curation);
   if (!checked.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'curation-failed' };
   const unitsByKey = new Map<string, Unit>();
   for (const unit of checked.value.selection.selected) unitsByKey.set(unit.key, unit);
-  const mainUnits: Unit[] = [];
-  for (const zone of mainZones) {
-    const unit = unitsByKey.get(zone.key);
-    if (unit !== undefined) mainUnits.push(unit);
-  }
-  const baseViews = buildViews({ selected: mainUnits, params, insets: [] });
-  if (!baseViews.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'main-view-failed' };
-  const mainView = baseViews.value.main;
+
+  // An outlier cluster whose real position already falls inside the main frame is part of the main body:
+  // an inset for it would duplicate the country with its grey context at the real place. Merge such clusters
+  // into main (widening the frame if needed) and keep insets only for land really outside the frame.
   const side = params.side;
+  const mainIndices = new Set(clusters[0]!.indices);
+  let mainUnits: Unit[] = [];
+  let baseMainView: View | undefined;
+  for (;;) {
+    // Build the ordered main units from all cluster indices currently included.
+    mainUnits = [];
+    for (let i = 0; i < candidates.length; i++) {
+      if (!mainIndices.has(i)) continue;
+      const unit = unitsByKey.get(candidates[i]!.key);
+      if (unit !== undefined) mainUnits.push(unit);
+    }
+    if (mainUnits.length === 0) return { insets: [], excluded, miss: 0, worst: 0, error: 'no-main-cluster' };
+    const baseViews = buildViews({ selected: mainUnits, params, insets: [] });
+    if (!baseViews.ok) return { insets: [], excluded, miss: 0, worst: 0, error: 'main-view-failed' };
+    baseMainView = baseViews.value.main;
+    const beyond = beyondHorizon(baseMainView.lon0, baseMainView.lat0);
+    const view = baseMainView;
+    const segmentInRect = (x1: number, y1: number, x2: number, y2: number): boolean => {
+      // Liang-Barsky: does any positive-length part of the segment lie strictly inside [0, side]^2?
+      let t0 = 0;
+      let t1 = 1;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const clip = (p: number, q: number): boolean => {
+        if (p === 0) return q > 0;
+        const r = q / p;
+        if (p < 0) {
+          if (r > t1) return false;
+          if (r > t0) t0 = r;
+        } else {
+          if (r < t0) return false;
+          if (r < t1) t1 = r;
+        }
+        return true;
+      };
+      return clip(-dx, x1) && clip(dx, side - x1) && clip(-dy, y1) && clip(dy, side - y1) && t0 < t1;
+    };
+    const pointInRing = (x: number, y: number, pts: readonly (readonly [number, number])[]): boolean => {
+      let inside = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = pts[i]![0];
+        const yi = pts[i]![1];
+        const xj = pts[j]![0];
+        const yj = pts[j]![1];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    };
+    const ringTouchesFrame = (pts: readonly (readonly [number, number])[]): boolean => {
+      for (let k = 0; k < pts.length; k++) {
+        const [x1, y1] = pts[k]!;
+        if (x1 > 0 && x1 < side && y1 > 0 && y1 < side) return true;
+        const [x2, y2] = pts[(k + 1) % pts.length]!;
+        if (segmentInRect(x1, y1, x2, y2)) return true;
+      }
+      // A ring that surrounds the whole frame: any frame corner inside the ring.
+      for (const [cx, cy] of [[0, 0], [side, 0], [side, side], [0, side]] as const) {
+        if (pointInRing(cx, cy, pts)) return true;
+      }
+      return false;
+    };
+    const bounds = (
+      units: readonly Unit[],
+      checkHorizon: boolean,
+    ): { minU: number; maxU: number; minV: number; maxV: number; any: boolean; outside: boolean; area: number; touchesFrame: boolean } => {
+      let minU = Infinity;
+      let maxU = -Infinity;
+      let minV = Infinity;
+      let maxV = -Infinity;
+      let any = false;
+      let outside = false;
+      let area = 0;
+      let touchesFrame = false;
+      const ringArea = (coords: readonly (readonly [number, number])[], testFrame: boolean): number => {
+        const pts: [number, number][] = [];
+        for (const [lon, lat] of coords) {
+          if (checkHorizon && beyond(lon, lat)) {
+            outside = true;
+            return 0;
+          }
+          const [u, v] = view.toUV(lon, lat);
+          if (!Number.isFinite(u) || !Number.isFinite(v)) return 0;
+          pts.push([u, v]);
+          any = true;
+          if (u < minU) minU = u;
+          if (u > maxU) maxU = u;
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+        if (testFrame && !touchesFrame && ringTouchesFrame(pts)) touchesFrame = true;
+        let sum = 0;
+        for (let k = 0; k < pts.length; k++) {
+          const [x1, y1] = pts[k]!;
+          const [x2, y2] = pts[(k + 1) % pts.length]!;
+          sum += x1 * y2 - x2 * y1;
+        }
+        return Math.abs(sum) / 2;
+      };
+      for (const unit of units) {
+        for (const polygon of unit.polygons) {
+          const outer = ringArea(polygon.outer.coords, true);
+          let holes = 0;
+          for (const hole of polygon.holes) holes += ringArea(hole.coords, false);
+          area += Math.max(0, outer - holes);
+        }
+      }
+      return { minU, maxU, minV, maxV, any, outside, area, touchesFrame };
+    };
+    const mainArea = bounds(mainUnits, false).area;
+    let added = false;
+    for (const cluster of clusters) {
+      if (cluster.indices.every((i) => mainIndices.has(i))) continue;
+      const clusterUnits: Unit[] = [];
+      for (const index of cluster.indices) {
+        const unit = unitsByKey.get(geo[index]!.key);
+        if (unit !== undefined) clusterUnits.push(unit);
+      }
+      const box = bounds(clusterUnits, true);
+      // Land beyond the Lambert horizon or well outside the square frame is genuinely inset land. A cluster whose
+      // real position intersects the frame merges into main; a substantial cluster just beyond one edge (New
+      // Zealand next to Australia) widens the frame too, while small remote islands stay as insets. This keeps a
+      // selected country from being drawn both as an inset and as grey context at its real place. Tiny clusters
+      // (below readability) do not merge into main, so unreadable micro-islands cannot stretch the main frame.
+      const frameSlack = side * FRAME_WIDEN_SHARE;
+      const overlaps = box.touchesFrame;
+      const closeOutside =
+        box.maxU > -frameSlack && box.minU < side + frameSlack && box.maxV > -frameSlack && box.minV < side + frameSlack;
+      const substantial = box.area >= mainArea * FRAME_WIDEN_MIN_SHARE;
+      if (!box.outside && box.any && box.area >= params.minPieceSize && (overlaps || (closeOutside && substantial))) {
+        for (const index of cluster.indices) mainIndices.add(index);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+  const mainView = baseMainView!;
   const mainLayer = { value: 1, polygons: mainUnits.flatMap((u) => polygonsOf(mainView, u.polygons)) };
   const contextLayer = {
     value: 2,
@@ -581,6 +718,7 @@ export function planInsets(
   }
   let pending: Candidate[] = [];
   for (let c = 1; c < clusters.length; c++) {
+    if (clusters[c]!.indices.every((i) => mainIndices.has(i))) continue;
     const keys = clusters[c]!.indices.map((i) => geo[i]!.key);
     const size = sizeOf(keys);
     if (size !== null) {
@@ -876,7 +1014,11 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
   }));
   const filtered = filteredBase.map((zone, index) => ({ ...zone, name: resolvedNames[index]! }));
   const geoForCluster = rawZones.map((z) => ({ polygons: z.polygons }));
-  const rawClusters = clusterZones(geoForCluster, CLUSTER_DEGREES, { threshold: MERGE_DEGREES, minSize: MERGE_MIN_ZONES });
+  const rawClusters = clusterZones(geoForCluster, CLUSTER_DEGREES, {
+    threshold: MERGE_DEGREES,
+    minSize: MERGE_MIN_ZONES,
+    areaMode: 'bbox',
+  });
   const mainIndices = rawClusters[0]!.indices;
   const mainPolys = mainIndices.flatMap((i) => filtered[i]!.polygons);
   const mainBox = bboxOf(mainPolys);

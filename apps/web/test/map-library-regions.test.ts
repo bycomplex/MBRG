@@ -1,9 +1,12 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
-import { checkPackage } from '@mbrg/shared';
-import { parseCuration } from '@mbrg/build-map/importer';
+import { checkPackage, isValidName } from '@mbrg/shared';
+import { convertMap, parseCuration, rotateContextBytes } from '@mbrg/build-map/importer';
+import { rasterize } from '../../../tools/build-map/src/core/rasterize';
+import { polygonsOf } from '../../../tools/build-map/src/importer/pixels';
 import { renderRegionThumb } from '../../../tools/build-map/src/library/thumb';
+import { regionThumbnailOutcome } from '../scripts/library-thumb-raster';
 import { runJob } from '../src/core/import-engine';
 import type { JobRequest, JobResults } from '../src/core/import-messages';
 import {
@@ -134,7 +137,7 @@ describe('spec 052 map library regions: index, search and files', () => {
     const west = index.value.regions.find((entry) => entry.id === 'europe-west')!;
     expect(west).toMatchObject({ id: 'europe-west', name: 'Europa Occidental', continent: 'Europa' });
     expect(west.modes.countries).toBe(9);
-    expect(west.modes.provinces).toBe(185);
+    expect(west.modes.provinces).toBe(186);
     expect(west.bytes).toBe(readLibrary('regions/europe-west.json').length);
     expect(libraryRegionUrl('europe-east')).toBe('/library/regions/europe-east.json');
     expect(libraryRegionThumbUrl('europe-east', 'countries')).toBe('/library/thumbs/europe-east-countries.png');
@@ -239,6 +242,179 @@ describe('spec 052 map library regions: index, search and files', () => {
     }
   });
 
+  it('leaves out whole countries only in provinces mode and fills every selected country with reviewed groups, names and counts', () => {
+    const index = readLibraryIndex(readLibrary('index.json'));
+    if (!index.ok) throw new Error(index.error);
+    for (const entry of index.value.regions) {
+      const region = readRegion(entry.id);
+      const provinces = region.modes.provinces;
+      if (provinces === undefined) continue;
+      const excluded = new Set(provinces.exclude);
+      const playable = region.zones.filter((z) => !excluded.has(z.key));
+      const playableCountries = new Set(playable.map((z) => z.country));
+      const excludedCountries = new Set(provinces.exclude.map((key) => key.split(':')[0]!));
+      for (const iso of excludedCountries) {
+        expect(playableCountries.has(iso), `${entry.id}: ${iso} excluded only in part`).toBe(false);
+      }
+      for (const zone of playable) expect(isValidName(zone.name), `${entry.id}: ${zone.name}`).toBe(true);
+      for (const name of provinces.leftOut) expect(/^[A-Z]{2}[-:]/.test(name), `${entry.id} leftOut code ${name}`).toBe(false);
+    }
+    const zoneNames = (regionId: string, iso: string): string[] => {
+      const region = readRegion(regionId);
+      const excluded = new Set(region.modes.provinces!.exclude);
+      return region.zones.filter((z) => z.country === iso && !excluded.has(z.key)).map((z) => z.name);
+    };
+    const checks: [string, string, number][] = [
+      ['europe-south', 'SI', 12],
+      ['europe-south', 'MK', 9],
+      ['europe-north', 'LV', 5],
+      ['europe-north', 'GB', 16],
+      ['asia-east', 'KR', 14],
+      ['europe-south', 'MT', 3],
+      ['asia-east', 'HK', 3],
+      ['asia-east', 'TW', 3],
+      ['asia-south', 'MV', 6],
+    ];
+    for (const [regionId, iso, count] of checks) {
+      expect(zoneNames(regionId, iso).length, `${regionId}:${iso}`).toBe(count);
+    }
+    expect(zoneNames('europe-south', 'SI')).toEqual(expect.arrayContaining(['Litoral-Cárstico', 'Alta Carniola', 'Eslovenia Central', 'Sava Central']));
+    expect(zoneNames('europe-south', 'MK')).toEqual(expect.arrayContaining(['Suroeste', 'Polog', 'Gran Skopje', 'Noreste']));
+    expect(zoneNames('europe-north', 'LV')).toEqual(expect.arrayContaining(['Curlandia', 'Semigalia', 'Latgale', 'Riga', 'Vidzeme']));
+    expect(zoneNames('europe-north', 'GB')).toEqual(expect.arrayContaining(['Irlanda del Norte', 'Noroeste de Inglaterra', 'Gran Londres']));
+    expect(zoneNames('asia-east', 'KR')).toEqual(expect.arrayContaining(['Seúl', 'Jeju-do']));
+    expect(zoneNames('europe-south', 'MT')).toEqual(expect.arrayContaining(['Noroeste de Malta', 'Sudeste de Malta', 'Gozo']));
+    expect(zoneNames('asia-east', 'HK')).toEqual(expect.arrayContaining(['Nuevos Territorios', 'Isla de Hong Kong', 'Kowloon']));
+    expect(zoneNames('asia-east', 'TW')).toEqual(expect.arrayContaining(['Provincia de Taiwán', 'Municipios especiales', 'Provincia de Fujian']));
+    const mv = zoneNames('asia-south', 'MV');
+    expect(mv).toEqual(expect.arrayContaining(['Sur', 'Norte', 'Malé']));
+    expect(mv.join(' ')).not.toMatch(/South|Upper|Central/);
+  });
+
+  it(
+    'has no grey holes inside selected countries in provinces mode (Slovenia, North Macedonia, Latvia, UK, South Korea, Malta)',
+    async () => {
+      const cache = new Map<string, { map: ReturnType<typeof regionLibraryMap>; outcome: Extract<ReturnType<typeof convertMap>, { ok: true }> }>();
+      const convert = async (regionId: string) => {
+        const cached = cache.get(regionId);
+        if (cached !== undefined) return cached;
+        const regions = regionWithParts(regionId);
+        const target = readRegion(regionId);
+        const request = libraryRegionRequest(regions, regionId, { name: target.name, mode: 'provinces', context: contextBlob() });
+        const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
+        if (!curation.ok) throw new Error(`${regionId}: ${JSON.stringify(curation.errors)}`);
+        const source = new TextEncoder().encode(await request.file.text());
+        const outcome = convertMap({
+          curation: curation.value,
+          primary: { file: curation.value.primary, bytes: source },
+          context: [{ file: 'context.geojson', bytes: rotateContextBytes(readLibrary('context.geojson'), request.contextRotation ?? 0) }],
+        });
+        if (!outcome.ok) throw new Error(`${regionId}: conversion failed ${outcome.stage}`);
+        const value = { map: regionLibraryMap(regions, regionId, 'provinces'), outcome };
+        cache.set(regionId, value);
+        return value;
+      };
+      const cases: [string, string][] = [
+        ['europe-south', 'SI'],
+        ['europe-south', 'MK'],
+        ['europe-north', 'LV'],
+        ['europe-north', 'GB'],
+        ['asia-east', 'KR'],
+        ['europe-south', 'MT'],
+      ];
+      for (const [regionId, iso] of cases) {
+        const { map, outcome } = await convert(regionId);
+        const excluded = new Set(map.exclude);
+        const zones = map.zones.filter((z) => z.key.startsWith(`${iso}:`) && !excluded.has(z.key));
+        expect(zones.length, `${regionId}:${iso} playable zones`).toBeGreaterThan(0);
+        const polygons = zones.flatMap((z) =>
+          z.polygons.map((p) => ({ outer: { coords: p.outer }, holes: p.holes.map((h) => ({ coords: h })) })),
+        );
+        const view = outcome.details.views.main;
+        const raster = rasterize(outcome.width, [{ value: 1, polygons: polygons.flatMap((p) => polygonsOf(view, [p])) }]);
+        const zeros: number[] = [];
+        for (let i = 0; i < raster.length; i++) if (raster[i] === 1 && outcome.pixels[i] === 0) zeros.push(i);
+        // Missing provinces would leave territory-sized grey areas; only tiny lake/shore pixels may stay other land.
+        expect(zeros.length, `${regionId}:${iso} grey pixels inside country`).toBeLessThanOrEqual(10);
+        const pending = new Set(zeros);
+        let largest = 0;
+        while (pending.size > 0) {
+          const start = pending.values().next().value as number;
+          pending.delete(start);
+          const queue = [start];
+          let size = 0;
+          while (queue.length > 0) {
+            const p = queue.pop()!;
+            size++;
+            const x = p % outcome.width;
+            const y = (p - x) / outcome.width;
+            for (const q of [x > 0 ? p - 1 : -1, x + 1 < outcome.width ? p + 1 : -1, y > 0 ? p - outcome.width : -1, y + 1 < outcome.width ? p + outcome.width : -1]) {
+              if (q >= 0 && pending.has(q)) {
+                pending.delete(q);
+                queue.push(q);
+              }
+            }
+          }
+          if (size > largest) largest = size;
+        }
+        expect(largest, `${regionId}:${iso} largest grey component inside country`).toBeLessThanOrEqual(4);
+      }
+    },
+    240_000,
+  );
+
+  it(
+    'draws no grey context land inside region inset rectangles',
+    async () => {
+      const cases: [string, 'countries' | 'provinces'][] = [
+        ['africa', 'countries'],
+        ['europe-south', 'provinces'],
+      ];
+      for (const [id, mode] of cases) {
+        const regions = regionWithParts(id);
+        const target = readRegion(id);
+        const convert = async (withContext: boolean) => {
+          const request = libraryRegionRequest(regions, id, { name: target.name, mode, ...(withContext ? { context: contextBlob() } : {}) });
+          const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
+          if (!curation.ok) throw new Error(`${id}-${mode}: ${JSON.stringify(curation.errors)}`);
+          const source = new TextEncoder().encode(await request.file.text());
+          const outcome = convertMap({
+            curation: curation.value,
+            primary: { file: curation.value.primary, bytes: source },
+            context:
+              withContext && request.context !== undefined
+                ? [{ file: 'context.geojson', bytes: rotateContextBytes(readLibrary('context.geojson'), request.contextRotation ?? 0) }]
+                : [],
+          });
+          if (!outcome.ok) throw new Error(`${id}-${mode}: conversion failed ${outcome.stage}`);
+          return outcome;
+        };
+        const withContext = await convert(true);
+        const withoutContext = await convert(false);
+        expect(withContext.details.views.insets.length, `${id}-${mode} insets`).toBe(target.modes[mode]!.insets.length);
+        let differences = 0;
+        const inInset = new Uint8Array(withContext.width * withContext.width);
+        for (const inset of withContext.details.views.insets) {
+          const { x, y, w, h } = inset.rect;
+          for (let row = y; row < y + h; row++) {
+            for (let col = x; col < x + w; col++) {
+              const i = row * withContext.width + col;
+              inInset[i] = 1;
+              if ((withContext.pixels[i] === 0) !== (withoutContext.pixels[i] === 0)) differences++;
+            }
+          }
+        }
+        let contextPixels = 0;
+        for (let i = 0; i < withContext.pixels.length; i++) {
+          if (inInset[i] === 0 && withContext.pixels[i] === 0 && withoutContext.pixels[i] !== 0) contextPixels++;
+        }
+        expect(differences, `${id}-${mode} context inside an inset`).toBe(0);
+        expect(contextPixels, `${id}-${mode} grey context outside insets`).toBeGreaterThan(100);
+      }
+    },
+    240_000,
+  );
+
   it('has one PNG thumbnail per region (countries only, <= 10 KB, 480x300, real colours and land share)', () => {
     const index = readLibraryIndex(readLibrary('index.json'));
     if (!index.ok) throw new Error(index.error);
@@ -262,6 +438,27 @@ describe('spec 052 map library regions: index, search and files', () => {
     }
     // Two-country region still keeps its fills: two country colours plus sea, grey and the dark border.
     expect(decodeThumb(new Uint8Array(readFileSync(new URL('../public/library/thumbs/oceania-australia-countries.png', import.meta.url)))).distinct).toBeGreaterThanOrEqual(5);
+  });
+
+  it('fills the 16:10 thumbnail edges with grey neighbours in a landlocked region instead of straight sea cuts', () => {
+    const png = decodeThumb(new Uint8Array(readFileSync(new URL('../public/library/thumbs/africa-central-countries.png', import.meta.url))));
+    const edges = [0, png.width - 1].map((x) => {
+      let nonSea = 0;
+      let grey = 0;
+      for (let y = 0; y < png.height; y++) {
+        const i = y * png.width + x;
+        if (!sameRgb(png.data, i, SEA_RGB)) nonSea++;
+        if (sameRgb(png.data, i, GREY_RGB)) grey++;
+      }
+      return { x, nonSea, grey };
+    });
+    // africa-central's selected land reaches no coast on its eastern side: context neighbours must fill that
+    // edge column in the thumbnail (the old crop filled it with fake sea from beyond the source raster).
+    for (const edge of edges) {
+      expect(edge.nonSea, `africa-central x=${edge.x} grey edge pixels`).toBe(edge.grey);
+    }
+    expect(edges.some((edge) => edge.grey > 0), 'africa-central edge grey context').toBe(true);
+    expect(edges[1]!.grey, 'africa-central right edge grey context').toBeGreaterThan(20);
   });
 
   it('lists far territories and reviewed exclusions left out of countries mode, and keeps them out of the merged shape', () => {
@@ -296,10 +493,12 @@ describe('spec 052 map library regions: index, search and files', () => {
       expect(region.modes.countries.exclude, `${regionId}:${countryId} countries excluded`).not.toContain(countryId);
     }
     expect(readRegion('europe-west').modes.countries.exclude).toContain('MC');
-    // Pacific countries are only in the whole continent map and are left out of it as unreadable dots.
+    // Pacific countries are only in the whole continent map; tiny dots stay left out and listed while readable Samoa stays.
     const oceania = readRegion('oceania');
     expect(oceania.countries.some((c) => c.id === 'KI')).toBe(true);
-    expect(oceania.modes.countries.leftOut).toEqual(expect.arrayContaining(['Kiribati', 'Polinesia Francesa', 'Samoa']));
+    expect(oceania.modes.countries.leftOut).toEqual(expect.arrayContaining(['Kiribati', 'Polinesia Francesa', 'Isla Norfolk']));
+    expect(oceania.modes.countries.leftOut).not.toContain('Samoa');
+    expect(oceania.modes.countries.exclude).not.toContain('WS');
     expect(oceania.countries.some((c) => c.id === 'AU')).toBe(true);
     // No bridges is checked by the shapes test; the countries mode has sea zones from the automatic sea.
     expect(europe.modes.countries.seas?.length).toBeGreaterThan(0);
@@ -376,12 +575,14 @@ describe('spec 052 map library regions: conversion requests', () => {
       expect(russia).toBeDefined();
       expect(russia.polygons.length).toBeGreaterThan(ruEast.flatMap((z) => z.polygons).length / 2);
       expect(asia.zones).toHaveLength(52);
-      // The committed thumbnail is rendered from this same converted raster and land share matches the source crop.
+      // The committed thumbnail is rendered from a wider-margin conversion of this same map (neighbours fill the
+      // 16:10 crop without straight cuts), and its land share matches the source crop.
+      const thumbOutcome = regionThumbnailOutcome(regions, 'europe', target.name, readLibrary('context.geojson'));
       const thumb = renderRegionThumb({
-        width: converted.width,
-        pixels: converted.values,
-        territories: converted.map.territories,
-        factions: converted.presentation.factions,
+        width: thumbOutcome.width,
+        pixels: thumbOutcome.pixels,
+        territories: thumbOutcome.map.territories,
+        factions: thumbOutcome.presentation.factions,
       });
       expect(Math.abs(thumb.landShare - thumb.sourceLandShare)).toBeLessThan(0.01);
       expect(thumb.distinctColors).toBeGreaterThanOrEqual(20);

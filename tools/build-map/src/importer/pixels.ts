@@ -53,13 +53,15 @@ function layersOf(view: View, members: ReadonlySet<Unit>, input: PixelInput): Ra
     polygons: entry.units.filter((unit) => members.has(unit)).flatMap((unit) => polygonsOf(view, unit.polygons)),
   });
   const layers = input.land.map(layer);
-  // other land: context features in list order, then the excluded and unselected units; a Lambert view ignores a
-  // polygon with a vertex beyond 90 degrees of arc from its centre (003b is silent: the dev data is far smaller)
+  // other land: context features in list order (never inside an inset rectangle), then the excluded and unselected
+  // units; a Lambert view ignores a polygon with a vertex beyond 90 degrees of arc from its centre
   const otherPolygons: SourcePolygon[] = [];
   const add = (polygons: readonly SourcePolygon[]): void => {
     for (const polygon of polygonsOf(view, visiblePolygons(view, polygons))) otherPolygons.push(polygon);
   };
-  for (const polygons of input.context) add(polygons);
+  if (view.kind !== 'inset') {
+    for (const polygons of input.context) add(polygons);
+  }
   for (const unit of input.other) add(unit.polygons);
   layers.push({ value: 0, polygons: otherPolygons });
   for (const entry of input.seas) layers.push(layer(entry));

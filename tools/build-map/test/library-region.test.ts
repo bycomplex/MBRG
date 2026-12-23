@@ -21,6 +21,11 @@ interface RegionGroups {
 
 const groups = JSON.parse(readFileSync(new URL('../data/library/region-groups.json', import.meta.url), 'utf8')) as RegionGroups;
 const countryNames = JSON.parse(readFileSync(new URL('../data/library/countries.json', import.meta.url), 'utf8')) as Record<string, string>;
+const provinceGroups = JSON.parse(readFileSync(new URL('../data/library/province-groups.json', import.meta.url), 'utf8')) as {
+  v: number;
+  nameTranslations: Record<string, Record<string, string>>;
+  missingRegions: Record<string, Record<string, string>>;
+};
 
 function square(key: string, name: string, west: number, south: number, size = 1): RawZone {
   return {
@@ -133,13 +138,36 @@ describe('spec 052 map library regions: reviewed region table', () => {
       IO: 'Territorio Británico del Océano Índico',
       SH: 'Santa Elena',
     });
-    // Crimea is isolated in one reviewed entry pending the user decision; it is not part of a country filter.
+    // Crimea stays with Russia by user decision (2026-12-23); it is not part of a country filter.
     expect(groups.zoneOverrides?.crimea?.zones).toEqual(['RUS-283', 'RUS-5482']);
     expect(groups.zoneOverrides?.crimea?.adm0).toMatch(/^[A-Z]{2}$/);
     expect(JSON.stringify(groups.continents.find((c) => c.id === 'europe')!.countryZoneFilters)).not.toContain('Crimea');
   });
 
-  it('moves a zone override between countries (Crimea pending decision) without touching other zones', () => {
+  it('keeps reviewed player-facing province group names and explicit MK gap regions', () => {
+    expect(provinceGroups.v).toBe(1);
+    for (const iso of ['SI', 'GB', 'LV', 'MT', 'MK', 'AZ', 'IE', 'HU', 'PH', 'HK', 'TW', 'CV', 'KN', 'MV']) {
+      const translations = provinceGroups.nameTranslations[iso];
+      expect(translations, iso).toBeDefined();
+      for (const [raw, name] of Object.entries(translations ?? {})) {
+        expect(raw.length, iso).toBeGreaterThan(0);
+        expect(isValidName(name), `${iso}:${raw}`).toBe(true);
+        expect(/^[A-Z]{2,3}[-_:]/.test(name), `${iso}:${raw} code-like name`).toBe(false);
+      }
+    }
+    expect(provinceGroups.missingRegions.MK).toBeDefined();
+    const mkRegions = new Set(Object.keys(provinceGroups.nameTranslations.MK ?? {}));
+    const entries = Object.entries(provinceGroups.missingRegions.MK ?? {});
+    expect(entries).toHaveLength(15);
+    for (const [rawKey, region] of entries) {
+      expect(rawKey).toMatch(/^MKD-\d+$/);
+      expect(mkRegions.has(region), `MK gap ${rawKey}:${region}`).toBe(true);
+    }
+    expect(provinceGroups.nameTranslations.MT).toMatchObject({ 'Malta Xlokk': 'Sudeste de Malta', 'Malta Majjistral': 'Noroeste de Malta', Gozo: 'Gozo' });
+    expect(provinceGroups.nameTranslations.LV).toMatchObject({ Kurzeme: 'Curlandia', Zemgale: 'Semigalia' });
+  });
+
+  it('moves a zone override between countries without touching other zones', () => {
     const source = new Map<string, RawZone[]>([
       ['RU', [square('RUS-283', 'Crimea', 50, 45, 1), square('RUS-999', 'Other', 60, 50, 1)]],
       ['UA', [square('UKR-1', 'Kyiv', 30, 50, 1)]],

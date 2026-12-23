@@ -1,0 +1,157 @@
+{
+  "v": 1,
+  "nameTranslations": {
+    "SI": {
+      "Obalno-kraška": "Litoral-Cárstico",
+      "Pomurska": "Mura",
+      "Gorenjska": "Alta Carniola",
+      "Goriška": "Goriška",
+      "Podravska": "Drava",
+      "Koroška": "Carintia",
+      "Savinjska": "Savinja",
+      "Spodnjeposavska": "Baja Sava",
+      "Jugovzhodna Slovenija": "Eslovenia Sudoriental",
+      "Notranjsko-kraška": "Carniola Interior",
+      "Osrednjeslovenska": "Eslovenia Central",
+      "Zasavska": "Sava Central"
+    },
+    "GB": {
+      "Northern Ireland": "Irlanda del Norte",
+      "West Wales and the Valleys": "Gales Occidental y los Valles",
+      "North West": "Noroeste de Inglaterra",
+      "West Midlands": "Midlands Occidentales",
+      "South West": "Suroeste de Inglaterra",
+      "Eastern": "Este de Escocia",
+      "North East": "Nordeste de Inglaterra",
+      "South Western": "Suroeste de Escocia",
+      "Yorkshire and the Humber": "Yorkshire y Humber",
+      "East Midlands": "Midlands Orientales",
+      "East": "Este de Inglaterra",
+      "South East": "Sudeste de Inglaterra",
+      "East Wales": "Gales Oriental",
+      "Highlands and Islands": "Tierras Altas e Islas",
+      "North Eastern": "Nordeste de Escocia",
+      "Greater London": "Gran Londres"
+    },
+    "LV": {
+      "Vidzeme": "Vidzeme",
+      "Riga": "Riga",
+      "Latgale": "Latgale",
+      "Zemgale": "Semigalia",
+      "Kurzeme": "Curlandia"
+    },
+    "MT": {
+      "Malta Xlokk": "Sudeste de Malta",
+      "Malta Majjistral": "Noroeste de Malta",
+      "Gozo": "Gozo"
+    },
+    "MK": {
+      "Southwestern": "Suroeste",
+      "Polog": "Polog",
+      "Southeastern": "Sudeste",
+      "Vardar": "Vardar",
+      "Pelagonia": "Pelagonia",
+      "Skopje": "Skopje",
+      "Greater Skopje": "Gran Skopje",
+      "Northeastern": "Noreste",
+      "Eastern": "Este"
+    },
+    "AZ": {
+      "Ganja-Gazakh Economic Region": "Ganja-Gazaj",
+      "Kalbajar-Lachin Economic Region": "Kalbajar-Lachín",
+      "Naxçıvan Autonomous Republic": "República Autónoma de Najicheván",
+      "Shaki-Zaqatala Economic Region": "Shaki-Zaqatala",
+      "Guba-Khachmaz Economic Region": "Guba-Jachmaz",
+      "Aran Economic Region": "Aran",
+      "Lankaran Economic Region": "Lankaran",
+      "Yukhari Garabakh Economic Region": "Alto Karabaj",
+      "Absheron Economic Region": "Absherón",
+      "Daghlig Shirvan Economic Region": "Shirvan Montañoso"
+    },
+    "IE": {
+      "Border": "Frontera",
+      "Dublin": "Dublín",
+      "Mid-East": "Medio Este",
+      "South-East": "Sudeste",
+      "South-West": "Suroeste",
+      "Mid-West": "Medio Oeste",
+      "West": "Oeste",
+      "Midlands": "Tierras Medias"
+    },
+    "HU": {
+      "Northern Great Plain": "Gran Llanura del Norte",
+      "Great Southern Plain": "Gran Llanura del Sur",
+      "Western Transdanubia": "Transdanubia Occidental",
+      "Southern Transdanubia": "Transdanubia Meridional",
+      "Northern Hungary": "Hungría del Norte",
+      "Central Transdanubia": "Transdanubia Central",
+      "Central Hungary": "Hungría Central"
+    },
+    "PH": {
+      "Autonomous Region in Muslim Mindanao (ARMM)": "Región Autónoma del Mindanao Musulmán",
+      "Davao (Region XI)": "Davao",
+      "Zamboanga Peninsula (Region IX)": "Península de Zamboanga",
+      "MIMAROPA (Region IV-B)": "Mimaropa",
+      "Dinagat Islands (Region XIII)": "Islas Dinagat",
+      "Northern Mindanao (Region X)": "Mindanao del Norte",
+      "SOCCSKSARGEN (Region XII)": "Soccsksargen",
+      "Eastern Visayas (Region VIII)": "Visayas Orientales",
+      "Central Luzon (Region III)": "Luzón Central",
+      "CALABARZON (Region IV-A)": "Calabarzón",
+      "Bicol (Region V)": "Bicol",
+      "National Capital Region": "Región de la Capital Nacional",
+      "Ilocos (Region I)": "Ilocos",
+      "Cagayan Valley (Region II)": "Valle de Cagayán",
+      "Central Visayas (Region VII)": "Visayas Centrales",
+      "Western Visayas (Region VI)": "Visayas Occidentales",
+      "Cordillera Administrative Region (CAR)": "Región Administrativa de la Cordillera"
+    },
+    "HK": {
+      "The New Territories": "Nuevos Territorios",
+      "Hong Kong Island": "Isla de Hong Kong",
+      "Kowloon": "Kowloon"
+    },
+    "TW": {
+      "Taiwan Province": "Provincia de Taiwán",
+      "Special Municipalities": "Municipios especiales",
+      "Fujian Province": "Provincia de Fujian"
+    },
+    "CV": {
+      "Ilhas de Sotavento": "Islas de Sotavento",
+      "Ilhas de Barlavento": "Islas de Barlovento"
+    },
+    "KN": {
+      "Nevis": "Nevis",
+      "Saint Kitts": "San Cristóbal"
+    },
+    "MV": {
+      "South": "Sur",
+      "South Central": "Centro Sur",
+      "North Central": "Centro Norte",
+      "North": "Norte",
+      "Upper North": "Alto Norte",
+      "Upper South": "Alto Sur",
+      "Central": "Centro",
+      "Malé": "Malé"
+    }
+  },
+  "missingRegions": {
+    "MK": {
+      "MKD-2993": "Southeastern",
+      "MKD-2998": "Southeastern",
+      "MKD-2997": "Southeastern",
+      "MKD-2963": "Polog",
+      "MKD-2957": "Polog",
+      "MKD-2958": "Polog",
+      "MKD-2959": "Polog",
+      "MKD-2910": "Northeastern",
+      "MKD-2956": "Southwestern",
+      "MKD-2945": "Pelagonia",
+      "MKD-2907": "Vardar",
+      "MKD-2953": "Southwestern",
+      "MKD-2902": "Southwestern",
+      "MKD-2901": "Greater Skopje",
+      "MKD-2924": "Eastern"
+    }
+  }
+}

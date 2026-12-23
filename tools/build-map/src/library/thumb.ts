@@ -5,6 +5,8 @@ export type Rgb = [number, number, number];
 
 export const THUMB_WIDTH = 480;
 export const THUMB_HEIGHT = 300;
+/** Wider main margin used only for the thumbnail conversion so grey neighbours fill the 16:10 crop. */
+export const THUMB_CONVERSION_MARGIN = 0.4;
 export const THUMB_SEA: Rgb = [0x24, 0x41, 0x4d];
 export const THUMB_GREY: Rgb = [0xbd, 0xb8, 0xaa];
 export const THUMB_BORDER: Rgb = [0x1e, 0x27, 0x2b];
