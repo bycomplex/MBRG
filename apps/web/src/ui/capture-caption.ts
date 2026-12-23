@@ -2,6 +2,7 @@
 // declares flags (Option 3 flag cells, or an aligned colour swatch per side when a faction has no flag or the atlas failed); the
 // exact legacy single-swatch bar on a flagless map.
 import type { FlagsDescriptor, PresentationData, Rgb } from '@mbrg/shared';
+import { CAPTURE_CAPTION_HEIGHT } from '../core/capture';
 import { flagFrameBox, flagSlotBox, flagSlotOf, type FlagBounds } from '../core/flags';
 import { rgbCss } from './flag-icon';
 
@@ -14,8 +15,7 @@ export const CAPTION_BORDER_PX = 2;
 export const CAPTION_SLOT_WIDTH = CAPTION_FLAG_WIDTH + 2 * CAPTION_BORDER_PX;
 export const CAPTION_SLOT_HEIGHT = CAPTION_FLAG_HEIGHT + 2 * CAPTION_BORDER_PX;
 
-const BAR_CSS =
-  'position:absolute;left:0;right:0;bottom:0;height:68px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 32px;background:rgba(12,9,6,0.86);color:#fff;font:600 30px "Noto Sans",sans-serif;white-space:nowrap;overflow:hidden;';
+const BAR_CSS = `position:absolute;left:0;right:0;bottom:0;height:${CAPTURE_CAPTION_HEIGHT}px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 32px;background:rgba(12,9,6,0.86);color:#fff;font:600 30px "Noto Sans",sans-serif;white-space:nowrap;overflow:hidden;`;
 
 export interface CaptionParts {
   readonly absorber: string;

@@ -128,10 +128,12 @@ describe('spec 038 marks (FR-714)', () => {
     expect(captureMarks(3, 4)).toStrictEqual({ lit: [4], dim: TOUR_PARAMS.dimMax });
   });
 
-  it('FR-714 only a round capture dims the map: the full map and the final image keep every colour normal', () => {
+  it('FR-714 only the final image goes without the dim; the full map and rounds keep their marks', () => {
     expect(captureMarksOf('round', 3, 4)).toStrictEqual({ lit: [4], dim: TOUR_PARAMS.dimMax });
-    expect(captureMarksOf('full', 3, 4)).toBeUndefined();
+    expect(captureMarksOf('full', 3, 4)).toStrictEqual({ lit: [4], dim: TOUR_PARAMS.dimMax });
     expect(captureMarksOf('final', 3, 4)).toBeUndefined();
+    expect(captureMarksOf('full', 0, 4)).toBeUndefined();
+    expect(captureMarksOf('final', 3, undefined)).toBeUndefined();
   });
 });
 

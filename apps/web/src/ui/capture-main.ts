@@ -3,7 +3,7 @@
 // draws the state after round k and then tells the page's state to the capturing browser: `data-capture` on the document element is
 // "ready" once the frame is complete (map, labels, marks) or "error" when the match or the round cannot be shown.
 import type { MapData, PresentationData, Rgb } from '@mbrg/shared';
-import { captionOf, captureCamera, captureMarksOf, roundFrame, winnerCaptionOf } from '../core/capture';
+import { annexationBox, captionOf, captureCamera, captureMarksOf, finalCamera, roundFrame, winnerCaptionOf } from '../core/capture';
 import type { CaptureRequest } from '../core/capture';
 import type { FlagBounds } from '../core/flags';
 import { checkCapabilities, checkCounts } from '../core/capabilities';
@@ -83,6 +83,14 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   // The round frame holds the annexed land and the absorber's land around it (FR-761); without annexed land in the map, the frame of 039.
   const cameraFor = (index: EntryIndex, pieces: PieceIndex): Camera => {
     let frame: { readonly box: Box | undefined; readonly minWidth: number } | undefined;
+    if (request.frame === 'final') {
+      const wanted = new Set<number>();
+      for (const territory of owners.keys()) {
+        const entry = index.indexOf.get(territory);
+        if (entry !== undefined && index.fills[entry] === 'land') wanted.add(entry);
+      }
+      return finalCamera(annexationBox(index.cells, index.width, index.height, wanted), { w: pkg.width, h: pkg.height }, area);
+    }
     if (round !== undefined) {
       const wanted = new Set<number>();
       for (const [territory, faction] of owners) {
