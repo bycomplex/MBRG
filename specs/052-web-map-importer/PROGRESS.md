@@ -316,3 +316,11 @@
 - A map deleted while Commons is asked leaves an empty map folder, removed by the next sweep (as any commit that loses its map).
 - Tests: new `server/upload-flags`; `server/{package-validation,package-validator,validator-child,http-user-maps,http-upload,maps-flags,maps-flags-read,http-maps,http-match-map}` and the server pin, scan and service tests: 40 files, 481 passed, 1 skipped; `sim/{language,purity,no-regression}`; `npm run typecheck` green. `package-validator` timeout test failed once under parallel load and passed on its own and in the full run above.
 - Untested: real Commons (fake `fetch` only), real browsers, full suite (CI). Next: T4.5.
+
+## 2026-12-23 - M4 review round after T4.4 (`feat/052-m4-flags`)
+- `commons.ts`: up to 50 files per request (and 6,000 encoded characters), matched by title through `normalized`; `clcontinue`/`tlcontinue` followed, every request counted (10 per account per minute); cap `COMMONS_MAX_FILES` = 60 (item still `too-many-commons-flags`). Lua modules are left out of the template list (`tlnamespace`). A 429 adds `commons-rate-limit`.
+- Found against the real Commons: a single file with an upload history answers with `continue.iistart` and no `batchcomplete`, so T4.4 refused it. Fixed; real replies in `apps/server/test/fixtures/commons/`.
+- Real run by hand (19 flags, 3 requests, agent accepted): no PD flag refused by a category or template; CC BY, CC BY-SA, "Copyrighted free use" and dual PD + CC BY-SA refused. The marker rules did not change. 48 of 50 US state flags accepted in a probe (Mississippi is "Copyrighted free use"; the Georgia title used is a redirect), 6 requests.
+- Also: `wikipedia.org` refused as `external-url`; markers read after NFKC without invisible characters; a closing service answers `unavailable`; upload tests no longer depend on the clock; T4.9 added.
+- Open: Wikimedia gives 10 requests per minute per IP to a client it cannot identify and 200 to one whose user agent has contact data (mediawiki.org, Wikimedia APIs/Rate limits). Ours has none, by instruction.
+- Next: T4.5.

@@ -105,8 +105,9 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 ### 16. Flag licences
 - **Problem:** all the flags of a map go into one image. A share-alike licence on one of them could affect the whole. Also, on Wikimedia a design can be public domain while the drawing is not.
 - **Decision:** for now only public domain, CC0 or own work, with the source recorded.
-- **Uploads:** the server checks each flag itself and does not believe the browser (decision 14). For a Wikimedia flag it asks Commons; with no clear answer the upload is refused and nothing is counted against the user.
-- **Cost:** an upload fails while Commons does not answer, and one map can name at most ten Commons files. The server cannot prove that the small image comes from that file; that is left for manual review.
+- **Uploads:** the server checks each flag itself and does not believe the browser (decision 14). For a Wikimedia flag it asks Commons; with no clear answer the upload is refused and nothing is counted against the user. Commons is the only source the server can ask, so an address elsewhere is taken as declared, except Wikimedia and Wikipedia ones, which must go through Commons.
+- **Many flags:** one request asks about up to fifty files, and one map can name at most sixty Commons files. The first version allowed ten, one request each, which left out a map of the provinces of a country.
+- **Cost:** an upload fails while Commons does not answer. Requests carry no contact data, so Commons probably allows the whole server only about ten a minute, and a map with sixty files takes eight. The server cannot prove that the small image comes from that file; that is left for manual review.
 - **Where:** 050, 051, 052.
 
 ### 17. A ready-to-use map library (December 2026)
