@@ -312,9 +312,10 @@ export function createUserMapService(options: UserMapServiceOptions): UserMapSer
         options.commons === undefined
           ? { ok: false as const, items: flagErrorItems(checks.map(({ slot }) => ({ kind: 'unverified-flag-licence' as const, slot }))) }
           : await options.commons.verify(owner, checks);
-      if (!confirmed.ok || closed) {
+      if (closed || !confirmed.ok) {
         await volume.removeStaging(state.staging).catch(() => undefined);
-        return fail(confirmed.ok ? refused('unavailable') : refused('invalid-package', confirmed.items));
+        // A service closing meanwhile says so, whatever Commons answered: the package may be fine.
+        return fail(closed || confirmed.ok ? refused('unavailable') : refused('invalid-package', confirmed.items));
       }
     }
     const replaced = state.mapId;

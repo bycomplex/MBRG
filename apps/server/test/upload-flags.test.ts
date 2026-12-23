@@ -232,6 +232,24 @@ describe('spec 052 T4.4 uploading a flagged map', () => {
   });
 });
 
+describe('spec 052 T4.4 the service closing while Commons is asked', () => {
+  it.each([
+    ['confirms', undefined],
+    ['does not answer', async () => jsonResponse({}, 503)],
+  ] as const)('FR-982 Commons %s: the reply is unavailable, not a refused package, and nothing is stored', async (_how, answer) => {
+    const r = await rig();
+    r.commons.answer = answer;
+    const release = hold(r);
+    const pending = upload(r, flaggedPackage([commonsFlag(10)]).frame());
+    await asked(r, 1);
+    r.h.userMaps!.close();
+    release();
+    const reply = await pending;
+    expect([reply.status, reply.text]).toStrictEqual([503, errorBody('unavailable')]);
+    nothingStored(r);
+  });
+});
+
 describe('spec 052 T4.4 the same rule on every way to the data', () => {
   const forbidden = () => flaggedPackage([externalFlag(1, { licence: 'CC BY 4.0' })]);
   const refusal = invalid('forbidden-flag-licence', 'flag-0-cc-by');
