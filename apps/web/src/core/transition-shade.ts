@@ -8,7 +8,7 @@ import type { IndexGrid } from './borders';
 import type { Camera, Viewport } from './camera';
 import { frontAt } from './front';
 import type { FrontField } from './front';
-import { territoryLineColor, territoryOpacity } from './lines';
+import { lineCap, territoryLineColor, territoryOpacity } from './lines';
 import type { BorderClass, FillClass, Theme } from './theme';
 
 /** `absorbed` is the edge between a moving territory and the territory of the absorber it touched. */
@@ -100,7 +100,9 @@ export function shadeTransition(
   };
 
   const found = new Set<StepBorderClass>();
-  for (const w of WIDTH_LEVELS) {
+  const cap = lineCap(grid.factionSide, cam.scale);
+  for (const level of WIDTH_LEVELS) {
+    const w = Math.min(level, cap);
     for (const [dx, dy] of [
       [1, 0],
       [-1, 0],
@@ -109,7 +111,7 @@ export function shadeTransition(
     ] as const) {
       const o = (w / 2 + (dx + dy) * EDGE_BIAS) / cam.scale;
       const c = classOf(cellAt(grid, Math.floor(px + dx * o), Math.floor(py + dy * o)));
-      if (c !== null && (c === 'absorbed' ? theme.width.faction : theme.width[c]) === w) found.add(c);
+      if (c !== null && Math.min(c === 'absorbed' ? theme.width.faction : theme.width[c], cap) === w) found.add(c);
     }
   }
   const border = TRANSITION_PRIORITY.find((c) => found.has(c)) ?? null;

@@ -259,8 +259,9 @@ describe('FR-136 FR-138 FR-139 the shader is a port of the reference rule', () =
     expect(WIDTH_LEVELS).toStrictEqual([4, 2, 1]);
     expect(FRAGMENT_SHADER).toContain('WIDTH_LEVELS[3] = float[3](4.0, 2.0, 1.0)');
     expect(FRAGMENT_SHADER).toContain(`wi < ${WIDTH_LEVELS.length}`);
-    expect(FRAGMENT_SHADER).toMatch(/float w = WIDTH_LEVELS\[wi\];/);
-    expect(FRAGMENT_SHADER).toMatch(/uWidths\[c\] == w/);
+    expect(FRAGMENT_SHADER).toMatch(/float w = min\(WIDTH_LEVELS\[wi\], uLineCap\);/);
+    expect(FRAGMENT_SHADER).toMatch(/min\(uWidths\[c\], uLineCap\) == w/);
+    expect(FRAGMENT_SHADER).toMatch(/min\(uWidths\[BASE_OF_STEP\[sc\]\], uLineCap\) == w/);
   });
 
   it('FR-139 the shader has no hard-coded width choice and its only loop bound is the number of levels', () => {
