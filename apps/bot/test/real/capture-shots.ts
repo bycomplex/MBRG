@@ -1,5 +1,5 @@
-// Round images of matches that already exist (spec 042 before/after): the capture page of a running viewer and server, one PNG per
-// `name=matchId:round[:frame][:extra]` (frame `round` or `full`, default `round`; `extra` is appended to the address, e.g. `style=b`).
+// Capture images of matches that already exist (spec 042 before/after): the capture page of a running viewer and server, one PNG per
+// `name=matchId:round[:frame][:extra]` (frame `round`, `full` or `final`, default `round`; `extra` is appended to the address, e.g. `style=b`).
 // Manual, not part of `npm test`:
 //   MBRG_CHROME_PATH=<chrome-headless-shell> npx tsx apps/bot/test/real/capture-shots.ts <viewer-url> <out-dir> name=match:round ...
 // With `--records <server-url> <match>` it prints the record of every applied round instead (who fell, who took what).
@@ -33,7 +33,7 @@ async function shots(viewer: string, out: string, specs: string[]): Promise<void
       const eq = spec.indexOf('=');
       const name = spec.slice(0, eq);
       const [matchId, round, frame = 'round', extra = ''] = spec.slice(eq + 1).split(':');
-      const base = captureUrl(viewer, { matchId: matchId!, round: Number(round), frame: frame === 'full' ? 'full' : 'round' });
+      const base = captureUrl(viewer, { matchId: matchId!, round: Number(round), frame: frame === 'full' ? 'full' : frame === 'final' ? 'final' : 'round' });
       if (base === undefined) throw new Error(`bad viewer address ${viewer}`);
       const started = performance.now();
       const png = await session.shoot({ url: extra === '' ? base : `${base}&${extra}`, ...ROUND_SIZE, timeoutMs: 60_000 });

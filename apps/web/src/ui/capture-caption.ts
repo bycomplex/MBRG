@@ -2,6 +2,7 @@
 // declares flags (Option 3 flag cells, or an aligned colour swatch per side when a faction has no flag or the atlas failed); the
 // exact legacy single-swatch bar on a flagless map.
 import type { FlagsDescriptor, PresentationData, Rgb } from '@mbrg/shared';
+import { CAPTURE_CAPTION_HEIGHT } from '../core/capture';
 import { flagFrameBox, flagSlotBox, flagSlotOf, type FlagBounds } from '../core/flags';
 import { rgbCss } from './flag-icon';
 
@@ -14,8 +15,7 @@ export const CAPTION_BORDER_PX = 2;
 export const CAPTION_SLOT_WIDTH = CAPTION_FLAG_WIDTH + 2 * CAPTION_BORDER_PX;
 export const CAPTION_SLOT_HEIGHT = CAPTION_FLAG_HEIGHT + 2 * CAPTION_BORDER_PX;
 
-const BAR_CSS =
-  'position:absolute;left:0;right:0;bottom:0;height:68px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 32px;background:rgba(12,9,6,0.86);color:#fff;font:600 30px "Noto Sans",sans-serif;white-space:nowrap;overflow:hidden;';
+const BAR_CSS = `position:absolute;left:0;right:0;bottom:0;height:${CAPTURE_CAPTION_HEIGHT}px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 32px;background:rgba(12,9,6,0.86);color:#fff;font:600 30px "Noto Sans",sans-serif;white-space:nowrap;overflow:hidden;`;
 
 export interface CaptionParts {
   readonly absorber: string;
@@ -39,6 +39,19 @@ export interface CaptionInput {
   readonly absorberRgb: Rgb;
   readonly annexedRgb: Rgb;
   /** Undefined on a flagless map: the caption keeps the exact legacy DOM. */
+  readonly flags: CaptionFlags | undefined;
+}
+
+export interface WinnerCaptionParts {
+  readonly winner: string;
+  readonly verb: string;
+}
+
+export interface WinnerCaptionInput {
+  readonly parts: WinnerCaptionParts;
+  readonly winnerId: number;
+  readonly winnerRgb: Rgb;
+  /** Undefined on a flagless map: the caption shows a colour swatch. */
   readonly flags: CaptionFlags | undefined;
 }
 
@@ -129,5 +142,22 @@ export function buildCaption(input: CaptionInput): HTMLElement {
   const absorberIcon = sideIcon(presentation, descriptor, atlasUrl, bounds, input.absorberId, input.absorberRgb);
   const annexedIcon = sideIcon(presentation, descriptor, atlasUrl, bounds, input.annexedId, input.annexedRgb);
   bar.append(absorberIcon, nameSpan(parts.absorber), verbSpan(parts.verb), annexedIcon, nameSpan(parts.annexed));
+  return bar;
+}
+
+/** Builds the caption bar of the finished match: the winner's flag or colour swatch, their name and that they win the match. */
+export function buildWinnerCaption(input: WinnerCaptionInput): HTMLElement {
+  const bar = document.createElement('div');
+  bar.style.cssText = BAR_CSS;
+  const parts = input.parts;
+  if (input.flags === undefined) {
+    const swatch = document.createElement('span');
+    swatch.style.cssText = `flex:none;width:26px;height:26px;border-radius:5px;border:3px solid #fff;background:${rgbCss(input.winnerRgb) ?? 'rgb(255,255,255)'};`;
+    bar.append(swatch, nameSpan(parts.winner), verbSpan(parts.verb));
+    return bar;
+  }
+  const { presentation, descriptor, atlasUrl, bounds } = input.flags;
+  const icon = sideIcon(presentation, descriptor, atlasUrl, bounds, input.winnerId, input.winnerRgb);
+  bar.append(icon, nameSpan(parts.winner), verbSpan(parts.verb));
   return bar;
 }

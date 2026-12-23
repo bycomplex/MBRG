@@ -28,6 +28,8 @@ export async function loadCapture(net: LiveNet, request: CaptureRequest): Promis
   const read = await net.readPublic(request.matchId);
   if (!read.ok) return FAILED;
   const match = read.value;
+  // The final capture is only allowed once the match has ended.
+  if (request.frame === 'final' && match.stage !== 'finished') return FAILED;
   if (!canRequest(match.appliedRounds, 'state', request.round)) return FAILED;
   const files = await net.readMapFiles(mapSourceOf(match), match.mapDigest);
   if (!files.ok) return FAILED;
@@ -41,10 +43,10 @@ export async function loadCapture(net: LiveNet, request: CaptureRequest): Promis
 }
 
 /**
- * Spec 050 FR-927, NFR-264: the verified flag atlas of a round capture of round >= 1, read once, and only when the validated
+ * Spec 050 FR-927, NFR-264: the verified flag atlas of a round or final capture of round >= 1, read once, and only when the validated
  * presentation declares flags. Full-map captures, round 0 and flagless maps return undefined and make zero flag requests.
  */
 export async function readCaptureAtlas(net: LiveNet, request: CaptureRequest, source: MapSource, presentation: PresentationData): Promise<FlagAtlasData | undefined> {
-  if (request.frame !== 'round' || request.round < 1 || !hasFlags(presentation)) return undefined;
+  if ((request.frame !== 'round' && request.frame !== 'final') || request.round < 1 || !hasFlags(presentation)) return undefined;
   return loadFlagAtlas(net, source, presentation);
 }

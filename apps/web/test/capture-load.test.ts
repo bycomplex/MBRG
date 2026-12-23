@@ -7,9 +7,9 @@ const ID = 'AbCdEfGhIjKlMnOp';
 const FILES = { 'map.json': new Uint8Array(1), 'presentation.json': new Uint8Array(1), 'ids.png': new Uint8Array(1) } as unknown as MapFiles;
 
 /** A net that records every request and serves a match with `applied` rounds. */
-function fakeNet(applied: number): { net: LiveNet; calls: string[] } {
+function fakeNet(applied: number, over: Partial<PublicMatch> = {}): { net: LiveNet; calls: string[] } {
   const calls: string[] = [];
-  const match = { matchId: ID, mapId: 'dev', mapDigest: 'd', appliedRounds: applied, totalRounds: 5 } as unknown as PublicMatch;
+  const match = { matchId: ID, mapId: 'dev', mapDigest: 'd', appliedRounds: applied, totalRounds: 5, ...over } as unknown as PublicMatch;
   const net: LiveNet = {
     async readPublic() {
       calls.push('public');
@@ -65,6 +65,22 @@ describe('spec 038 capture data (FR-713, FR-715, NFR-187)', () => {
   it('NFR-187 the last applied round itself is allowed', async () => {
     const { net } = fakeNet(2);
     expect((await loadCapture(net, { matchId: ID, round: 2, frame: 'full' })).ok).toBe(true);
+  });
+
+  it('FR-715 the final frame is refused unless the match has finished, before any map file, state or record read', async () => {
+    for (const stage of ['lobby', 'phase-1', 'phase-2', 'locked', 'halted', 'expired'] as const) {
+      const { net, calls } = fakeNet(2, { stage });
+      expect(await loadCapture(net, { matchId: ID, round: 2, frame: 'final' }), stage).toStrictEqual({ ok: false });
+      expect(calls, stage).toStrictEqual(['public']);
+    }
+  });
+
+  it('FR-715 the final frame is accepted once the match has finished', async () => {
+    const { net, calls } = fakeNet(2, { stage: 'finished', winner: 1 });
+    const data = await loadCapture(net, { matchId: ID, round: 2, frame: 'final' });
+    expect(data.ok).toBe(true);
+    expect(data.ok && data.match.stage).toBe('finished');
+    expect(calls).toStrictEqual(['public', 'files', 'state:2', 'record:2']);
   });
 
   it('FR-715 a failed read is an error', async () => {
