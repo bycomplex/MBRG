@@ -4,7 +4,7 @@ Durable decisions, limits and lessons (tasks: `specs/<id>/PROGRESS.md`; live: `d
 ## State
 Specs 001–049 archived; 050 merged (#126). PRs target `main`.
 Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api` + bot, 5 maps, IP allowlist): `docs/deployment.md`.
-Spec 052: M1-M3 #136, library #137; region maps/crops on `feat/052-region-maps`; next review/merge, M4, Municipalities+Historical.
+Spec 052: M1-M4, library merged (#145); data source on `feat/052-map-source`; next Municipalities+Historical.
 Next: viewer V3, painted-image importer, finished-match replay (`docs/board.md`).
 
 ## Game
@@ -24,7 +24,8 @@ Spectator battle royale on EU4/RISK maps: rounds kill a random faction, a random
 - Accounts (048): Discord OAuth2 PKCE, `mbrg_session` digest cookie (`MBRG_DISCORD_*`+`MBRG_VIEWER_ORIGIN`); web player `discord:<id>`; same-origin.
 - Avatars/Profile (049): live avatar hash enrichment (not in `events`); `GET /account/profile` own-session finished matches.
 - Private maps (052): schema v8 + `.pre-v8` copy (7-day delete); child-process validator; quota on success only; off = same bytes; matches bind a version, link-only, edits pend while running.
-- Map library (052): 200 countries + 25 regions from the normal CLI generator; grey context, auto sea+tiling (`1.5×land`), no bridges; 160 sea, 38 landlocked, AZ/MW fallback; contextRotation; readability 40; names/aliases, excludeCountries TF/IO/SH, crimea RU; insets jointly compacted on the cropped border; params.crop exact content box +3% (clamped, same pixels, absent byte-identical, drops stray sea-only; context-gap closing skips insets); 245 modes -26.1%; 25 thumbs.
+- Map library (052): 200 countries + 25 regions from the normal CLI generator; grey context, auto sea+tiling (`1.5×land`), no bridges; 160 sea, 38 landlocked, AZ/MW fallback; contextRotation; readability 40; names/aliases, excludeCountries TF/IO/SH, crimea RU; insets jointly compacted on the cropped border; params.crop exact content box +3% (clamped, same pixels, absent byte-identical, drops stray sea-only; context-gap closing skips insets); 25 thumbs.
+- Map source (052): `source` = closed code, never free text.
 - Flags (050): optional atlas in `presentation.json` (64x42, <=2 MiB, SHA-256); Option 3 frame + swatch fallback; `map.json`/`ids.png` unchanged.
 - Labels/captures (032–042): in-land tiers, dashed `<=1.2%` islands; captures: faction names, white-outlined annexed `>=3%` + `<absorber> anexa <annexed>`.
 

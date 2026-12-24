@@ -263,6 +263,7 @@ export function importErrorItem(kind: string, data?: Readonly<Record<string, unk
     case 'invalid-presentation-id':
     case 'duplicate-presentation-id':
     case 'presentation-unknown-field':
+    case 'invalid-source':
     case 'unknown-presentation-id':
     case 'missing-presentation':
     case 'invalid-image':

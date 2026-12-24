@@ -3,7 +3,7 @@
 // Also hosts the 3-step guide that hands off a user's own GeoJSON file to the existing importer wizard.
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import type { OwnMap } from '@mbrg/protocol';
-import { isValidName } from '@mbrg/shared';
+import { isValidName, type MapSourceId } from '@mbrg/shared';
 import { signInHref } from '../core/account';
 import { distinctFactionColors } from '../core/colors';
 import { suggestImportState } from '../core/import-form-model';
@@ -35,6 +35,7 @@ import {
   type LibraryRegionMode,
   type LibraryZone,
 } from '../core/map-library';
+import { libraryCreditLine } from '../core/map-credit';
 import { STRINGS, fillTemplate } from '../core/strings';
 import { dropCurrentScreenFromTrail } from './back-nav';
 import { loadLibraryBytes, type PlayNet } from './live-net';
@@ -43,6 +44,9 @@ import { button, h } from './play-dom';
 import { randomUint32 } from './web-crypto';
 
 export const FEATURED_COUNTRY_IDS: readonly string[] = ['ES', 'IT', 'MX'];
+
+/** Spec 052 FR-987: the data of the country and region maps; invented maps name no source. */
+const LIBRARY_SOURCE: MapSourceId = 'natural-earth';
 
 const GUIDE_GEOBOUNDARIES_URL = 'https://www.geoboundaries.org';
 const GUIDE_AZGAAR_URL = 'https://azgaar.github.io/Fantasy-Map-Generator/';
@@ -119,7 +123,10 @@ export interface ImportLibraryDeps {
   readonly loadBytes?: (url: string) => Promise<Uint8Array | null>;
   readonly randomUint32?: () => number;
   readonly ownFileSlot?: HTMLElement;
-  readonly onOpenAdvanced: (handoff?: LibraryAdvancedHandoff) => void;
+  /** `resume` puts the library back on the screen it handed off from, with its choices kept. */
+  readonly onOpenAdvanced: (handoff?: LibraryAdvancedHandoff, resume?: () => void) => void;
+  /** What the page "Volver" link does on the current screen; undefined keeps it going to the previous page. */
+  readonly setBackAction?: (action: (() => void) | undefined) => void;
 }
 
 interface ProjectedBox {
@@ -543,10 +550,7 @@ function isWholeContinentRegion(region: LibraryRegion): boolean {
 
 function formatRegionCardMeta(entry: LibraryRegionIndexEntry): string {
   if (entry.modes.provinces === undefined) {
-    return fillTemplate(STRINGS.libRegionCountriesMeta, {
-      count: entry.modes.countries,
-      time: formatApproxDuration(entry.modes.countries),
-    });
+    return fillTemplate(STRINGS.libRegionCountriesMeta, { count: entry.modes.countries });
   }
   return fillTemplate(STRINGS.libRegionSubMeta, {
     count: entry.modes.countries,
@@ -664,7 +668,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     btn.setAttribute('aria-pressed', String(showingGuide));
   };
 
-  const renderStepper = (active: 1 | 2 | 3): HTMLElement => {
+  const renderStepper = (active: 1 | 2 | 3, onChoose?: () => void): HTMLElement => {
     const nav = h('nav', 'import-steps', parent);
     nav.setAttribute('aria-label', STRINGS.importStepsLabel);
     const items: [1 | 2 | 3, string, string][] = [
@@ -674,12 +678,27 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     ];
     for (const [num, roman, label] of items) {
       const cls = num < active ? 'import-step is-done' : num === active ? 'import-step is-active' : 'import-step';
-      const item = h('div', cls, nav);
+      const item = num === 1 && active > 1 && onChoose !== undefined ? button(nav, '', onChoose, cls) : h('div', cls, nav);
       if (num === active) item.setAttribute('aria-current', 'step');
       h('span', 'import-step-num', item).textContent = roman;
       h('span', '', item).textContent = label;
     }
     return nav;
+  };
+
+  const backToChoose = (): void => {
+    step = 1;
+    render();
+  };
+
+  /** Hands off to the advanced importer; `resume` brings the guide back as it was left. */
+  const handOff = (handoff?: LibraryAdvancedHandoff): void => {
+    disposed = true;
+    deps.onOpenAdvanced(handoff, () => {
+      disposed = false;
+      guideOpening = false;
+      render();
+    });
   };
 
   const canPaintStep1Countries = (): boolean =>
@@ -936,6 +955,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
   const renderProgress = (name: string, startSlow = false): { isSlow: () => boolean; update: (stage: JobStage) => void; setUploading: () => void; cancelBtn: HTMLButtonElement } => {
     parent.replaceChildren();
+    deps.setBackAction?.(undefined);
     setOwnFileButton(false);
     renderStepper(2);
     const card = h('section', 'conv-center-card', parent);
@@ -1038,6 +1058,11 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   ): void => {
     if (disposed) return;
     parent.replaceChildren();
+    const backToReview = (): void => {
+      step = 2;
+      render();
+    };
+    deps.setBackAction?.(backToReview);
     setOwnFileButton(false);
     renderStepper(2);
     const card = h('section', 'conv-err-card', parent);
@@ -1060,10 +1085,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     button(
       actions,
       STRINGS.libBackReviewBtn,
-      () => {
-        step = 2;
-        render();
-      },
+      backToReview,
       options?.retry === undefined && options?.signIn !== true ? 'hud-btn primary' : 'hud-btn',
     );
     if (options?.signIn === true) {
@@ -1145,7 +1167,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       if (!creating) startCreate(nameErrorEl);
     };
     const convert = (context: Blob | undefined): void => {
-      const shared = context === undefined ? {} : { context };
+      const shared = { ...(context === undefined ? {} : { context }), ...(chosenSource === 'invented' ? {} : { source: LIBRARY_SOURCE }) };
       const request =
         chosenSource === 'region' && chosenRegion !== undefined
           ? libraryRegionRequest(chosenRegionParts, chosenRegion.id, { name: trimmed, mode: chosenRegionMode, ...shared })
@@ -1192,6 +1214,17 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
   const renderGuide = (): void => {
     parent.replaceChildren();
+    const leaveGuide = (): void => {
+      inspectReqId++;
+      if (guideOpening) {
+        guideOpening = false;
+        deps.session.cancel();
+      }
+      showingGuide = false;
+      guideError = '';
+      render();
+    };
+    deps.setBackAction?.(leaveGuide);
     setOwnFileButton(true);
     const panel = h('main', 'import-panel', parent);
     const body = h('div', 'lib-body', panel);
@@ -1260,24 +1293,14 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     button(drop, STRINGS.libGuidePickBtn, () => input.click(), 'hud-btn primary');
 
     const footer = h('div', 'lib-panel-footer', panel);
-    button(footer, STRINGS.libGuideBackBtn, () => {
-      inspectReqId++;
-      if (guideOpening) {
-        guideOpening = false;
-        deps.session.cancel();
-      }
-      showingGuide = false;
-      guideError = '';
-      render();
-    });
+    button(footer, STRINGS.libGuideBackBtn, leaveGuide);
     const openBtn = button(
       footer,
       guideOpening ? STRINGS.libGuideOpening : STRINGS.libGuideOpenBtn,
       () => {
         if (disposed || guideOpening) return;
         if (guideFile === undefined) {
-          disposed = true;
-          deps.onOpenAdvanced();
+          handOff();
           return;
         }
         const myInspect = ++inspectReqId;
@@ -1298,8 +1321,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
             return;
           }
           const suggested = suggestImportState(picked.name, res.summary);
-          disposed = true;
-          deps.onOpenAdvanced({ file: picked, summary: res.summary, state: suggested });
+          handOff({ file: picked, summary: res.summary, state: suggested });
         });
       },
       'hud-btn primary',
@@ -1310,6 +1332,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   const renderStep1 = (focusTarget?: string): void => {
     if (disposed) return;
     parent.replaceChildren();
+    deps.setBackAction?.(undefined);
     setOwnFileButton(true);
     renderStepper(1);
 
@@ -1631,6 +1654,29 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       );
       continueBtn.id = 'lib-reg-continue';
 
+      const cardThumbs = new Map<string, { img: HTMLImageElement; hasProvinces: boolean }>();
+      const thumbMode = (id: string): LibraryRegionMode =>
+        id === selectedRegionId && selectedRegionMode === 'provinces' && cardThumbs.get(id)?.hasProvinces === true
+          ? 'provinces'
+          : 'countries';
+      /** The chosen card shows its mode; the provinces picture is swapped in only once it has loaded. */
+      const paintThumbs = (): void => {
+        for (const [id, { img }] of cardThumbs) {
+          const mode = thumbMode(id);
+          const url = libraryRegionThumbUrl(id, mode);
+          if (img.getAttribute('src') === url) continue;
+          if (mode === 'countries') {
+            img.setAttribute('src', url);
+            continue;
+          }
+          const probe = document.createElement('img');
+          probe.addEventListener('load', () => {
+            if (thumbMode(id) === 'provinces') img.setAttribute('src', url);
+          });
+          probe.setAttribute('src', url);
+        }
+      };
+
       const renderModePanel = (visible: readonly LibraryRegionIndexEntry[]): void => {
         const entry = visible.find((r) => r.id === selectedRegionId);
         if (entry === undefined) {
@@ -1652,6 +1698,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
             selectedRegionMode = 'countries';
             btnCountries.setAttribute('aria-pressed', 'true');
             btnProvinces?.setAttribute('aria-pressed', 'false');
+            paintThumbs();
           },
           'lib-radio-card',
         );
@@ -1673,6 +1720,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
               selectedRegionMode = 'provinces';
               btnCountries.setAttribute('aria-pressed', 'false');
               btnProvinces?.setAttribute('aria-pressed', 'true');
+              paintThumbs();
             },
             'lib-radio-card',
           );
@@ -1720,6 +1768,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
             : searchLibraryRegions(allRegions, q);
 
         cardsWrap.replaceChildren();
+        cardThumbs.clear();
         if (visible.length === 0) {
           cardsWrap.hidden = true;
           emptyBox.hidden = false;
@@ -1747,6 +1796,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
                 cbtn.setAttribute('aria-pressed', String(cid === selectedRegionId));
               }
               renderModePanel(visible);
+              paintThumbs();
               if (isPhoneViewport()) {
                 const modeNames = isWholeContinentEntry(entry)
                   ? STRINGS.libRegionModeCountriesTitle
@@ -1774,6 +1824,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
           thumb.setAttribute('aria-hidden', 'true');
           thumb.loading = 'lazy';
           thumb.decoding = 'async';
+          cardThumbs.set(entry.id, { img: thumb, hasProvinces: !isWholeContinentEntry(entry) });
 
           const body = h('div', 'lib-card-body', card);
           h('span', 'lib-card-name', body).textContent = entry.name;
@@ -1781,6 +1832,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         }
 
         renderModePanel(visible);
+        paintThumbs();
         if (scrollModeOnPick && isPhoneViewport()) {
           modePanel.focus?.({ preventScroll: true });
           modePanel.scrollIntoView?.({
@@ -1901,8 +1953,9 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       !isRegion && grouping === 'regions' && currentMap.regions.length > 0 ? 'regions' : 'zones';
 
     parent.replaceChildren();
+    deps.setBackAction?.(backToChoose);
     setOwnFileButton(false);
-    renderStepper(2);
+    renderStepper(2, backToChoose);
 
     const panel = h('main', 'import-panel', parent);
     const split = h('div', 'lib-split', panel);
@@ -2064,19 +2117,17 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     updateExcluded(currentMap);
 
     if (selectedSource === 'country' || isRegion) {
-      h('p', 'lib-credit-line', side).textContent = STRINGS.libCreditLine;
+      h('p', 'lib-credit-line', side).textContent = libraryCreditLine(LIBRARY_SOURCE);
     }
 
     const sideActions = h('div', 'lib-side-actions', side);
     button(sideActions, STRINGS.libCreateBtn, () => startCreate(nameErr), 'hud-btn primary');
-    button(sideActions, STRINGS.libBackChooseBtn, () => {
-      step = 1;
-      render();
-    });
+    button(sideActions, STRINGS.libBackChooseBtn, backToChoose);
   };
 
   const renderStep3 = (): void => {
     parent.replaceChildren();
+    deps.setBackAction?.(undefined);
     setOwnFileButton(false);
     renderStepper(3);
 

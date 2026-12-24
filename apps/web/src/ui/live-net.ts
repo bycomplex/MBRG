@@ -54,7 +54,7 @@ import {
   type SubmissionBody,
   type UploadFile,
 } from '@mbrg/protocol';
-import { FLAG_ATLAS_MAX_BYTES, checkFlagAtlasHeader, type FlagsDescriptor } from '@mbrg/shared';
+import { FLAG_ATLAS_MAX_BYTES, MAP_SOURCES, checkFlagAtlasHeader, mapSourceIdOf, type FlagsDescriptor } from '@mbrg/shared';
 import { parseMapCounts, type MapCounts } from '../core/map-catalog';
 import { readCreation, type OwnCreationBody } from '../core/play-forms';
 import type { MapSource } from '../core/map-source';
@@ -382,6 +382,24 @@ export interface PlayNet {
   createOnOwnMap(mapId: string, body: OwnCreationBody): Promise<PlayRead<CreationReply>>;
 }
 
+/** The same files without a public-domain `source` in the presentation data, or undefined when there is none to drop. */
+function withoutFreeSource(files: readonly UploadFile[]): UploadFile[] | undefined {
+  const file = files.find((f) => f.name === 'presentation.json');
+  if (file === undefined) return undefined;
+  let data: unknown;
+  try {
+    data = JSON.parse(new TextDecoder().decode(file.bytes));
+  } catch {
+    return undefined;
+  }
+  const id = mapSourceIdOf(data);
+  if (id === undefined || MAP_SOURCES[id].licence !== 'public-domain') return undefined;
+  const { source: _, ...rest } = data as Record<string, unknown>;
+  // The text form of the importer: two spaces and one final newline, so the bytes are those of a map without a source.
+  const bytes = new TextEncoder().encode(`${JSON.stringify(rest, null, 2)}\n`);
+  return files.map((f) => (f === file ? { name: f.name, bytes } : f));
+}
+
 /** A reply that is exactly `{<name>: <value>}`. */
 const isFlag = (body: unknown, name: string, value: boolean): boolean =>
   typeof body === 'object' && body !== null && Object.keys(body).length === 1 && (body as Record<string, unknown>)[name] === value;
@@ -421,7 +439,7 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
   }
 
   /** The binary upload frame of a finished package (FR-963); an invalid name or file set is refused before any request. */
-  const upload = async (path: string, name: string, files: readonly UploadFile[]): Promise<PlayRead<OwnMap>> => {
+  const send = async (path: string, name: string, files: readonly UploadFile[]): Promise<PlayRead<OwnMap>> => {
     let frame: Uint8Array;
     try {
       frame = encodeUpload(name, files);
@@ -429,6 +447,13 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
       return failed('invalid-request');
     }
     return call(path, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: frame as unknown as BodyInit }, readOwnMap, 'include');
+  };
+  /** A server that predates `source` (FR-987) refuses it as an unknown field: a source no licence asks to name is left out. */
+  const upload = async (path: string, name: string, files: readonly UploadFile[]): Promise<PlayRead<OwnMap>> => {
+    const first = await send(path, name, files);
+    if (first.ok || first.outcome !== 'invalid-package' || first.items?.join() !== 'presentation-unknown-field') return first;
+    const plain = withoutFreeSource(files);
+    return plain === undefined ? first : send(path, name, plain);
   };
   const ownMapPath = (mapId: string, rest: string): string | undefined => (isUserMapId(mapId) ? `/account/maps/${encodeURIComponent(mapId)}${rest}` : undefined);
 

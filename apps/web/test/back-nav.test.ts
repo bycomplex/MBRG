@@ -11,6 +11,7 @@ import {
   screenKeyOf,
   type TrailStorage,
 } from '../src/core/back-nav';
+import { interceptBackLink } from '../src/ui/back-nav';
 
 function memoryStorage(initial?: Record<string, string>): TrailStorage & { data: Map<string, string> } {
   const data = new Map(Object.entries(initial ?? {}));
@@ -133,5 +134,32 @@ describe('back-nav per-tab sessionStorage trail', () => {
     recordScreen(direct, '/?import=1');
     dropTrailScreen(direct, screenKeyOf('/?import=1'));
     expect(recordScreen(direct, '/?create=1&map=u-1')).toBe(START_HREF);
+  });
+});
+
+describe('interceptBackLink', () => {
+  it('runs the screen handler on a plain click and leaves the link alone otherwise', () => {
+    let listener!: (event: MouseEvent) => void;
+    const anchor = {
+      addEventListener: (_type: string, fn: (event: MouseEvent) => void) => {
+        listener = fn;
+      },
+    } as unknown as HTMLAnchorElement;
+    let handler: (() => void) | undefined;
+    interceptBackLink(anchor, () => handler);
+    const click = (extra: Partial<MouseEvent> = {}): boolean => {
+      let prevented = false;
+      listener({ button: 0, preventDefault: () => (prevented = true), ...extra } as MouseEvent);
+      return prevented;
+    };
+
+    expect(click()).toBe(false);
+    let calls = 0;
+    handler = () => void calls++;
+    expect(click({ ctrlKey: true })).toBe(false);
+    expect(click({ button: 1 })).toBe(false);
+    expect(calls).toBe(0);
+    expect(click()).toBe(true);
+    expect(calls).toBe(1);
   });
 });

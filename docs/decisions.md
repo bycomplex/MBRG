@@ -128,6 +128,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Cost:** inset maps still convert the full widened square before cropping, so generation and conversion are slower; delivered maps are rectangular.
 - **Where:** 052, `tools/build-map/src/importer/{curation,import,async-package}.ts`, `tools/build-map/src/library/{country,region,crop}.ts`, `apps/web/test/library-inset-placement.test.ts`.
 
+### 22. A map names its data source with a closed code (December 2026)
+- **Problem:** licences that require attribution (CC BY) oblige the game to show where map data comes from, and maps are uploaded by users.
+- **Decision:** a map package may carry only a code from a closed list; the name, licence, links and changes shown in the viewer and in Discord come from one table in `packages/shared`.
+- **Rejected:** free attribution text in the package, where anyone could write an invented source.
+- **Cost:** every new source needs a code change, and a viewer built before the field rejects maps that carry it until it is reloaded.
+- **Where:** 052 (FR-987, FR-988), `packages/shared/src/map-sources.ts`.
+
 ## Way of working
 
 ### 20. Development with AI agents, under human control

@@ -768,6 +768,41 @@ describe('map library UI', () => {
     expect(onOpenAdvanced).toHaveBeenCalledTimes(1);
   });
 
+  it('takes "Volver" out of the own-file guide, and brings it back from the advanced importer', async () => {
+    let volver: (() => void) | undefined;
+    let resume: (() => void) | undefined;
+    const parent = new FakeEl('div');
+    const ownFileSlot = new FakeEl('div');
+    mountImportLibrary(parent as unknown as HTMLElement, {
+      session: { run: vi.fn(), cancel: vi.fn(), running: () => false } as unknown as ImportSession,
+      net: {} as PlayNet,
+      loadBytes: () => Promise.resolve(null),
+      ownFileSlot: ownFileSlot as unknown as HTMLElement,
+      onOpenAdvanced: (_handoff, back) => {
+        resume = back;
+      },
+      setBackAction: (action) => {
+        volver = action;
+      },
+    });
+    await flush();
+    const openGuide = (): void => findOne(ownFileSlot, (el) => el.textContent === STRINGS.libOwnFileBtn)!.click();
+
+    openGuide();
+    volver!();
+    expect(allText(parent)).not.toContain(STRINGS.libGuideHeading);
+    expect(findOne(parent, (el) => el.id === 'lib-tab-countries')).toBeDefined();
+    expect(volver).toBeUndefined();
+
+    openGuide();
+    findOne(parent, (el) => el.textContent === STRINGS.libGuideOpenBtn)!.click();
+    parent.replaceChildren();
+    resume!();
+    expect(allText(parent)).toContain(STRINGS.libGuideHeading);
+    volver!();
+    expect(findOne(parent, (el) => el.id === 'lib-tab-countries')).toBeDefined();
+  });
+
   it('bypasses the library when reimporting an existing map', () => {
     const branch = importMainSource.match(/if \(reimportMapId !== undefined\) \{[\s\S]*?\n      \}/)?.[0] ?? '';
     expect(branch).toContain('showStep1();');
@@ -961,6 +996,7 @@ describe('map library UI: Regiones tab', () => {
     const loadBytes = vi.fn(
       overrides?.loadBytes ?? ((url: string) => Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null)),
     );
+    let volver: (() => void) | undefined;
     (globalThis as unknown as { window: unknown }).window = {
       innerWidth: overrides?.phone ? 390 : 1280,
       matchMedia: (q: string) => ({
@@ -978,8 +1014,11 @@ describe('map library UI: Regiones tab', () => {
       loadBytes,
       ownFileSlot: ownFileSlot as unknown as HTMLElement,
       onOpenAdvanced: vi.fn(),
+      setBackAction: (action) => {
+        volver = action;
+      },
     });
-    return { parent, ownFileSlot, session, runCalls, cancel, uploadOwnMap, loadBytes, dispose };
+    return { parent, ownFileSlot, session, runCalls, cancel, uploadOwnMap, loadBytes, dispose, volver: () => volver };
   }
 
   beforeEach(() => {
@@ -1024,6 +1063,126 @@ describe('map library UI: Regiones tab', () => {
     expect(findOne(parent, (el) => el.id === 'lib-reg-mode-provinces')).toBeDefined();
     expect(allText(parent)).toContain('2 facciones · aprox. 1 min');
     expect(allText(parent)).toContain('3 facciones · aprox. 2 min');
+  });
+
+  it('takes "Volver" and step I back from the review to the choice, keeping tab, continent, mode and search', async () => {
+    const s = setupRegions();
+    await flush();
+    findOne(s.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    expect(s.volver()).toBeUndefined();
+
+    const toReview = async (): Promise<void> => {
+      click(s.parent, (el) => el.id === 'lib-reg-continue');
+      await flush(10);
+      expect(findOne(s.parent, (el) => el.id === 'lib-map-name')).toBeDefined();
+    };
+    const expectChoiceKept = (): void => {
+      expect(s.volver()).toBeUndefined();
+      expect(findOne(s.parent, (el) => el.id === 'lib-tab-regions')!.getAttribute('aria-selected')).toBe('true');
+      expect(findOne(s.parent, (el) => el.id === 'lib-search-regions')!.value).toBe('oeste');
+      expect(findOne(s.parent, (el) => el.dataset.regionId === 'eu-west')!.getAttribute('aria-pressed')).toBe('true');
+      expect(findOne(s.parent, (el) => el.id === 'lib-reg-mode-provinces')!.getAttribute('aria-pressed')).toBe('true');
+    };
+    findAll(s.parent, (el) => el.className === 'reg-cont-btn').find((b) => b.dataset.continent === 'Europa')!.click();
+    const search = findOne(s.parent, (el) => el.id === 'lib-search-regions')!;
+    search.value = 'oeste';
+    search.dispatch('input');
+    click(s.parent, (el) => el.id === 'lib-reg-mode-provinces');
+
+    await toReview();
+    s.volver()!();
+    expectChoiceKept();
+
+    await toReview();
+    const stepOne = findOne(s.parent, (el) => el.className === 'import-step is-done')!;
+    expect(stepOne.tagName).toBe('BUTTON');
+    stepOne.click();
+    expectChoiceKept();
+    // On the choice itself step I is plain text again.
+    expect(findAll(s.parent, (el) => el.className.startsWith('import-step ') && el.tagName === 'BUTTON')).toHaveLength(0);
+  });
+
+  it('leaves "Volver" alone while creating and on the saved step, and returns to the review from errors', async () => {
+    let resolveRun!: (res: never) => void;
+    const s = setupRegions({ sessionRun: () => new Promise((resolve) => (resolveRun = resolve)) });
+    await flush();
+    findOne(s.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findAll(s.parent, (el) => el.className === 'reg-cont-btn').find((b) => b.dataset.continent === 'Europa')!.click();
+    click(s.parent, (el) => el.dataset.regionId === 'eu-east');
+    click(s.parent, (el) => el.id === 'lib-reg-continue');
+    await flush(10);
+    const create = async (): Promise<void> => {
+      click(s.parent, (el) => el.textContent === STRINGS.libCreateBtn);
+      await flush(10);
+    };
+    await create();
+    expect(s.volver()).toBeUndefined();
+    expect(findAll(s.parent, (el) => el.className.startsWith('import-step ') && el.tagName === 'BUTTON')).toHaveLength(0);
+
+    resolveRun({ ok: false, problem: 'worker-failed' } as never);
+    await flush(10);
+    expect(findOne(s.parent, (el) => el.textContent === STRINGS.libBackReviewBtn)).toBeDefined();
+    s.volver()!();
+    expect(findOne(s.parent, (el) => el.id === 'lib-map-name')).toBeDefined();
+
+    await create();
+    resolveRun({ ok: true, package: fakePkg() } as never);
+    await flush(10);
+    expect(allText(s.parent)).toContain(STRINGS.libSavedHeading);
+    expect(s.volver()).toBeUndefined();
+  });
+
+  it('shows no play time on the region cards, but keeps it in the panel for whole continents', async () => {
+    const { parent } = setupRegions();
+    await flush();
+    findOne(parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findAll(parent, (el) => el.className === 'reg-cont-btn').find((b) => b.dataset.continent === 'Europa')!.click();
+    const meta = (id: string): string =>
+      findOne(findOne(parent, (el) => el.dataset.regionId === id)!, (el) => el.className.startsWith('lib-card-meta'))!.textContent;
+    expect(meta('eu')).toBe('4 países');
+    expect(meta('eu-east')).toBe('2 países · 3 provincias');
+    click(parent, (el) => el.dataset.regionId === 'eu');
+    expect(allText(findOne(parent, (el) => el.id === 'lib-reg-mode-countries')!)).toContain('aprox. 3 min');
+  });
+
+  it('shows the provinces picture only on the chosen card, and only once it has loaded', async () => {
+    const probes: FakeEl[] = [];
+    (globalThis as unknown as { document: { createElement: (tag: string) => FakeEl } }).document = {
+      createElement: (tag: string) => {
+        const el = new FakeEl(tag);
+        if (tag === 'img') probes.push(el);
+        return el;
+      },
+    };
+    const { parent } = setupRegions();
+    await flush();
+    findOne(parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findAll(parent, (el) => el.className === 'reg-cont-btn').find((b) => b.dataset.continent === 'Europa')!.click();
+    const src = (id: string): string =>
+      findOne(findOne(parent, (el) => el.dataset.regionId === id)!, (el) => el.tagName === 'IMG')!.getAttribute('src')!;
+    const lastProbe = (): FakeEl => probes[probes.length - 1]!;
+
+    click(parent, (el) => el.dataset.regionId === 'eu-east');
+    click(parent, (el) => el.id === 'lib-reg-mode-provinces');
+    // A missing picture never loads: the countries one stays.
+    expect(src('eu-east')).toBe(libraryRegionThumbUrl('eu-east', 'countries'));
+    expect(lastProbe().getAttribute('src')).toBe(libraryRegionThumbUrl('eu-east', 'provinces'));
+    lastProbe().dispatch('load');
+    expect(src('eu-east')).toBe(libraryRegionThumbUrl('eu-east', 'provinces'));
+    expect(src('eu-west')).toBe(libraryRegionThumbUrl('eu-west', 'countries'));
+
+    click(parent, (el) => el.id === 'lib-reg-mode-countries');
+    expect(src('eu-east')).toBe(libraryRegionThumbUrl('eu-east', 'countries'));
+
+    click(parent, (el) => el.id === 'lib-reg-mode-provinces');
+    const late = lastProbe();
+    click(parent, (el) => el.dataset.regionId === 'eu-west');
+    late.dispatch('load');
+    expect(src('eu-east')).toBe(libraryRegionThumbUrl('eu-east', 'countries'));
   });
 
   it('searches regions without accents across all continents and hides continent strip', async () => {

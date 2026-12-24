@@ -1,3 +1,4 @@
+import type { MapSourceId } from './map-sources';
 import type { FactionId, TerritoryId } from './types';
 
 /** FR-92: the two lists of the presentation data. */
@@ -38,6 +39,8 @@ export interface PresentationData {
   territories: TerritoryPresentation[];
   /** Spec 050 FR-901: absent on a flagless map. */
   flags?: FlagsDescriptor;
+  /** Spec 052 FR-987: where the map data comes from; read it with `mapSourceIdOf` (a package may carry an unknown value). */
+  source?: MapSourceId;
 }
 
 /** FR-106: the three 8-bit channels of a pixel value. */

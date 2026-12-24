@@ -1,7 +1,7 @@
 # Spec 052 — Web Map Importer (Browser-Side)
 Status: approved (2026-12-21, user: "Vale, lánzalo, o sea, te lo apruebo y lanza tanto el plan, sí, tanto el plan y las tareas con OPUS 5.6 también.."; D1–D8 closed)
 Tier: Full SDD (touches dynamic private map catalog, new off-loop package validator, dedicated binary upload route, schema migration from v7, private-asset caching and authorization, immutable versioning with pending edits, browser-capable importer, and faction flag provenance validation under spec 051).
-Ids: FR-952..FR-986, NFR-279..NFR-290 (highest in use on branch: FR-951, NFR-278 from spec 051; zero collisions).
+Ids: FR-952..FR-988, NFR-279..NFR-290 (highest in use on branch: FR-951, NFR-278 from spec 051; zero collisions). FR-987 and FR-988 added 2026-12-24.
 
 User decisions (2026-12-21, quoted literally):
 - **D1 (Browser-side conversion)**: *"Vale sí en el navegador ."* — The spec 028 vector map conversion runs in the user's browser (keeping `specs/archive/048-community-maps/scope.md` D6 and spec 028 FR-586 unchanged). The server never runs the importer; it only validates and stores the resulting finished package.
@@ -154,8 +154,13 @@ This spec fits within the **3-milestone Full-SDD limit**:
 ### Backward compatibility
 - FR-983: ALL predefined maps (`dev`, `spain-provinces`, `spain-municipios`, `world-countries`, `world-1815`), existing matches, the Discord bot, and spec 028's offline CLI SHALL continue to validate, load, and play unchanged.
 - FR-984: A flagless imported map SHALL require no flag atlas and no flag provenance manifest.
-- FR-985: THE core map format (`map.json`, `ids.png`, `presentation.json`), `MatchState`, simulation rules, and anti-spoiler boundary SHALL remain unchanged.
+- FR-985: THE core map format (`map.json`, `ids.png`, `presentation.json`), `MatchState`, simulation rules, and anti-spoiler boundary SHALL remain unchanged, except for the optional `source` of FR-987.
 - FR-986: ALL existing standalone `/maps/:mapId/:file` routes for predefined maps SHALL continue to work identically, including spec 050's 1-year `immutable` caching when `?v=<sha256>` matches.
+
+### Map data source (added 2026-12-24)
+User approval: to *"¿te parece bien añadir al formato del mapa un campo opcional que diga de qué fuente salen sus datos?"* the answer was *"vale"*. Also approved: one line at the bottom right of the map, above the panel (above the tabs on a phone), that opens the data, licence and changes; in Discord once, in the message that opens the match, never on round images.
+- FR-987: `presentation.json` MAY carry `source`, a code of the closed list in `packages/shared` (`natural-earth`, `cliopatria`). Name, licence, links and changes come from that one table, never from the user. The library's Countries and Regions maps set `natural-earth`; invented maps and the user's own files set none. The server SHALL refuse an upload whose `source` is any other value (`invalid-source`). A package without the field is unchanged byte for byte (same digest), and readers SHALL ignore a value they do not know. A re-import takes the source of the new package. IF the server predates the field, the web SHALL send the upload again without a public-domain source, and SHALL never drop one whose licence requires attribution.
+- FR-988: WHEN a match's map names a known source, the viewer SHALL show that line and its detail, and the bot SHALL add one sentence to the message that opens the match, never to round messages or images. Without a known code neither shows anything. The review screen of the library takes its credit line from the same table.
 
 ## Non-functional requirements
 - NFR-279 (**Zero server-side conversion load; bounded off-loop validation**): Spec 028 conversion runs in the browser (D1). Server-side PNG pixel decoding and adjacency verification of finished packages run **off the main event loop** with bounded memory, bounded wall-clock time, and a bounded queue so live matches and SSE streams are never stalled.
@@ -213,7 +218,7 @@ This spec fits within the **3-milestone Full-SDD limit**:
 - Animated flags or raw third-party SVGs.
 
 ## Done criteria
-- Every FR (FR-952..FR-986) and NFR (NFR-279..NFR-290) is implemented and covered by passing automated tests.
+- Every FR (FR-952..FR-988) and NFR (NFR-279..NFR-290) is implemented and covered by passing automated tests.
 - Spec 028 importer runs in the browser with zero new dependencies, passes validation across supported browsers, and matches the offline CLI on the sample fixture in the test runtime within the NFR-285 budget.
 - Schema migration from version `7` passes cleanly on a v7 fixture.
 - Server validates finished packages off the main event loop (including PNG decoding and pixel-contact adjacency, `flags.png` only) through a dedicated bounded binary upload route, cuts/sweeps incomplete uploads, enforces quotas (active+pending per account, global cap across all retained versions), serves private assets via match-scoped routes with `Cache-Control: private, no-store`, and excludes private-map matches from `GET /matches` and public history/ranking.
