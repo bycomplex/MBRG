@@ -104,6 +104,16 @@ function cleanUnit(entry: UnitEntry): UnitEntry {
   return out;
 }
 
+/** A faction entry with only its defined members, in schema order. */
+export function cleanFaction(entry: FactionEntry): FactionEntry {
+  return {
+    key: entry.key,
+    name: entry.name,
+    ...(entry.shortName === undefined ? {} : { shortName: entry.shortName }),
+    ...(entry.color === undefined ? {} : { color: entry.color }),
+  };
+}
+
 function cleanFilter(filter: Filter): Filter {
   if ('bbox' in filter) return { bbox: [filter.bbox[0], filter.bbox[1], filter.bbox[2], filter.bbox[3]], mode: filter.mode };
   if ('in' in filter) return { property: filter.property, in: [...filter.in] };
@@ -161,7 +171,7 @@ export function curationFile(state: ImportState): CurationFile {
     units: recordOf(state.units, cleanUnit),
     ...(territoryBy === undefined ? {} : { territoryBy }),
     territoryNames: Object.fromEntries(Object.entries(state.territoryNames)),
-    factions: state.factions.map((entry) => ({ key: entry.key, name: entry.name, ...(entry.color === undefined ? {} : { color: entry.color }) })),
+    factions: state.factions.map(cleanFaction),
     ...(factionBy === undefined ? {} : { factionBy }),
     seas: state.seas.map((sea) => ({ name: sea.name, lon: sea.lon, lat: sea.lat })),
     insets: [],
@@ -299,7 +309,7 @@ export function stateOfCuration(curation: Curation, mapName = ''): ImportState {
     params,
     units: recordOf(Object.fromEntries(curation.units), cleanUnit),
     territoryNames: Object.fromEntries(curation.territoryNames),
-    factions: curation.factions.map((entry) => ({ key: entry.key, name: entry.name, ...(entry.color === undefined ? {} : { color: entry.color }) })),
+    factions: curation.factions.map(cleanFaction),
     seas: curation.seas.map((sea) => ({ name: sea.name, lon: sea.lon, lat: sea.lat })),
   };
   if (territoryBy !== undefined) state.territoryBy = territoryBy;

@@ -4,7 +4,7 @@ Durable decisions, limits and lessons (tasks: `specs/<id>/PROGRESS.md`; live: `d
 ## State
 Specs 001–049 archived; 050 merged (#126). PRs target `main`.
 Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api` + bot, 5 maps, IP allowlist): `docs/deployment.md`.
-Spec 052: M1-M4, library merged (#145); data source (#147); historical tab on `feat/052-historical-tab`.
+Spec 052: M1-M4, library (#145), Volver (#146), data source (#147) live; historical maps + short names in one PR (`feat/052-historical-tab`).
 Next: viewer V3, painted-image importer, finished-match replay (`docs/board.md`).
 
 ## Game
