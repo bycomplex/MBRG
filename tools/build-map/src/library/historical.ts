@@ -29,8 +29,8 @@ import { LIBRARY_CONTEXT_FILE } from './context';
 import { quantizeWZone } from './region';
 import { assignLibraryColors, convertedTouching, type ColorFaction, type ConvertedTouching } from './colors';
 import { planAutoSea } from './sea';
-import { libraryCropAround, type CropContentBox } from './crop';
-import { renderRegionThumb } from './thumb';
+import { libraryCropAround, LIBRARY_CROP_MARGIN_SHARE, type CropContentBox } from './crop';
+import { renderRegionThumb, THUMB_CONVERSION_MARGIN, THUMB_HEIGHT, THUMB_WIDTH } from './thumb';
 import { encodePalettePng } from '../io/palette-png';
 import { polygonBbox, readGeometryPolygons, type RawPolygon, type RawZone } from './zones';
 
@@ -1088,7 +1088,18 @@ function solveHistoricalMode(
   return { ok: false, params, insets, seas, excluded, attempts: 64, error: 'too-many-attempts', errors: [] };
 }
 
-function historicalThumb(outcome: Converted, storedZones: readonly { n: string; col?: string }[]): Uint8Array {
+interface HistoricalThumbCrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function historicalThumb(
+  outcome: Converted,
+  storedZones: readonly { n: string; col?: string }[],
+  crop?: HistoricalThumbCrop,
+): Uint8Array {
   const colorByName = new Map(storedZones.filter((zone) => zone.col !== undefined).map((zone) => [zone.n, zone.col!] as const));
   const factions = outcome.presentation.factions.map((faction) => {
     const color = faction.name === undefined ? undefined : colorByName.get(faction.name);
@@ -1099,8 +1110,68 @@ function historicalThumb(outcome: Converted, storedZones: readonly { n: string; 
     pixels: outcome.pixels,
     territories: outcome.map.territories,
     factions,
+    ...(crop === undefined ? {} : { crop }),
   });
   return encodePalettePng(thumb.width, thumb.height, thumb.indices, thumb.palette);
+}
+
+/**
+ * Converts the already ample-clipped zones once more for the thumbnail only: wider projection margin (as the
+ * region thumbnails), same data and context, no stored crop. The 16:10 thumbnail frame is the reviewed content
+ * box plus the library crop margin, widened symmetrically to fill 480x300 with the surrounding data and context.
+ */
+function historicalThumbnailFrame(
+  zones: readonly WZone[],
+  features: readonly ImportFeature[],
+  sourceBytes: Uint8Array,
+  excluded: ReadonlySet<string>,
+  storedParams: Params,
+  insets: InsetEntry[],
+  reference: ReadonlyMap<string, RawPolygon[]>,
+  context: LibraryContext | undefined,
+): { outcome: Converted; crop: HistoricalThumbCrop } | undefined {
+  const { crop: _storedCrop, ...withoutCrop } = storedParams;
+  const margin = Math.max(withoutCrop.margin, THUMB_CONVERSION_MARGIN);
+  const params: Params = {
+    ...withoutCrop,
+    side: Math.min(withoutCrop.side, 2048),
+    margin,
+    minPieceSize: 1,
+  };
+  const thumbInsets = margin > withoutCrop.margin ? [] : insets;
+  const prepared = prepareHistoricalConversion(features, zones, excluded, params, thumbInsets, context);
+  if (!prepared.ok) return undefined;
+  const outcome = convertMap({
+    curation: prepared.value.curation,
+    primary: { file: 'country.geojson', bytes: sourceBytes },
+    context: prepared.value.contextInput,
+  });
+  if (!outcome.ok || outcome.details.bridges.length > 0) return undefined;
+  const content = historicalContentBox(outcome, reference, excluded);
+  if (content === undefined) return undefined;
+  const side = outcome.width;
+  const aspect = THUMB_WIDTH / THUMB_HEIGHT;
+  const boxW = content.maxX - content.minX + 1;
+  const boxH = content.maxY - content.minY + 1;
+  const pad = Math.max(1, Math.round(Math.max(boxW, boxH) * LIBRARY_CROP_MARGIN_SHARE));
+  const left = Math.max(0, content.minX - pad);
+  const top = Math.max(0, content.minY - pad);
+  const right = Math.min(side, content.maxX + 1 + pad);
+  const bottom = Math.min(side, content.maxY + 1 + pad);
+  let width = right - left;
+  let height = bottom - top;
+  const centerX = (left + right) / 2;
+  const centerY = (top + bottom) / 2;
+  if (width / height < aspect) width = height * aspect;
+  else height = width / aspect;
+  let x = centerX - width / 2;
+  let y = centerY - height / 2;
+  if (x < 0) x = 0;
+  if (y < 0) y = 0;
+  if (x + width > side) x = side - width;
+  if (y + height > side) y = side - height;
+  if (x < 0 || y < 0 || width > side || height > side) return undefined;
+  return { outcome, crop: { x, y, width, height } };
 }
 
 /**
@@ -1241,7 +1312,19 @@ export function buildHistoricalMap(
   };
   const bytes = new TextEncoder().encode(JSON.stringify(stored));
   let thumb: Uint8Array | undefined;
-  if (options.thumbnail !== false) thumb = historicalThumb(result.outcome, storedZones);
+  if (options.thumbnail !== false) {
+    const frame = historicalThumbnailFrame(
+      zones,
+      built.features,
+      sourceBytes,
+      excluded,
+      result.params,
+      result.insets,
+      reference,
+      options.context,
+    );
+    thumb = frame === undefined ? historicalThumb(result.outcome, storedZones) : historicalThumb(frame.outcome, storedZones, frame.crop);
+  }
   const nameOf = new Map(zones.map((zone) => [zone.key, zone.name]));
   const lostSmall = new Set<string>();
   for (const key of readability) lostSmall.add(nameOf.get(key) ?? key);

@@ -104,4 +104,27 @@ describe('spec 052 library thumbnails', () => {
     expect(colors.has('192,80,77')).toBe(true);
     expect(colors.has('106,168,79')).toBe(true);
   });
+
+  it('fills the output from an explicit source crop and rejects crops outside the raster', () => {
+    const width = 160;
+    const height = 100;
+    const pixels = new Uint32Array(width * height).fill(1);
+    const input = {
+      width,
+      pixels,
+      territories: [{ id: 1, owner: 1 }],
+      factions: [{ id: 1, color: '#c0504d' }],
+      crop: { x: 20, y: 10, width: 80, height: 50 },
+    };
+    const thumb = renderRegionThumb(input);
+    expect(thumb.width).toBe(480);
+    expect(thumb.height).toBe(300);
+    expect(thumb.landShare).toBe(1);
+    expect(thumb.sourceLandShare).toBe(1);
+    for (let i = 0; i < thumb.rgb.length; i += 3) {
+      expect([thumb.rgb[i], thumb.rgb[i + 1], thumb.rgb[i + 2]]).toStrictEqual([192, 80, 77]);
+    }
+    expect(() => renderRegionThumb({ ...input, crop: { x: 100, y: 10, width: 80, height: 50 } })).toThrow('thumb:crop');
+    expect(() => renderRegionThumb({ ...input, crop: { x: 0, y: 0, width: 0, height: 50 } })).toThrow('thumb:crop');
+  });
 });
