@@ -56,6 +56,20 @@ export function wireBackLink(anchor: HTMLAnchorElement, fallback: string = START
   return anchor;
 }
 
+/**
+ * Lets a one-page screen take over its "Volver" link: while `action()` returns a handler, a plain click runs it
+ * instead of leaving the page. Modified clicks and the recorded trail are untouched.
+ */
+export function interceptBackLink(anchor: HTMLAnchorElement, action: () => (() => void) | undefined): void {
+  anchor.addEventListener('click', (event) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const handler = action();
+    if (handler === undefined) return;
+    event.preventDefault();
+    handler();
+  });
+}
+
 /** Creates a plain "Volver" link wired with `wireBackLink`. */
 export function createBackLink(className = 'create-back', fallback: string = START_HREF): HTMLAnchorElement {
   const anchor = document.createElement('a');
