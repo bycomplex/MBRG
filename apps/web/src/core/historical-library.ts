@@ -514,12 +514,10 @@ export function historicalLibraryRequest(
   map: LibraryMap,
   options: HistoricalRequestOptions,
 ): ReturnType<typeof libraryRequest> {
-  // `source` is passed through to `libraryRequest` once the map-source field lands (Spec 052 FR-987).
-  const requestOptions = {
+  return libraryRequest(map, {
     name: options.name,
-    grouping: 'zones' as const,
+    grouping: 'zones',
     ...(options.context === undefined ? {} : { context: options.context }),
     source: options.source ?? 'cliopatria',
-  };
-  return libraryRequest(map, requestOptions as unknown as Parameters<typeof libraryRequest>[1]);
+  });
 }

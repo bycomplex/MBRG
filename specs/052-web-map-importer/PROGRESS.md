@@ -491,3 +491,9 @@
 - Tests: new `shared/map-sources`, `server/map-source`, `web/map-source`, `bot/map-source`; bot, shared, affected web and server files, `tools/build-map`, the scan/purity tests and the pin tests passed; `npm run typecheck` green. Screenshots in `.claude/review/map-source/` (local run, copy of `world-countries` with the field added). Untested: full suite (CI), real Discord, real phone, Firefox.
 - Review round (GLM): a bot string with broken accents fixed (guarded by `bot/strings-encoding`); Escape closes only the open detail and returns the focus to the line; a press outside closes it and still reaches the map. `origin/main` (#146) merged.
 - State: branch pushed, no PR. Next: review, then PR.
+
+## 2026-12-24 - Historical tab (`feat/052-historical-tab`)
+- "Históricos" tab between Regiones and Inventados: nine cards by year (thumbnail, name, faction count), the Regiones panel (name, factions and approximate time, "Revisar mapa"), loading/cancel/error/retry. Review has no grouping choice, links the CC BY credit from the shared table and converts with `source: 'cliopatria'`. `origin/main` (#146, #147) merged.
+- The review and saved previews of a historical map cut at `params.crop`, like the converter; other previews unchanged.
+- Tests: `npm run typecheck`; web `import-library-ui`, `strings-language`, `historical-library`, `map-library-historical` (9 real conversions carry the source and pass the server validator), `map-library*`, `map-source`, purity and bundle files (`import-library-insets` and one `map-library` case need more than the 5 s default timeout on this machine). Screenshots in `.claude/review/historical-tab/` with a stubbed account. Untested: real upload, real phone, Firefox, full suite (CI).
+- State: branch pushed, no PR. Next: review.

@@ -134,6 +134,8 @@ describe('spec 052 historical maps: index, files, thumbnails and real conversion
         expect(done.ok, `${entry.id} convert ok: ${done.ok ? '' : JSON.stringify(done).slice(0, 600)}`).toBe(true);
         if (!done.ok) continue;
         const files = done.package.files;
+        // Spec 052 FR-987: the package the real converter writes names its source, and the validator below accepts it.
+        expect((JSON.parse(new TextDecoder().decode(files['presentation.json'])) as { source?: string }).source, `${entry.id} source`).toBe('cliopatria');
         const frame = encodeUpload(
           map.name,
           (['map.json', 'ids.png', 'presentation.json'] as const).map((name) => ({ name, bytes: files[name] })),
