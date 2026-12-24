@@ -121,6 +121,8 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
       expect(map.frame[1]).toBeLessThan(map.frame[3]);
     }
     const germany = table.maps.find((map) => map.id === '1850-germany')!;
+    expect(germany.names['Kingdom of Hanover']).toBe('Reino de Hannover');
+    expect(germany.shortNames['Kingdom of Hanover']).toBe('Hannover');
     expect(germany.names['German Confederation']).toBe('Prusia');
     expect(germany.names['Free City of Lübeck']).toBe('Mecklemburgo-Strelitz');
     expect(germany.names['Duchy of Mecklenburg']).toBe('Mecklemburgo-Schwerin');
@@ -131,6 +133,13 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
     expect(Object.keys(germany.notes)).toEqual(
       expect.arrayContaining(['German Confederation', 'Free City of Lübeck', 'Duchy of Mecklenburg', 'Duchy of Holstein', 'Free City of Frankfurt', 'Kingdom of Greece']),
     );
+    const europe1500 = table.maps.find((map) => map.id === '1500-europe')!;
+    expect(europe1500.names['House of Habsburg']).toBe('Austria de los Habsburgo');
+    expect(europe1500.shortNames['House of Habsburg']).toBe('Austria');
+    expect(europe1500.names['Habsburg Monarchy']).toBe('Países Bajos de los Habsburgo');
+    expect(europe1500.shortNames['Habsburg Monarchy']).toBe('Países Bajos');
+    expect(table.maps.find((map) => map.id === '1100-south-asia')!.shortNames['Western Chalukya Empire']).toBe('Chalukya');
+    expect(table.maps.find((map) => map.id === '1700-south-asia')!.shortNames['Dutch East India Company']).toBe('VOC');
   });
 
   it('rejects invalid short labels, ignores, merges and notes in the table', () => {
@@ -312,7 +321,9 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
     for (const map of table.maps) {
       const saved = JSON.parse(readFileSync(new URL(`historical/${map.id}.json`, LIBRARY), 'utf8')) as {
         zones: { k: string; n: string; sn?: string }[];
+        params: { absorbContextSlivers?: boolean };
       };
+      expect(saved.params.absorbContextSlivers, `${map.id} historical context slivers option`).toBe(true);
       const stored = new Set(saved.zones.map((zone) => zone.k));
       expect(Object.keys(map.names).sort(), `${map.id} unused table names`).toStrictEqual([...stored].sort());
       for (const zone of saved.zones) {

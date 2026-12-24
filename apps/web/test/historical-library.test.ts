@@ -95,6 +95,7 @@ describe('spec 052 historical library pure reader', () => {
       }
     }
     expect(map.params.crop).toBeDefined();
+    expect(map.params.absorbContextSlivers).toBe(true);
     expect(map.insets).toStrictEqual([]);
     expect(readHistoricalMap(new TextEncoder().encode(JSON.stringify(SAMPLE))).ok).toBe(true);
   });
@@ -133,6 +134,7 @@ describe('spec 052 historical library pure reader', () => {
       (raw: Record<string, any>) => (raw.v = 2),
       (raw: Record<string, any>) => (raw.params.side = 32),
       (raw: Record<string, any>) => (raw.params.crop.width = 9999),
+      (raw: Record<string, any>) => (raw.params.absorbContextSlivers = 'yes'),
       (raw: Record<string, any>) => (raw.exclude = ['Nope']),
       (raw: Record<string, any>) => (raw.geometry[0]![1] = []),
       (raw: Record<string, any>) => (raw.zones[0]!.col = 'red'),

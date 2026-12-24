@@ -1191,6 +1191,7 @@ export function buildHistoricalMap(
     ...(options.side === undefined ? {} : { side: options.side }),
     ...(options.margin === undefined ? {} : { margin: options.margin }),
     ...(options.minPieceSize === undefined ? {} : { minPieceSize: options.minPieceSize }),
+    absorbContextSlivers: true,
   };
   const reportBase = (extra: Partial<HistoricalReport>): HistoricalReport => ({
     id: spec.id,
@@ -1238,6 +1239,7 @@ export function buildHistoricalMap(
     side: baseSide,
     ...(options.margin === undefined ? {} : { margin: options.margin }),
     ...(options.minPieceSize === undefined ? {} : { minPieceSize: options.minPieceSize }),
+    absorbContextSlivers: true,
   };
   // Same grid resolution as the old frame-clipped maps (step from the reviewed frame, never coarser with the margin).
   const step = niceStep(Math.max(1e-6, frameSpan) / 4096);
@@ -1280,7 +1282,7 @@ export function buildHistoricalMap(
   const excluded = result.excluded;
   const playableZones = zones.filter((zone) => !excluded.has(zone.key));
   const emptyTouch: ConvertedTouching = { landPairs: [], coastal: new Set<string>() };
-  const colors = assignLibraryColors(zoneFactions(playableZones), result.touching ?? emptyTouch).colors;
+  const colors = assignLibraryColors(zoneFactions(playableZones), result.touching ?? emptyTouch, { distinctEverywhere: true }).colors;
   const colorByKey = new Map(playableZones.map((zone, index) => [zone.key, colors[index]!]));
   const storedZones = zones.map((zone) => {
     const shortName = spec.shortNames[zone.key];

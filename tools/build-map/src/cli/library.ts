@@ -162,7 +162,7 @@ function historicalProvenanceSection(table: HistoricalTable, date: string): stri
     `- Licence: ${s.licence} (${s.licenceUrl})`,
     `- DOI: ${s.doi}`,
     `- Attribution: ${s.credit}`,
-    '- Changes: discarded Type=RELATION rows and parent aggregate POLITY rows in parentheses targeted by MemberOf; kept active leaf polities for each map year; clipped them to the reviewed frame; dropped small far pieces; rounded geometry to a per-map grid; converted with the map importer (automatic sea, grey context, insets and crop); Spanish faction names, short labels (stored as sn), source-row ignores/merges and notes from tools/build-map/data/library/historical.json; PNG thumbnails rendered from the converted raster.',
+    '- Changes: discarded Type=RELATION rows and parent aggregate POLITY rows in parentheses targeted by MemberOf; kept active leaf polities for each map year; clipped them to the reviewed frame; dropped small far pieces; rounded geometry to a per-map grid; converted with the map importer (automatic sea, grey context, insets and crop); absorbed small coastal context-land slivers touching or near a faction into that faction (historical option); Spanish faction names, short labels (stored as sn), source-row ignores/merges and notes from tools/build-map/data/library/historical.json; PNG thumbnails rendered from the converted raster.',
     '- Table: tools/build-map/data/library/historical.json',
     '- Generator: tools/build-map/src/cli/library.ts historical (generated files; do not edit by hand)',
     '',

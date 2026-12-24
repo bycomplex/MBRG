@@ -4,6 +4,7 @@ import { PNG } from 'pngjs';
 import { isValidName } from '@mbrg/shared';
 import { encodeUpload } from '@mbrg/protocol';
 import { absorptionCandidatesOf, getState } from '@mbrg/sim';
+import { okLabDistance } from '../../../tools/build-map/src/library/colors';
 import { validatePackage } from '../../../apps/server/src/service/package-validation';
 import { runJob } from '../src/core/import-engine';
 import type { JobRequest, JobResults } from '../src/core/import-messages';
@@ -83,6 +84,14 @@ describe('spec 052 historical maps: index, files, thumbnails and real conversion
       const shortZones = map.zones.filter((zone) => zone.shortName !== undefined);
       expect(shortZones.length, `${entry.id} short labels`).toBeGreaterThan(0);
       expect(new Set(shortZones.map((zone) => zone.shortName)).size, `${entry.id} unique short labels`).toBe(shortZones.length);
+      let minGlobalColor = Infinity;
+      for (let a = 0; a < playable.length; a++) {
+        for (let b = a + 1; b < playable.length; b++) {
+          minGlobalColor = Math.min(minGlobalColor, okLabDistance(playable[a]!.color!, playable[b]!.color!));
+        }
+      }
+      expect(minGlobalColor, `${entry.id} global colour separation`).toBeGreaterThanOrEqual(0.05);
+      expect(map.params.absorbContextSlivers, `${entry.id} historical context slivers option`).toBe(true);
       for (const zone of shortZones) {
         const short = zone.shortName!;
         expect(isValidName(short), `${entry.id}: ${zone.key} short label`).toBe(true);
@@ -110,6 +119,7 @@ describe('spec 052 historical maps: index, files, thumbnails and real conversion
     expect(southAmerica.zones.some((zone) => zone.name === 'República Oriental del Uruguay')).toBe(true);
     const germany = readMap(index.value.maps.find((entry) => entry.id === '1850-germany')!);
     const germanyZone = (key: string) => germany.zones.find((zone) => zone.key === key);
+    expect(germanyZone('Kingdom of Hanover')).toMatchObject({ name: 'Reino de Hannover', shortName: 'Hannover' });
     expect(germanyZone('German Confederation')).toMatchObject({ name: 'Prusia' });
     expect(germanyZone('German Confederation')?.shortName).toBeUndefined();
     expect(germanyZone('Free City of Lübeck')).toMatchObject({ name: 'Mecklemburgo-Strelitz', shortName: 'Strelitz' });
@@ -119,6 +129,19 @@ describe('spec 052 historical maps: index, files, thumbnails and real conversion
     expect(germanyZone('Grand Duchy of Hesse')?.name).toBe('Hesse-Darmstadt');
     expect(germanyZone('Free City of Frankfurt')).toBeUndefined();
     expect(germanyZone('Kingdom of Greece')).toBeUndefined();
+    const europe1500 = readMap(index.value.maps.find((entry) => entry.id === '1500-europe')!);
+    expect(europe1500.zones.find((zone) => zone.key === 'House of Habsburg')).toMatchObject({
+      name: 'Austria de los Habsburgo',
+      shortName: 'Austria',
+    });
+    expect(europe1500.zones.find((zone) => zone.key === 'Habsburg Monarchy')).toMatchObject({
+      name: 'Países Bajos de los Habsburgo',
+      shortName: 'Países Bajos',
+    });
+    const southAsia1100 = readMap(index.value.maps.find((entry) => entry.id === '1100-south-asia')!);
+    expect(southAsia1100.zones.find((zone) => zone.key === 'Western Chalukya Empire')?.shortName).toBe('Chalukya');
+    const southAsia1700 = readMap(index.value.maps.find((entry) => entry.id === '1700-south-asia')!);
+    expect(southAsia1700.zones.find((zone) => zone.key === 'Dutch East India Company')?.shortName).toBe('VOC');
   });
 
   it('has one 480x300 indexed PNG thumbnail per historical map, with sea, grey context and flat colours', () => {
@@ -177,11 +200,29 @@ describe('spec 052 historical maps: index, files, thumbnails and real conversion
           territories: { id: number; owner?: number; neighbors: number[] }[];
         };
         const presentation = JSON.parse(new TextDecoder().decode(verdict.files['presentation.json'])) as {
-          factions: { id: number; name: string }[];
+          factions: { id: number; name: string; color?: string }[];
         };
         for (const territory of mapData.territories) {
           expect(territory.neighbors.length, `${entry.id} territory ${territory.id} has neighbours`).toBeGreaterThan(0);
         }
+        const factionColor = new Map<number, string>();
+        for (const faction of presentation.factions) {
+          const color = faction.color ?? map.zones.find((zone) => zone.name === faction.name)?.color;
+          if (color !== undefined) factionColor.set(faction.id, color);
+        }
+        const territoryById = new Map(mapData.territories.map((territory) => [territory.id, territory]));
+        let minTouchColor = Infinity;
+        for (const territory of mapData.territories) {
+          if (territory.owner === undefined) continue;
+          for (const neighborId of territory.neighbors) {
+            const other = territoryById.get(neighborId);
+            if (other === undefined || other.owner === undefined || other.owner === territory.owner) continue;
+            const a = factionColor.get(territory.owner);
+            const b = factionColor.get(other.owner);
+            if (a !== undefined && b !== undefined) minTouchColor = Math.min(minTouchColor, okLabDistance(a, b));
+          }
+        }
+        expect(minTouchColor, `${entry.id} touching colour contrast`).toBeGreaterThanOrEqual(0.119);
         const initial = getState(mapData, 1, 0);
         expect(initial.ok, `${entry.id} initial state`).toBe(true);
         if (!initial.ok) continue;

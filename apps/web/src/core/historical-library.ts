@@ -289,7 +289,7 @@ function parseTiling(value: unknown): LibraryRead<ImportTiling> {
 
 function parseParams(value: unknown): LibraryRead<ImportParams> {
   if (!isRec(value)) return fail('historical-map.params');
-  const allowed = ['side', 'margin', 'minPieceSize', 'projection', 'gapFill', 'contextGap', 'exclaveReach', 'enclosedReach', 'tiling', 'crop'];
+  const allowed = ['side', 'margin', 'minPieceSize', 'projection', 'gapFill', 'contextGap', 'exclaveReach', 'enclosedReach', 'tiling', 'crop', 'absorbContextSlivers'];
   for (const key of Object.keys(value)) if (!allowed.includes(key)) return fail(`historical-map.params.${key}`);
   const side = own(value, 'side');
   const margin = own(value, 'margin');
@@ -340,6 +340,11 @@ function parseParams(value: unknown): LibraryRead<ImportParams> {
     if (!isInt(x) || x < 0 || !isInt(width) || width < 1 || x + width > side) return fail('historical-map.params.crop');
     if (!isInt(y) || y < 0 || !isInt(height) || height < 1 || y + height > side) return fail('historical-map.params.crop');
     out.crop = { x, y, width, height };
+  }
+  const absorb = own(value, 'absorbContextSlivers');
+  if (Object.hasOwn(value, 'absorbContextSlivers')) {
+    if (typeof absorb !== 'boolean') return fail('historical-map.params.absorbContextSlivers');
+    out.absorbContextSlivers = absorb;
   }
   return { ok: true, value: out };
 }
