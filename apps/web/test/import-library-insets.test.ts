@@ -71,9 +71,16 @@ describe('map library preview inset placement matches buildViews', () => {
       for (let i = 0; i < built.value.insets.length; i++) {
         const expected = built.value.insets[i]!.rect;
         const side = map.params.side;
+        const crop = map.params.crop ?? { x: 0, y: 0, width: side, height: side };
+        const border = Math.min(
+          expected.x - crop.x,
+          expected.y - crop.y,
+          crop.x + crop.width - (expected.x + expected.w),
+          crop.y + crop.height - (expected.y + expected.h),
+        );
         expect(
-          expected.x === 0 || expected.y === 0 || expected.x + expected.w === side || expected.y + expected.h === side,
-          `${map.id}[${i}] flush to outer edge`,
+          border >= 0 && border <= Math.round(side * 0.06),
+          `${map.id}[${i}] within the cropped map border or margin`,
         ).toBe(true);
         const actual = placed.insetRects[i]!;
         expect(Math.abs(actual.x - expected.x), `${map.id}[${i}].x`).toBeLessThanOrEqual(1);

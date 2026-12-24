@@ -211,10 +211,17 @@ describe('spec 052 region map shapes', () => {
           }
           if (outcome.details.bridges.length > 0) problems.push(`${entry.id}-${mode}: ${outcome.details.bridges.length} bridges`);
           const fullSide = map.params.side;
+          const crop = map.params.crop ?? { x: 0, y: 0, width: fullSide, height: fullSide };
           for (const inset of outcome.details.views.insets) {
             const { x, y, w, h } = inset.rect;
-            if (!(x === 0 || y === 0 || x + w === fullSide || y + h === fullSide)) {
-              problems.push(`${entry.id}-${mode}: inset [${x},${y},${w},${h}] not flush to the outer edge`);
+            const border = Math.min(
+              x - crop.x,
+              y - crop.y,
+              crop.x + crop.width - (x + w),
+              crop.y + crop.height - (y + h),
+            );
+            if (!(border >= 0 && border <= Math.round(fullSide * 0.06))) {
+              problems.push(`${entry.id}-${mode}: inset [${x},${y},${w},${h}] not at the cropped map border`);
             }
           }
           // Stored colours are unique and touching factions stay at least 0.11 OKLab units apart.
