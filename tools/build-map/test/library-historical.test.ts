@@ -8,6 +8,8 @@ import {
   buildHistoricalMap,
   clipPolygonsToFrame,
   clipRingToFrame,
+  dropFarPiecesFromFrame,
+  generousClipFrame,
   parseHistoricalTable,
   prepareHistoricalZones,
   readCliopatria,
@@ -46,6 +48,7 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
     expect(table.source).toMatchObject({
       id: 'cliopatria',
       commit: '04b4e06b',
+      downloadUrl: 'https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/04b4e06b/cliopatria.geojson.zip',
       licence: 'CC BY 4.0',
       licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
       doi: '10.1038/s41597-025-04516-9',
@@ -65,13 +68,13 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
     const expectedNames: Record<string, number> = {
       '1200-europe': 78,
       '1500-europe': 62,
-      '1900-europe': 29,
+      '1900-europe': 27,
       '700-mediterranean': 16,
-      '1100-south-asia': 21,
-      '1700-south-asia': 20,
+      '1100-south-asia': 20,
+      '1700-south-asia': 19,
       '1500-east-asia': 16,
       '1300-southeast-asia': 18,
-      '1900-south-america': 14,
+      '1900-south-america': 13,
     };
     for (const map of table.maps) {
       expect(map.name).toBe(`${map.zoneName} ${map.year}`);
@@ -91,6 +94,10 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
       { id: 'historical-basemaps' },
       { repository: 'other/repo' },
       { url: 'https://example.com/other' },
+      {
+        downloadUrl:
+          'https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/main/cliopatria.geojson.zip',
+      },
       { commit: 'deadbeef' },
       { licence: 'CC BY-SA 4.0' },
       { licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
@@ -178,6 +185,34 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
     });
     expect(Buffer.from(first.bytes).equals(readFileSync(SAMPLE_MAP))).toBe(true);
     expect(Buffer.from(first.thumb!).equals(readFileSync(SAMPLE_THUMB))).toBe(true);
+  });
+
+  it('keeps every reviewed table name in its map and no name that never appears in a map', () => {
+    const table = parseHistoricalTable(JSON.parse(readFileSync(TABLE, 'utf8')));
+    for (const map of table.maps) {
+      const saved = JSON.parse(readFileSync(new URL(`historical/${map.id}.json`, LIBRARY), 'utf8')) as {
+        zones: { k: string }[];
+      };
+      const stored = new Set(saved.zones.map((zone) => zone.k));
+      expect(Object.keys(map.names).sort(), `${map.id} unused table names`).toStrictEqual([...stored].sort());
+      expect(Object.hasOwn(map.names, 'United States of America'), map.id).toBe(false);
+    }
+  });
+
+  it('clips with an ample margin and drops only pieces far from the reviewed frame', () => {
+    const generous = generousClipFrame([-25, 34, 45, 72]);
+    expect(generous[0]).toBeLessThan(-25);
+    expect(generous[1]).toBeLessThan(34);
+    expect(generous[2]).toBeGreaterThan(45);
+    expect(generous[3]).toBeGreaterThan(72);
+    // Cyprus and Iceland are inside the Europe frame; India is a far piece of the same worldwide empire.
+    const frame: [number, number, number, number] = [-25, 34, 45, 72];
+    const cyprus = sampleSquare(32.2, 34.5, 34.5, 35.7);
+    const iceland = sampleSquare(-24.4, 63.4, -13.5, 66.5);
+    const india = sampleSquare(68, 8, 97, 35);
+    const kept = dropFarPiecesFromFrame([cyprus, iceland, india], frame);
+    expect(kept.dropped).toBe(1);
+    expect(kept.polygons).toStrictEqual([cyprus, iceland]);
   });
 
   it('rejects another source file and prints usage for bad historical options', async () => {

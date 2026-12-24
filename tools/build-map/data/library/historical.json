@@ -5,7 +5,7 @@
     "repository": "Seshat-Global-History-Databank/cliopatria",
     "commit": "04b4e06b",
     "url": "https://github.com/Seshat-Global-History-Databank/cliopatria",
-    "downloadUrl": "https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/main/cliopatria.geojson.zip",
+    "downloadUrl": "https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/04b4e06b/cliopatria.geojson.zip",
     "licence": "CC BY 4.0",
     "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
     "doi": "10.1038/s41597-025-04516-9",
@@ -52,7 +52,7 @@
         "Giudicato of Logudoro": "Juzgado de Logudoro",
         "Grand Principality of Serbia": "Gran Principado de Serbia",
         "Great Seljuk Empire": "Gran Imperio selyúcida",
-        "Halych-Volhynia occupation": "Ocupación de Galitzia-Volinia",
+        "Halych-Volhynia occupation": "Galitzia-Volinia",
         "Holy Roman Empire": "Sacro Imperio Romano Germánico",
         "Icelandic Commonwealth": "Mancomunidad Islandesa",
         "Kievan Rus'": "Rus de Kiev",
@@ -128,10 +128,10 @@
         "Grand Principality of Moscow": "Gran Principado de Moscú",
         "Habsburg Monarchy": "Monarquía de los Habsburgo",
         "Hafsid Dynasty": "Dinastía hafsí",
-        "Holy Roman Empire Minor States": "Pequeños Estados del Sacro Imperio Romano Germánico",
+        "Holy Roman Empire Minor States": "Estados menores del Sacro Imperio",
         "House of Bourbon": "Casa de Borbón",
         "House of Habsburg": "Casa de Habsburgo",
-        "House of Jagiellon": "Casa de Jagellón",
+        "House of Jagiellon": "Polonia-Lituania",
         "Kalmar Union": "Unión de Kalmar",
         "Kingdom of Bohemia": "Reino de Bohemia",
         "Kingdom of England": "Reino de Inglaterra",
@@ -177,12 +177,11 @@
       "frame": [-25, 34, 45, 72],
       "names": {
         "Austria-Hungary": "Austria-Hungría",
-        "British Colonial Empire": "Imperio colonial británico",
         "British Empire": "Chipre británico",
         "Cretan State": "Estado cretense",
         "Denmark": "Dinamarca",
         "French Africa": "África francesa",
-        "French Third Republic": "Tercera República Francesa",
+        "French Third Republic": "Francia",
         "German Empire": "Imperio alemán",
         "Kingdom of Belgium": "Reino de Bélgica",
         "Kingdom of Greece": "Reino de Grecia",
@@ -198,13 +197,12 @@
         "Principality of Andorra": "Principado de Andorra",
         "Principality of Bulgaria": "Principado de Bulgaria",
         "Principality of Montenegro": "Principado de Montenegro",
-        "Qajar Dynasty": "Dinastía Kayar",
+        "Qajar Dynasty": "Persia",
         "Russian Empire": "Imperio ruso",
-        "Sharifian Empire": "Imperio jerifiano",
+        "Sharifian Empire": "Marruecos",
         "Swiss Confederation": "Confederación Suiza",
         "United Kingdom": "Reino Unido",
-        "United Kingdoms of Sweden and Norway": "Reinos Unidos de Suecia y Noruega",
-        "United States of America": "Estados Unidos de América"
+        "United Kingdoms of Sweden and Norway": "Suecia y Noruega"
       }
     },
     {
@@ -248,7 +246,6 @@
         "Great Seljuk Empire": "Gran Imperio selyúcida",
         "Kamarupa Kingdom": "Reino de Kamarupa",
         "Kashmir": "Cachemira",
-        "Khwarezmid Dynasty": "Dinastía jorezmita",
         "Kingdom of Polonnaruwa": "Reino de Polonnaruwa",
         "Lohara Dynasty": "Dinastía lohara",
         "Pagan Kingdom": "Reino de Pagan",
@@ -281,8 +278,7 @@
         "Nayaks of Madurai": "Nayaks de Madurai",
         "Portuguese Colonies": "Colonias portuguesas",
         "Qing Dynasty": "Dinastía Qing",
-        "Safavid Dynasty": "Dinastía safávida",
-        "Spanish Empire": "Imperio español",
+        "Safavid Dynasty": "Imperio safávida",
         "Thanjavur Maratha Kingdom": "Reino maratha de Thanjavur",
         "Tibet": "Tíbet",
         "Toungoo Dynasty": "Dinastía Toungoo"
@@ -356,7 +352,6 @@
         "Republic of Colombia": "República de Colombia",
         "Republic of Ecuador": "República de Ecuador",
         "Republic of Peru": "República del Perú",
-        "United States of America": "Estados Unidos de América",
         "Venezuela": "Venezuela"
       }
     }

@@ -12,7 +12,7 @@
 
 - Dataset: Cliopatria, Seshat Global History Databank (Seshat-Global-History-Databank/cliopatria, commit 04b4e06b)
 - Repository: https://github.com/Seshat-Global-History-Databank/cliopatria
-- Download: https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/main/cliopatria.geojson.zip
+- Download: https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/04b4e06b/cliopatria.geojson.zip
 - Download date: 2026-12-23
 - SHA-256 of the source archive (cliopatria.geojson.zip): 20d8e38baf8ea958d149883bc9b8e10f72c703bfdc79cb655b4fe16534c2f003
 - SHA-256 of the Cliopatria GeoJSON: b099e8dd5efb1e7572b3ad59f5b69e2229fcd1688a46aaaefcb45cd99eb6d8d9
