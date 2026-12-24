@@ -1,5 +1,5 @@
 {
- "note": "SHA-256 of every file under the protected paths of spec 011 as they are at HEAD (c5a51e50134c73f000a5fa88abd49e7aaeb04483); text files with LF line endings. Written by generate-protected-files.ts.",
+ "note": "SHA-256 of every file under the protected paths of spec 011 as they are at spec 050 M1, shared re-pinned, then spec 052 M1 and M4, then the map data source of spec 052 (map-sources.ts added, package-types.ts, presentation.ts, index.ts exports) (c5a51e50134c73f000a5fa88abd49e7aaeb04483); text files with LF line endings. Written by generate-protected-files.ts.",
  "commit": "c5a51e50134c73f000a5fa88abd49e7aaeb04483",
  "roots": [
   "packages/sim/src",
