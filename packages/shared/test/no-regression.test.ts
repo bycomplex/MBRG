@@ -45,6 +45,9 @@ const ADDED_BY_052_M4 = [
   'isCatalogueFlag',
 ];
 
+// Spec 052 FR-987: the closed list of map data sources.
+const ADDED_BY_052_SOURCES = ['MAP_SOURCES', 'isMapSourceId', 'mapSourceIdOf'];
+
 describe('no regression', () => {
   it('NFR-22 the sim package exports exactly its pre-003a public surface plus the three of spec 008', () => {
     expect(Object.keys(sim).sort()).toStrictEqual(
@@ -64,6 +67,6 @@ describe('no regression', () => {
   it('NFR-22 the shared package keeps every pre-003a export and adds exactly the 003a, 050 and 052 ones', () => {
     const exported = Object.keys(shared);
     for (const name of PRE_003A_SHARED) expect(exported).toContain(name);
-    expect(exported.sort()).toStrictEqual([...PRE_003A_SHARED, ...ADDED_BY_003A, ...ADDED_BY_050, ...ADDED_BY_052, ...ADDED_BY_052_M4].sort());
+    expect(exported.sort()).toStrictEqual([...PRE_003A_SHARED, ...ADDED_BY_003A, ...ADDED_BY_050, ...ADDED_BY_052, ...ADDED_BY_052_M4, ...ADDED_BY_052_SOURCES].sort());
   });
 });

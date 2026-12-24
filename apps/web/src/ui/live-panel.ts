@@ -7,6 +7,7 @@ import type { PresentationData, Rgb } from '@mbrg/shared';
 import { wheelSteps, type ScreenPoint } from '../core/camera';
 import type { MapReadout } from '../core/map-readout';
 import { pinchDistance } from '../core/pinch';
+import { mapCreditOf } from '../core/map-credit';
 import { dockHandle, dockPress, dockStart, dockStep, dockTabs, type DockState } from '../core/dock';
 import { DOCK_TABS, dockHeight, dockPaneHeight, layoutFor, type DockTab, type Layout } from '../core/hud-layout';
 import { cssVariables } from '../core/hud-tokens';
@@ -195,6 +196,42 @@ export function showCard(container: HTMLElement, card: StateCard, working: boole
   if (working) el('div', 'hud-bar', box).append(document.createElement('i'));
   container.append(root);
   return box;
+}
+
+/** The source line of the map and its detail (spec 052 FR-988), closed; undefined when the package names no source. */
+function buildCredit(root: HTMLElement, presentation: PresentationData | undefined): { box: HTMLElement; dispose(): void } | undefined {
+  const credit = mapCreditOf(presentation);
+  if (credit === undefined) return undefined;
+  const box = zone('map-credit', 'hud-credit', root);
+  const pop = el('div', 'hud-credit-pop', box);
+  pop.id = 'hud-credit-pop';
+  pop.hidden = true;
+  const list = el('dl', '', pop);
+  for (const row of credit.rows) {
+    el('dt', '', list).textContent = row.label;
+    const cell = el('dd', '', list);
+    if (row.href === undefined) {
+      cell.textContent = row.text;
+      continue;
+    }
+    const link = el('a', '', cell) as HTMLAnchorElement;
+    link.setAttribute('href', row.href);
+    link.setAttribute('target', '_blank');
+    link.setAttribute('rel', 'noopener noreferrer');
+    link.textContent = row.text;
+  }
+  const line = button(box, credit.line, () => show(pop.hidden === true), 'hud-credit-line');
+  line.setAttribute('aria-controls', pop.id);
+  const show = (open: boolean): void => {
+    pop.hidden = !open;
+    line.setAttribute('aria-expanded', String(open));
+  };
+  show(false);
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') show(false);
+  };
+  window.addEventListener('keydown', onKey);
+  return { box, dispose: () => window.removeEventListener('keydown', onKey) };
 }
 
 export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<number, Rgb>, handlers: LivePanelHandlers, presentation?: PresentationData): LivePanel {
@@ -619,6 +656,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   const panes = new Map<DockTab, HTMLElement>();
   const tabButtons = new Map<DockTab, HTMLElement>();
   let dockNow: DockState = dockStart(shownTabs);
+  let credit: ReturnType<typeof buildCredit>;
   const paintDock = (): void => {
     root.dataset.dock = dockNow.folded ? 'folded' : 'open';
     handle.setAttribute('aria-expanded', String(!dockNow.folded));
@@ -626,6 +664,8 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
     for (const [tab, node] of panes) node.hidden = dockNow.folded || tab !== dockNow.tab;
     if (!dockNow.folded) refreshTrackOnResize();
     handlers.onDock?.(dockNow.folded);
+    // Every redraw ends here (and a tab or a fold): the panel and the dock under the source line may have changed height.
+    placeCredit();
   };
   const dockSet = (next: DockState): void => {
     dockNow = next;
@@ -672,8 +712,26 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
       place();
     }
     refreshTrackOnResize();
+    placeCredit();
   };
   window.addEventListener('resize', onResize);
+
+  // Spec 052 FR-988: where the map data comes from, one line at the bottom right of the map, over the panel (over the dock on the
+  // phone); a press opens the data, the licence and the changes. A package that names no known source gets nothing.
+  credit = buildCredit(root, presentation);
+  placeCredit();
+
+  function placeCredit(): void {
+    if (credit === undefined) return;
+    const whole = root.getBoundingClientRect();
+    const desk = layout === 'desk';
+    // On the phone the folded dock floats its round controls over itself: the line stands over them.
+    const anchor = desk ? command : dockNow.folded && strip.getBoundingClientRect().height > 0 ? strip : dock;
+    const box = anchor.getBoundingClientRect();
+    const style = credit.box.style;
+    style.right = desk && box.width > 0 ? `${Math.round(whole.right - box.right)}px` : '';
+    style.bottom = box.height > 0 ? `${Math.round(whole.bottom - box.top) + 6}px` : '';
+  }
 
   const write = (node: HTMLElement, text: string | undefined): void => {
     node.textContent = text ?? '';
@@ -1091,6 +1149,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
         atlasBounds = undefined;
       }
       window.removeEventListener('resize', onResize);
+      credit?.dispose();
     },
   };
 }

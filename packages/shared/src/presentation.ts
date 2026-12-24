@@ -35,7 +35,9 @@ function structuralErrors(data: Record<string, unknown>): {
 
   // FR-89, FR-99: own keys in code-unit order.
   for (const field of Object.keys(data).sort()) {
-    if (field !== 'factions' && field !== 'territories' && field !== 'flags') {
+    // Spec 052 FR-987: the value of `source` is not judged here (a viewer shows nothing for one it does not know); the server
+    // refuses an unknown code on upload.
+    if (field !== 'factions' && field !== 'territories' && field !== 'flags' && field !== 'source') {
       errors.push({ kind: 'presentation-unknown-field', location: { at: 'presentation' }, field });
     }
   }

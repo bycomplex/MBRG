@@ -4,6 +4,14 @@
 export const STRINGS = {
   // Lobby, rounds and results announced in the channel (FR-451, FR-453, FR-456).
   lobby: 'Nueva partida **{match}** en el mapa **{map}**. Solo quien la creó puede iniciarla.',
+  // Where the map data comes from (spec 052 FR-988), said once, in the message that opens the match. The link is in <> so Discord
+  // shows no preview of it.
+  mapSource: 'Mapa: {name} ({licence}), {changes}. <{url}>',
+  mapSourceDoi: ' doi: {doi}',
+  mapSourcePublicDomain: 'dominio público',
+  mapSourceCcBy: 'CC BY 4.0',
+  mapSourceSimplified: 'formas simplificadas',
+  mapSourceFiltered: 'filtrado y simplificado',
   startButton: 'Iniciar',
   predictButton: 'Predecir',
   predictCountdown: 'Predecir · {n} s',
@@ -119,7 +127,7 @@ export const STRINGS = {
   createDisabled: 'La creación de partidas públicas no está activa.',
   unknownMap: 'Ese mapa no está disponible.',
   unknownPace: 'Ese ritmo no existe.',
-  paceLifted: 'Este mapa tiene miles de territorios y la imagen de cada ronda tarda en generarse: el ritmo r�pido se cambi� a normal.',
+  paceLifted: 'Este mapa tiene miles de territorios y la imagen de cada ronda tarda en generarse: el ritmo r�pido se cambi� a normal.',
   noServer: 'Este comando solo funciona dentro de un servidor de Discord.',
   started: 'Partida iniciada.',
   stopped: 'Este canal deja de seguir la partida. La partida continúa en el servidor.',

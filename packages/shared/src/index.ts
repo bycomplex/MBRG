@@ -60,3 +60,6 @@ export {
   flagErrorItems,
 } from './flag-provenance';
 export { isCatalogueFlag } from './flag-catalogue-digests';
+
+export type { MapSourceId, MapSource } from './map-sources';
+export { MAP_SOURCES, isMapSourceId, mapSourceIdOf } from './map-sources';

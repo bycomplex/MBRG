@@ -3,7 +3,7 @@
 // Also hosts the 3-step guide that hands off a user's own GeoJSON file to the existing importer wizard.
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import type { OwnMap } from '@mbrg/protocol';
-import { isValidName } from '@mbrg/shared';
+import { isValidName, type MapSourceId } from '@mbrg/shared';
 import { signInHref } from '../core/account';
 import { distinctFactionColors } from '../core/colors';
 import { suggestImportState } from '../core/import-form-model';
@@ -35,6 +35,7 @@ import {
   type LibraryRegionMode,
   type LibraryZone,
 } from '../core/map-library';
+import { libraryCreditLine } from '../core/map-credit';
 import { STRINGS, fillTemplate } from '../core/strings';
 import { dropCurrentScreenFromTrail } from './back-nav';
 import { loadLibraryBytes, type PlayNet } from './live-net';
@@ -43,6 +44,9 @@ import { button, h } from './play-dom';
 import { randomUint32 } from './web-crypto';
 
 export const FEATURED_COUNTRY_IDS: readonly string[] = ['ES', 'IT', 'MX'];
+
+/** Spec 052 FR-987: the data of the country and region maps; invented maps name no source. */
+const LIBRARY_SOURCE: MapSourceId = 'natural-earth';
 
 const GUIDE_GEOBOUNDARIES_URL = 'https://www.geoboundaries.org';
 const GUIDE_AZGAAR_URL = 'https://azgaar.github.io/Fantasy-Map-Generator/';
@@ -1145,7 +1149,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       if (!creating) startCreate(nameErrorEl);
     };
     const convert = (context: Blob | undefined): void => {
-      const shared = context === undefined ? {} : { context };
+      const shared = { ...(context === undefined ? {} : { context }), ...(chosenSource === 'invented' ? {} : { source: LIBRARY_SOURCE }) };
       const request =
         chosenSource === 'region' && chosenRegion !== undefined
           ? libraryRegionRequest(chosenRegionParts, chosenRegion.id, { name: trimmed, mode: chosenRegionMode, ...shared })
@@ -2064,7 +2068,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     updateExcluded(currentMap);
 
     if (selectedSource === 'country' || isRegion) {
-      h('p', 'lib-credit-line', side).textContent = STRINGS.libCreditLine;
+      h('p', 'lib-credit-line', side).textContent = libraryCreditLine(LIBRARY_SOURCE);
     }
 
     const sideActions = h('div', 'lib-side-actions', side);

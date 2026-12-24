@@ -12,7 +12,8 @@ import type { TimePeriod } from '../core/model';
 import { pngSize } from '../core/capture';
 import type { Size } from '../core/capture';
 import { readTerritoryCount } from '../core/map-count';
-import { readFactionNames } from '../core/names';
+import { readFactionNames, readMapSource } from '../core/names';
+import type { MapSourceId } from '@mbrg/shared/map-sources';
 import type { Named } from '../core/text';
 
 export type Failure = { readonly type: 'refused'; readonly error: ErrorReply } | { readonly type: 'down' };
@@ -43,6 +44,8 @@ export interface ServerClient {
   /** The number of factions alive in the state at an applied round. */
   livingAt(matchId: string, round: number): Promise<Result<number>>;
   factions(mapId: string): Promise<Result<Named[]>>;
+  /** The source the map's presentation file names (spec 052 FR-988); none when it names no known one or cannot be read. */
+  mapSource(mapId: string): Promise<MapSourceId | undefined>;
   /** The pixel size of a map, from the header of its public id image (spec 038 FR-723); none when it cannot be read. */
   mapSize(mapId: string): Promise<Size | undefined>;
   /** The number of territories of a map, from its public `map.json` (spec 044 FR-783); none when it cannot be read. */
@@ -130,6 +133,10 @@ export function createServerClient(options: ClientOptions): ServerClient {
       }
     },
     factions: (mapId) => call('GET', `/maps/${enc(mapId)}/presentation.json`, (json) => readFactionNames(json)),
+    async mapSource(mapId) {
+      const read = await call('GET', `/maps/${enc(mapId)}/presentation.json`, (json) => ({ source: readMapSource(json) }));
+      return read.ok ? read.value.source : undefined;
+    },
     submit: (matchId, s) =>
       call('POST', `/matches/${enc(matchId)}/predictions`, decoded(readPredictionReply), options.credential, { kind: s.kind, round: s.round, faction: s.faction, playerId: s.playerId, ...(s.name === undefined ? {} : { name: s.name }) }),
     async correctPlayers(matchId, round, phase) {

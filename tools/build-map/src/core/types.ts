@@ -1,4 +1,4 @@
-import type { FlagsDescriptor, IdImageError, MapData, PresentationData, PresentationError, Result, ValidationError } from '@mbrg/shared';
+import type { FlagsDescriptor, IdImageError, MapData, MapSourceId, PresentationData, PresentationError, Result, ValidationError } from '@mbrg/shared';
 import type { FlagSource, RgbaCodec } from './flag-atlas';
 
 /** FR-105: a PNG file that fails the id image file rules. Carries no data. */
@@ -167,6 +167,8 @@ export interface BuiltPresentation {
   territories: { id: number; name?: string }[];
   /** Spec 050 FR-901: present only when the build packed a flag atlas. */
   flags?: FlagsDescriptor;
+  /** Spec 052 FR-987: the data source the web importer was given; the build never sets it. */
+  source?: MapSourceId;
 }
 
 /** FR-123: the three package artifacts, in the order they are written; spec 050 adds the optional flag atlas last. */
