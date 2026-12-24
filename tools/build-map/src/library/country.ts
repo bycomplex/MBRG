@@ -388,7 +388,7 @@ export function prepareLibraryConversion(
   const seaParams: Params = {
     ...params,
     // One and a half ocean seeds per land territory keeps sea tiles large enough that facing coasts share a
-    // zone (Madagascar-Mozambique, Cuba-Haití, Malta-Italy, Japan-Korea) while Iceland never reaches Germany.
+    // zone (Madagascar-Mozambique, Cuba-Haiti, Malta-Italy, Japan-Korea) while Iceland never reaches Germany.
     tiling: { ...existingTiling, targetTiles: Math.max(1, Math.round(checked.value.selection.selected.length * 1.5)) },
     enclosedReach: 1,
   };
