@@ -20,6 +20,7 @@ import { assignLibraryColors, convertedTouching, type ColorFaction, type Convert
 import { LIBRARY_CROP_MARGIN_SHARE, contentBoxOfOutcome, convertLibraryWithCrop } from './crop';
 import { planAutoSea, type ContextPolygons } from './sea';
 import { bboxOf, cleanName, clusterZones, dropFarPieces, type DroppedPiece, type RawPolygon, type RawZone } from './zones';
+import { gridRingValid, growZoneGeometry, growZonesInList, growthView, provisionalGridRing, punchNeighbours, viewOfOutcome } from './grow';
 
 /** The fixed import parameters of a library map before per-country adjustments. */
 export const LIBRARY_DEFAULTS: Params = { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', exclaveReach: 1024, tiling: false };
@@ -1636,11 +1637,11 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
   const zones: WZone[] = filtered.map((zone) => {
     const polygons: QPolygon[] = [];
     for (const polygon of zone.polygons) {
-      const gridOuter = quantizeRing(polygon.outer, step);
-      if (gridOuter.length === 0) continue;
+      let gridOuter = quantizeRing(polygon.outer, step);
+      if (!gridRingValid(gridOuter)) gridOuter = provisionalGridRing(polygon.outer, step);
       const gridHoles = polygon.holes
         .map((hole) => quantizeRing(hole, step))
-        .filter((hole) => hole.length > 0);
+        .filter((hole) => gridRingValid(hole));
       polygons.push({
         gridOuter,
         gridHoles,
@@ -1657,8 +1658,17 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
     };
   });
 
-  const { features, geojson } = featuresOf(zones);
-  const sourceBytes = new TextEncoder().encode(JSON.stringify(geojson));
+  const growthParams = { ...params };
+  const preView = growthView(zones, growthParams);
+  if (preView !== null) growZonesInList(zones, preView, params.minPieceSize, step, { onlyBelow: true });
+  let { features, geojson } = featuresOf(zones);
+  let sourceBytes = new TextEncoder().encode(JSON.stringify(geojson));
+  const rebuild = (): void => {
+    const built = featuresOf(zones);
+    features = built.features;
+    geojson = built.geojson;
+    sourceBytes = new TextEncoder().encode(JSON.stringify(geojson));
+  };
 
   const excluded = new Set<string>(zones.filter((z) => z.polygons.length === 0).map((z) => z.key));
   let insets: InsetEntry[] = [];
@@ -1869,17 +1879,43 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
     if (outcome.stage === 'pixels') {
       const below = errors.filter((e): e is Extract<ImportError, { kind: 'territory-below-min-size' }> => e.kind === 'territory-below-min-size');
       if (below.length > 0) {
-        const zero = below.filter((e) => e.largest === 0);
-        for (const e of zero) excluded.add(e.territory);
-        const positive = below.filter((e) => e.largest >= 1);
+        const positive = below.filter((e) => !excluded.has(e.territory));
         if (positive.length > 0) {
-          const newMin = Math.min(...positive.map((e) => e.largest));
-          if (newMin >= 1 && newMin < params.minPieceSize) {
-            params = { ...params, minPieceSize: newMin };
-            changed = true;
+          const keys = new Set(positive.map((e) => e.territory));
+          const list = zones.filter((z) => keys.has(z.key));
+          const outlines: { zone: WZone; rings: GridPoint[][] }[] = [];
+          const measured = convertMap({
+            curation: { ...curation, params: { ...curation.params, minPieceSize: 0 } },
+            primary: { file: 'country.geojson', bytes: sourceBytes },
+            context: prepared.value.contextInput,
+          });
+          if (measured.ok) {
+            const views = viewOfOutcome(measured);
+            const mainView = views.get(list[0]?.key ?? '');
+            for (const zone of list) {
+              const view = views.get(zone.key) ?? mainView;
+              if (view === undefined) continue;
+              const result = growZoneGeometry(zone, view, params.minPieceSize, step, { force: true, others: zones });
+              if (result.grew) outlines.push({ zone, rings: result.outlines });
+            }
           }
+          if (outlines.length === 0) {
+            const fallbackView = preView ?? growthView(zones, params);
+            if (fallbackView !== null) {
+              for (const zone of list) {
+                const result = growZoneGeometry(zone, fallbackView, params.minPieceSize, step, { force: true, others: zones });
+                if (result.grew) outlines.push({ zone, rings: result.outlines });
+              }
+            }
+          }
+          if (outlines.length > 0) {
+            for (const entry of outlines) punchNeighbours(zones, entry.zone, entry.rings, step);
+            rebuild();
+          } else {
+            for (const e of positive) excluded.add(e.territory);
+          }
+          changed = true;
         }
-        if (zero.length > 0) changed = true;
       }
       const unreachable = errors.filter((e): e is Extract<ImportError, { kind: 'unreachable-exclave' }> => e.kind === 'unreachable-exclave');
       if (unreachable.length > 0) {

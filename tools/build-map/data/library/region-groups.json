@@ -3,8 +3,17 @@
   "excludeCountries": {
     "TF": "Territorios Australes Franceses",
     "IO": "Territorio Británico del Océano Índico",
-    "SH": "Santa Elena"
+    "UM": "Islas menores alejadas de EE. UU."
   },
+  "dependencies": {
+    "AX": "FI",
+    "GG": "GB",
+    "JE": "GB",
+    "GI": "GB"
+  },
+  "excludeZones": [
+    "NO:BVT+00?"
+  ],
   "zoneOverrides": {
     "crimea": {
       "zones": [

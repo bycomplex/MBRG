@@ -142,8 +142,8 @@ describe('spec 052 map library regions: index, search and files', () => {
     expect(europe.bytes).toBeGreaterThan(readLibrary('regions/europe.json').length);
     const west = index.value.regions.find((entry) => entry.id === 'europe-west')!;
     expect(west).toMatchObject({ id: 'europe-west', name: 'Europa Occidental', continent: 'Europa' });
-    expect(west.modes.countries).toBe(9);
-    expect(west.modes.provinces).toBe(186);
+    expect(west.modes.countries).toBe(10);
+    expect(west.modes.provinces).toBe(187);
     expect(west.bytes).toBe(readLibrary('regions/europe-west.json').length);
     expect(libraryRegionUrl('europe-east')).toBe('/library/regions/europe-east.json');
     expect(libraryRegionThumbUrl('europe-east', 'countries')).toBe('/library/thumbs/europe-east-countries.png');
@@ -284,12 +284,13 @@ describe('spec 052 map library regions: index, search and files', () => {
       ['europe-south', 'SI', 12],
       ['europe-south', 'MK', 9],
       ['europe-north', 'LV', 5],
-      ['europe-north', 'GB', 16],
+      ['europe-north', 'GB', 18],
+      ['europe-north', 'FI', 19],
       ['asia-east', 'KR', 14],
       ['europe-south', 'MT', 3],
       ['asia-east', 'HK', 3],
       ['asia-east', 'TW', 3],
-      ['asia-south', 'MV', 6],
+      ['asia-south', 'MV', 8],
     ];
     for (const [regionId, iso, count] of checks) {
       expect(zoneNames(regionId, iso).length, `${regionId}:${iso}`).toBe(count);
@@ -463,9 +464,10 @@ describe('spec 052 map library regions: index, search and files', () => {
         }
       }
     }
-    expect(readRegion('europe').modes.countries.leftOut).toEqual(
-      expect.arrayContaining(['Saba (Países Bajos)', 'San Eustaquio (Países Bajos)', 'Isla Bouvet (Noruega)']),
-    );
+    const europeLeftOut = readRegion('europe').modes.countries.leftOut;
+    expect(europeLeftOut).toEqual(expect.arrayContaining(['Saba (Pa\u00edses Bajos)', 'San Eustaquio (Pa\u00edses Bajos)']));
+    expect(europeLeftOut.join(' | ')).not.toMatch(/Bouvet|Vaticano|Liechtenstein|M\u00f3naco|San Marino|Guernsey|Jersey|Gibraltar|Aland/);
+    expect(europeLeftOut).not.toContain('Isla Bouvet (Noruega)');
     expect(readRegion('oceania').modes.countries.leftOut).toContain('Isla Macquarie (Australia)');
   });
 
@@ -512,20 +514,24 @@ describe('spec 052 map library regions: index, search and files', () => {
     const dir = new URL('../public/library/thumbs/', import.meta.url);
     const files = readdirSync(dir);
     expect(files.filter((f) => f.endsWith('.svg'))).toStrictEqual([]);
-    expect(files.filter((f) => f.includes('-provinces.'))).toStrictEqual([]);
-    expect(files.sort()).toStrictEqual(index.value.regions.map((r) => `${r.id}-countries.png`).sort());
+    const expected = index.value.regions.flatMap((r) =>
+      r.modes.provinces === undefined ? [`${r.id}-countries.png`] : [`${r.id}-countries.png`, `${r.id}-provinces.png`],
+    );
+    expect(files.sort()).toStrictEqual(expected.sort());
     for (const entry of index.value.regions) {
-      const file = new URL(`../public/library/thumbs/${entry.id}-countries.png`, import.meta.url);
-      const bytes = new Uint8Array(readFileSync(file));
-      expect(bytes.length, `${entry.id} bytes`).toBeLessThanOrEqual(10 * 1024);
-      expect([...bytes.subarray(0, 8)]).toStrictEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-      const png = decodeThumb(bytes);
-      expect(png.width, `${entry.id} width`).toBe(480);
-      expect(png.height, `${entry.id} height`).toBe(300);
-      expect(png.distinct, `${entry.id} distinct colours`).toBeGreaterThanOrEqual(5);
-      expect(png.hasSea, `${entry.id} dark sea`).toBe(true);
-      expect(png.landShare, `${entry.id} land share`).toBeGreaterThan(0.01);
-      if (entry.id === 'europe') expect(png.distinct).toBeGreaterThanOrEqual(20);
+      for (const mode of entry.modes.provinces === undefined ? (['countries'] as const) : (['countries', 'provinces'] as const)) {
+        const file = new URL(`../public/library/thumbs/${entry.id}-${mode}.png`, import.meta.url);
+        const bytes = new Uint8Array(readFileSync(file));
+        if (mode === 'countries') expect(bytes.length, `${entry.id} bytes`).toBeLessThanOrEqual(10 * 1024);
+        expect([...bytes.subarray(0, 8)]).toStrictEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        const png = decodeThumb(bytes);
+        expect(png.width, `${entry.id}-${mode} width`).toBe(480);
+        expect(png.height, `${entry.id}-${mode} height`).toBe(300);
+        expect(png.distinct, `${entry.id}-${mode} distinct colours`).toBeGreaterThanOrEqual(5);
+        expect(png.hasSea, `${entry.id}-${mode} dark sea`).toBe(true);
+        expect(png.landShare, `${entry.id}-${mode} land share`).toBeGreaterThan(0.01);
+        if (entry.id === 'europe' && mode === 'countries') expect(png.distinct).toBeGreaterThanOrEqual(20);
+      }
     }
     // Two-country region still keeps its fills: two country colours plus sea, grey and the dark border.
     expect(decodeThumb(new Uint8Array(readFileSync(new URL('../public/library/thumbs/oceania-australia-countries.png', import.meta.url)))).distinct).toBeGreaterThanOrEqual(5);
@@ -562,9 +568,11 @@ describe('spec 052 map library regions: index, search and files', () => {
     expect(americaNorth.modes.countries.omit.some((key) => key.startsWith('US:'))).toBe(true);
     // Readability removes remote dots/territories and lists them; readable Caribbean countries stay.
     const africaEast = readRegion('africa-east');
-    expect(africaEast.modes.countries.leftOut).toEqual(expect.arrayContaining(['Territorios Australes Franceses', 'Territorio Británico del Océano Índico', 'Seychelles']));
+    expect(africaEast.modes.countries.exclude).toStrictEqual([]);
+    expect(africaEast.modes.countries.leftOut.join(' | ')).not.toMatch(/Territorios Australes|Territorio Brit\u00e1nico|Seychelles/);
     const africaWest = readRegion('africa-west');
-    expect(africaWest.modes.countries.leftOut).toContain('Santa Elena');
+    expect(africaWest.modes.countries.leftOut.join(' | ')).not.toContain('Santa Elena');
+    expect(africaWest.modes.countries.exclude).toStrictEqual([]);
     const caribbean = readRegion('america-caribbean');
     for (const id of ['CU', 'HT', 'DO', 'JM', 'BS', 'TT', 'BB', 'LC']) {
       expect(caribbean.modes.countries.exclude, id).not.toContain(id);
@@ -583,13 +591,12 @@ describe('spec 052 map library regions: index, search and files', () => {
       expect(region.countries.some((c) => c.id === countryId), `${regionId}:${countryId}`).toBe(true);
       expect(region.modes.countries.exclude, `${regionId}:${countryId} countries excluded`).not.toContain(countryId);
     }
-    expect(readRegion('europe-west').modes.countries.exclude).toContain('MC');
+    expect(readRegion('europe-west').modes.countries.exclude).not.toContain('MC');
     // Pacific countries are only in the whole continent map; tiny dots stay left out and listed while readable Samoa stays.
     const oceania = readRegion('oceania');
     expect(oceania.countries.some((c) => c.id === 'KI')).toBe(true);
-    expect(oceania.modes.countries.leftOut).toEqual(expect.arrayContaining(['Kiribati', 'Polinesia Francesa', 'Isla Norfolk']));
-    expect(oceania.modes.countries.leftOut).not.toContain('Samoa');
-    expect(oceania.modes.countries.exclude).not.toContain('WS');
+    expect(oceania.modes.countries.exclude).toStrictEqual([]);
+    expect(oceania.modes.countries.leftOut.join(' | ')).not.toMatch(/Kiribati|Polinesia Francesa|Isla Norfolk|Samoa/);
     expect(oceania.countries.some((c) => c.id === 'AU')).toBe(true);
     // No bridges is checked by the shapes test; the countries mode has sea zones from the automatic sea.
     expect(europe.modes.countries.seas?.length).toBeGreaterThan(0);
@@ -607,7 +614,7 @@ describe('spec 052 map library regions: conversion requests', () => {
     const countriesCuration = parseCuration(new TextEncoder().encode(countriesReq.curation), 'curation.json');
     expect(countriesCuration.ok).toBe(true);
     if (countriesCuration.ok) {
-      expect(countriesCuration.value.factions).toHaveLength(9);
+      expect(countriesCuration.value.factions).toHaveLength(10);
       expect(countriesCuration.value.context).toStrictEqual(['context.geojson']);
       expect(countriesCuration.value.seas.length).toBeGreaterThan(0);
     }
@@ -710,11 +717,12 @@ describe('spec 052 map library regions: conversion requests', () => {
     180_000,
   );
 
-  it('keeps excluded zones in the region map exclude list and reports their names', () => {
+  it('keeps no excluded zones in European maps after tiny territories grow', () => {
     const south = readRegion('europe-south');
-    expect(south.modes.provinces!.exclude.length).toBeGreaterThan(0);
+    expect(south.modes.provinces!.exclude).toStrictEqual([]);
+    expect(south.modes.countries.exclude).toStrictEqual([]);
     const map = regionLibraryMap(regionWithParts('europe-south'), 'europe-south', 'provinces');
-    expect(map.exclude).toStrictEqual(south.modes.provinces!.exclude);
-    expect(excludedZoneNames(map).length).toBeGreaterThan(0);
+    expect(map.exclude).toStrictEqual([]);
+    expect(excludedZoneNames(map)).toStrictEqual([]);
   });
 });

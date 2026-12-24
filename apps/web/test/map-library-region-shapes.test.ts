@@ -335,7 +335,8 @@ describe('spec 052 region map shapes', () => {
       expect(candidateNames.get('asia-south')!['Sri Lanka']).toContain('India');
       expect(candidateNames.get('asia-east')!['Japón']).toEqual(expect.arrayContaining(['Corea del Sur', 'Corea del Norte']));
       expect(candidateNames.get('america-caribbean')!['Cuba']).toEqual(expect.arrayContaining(['Haití', 'Jamaica', 'Bahamas']));
-      expect(candidateNames.get('africa-east')!['Madagascar']).toContain('Mozambique');
+      expect(candidateNames.get('africa-east')!['Madagascar']).toContain('Comoras');
+      expect(candidateNames.get('africa-east')!['Comoras']).toContain('Mozambique');
       expect(candidateNames.get('africa-east')!['Mauricio']).toContain('Madagascar');
       // Enclosed waters stay lakes or their own sea, never crossing the continent.
       const asiaCentral = candidateNames.get('asia-central')!;

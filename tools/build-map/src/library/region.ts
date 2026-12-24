@@ -6,7 +6,8 @@ import { isValidName } from '@mbrg/shared';
 import type { InsetEntry, Params, SeaEntry } from '../importer/curation';
 import type { ImportError, ImportFailure } from '../importer/import';
 import type { ImportFeature } from '../importer/types';
-import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type LonLat } from './encoding';
+import type { View } from '../importer/views';
+import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type GridPoint, type LonLat } from './encoding';
 import {
   LIBRARY_DEFAULTS,
   MAX_DIRECTION_MISS,
@@ -26,6 +27,7 @@ import { assignLibraryColors, convertedTouching, type ColorFaction, type Convert
 import { contentBoxOfOutcome, convertLibraryWithCrop } from './crop';
 import { convertMap, type Converted } from '../importer/import';
 import { bboxOf, clusterZones, dropFarPieces, type RawZone } from './zones';
+import { gridRingValid, growZoneGeometry, growZonesInList, growthView, provisionalGridRing, punchNeighbours, viewOfOutcome } from './grow';
 
 const CLUSTER_DEGREES = 2;
 const MERGE_DEGREES = 5.5;
@@ -186,9 +188,9 @@ export function omittedZoneKeys(rawZones: readonly RawZone[], countryOf: Readonl
 export function quantizeWZone(zone: RawZone, step: number): WZone {
   const polygons: QPolygon[] = [];
   for (const polygon of zone.polygons) {
-    const gridOuter = quantizeRing(polygon.outer, step);
-    if (gridOuter.length === 0) continue;
-    const gridHoles = polygon.holes.map((h) => quantizeRing(h, step)).filter((h) => h.length > 0);
+    let gridOuter = quantizeRing(polygon.outer, step);
+    if (!gridRingValid(gridOuter)) gridOuter = provisionalGridRing(polygon.outer, step);
+    const gridHoles = polygon.holes.map((h) => quantizeRing(h, step)).filter((h) => gridRingValid(h));
     polygons.push({
       gridOuter,
       gridHoles,
@@ -238,7 +240,10 @@ export function solveMode(
   context?: LibraryContext,
   readabilityLog?: Set<string>,
   keepBelowMin?: ReadonlySet<string>,
+  growth?: { grow: (keys: readonly string[], measured: Converted) => { features: ImportFeature[]; sourceBytes: Uint8Array } | null },
 ): SolveResult {
+  let currentFeatures = features;
+  let currentSourceBytes = sourceBytes;
   const excluded = new Set(baseExcluded);
   let params: Params = { ...baseParams };
   let insets: InsetEntry[] = [];
@@ -292,14 +297,13 @@ export function solveMode(
   if (planned.error !== undefined) return { ok: false, params, insets, seas, excluded, attempts: 0, error: planned.error, errors: [] };
   for (const key of planned.excluded) excluded.add(key);
   insets = planned.insets;
-
   for (let attempt = 1; attempt <= 64; attempt++) {
-    const prepared = prepareLibraryConversion(features, zones, excluded, params, insets, context);
+    const prepared = prepareLibraryConversion(currentFeatures, zones, excluded, params, insets, context);
     if (!prepared.ok) return { ok: false, params, insets, seas, excluded, attempts: attempt, error: prepared.error, errors: [] };
     params = prepared.value.params;
     seas = prepared.value.seas;
     const curation = prepared.value.curation;
-    const source = { curation, primary: { file: 'country.geojson', bytes: sourceBytes }, context: prepared.value.contextInput };
+    const source = { curation, primary: { file: 'country.geojson', bytes: currentSourceBytes }, context: prepared.value.contextInput };
     const full = convertMap(source);
     let outcome: Converted | ImportFailure = full;
     if (full.ok && full.details.bridges.length === 0) {
@@ -326,7 +330,7 @@ export function solveMode(
       }
       // A bridge line (FR-602) would join disconnected land across sea or other land. The map must be connected
       // through its own seas and borders instead, so the territory that needed the bridge is left out and listed.
-      const keyOf = landKeysByNumbering(features, curation);
+      const keyOf = landKeysByNumbering(currentFeatures, curation);
       let removed = false;
       for (const bridge of outcome.details.bridges) {
         const key = keyOf.get(bridge.from);
@@ -352,6 +356,25 @@ export function solveMode(
     const excludedBefore = excluded.size;
     if (outcome.stage === 'pixels') {
       const below = errors.filter((e): e is Extract<ImportError, { kind: 'territory-below-min-size' }> => e.kind === 'territory-below-min-size');
+      if (below.length > 0 && growth !== undefined) {
+        const zoneKeys = new Set(zones.map((z) => z.key));
+        const unknown = below.filter((e) => !zoneKeys.has(e.territory));
+        if (unknown.length === 0) {
+          const measured = convertMap({
+            curation: { ...curation, params: { ...curation.params, minPieceSize: 0 } },
+            primary: { file: 'country.geojson', bytes: currentSourceBytes },
+            context: prepared.value.contextInput,
+          });
+          if (measured.ok) {
+            const rebuilt = growth.grow(below.map((e) => e.territory), measured);
+            if (rebuilt !== null) {
+              currentFeatures = rebuilt.features;
+              currentSourceBytes = rebuilt.sourceBytes;
+              continue;
+            }
+          }
+        }
+      }
       if (below.length > 0) {
         // Readability rule of region maps: a land territory is kept only if its largest 4-connected piece has at
         // least params.minPieceSize pixels (default 40, about 6x6 px at 2048). Below that it is left out and listed.
@@ -379,7 +402,7 @@ export function solveMode(
           params = { ...params, exclaveReach: 1024 };
           changed = true;
         } else {
-          const keyOf = landKeysByNumbering(features, curation);
+          const keyOf = landKeysByNumbering(currentFeatures, curation);
           for (const e of unreachable) {
             for (const idValue of e.territories) {
               const key = keyOf.get(idValue);
@@ -421,7 +444,7 @@ export function solveMode(
     } else if (outcome.stage === 'self-check' && errors.some((e) => e.kind === 'disconnected-map')) {
       // Readability exclusions can leave a few readable pieces of a country isolated inside grey other land;
       // without a sea contact they would need a bridge line, so those pieces are left out too and listed.
-      const keyOf = landKeysByNumbering(features, curation);
+      const keyOf = landKeysByNumbering(currentFeatures, curation);
       const landCount = keyOf.size;
       let progress = false;
       for (const e of errors) {
@@ -489,6 +512,8 @@ export interface SubregionBuildInput {
   excludedCountries?: ReadonlySet<string>;
   /** Reviewed province grouping names and explicit gap assignments. */
   provinceGroups?: ProvinceGroupsTable;
+  /** Spanish names of dependent territories (not countries of this map) for grouping their provinces. */
+  dependencyNames?: ReadonlyMap<string, string>;
 }
 
 export interface SubregionBuildOutcome {
@@ -625,11 +650,14 @@ function transformUnreadableProvinces(
   provinceExcluded: Set<string>,
 ): WZone[] {
   const countryOf = input.countryOf;
-  const countryNameOf = new Map(input.countries.map((c) => [c.id, c.name]));
+  const countryNameOf = new Map<string, string>(input.dependencyNames ?? []);
+  for (const country of input.countries) countryNameOf.set(country.id, country.name);
   const table = input.provinceGroups;
   const byCountry = new Map<string, WZone[]>();
   for (const zone of zones) {
-    const iso = countryOf.get(zone.key) ?? '';
+    // Dependent territories attached to a sovereign group their own provinces instead of mixing with the sovereign's.
+    const colon = zone.key.indexOf(':');
+    const iso = colon > 0 ? zone.key.slice(0, colon) : countryOf.get(zone.key) ?? '';
     const list = byCountry.get(iso);
     if (list === undefined) byCountry.set(iso, [zone]);
     else list.push(zone);
@@ -647,7 +675,7 @@ function transformUnreadableProvinces(
     const readable = active.filter((z) => !unreadable.has(z.key));
 
     // a) Group the whole country by Natural Earth region when enough provinces are unreadable and regions are complete.
-    if (!groupedCountries.has(iso) && unreadableHere.length / active.length >= UNREADABLE_GROUP_SHARE && table !== undefined) {
+    if (!groupedCountries.has(iso) && active.length > 0 && unreadableHere.length / active.length >= UNREADABLE_GROUP_SHARE && table !== undefined) {
       const rawRegion = new Map<string, string>();
       let complete = true;
       for (const zone of active) {
@@ -795,6 +823,16 @@ export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuild
   const baseExcluded = new Set(
     zones.filter((z) => excludedCountries.has(input.countryOf.get(z.key) ?? '')).map((z) => z.key),
   );
+  // Dependent territories attached to a sovereign take part in the map frame but not in its province
+  // grouping or merging: they survive as their own zones and grow like any other tiny zone.
+  const attachedKeys = new Set(
+    zones
+      .filter((z) => {
+        const colon = z.key.indexOf(':');
+        return colon > 0 && (input.countryOf.get(z.key) ?? z.key.slice(0, colon)) !== z.key.slice(0, colon);
+      })
+      .map((z) => z.key),
+  );
 
   // Provinces mode: every readable province, region group or merged province is a zone and a faction.
   // Unreadable provinces (including zones whose quantized geometry vanished) are transformed (grouped by region,
@@ -821,8 +859,20 @@ export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuild
       };
       return { stored: {} as StoredRegion, bytes: new Uint8Array(), report, wzones: zones };
     }
-    const unreadable = new Set([...readability, ...zeroPoly]);
+    // A dependent territory that is a single zone is kept for growth rather than merged or excluded.
+    const attachedCounts = new Map<string, number>();
+    for (const zone of zones) {
+      if (!attachedKeys.has(zone.key)) continue;
+      const own = zone.key.slice(0, zone.key.indexOf(':'));
+      attachedCounts.set(own, (attachedCounts.get(own) ?? 0) + 1);
+    }
+    const growOnly = new Set<string>();
+    for (const zone of zones) {
+      if (attachedKeys.has(zone.key) && attachedCounts.get(zone.key.slice(0, zone.key.indexOf(':'))) === 1) growOnly.add(zone.key);
+    }
+    const unreadable = new Set<string>([...readability, ...zeroPoly]);
     for (const key of result.excluded) if (!solveExcluded.has(key) && !readability.has(key)) unreadable.add(key);
+    for (const key of growOnly) unreadable.delete(key);
     if (unreadable.size === 0) {
       provincesResult = result;
       break;
@@ -849,6 +899,56 @@ export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuild
     };
     return { stored: {} as StoredRegion, bytes: new Uint8Array(), report, wzones: zones };
   }
+  // Grow every zone that survives the readability grouping and is still too small in this map,
+  // instead of leaving it out: the stored geometry is enlarged and its grown outline is cut out
+  // of the neighbouring zones.
+  const finalBase = new Set(zones.filter((z) => baseExcluded.has(z.key)).map((z) => z.key));
+  const candidateZones = zones.filter((z) => !finalBase.has(z.key));
+  const preView = growthView(candidateZones.filter((z) => z.polygons.length > 0), LIBRARY_DEFAULTS);
+  if (preView !== null) growZonesInList(candidateZones, preView, LIBRARY_DEFAULTS.minPieceSize, input.step, { onlyBelow: true });
+  const rebuildZones = (): { features: ImportFeature[]; sourceBytes: Uint8Array } => {
+    const built = featuresOf(zones);
+    return { features: built.features, sourceBytes: new TextEncoder().encode(JSON.stringify(built.geojson)) };
+  };
+  let finalBuilt = rebuildZones();
+  const growScale = new Map<string, number>();
+  const growth = {
+    grow: (keys: readonly string[], measured: Converted) => {
+      const keySet = new Set(keys);
+      const views = viewOfOutcome(measured);
+      const fallbackView = views.get(keys[0] ?? '') ?? preView ?? undefined;
+      const grown: { zone: WZone; outlines: GridPoint[][] }[] = [];
+      for (const zone of candidateZones) {
+        if (!keySet.has(zone.key)) continue;
+        const view = views.get(zone.key) ?? fallbackView;
+        if (view === undefined) continue;
+        const scale = growScale.get(zone.key) ?? 1.25;
+        const result = growZoneGeometry(zone, view, LIBRARY_DEFAULTS.minPieceSize, input.step, {
+          force: true,
+          minFactor: scale,
+          others: zones,
+        });
+        if (!result.grew) continue;
+        growScale.set(zone.key, Math.min(8, scale * 1.5));
+        grown.push({ zone, outlines: result.outlines });
+      }
+      if (grown.length === 0) return null;
+      for (const entry of grown) punchNeighbours(zones, entry.zone, entry.outlines, input.step);
+      return rebuildZones();
+    },
+  };
+  const provincesFinal = solveMode(zones, finalBuilt.features, finalBuilt.sourceBytes, finalBase, LIBRARY_DEFAULTS, context, undefined, undefined, growth);
+  if (!provincesFinal.ok) {
+    const report: RegionReport = {
+      id: input.id, name: input.name, continent: input.continent, ok: false,
+      countries: input.countries.length, provinces: zones.length, countriesZones: 0, provincesZones: 0,
+      omitted: 0, excludedCountries: 0, excludedProvinces: 0, leftOut: [], bytes: 0,
+      error: `provinces:${provincesFinal.error ?? 'unknown'}`,
+    };
+    return { stored: {} as StoredRegion, bytes: new Uint8Array(), report, wzones: zones };
+  }
+  provincesResult = provincesFinal;
+  finalBuilt = rebuildZones();
   const emptyTouch: ConvertedTouching = { landPairs: [], coastal: new Set() };
   const provincePlayable = zones.filter((z) => !provincesResult.excluded.has(z.key));
   const provinceColors = assignLibraryColors(zoneFactions(provincePlayable), provincesResult.touching ?? emptyTouch).colors;
@@ -951,6 +1051,8 @@ export interface ContinentBuildInput {
   omitKeys: ReadonlySet<string>;
   /** Countries only in the whole continent (Russia in Asia): their zones are stored in the descriptor. */
   extraCountryIds?: ReadonlySet<string>;
+  /** Additional zone keys stored in the descriptor (deferred dependencies such as Gibraltar in Europe). */
+  extraZoneKeys?: ReadonlySet<string>;
   grid?: number;
   context?: LibraryContext;
   /** Longitude rotation used for the zones, degrees (absent: none). */
@@ -962,48 +1064,169 @@ export interface ContinentBuildInput {
   sourceNames?: ReadonlyMap<string, string>;
 }
 
+/** Deep copy of one zone's polygons so solving can grow it without touching the stored part files. */
+function cloneZone(zone: WZone): WZone {
+  return {
+    ...zone,
+    polygons: zone.polygons.map((p) => ({
+      gridOuter: p.gridOuter.map(([x, y]) => [x, y] as GridPoint),
+      gridHoles: p.gridHoles.map((h) => h.map(([x, y]) => [x, y] as GridPoint)),
+      outer: p.outer.map(([lon, lat]) => [lon, lat] as LonLat),
+      holes: p.holes.map((h) => h.map(([lon, lat]) => [lon, lat] as LonLat)),
+    })),
+  };
+}
+
 /** Builds a whole-continent descriptor (countries mode only), reusing the subregion files. */
 export function buildRegionContinent(input: ContinentBuildInput): { stored: StoredRegion; bytes: Uint8Array; report: RegionReport } {
   const rotation = input.rotation ?? 0;
   const context = input.context === undefined ? undefined : rotateLibraryContext(input.context, rotation);
   const excludedCountries = input.excludedCountries ?? new Set<string>();
-  const countries = input.countries;
-  const countryName = new Map(input.countries.map((c) => [c.id, c.name]));
+  const baseCountries = input.countries;
   const omitKeys = input.omitKeys;
-  const extraLeftOut: string[] = [];
   const nameOf = new Map(input.wzones.map((z) => [z.key, z.name]));
-  for (const key of [...omitKeys].sort()) {
-    const iso = input.countryOf.get(key) ?? '';
-    extraLeftOut.push(`${input.sourceNames?.get(key) ?? nameOf.get(key) ?? key} (${countryName.get(iso) ?? iso})`);
-  }
-  const merged: WZone[] = [];
-  for (const country of input.countries) {
-    const own = input.wzones.filter((z) => input.countryOf.get(z.key) === country.id && !omitKeys.has(z.key));
-    if (own.length === 0) continue;
-    merged.push({
-      key: country.id,
-      name: country.name,
-      polygons: own.flatMap((z) => z.polygons),
-      clusterPolygons: own.flatMap((z) => z.clusterPolygons),
-    });
-  }
+  const grid = input.grid ?? 0.01;
+  const extraCountryIds = input.extraCountryIds ?? new Set<string>();
+  const extraStoreKeys = input.extraZoneKeys ?? new Set<string>();
+  const buildMerged = (zoneList: readonly WZone[], countriesList: readonly RegionCountry[]): WZone[] => {
+    const out: WZone[] = [];
+    for (const country of countriesList) {
+      const own = zoneList.filter((z) => input.countryOf.get(z.key) === country.id && !omitKeys.has(z.key));
+      if (own.length === 0) continue;
+      out.push({
+        key: country.id,
+        name: country.name,
+        polygons: own.flatMap((z) => z.polygons.map((p) => ({
+          gridOuter: p.gridOuter.map(([x, y]) => [x, y] as GridPoint),
+          gridHoles: p.gridHoles.map((h) => h.map(([x, y]) => [x, y] as GridPoint)),
+          outer: p.outer.map(([lon, lat]) => [lon, lat] as LonLat),
+          holes: p.holes.map((h) => h.map(([lon, lat]) => [lon, lat] as LonLat)),
+        }))),
+        clusterPolygons: own.flatMap((z) => z.clusterPolygons),
+      });
+    }
+    return out;
+  };
+  const deferredExtraKeys = [...extraStoreKeys].filter((key) => {
+    const country = input.countryOf.get(key) ?? '';
+    return !extraCountryIds.has(country);
+  });
+  const growDeferred = (view: View | null): void => {
+    if (view === null) return;
+    const deferredZones = input.wzones.filter((z) => deferredExtraKeys.includes(z.key));
+    for (const zone of deferredZones) {
+      const result = growZoneGeometry(zone, view, LIBRARY_DEFAULTS.minPieceSize, grid, { onlyBelow: true });
+      if (result.grew) punchNeighbours(deferredZones, zone, result.outlines, grid);
+    }
+  };
+  let merged = buildMerged(input.wzones, baseCountries);
+  const predictedView = growthView(merged, LIBRARY_DEFAULTS);
+  growDeferred(predictedView);
+  merged = buildMerged(input.wzones, baseCountries);
   const mergedFeatures = featuresOf(merged);
   const mergedSource = new TextEncoder().encode(JSON.stringify(mergedFeatures.geojson));
   const baseExcluded = new Set(
     merged.filter((z) => z.polygons.length === 0 || excludedCountries.has(z.key)).map((z) => z.key),
   );
-  const result = solveMode(merged, mergedFeatures.features, mergedSource, baseExcluded, LIBRARY_DEFAULTS, context);
+  const baseline = solveMode(merged, mergedFeatures.features, mergedSource, baseExcluded, LIBRARY_DEFAULTS, context);
+  if (!baseline.ok) {
+    const report: RegionReport = {
+      id: input.id, name: input.name, continent: input.continent, ok: false,
+      countries: input.countries.length, provinces: input.wzones.length, countriesZones: 0, provincesZones: 0,
+      omitted: omitKeys.size, excludedCountries: 0, excludedProvinces: 0, leftOut: [], bytes: 0,
+      error: baseline.error ?? 'unknown',
+    };
+    return { stored: {} as StoredRegion, bytes: new Uint8Array(), report };
+  }
+  const targetKeys = new Set([...baseline.excluded].filter((key) => !baseExcluded.has(key) && merged.some((z) => z.key === key)));
+  const overrides: WZone[] = [];
+  const overrideByCountry = new Map<string, WZone>();
+  const growOverride = (original: WZone, zone: WZone, minFactor?: number): QPolygon[] => {
+    if (predictedView === null) return [];
+    const clone = cloneZone(zone);
+    const others = merged.filter((z) => z.key !== original.key);
+    const result = growZoneGeometry(clone, predictedView, LIBRARY_DEFAULTS.minPieceSize, grid, {
+      force: true,
+      ...(minFactor === undefined ? {} : { minFactor }),
+      others,
+    });
+    if (!result.grew) return [];
+    return clone.polygons;
+  };
+  if (targetKeys.size > 0 && predictedView !== null) {
+    for (const key of targetKeys) {
+      const original = merged.find((z) => z.key === key);
+      if (original === undefined) continue;
+      const grown = growOverride(original, original);
+      if (grown.length === 0) continue;
+      original.polygons.push(...grown);
+      const override: WZone = { key: `${key}:grow`, name: original.name, polygons: grown, clusterPolygons: [] };
+      overrides.push(override);
+      overrideByCountry.set(key, override);
+    }
+  }
+  // Countries with a grown override draw before the countries they overlap, preserving the other order.
+  const orderedCountries = [
+    ...baseCountries.filter((c) => targetKeys.has(c.id)),
+    ...baseCountries.filter((c) => !targetKeys.has(c.id)),
+  ];
+  const mergedByKey = new Map(merged.map((z) => [z.key, z]));
+  const finalMerged = orderedCountries
+    .map((c) => mergedByKey.get(c.id))
+    .filter((z): z is WZone => z !== undefined);
+  let result: SolveResult = { ok: false, params: LIBRARY_DEFAULTS, insets: [], seas: [], excluded: new Set(), attempts: 0, errors: [] };
+  let finalFeatures = featuresOf(finalMerged);
+  let finalSource = new TextEncoder().encode(JSON.stringify(finalFeatures.geojson));
+  for (let pass = 0; pass < 6; pass++) {
+    result = solveMode(finalMerged, finalFeatures.features, finalSource, baseExcluded, LIBRARY_DEFAULTS, context);
+    if (!result.ok) break;
+    const failedTargets = [...result.excluded].filter((key) => targetKeys.has(key));
+    if (failedTargets.length === 0) break;
+    let changed = false;
+    for (const key of failedTargets) {
+      const original = finalMerged.find((z) => z.key === key);
+      if (original === undefined) continue;
+      const grown = growOverride(original, original, 2 * (pass + 1));
+      if (grown.length === 0) continue;
+      original.polygons.push(...grown);
+      const override = overrideByCountry.get(key);
+      if (override === undefined) {
+        const created: WZone = { key: `${key}:grow`, name: original.name, polygons: grown, clusterPolygons: [] };
+        overrides.push(created);
+        overrideByCountry.set(key, created);
+      } else {
+        override.polygons.push(...grown);
+      }
+      changed = true;
+    }
+    if (!changed) break;
+    finalFeatures = featuresOf(finalMerged);
+    finalSource = new TextEncoder().encode(JSON.stringify(finalFeatures.geojson));
+  }
   if (!result.ok) {
     const report: RegionReport = {
       id: input.id, name: input.name, continent: input.continent, ok: false,
       countries: input.countries.length, provinces: input.wzones.length, countriesZones: 0, provincesZones: 0,
-      omitted: omitKeys.size, excludedCountries: 0, excludedProvinces: 0, leftOut: extraLeftOut, bytes: 0,
+      omitted: omitKeys.size, excludedCountries: 0, excludedProvinces: 0, leftOut: [], bytes: 0,
       error: result.error ?? 'unknown',
     };
     return { stored: {} as StoredRegion, bytes: new Uint8Array(), report };
   }
-  const extraZones = input.extraCountryIds === undefined ? [] : input.wzones.filter((z) => input.extraCountryIds!.has(input.countryOf.get(z.key) ?? ''));
-  const countryPlayable = merged.filter((z) => !result.excluded.has(z.key));
+  const countries = orderedCountries;
+  const countryName = new Map(countries.map((c) => [c.id, c.name]));
+  const extraLeftOut: string[] = [];
+  for (const key of [...omitKeys].sort()) {
+    const iso = input.countryOf.get(key) ?? '';
+    extraLeftOut.push(`${input.sourceNames?.get(key) ?? nameOf.get(key) ?? key} (${countryName.get(iso) ?? iso})`);
+  }
+  const overrideCountries = new Set(overrides.map((z) => z.key.slice(0, z.key.indexOf(':'))));
+  const extraZones = input.wzones.filter((z) => {
+    const country = input.countryOf.get(z.key) ?? '';
+    if (extraCountryIds.has(country)) return !overrideCountries.has(country);
+    return extraStoreKeys.has(z.key);
+  });
+  const allExtraZones = [...extraZones, ...overrides];
+  const countryPlayable = finalMerged.filter((z) => !result.excluded.has(z.key));
   const countryColors = assignLibraryColors(
     zoneFactions(countryPlayable),
     result.touching ?? { landPairs: [], coastal: new Set() },
@@ -1016,26 +1239,30 @@ export function buildRegionContinent(input: ContinentBuildInput): { stored: Stor
     countries: countries.map((c) => ({ id: c.id, name: c.name })),
     parts: [...input.parts],
     ...(rotation === 0 ? {} : { rotation }),
-    ...(extraZones.length === 0
+    ...(allExtraZones.length === 0
       ? {}
       : {
-          zones: extraZones.map((z) => ({ k: z.key, n: z.name, c: input.countryOf.get(z.key) ?? '' })),
-          grid: input.grid ?? 0.01,
-          geometry: extraZones.map((zone, index): [number, string[][]] => [
+          zones: allExtraZones.map((z) => ({
+            k: z.key,
+            n: z.name,
+            c: input.countryOf.get(z.key) ?? z.key.slice(0, Math.max(0, z.key.indexOf(':'))),
+          })),
+          grid,
+          geometry: allExtraZones.map((zone, index): [number, string[][]] => [
             index,
             zone.polygons.length === 0 ? [] : zone.polygons.map((p) => [encodeRing(p.gridOuter), ...p.gridHoles.map((h) => encodeRing(h))]),
           ]),
         }),
     modes: {
-      countries: storedMode(result, merged, result.excluded, omitKeys, extraLeftOut, countryColors),
+      countries: storedMode(result, finalMerged, result.excluded, omitKeys, extraLeftOut, countryColors),
     },
   };
   const bytes = new TextEncoder().encode(JSON.stringify(stored));
   const report: RegionReport = {
     id: input.id, name: input.name, continent: input.continent, ok: true,
-    countries: input.countries.length,
+    countries: countries.length,
     provinces: input.wzones.length,
-    countriesZones: merged.length - result.excluded.size,
+    countriesZones: finalMerged.length - result.excluded.size,
     provincesZones: 0,
     omitted: omitKeys.size,
     excludedCountries: result.excluded.size,

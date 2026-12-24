@@ -41,6 +41,10 @@ interface RegionGroupsFile {
   excludeCountries?: Record<string, string>;
   /** Reviewed raw-zone assignments (for example Crimea pending decision); applied before countries are prepared. */
   zoneOverrides?: Record<string, { zones: string[]; adm0: string; note?: string }>;
+  /** Dependent territories reviewed to belong to their sovereign when it plays in the map (ISO2 -> sovereign ISO2). */
+  dependencies?: Record<string, string>;
+  /** Raw zone keys kept out of every map silently (uninhabited islands such as Bouvet). */
+  excludeZones?: string[];
   continents: {
     id: string;
     name: string;
@@ -298,6 +302,8 @@ function runRegionWorker(opts: Options & { continent: string }): number {
   appendHoleFills(zonesByIso, extractHoleFills(sourceJson));
   applyZoneOverrides(zonesByIso, groups.zoneOverrides);
   const excludedCountries = new Set(Object.keys(groups.excludeCountries ?? {}));
+  const dependencies = new Map(Object.entries(groups.dependencies ?? {}));
+  const silentZones = new Set(groups.excludeZones ?? []);
   const contextPath = join(opts.out, LIBRARY_CONTEXT_FILE);
   const contextBytes = existsSync(contextPath) ? new Uint8Array(readFileSync(contextPath)) : undefined;
   const context: LibraryContext | undefined = contextBytes === undefined ? undefined : { bytes: contextBytes, polygons: readContextPolygons(contextBytes) };
@@ -317,7 +323,6 @@ function runRegionWorker(opts: Options & { continent: string }): number {
       },
     });
   };
-
   // Prepare each subregion's zones (prefixed keys, unique Spanish names, far pieces dropped).
   const countryOf = new Map<string, string>();
   const prepared: (PreparedSubregion & { countries: RegionCountry[] })[] = [];
@@ -349,6 +354,7 @@ function runRegionWorker(opts: Options & { continent: string }): number {
 
   // Extra countries appear only in the whole continent map, with all their zones (Russia in Asia).
   const extraPrepared: (PreparedSubregion & { countries: RegionCountry[] })[] = [];
+  const extraEntries: { iso: string; name: string }[] = [];
   for (const [iso, name] of Object.entries(continent.extraCountries ?? {})) {
     const raw = zonesByIso.get(iso);
     if (raw === undefined || raw.length === 0) {
@@ -361,15 +367,22 @@ function runRegionWorker(opts: Options & { continent: string }): number {
     const names = new Map([[iso, name]]);
     const named = resolveRegionNames(preparedZones.zones, (key) => countryOf.get(key), (cid) => names.get(cid));
     extraPrepared.push({ id: `extra-${iso}`, name, countries: [country], zones: named });
+    extraEntries.push({ iso, name });
   }
-  const extraCountryIds = new Set(Object.keys(continent.extraCountries ?? {}));
+  const extraCountryIdsAll = new Set(Object.keys(continent.extraCountries ?? {}));
 
+  // Non-dependency countries that play in the whole continent.
+  const continentCountryIds = new Set<string>();
+  for (const sub of continent.subregions) {
+    for (const iso of Object.keys(sub.countries)) if (!dependencies.has(iso) && !excludedCountries.has(iso)) continentCountryIds.add(iso);
+  }
+  for (const { iso } of extraEntries) if (!dependencies.has(iso) && !excludedCountries.has(iso)) continentCountryIds.add(iso);
   let step: number;
   let rotation: number;
   let rotated: { id: string; name: string; zones: RawZone[] }[];
   let continentOmit: Set<string>;
   try {
-    const prep = prepareContinent([...prepared, ...extraPrepared], countryOf, extraCountryIds);
+    const prep = prepareContinent([...prepared, ...extraPrepared], countryOf, extraCountryIdsAll);
     step = prep.step;
     rotation = prep.rotation;
     rotated = prep.subregions;
@@ -379,25 +392,65 @@ function runRegionWorker(opts: Options & { continent: string }): number {
     return 1;
   }
   const rotatedById = new Map(rotated.map((s) => [s.id, s]));
+  const effectiveCountryOf = new Map(countryOf);
+  for (const [key, iso] of effectiveCountryOf) {
+    const owner = dependencies.get(iso);
+    if (owner !== undefined) effectiveCountryOf.set(key, owner);
+  }
+  const dependencyNames = new Map<string, string>();
+  for (const continentSub of continent.subregions) {
+    for (const [iso, name] of Object.entries(continentSub.countries)) if (dependencies.has(iso)) dependencyNames.set(iso, name);
+  }
   const allWzones: import('../library/country').WZone[] = [];
-  const countryOfAll = countryOf;
+  const extraStoreKeys = new Set<string>();
+  const deferredDependencyZones: RawZone[] = [];
+  const continentCountries: RegionCountry[] = [];
   let anyFailed = false;
   for (const sub of prepared) {
     const started = Date.now();
-    const zones = rotatedById.get(sub.id)?.zones ?? sub.zones;
+    const entries = Object.entries(continent.subregions.find((s) => s.id === sub.id)!.countries);
+    const keptCountries: RegionCountry[] = entries
+      .filter(([iso]) => !dependencies.has(iso) && !excludedCountries.has(iso))
+      .map(([id, name]) => ({ id, name }));
+    const includedDependencies = new Set<string>();
+    const deferredDependencies = new Set<string>();
+    for (const [iso] of entries) {
+      const owner = dependencies.get(iso);
+      if (owner === undefined || excludedCountries.has(iso) || excludedCountries.has(owner)) continue;
+      if (Object.hasOwn(continent.subregions.find((s) => s.id === sub.id)!.countries, owner) && !dependencies.has(owner)) {
+        includedDependencies.add(iso);
+      } else if (continentCountryIds.has(owner)) {
+        deferredDependencies.add(iso);
+      }
+    }
+    const activeOriginalIds = new Set<string>([...keptCountries.map((c) => c.id), ...includedDependencies]);
+    const rawAll = rotatedById.get(sub.id)?.zones ?? sub.zones;
+    const zones = rawAll.filter((zone) => {
+      if (silentZones.has(zone.key)) return false;
+      const iso = zone.key.slice(0, zone.key.indexOf(':'));
+      return activeOriginalIds.has(iso);
+    });
+    for (const zone of rawAll) {
+      if (silentZones.has(zone.key)) continue;
+      const iso = zone.key.slice(0, zone.key.indexOf(':'));
+      if (deferredDependencies.has(iso)) deferredDependencyZones.push(zone);
+    }
+    const subCountryOf = new Map<string, string>();
+    for (const zone of zones) subCountryOf.set(zone.key, effectiveCountryOf.get(zone.key) ?? zone.key.slice(0, zone.key.indexOf(':')));
+    continentCountries.push(...keptCountries);
     try {
       const outcome = buildRegionSubregion({
         id: sub.id,
         name: sub.name,
         continent: continent.name,
-        countries: sub.countries,
+        countries: keptCountries,
         rawZones: zones,
-        countryOf,
+        countryOf: subCountryOf,
         step,
         ...(context === undefined ? {} : { context }),
         ...(rotation === 0 ? {} : { rotation }),
-        ...(excludedCountries.size === 0 ? {} : { excludedCountries }),
         ...(provinceGroups === undefined ? {} : { provinceGroups }),
+        ...(dependencyNames.size === 0 ? {} : { dependencyNames }),
       });
       const ms = Date.now() - started;
       if (!outcome.report.ok) {
@@ -419,7 +472,7 @@ function runRegionWorker(opts: Options & { continent: string }): number {
         kind: 'region',
         ms: Date.now() - started,
         report: {
-          id: sub.id, name: sub.name, continent: continent.name, ok: false, countries: sub.countries.length,
+          id: sub.id, name: sub.name, continent: continent.name, ok: false, countries: keptCountries.length,
           provinces: zones.length, countriesZones: 0, provincesZones: 0, omitted: 0, excludedCountries: 0,
           excludedProvinces: 0, leftOut: [], bytes: 0,
           error: `exception:${error instanceof Error ? error.message : String(error)}`,
@@ -430,30 +483,49 @@ function runRegionWorker(opts: Options & { continent: string }): number {
   }
   if (anyFailed) return 1;
   const started = Date.now();
-  for (const extra of extraPrepared) {
+  const effectiveExtraIds = new Set<string>();
+  for (const { iso, name } of extraEntries) {
+    if (excludedCountries.has(iso) || dependencies.has(iso)) continue;
+    effectiveExtraIds.add(iso);
+    const extra = extraPrepared.find((e) => e.id === `extra-${iso}`)!;
     const zones = rotatedById.get(extra.id)?.zones ?? extra.zones;
-    for (const zone of zones) allWzones.push(quantizeWZone(zone, step));
+    for (const zone of zones) {
+      if (silentZones.has(zone.key)) continue;
+      const quantized = quantizeWZone(zone, step);
+      allWzones.push(quantized);
+      extraStoreKeys.add(quantized.key);
+    }
+    continentCountries.push({ id: iso, name });
   }
-  const countries = [
-    ...continent.subregions.flatMap((sub) => Object.entries(sub.countries).map(([id, name]) => ({ id, name }))),
-    ...Object.entries(continent.extraCountries ?? {}).map(([id, name]) => ({ id, name })),
-  ];
+  for (const zone of deferredDependencyZones) {
+    if (silentZones.has(zone.key)) continue;
+    const quantized = quantizeWZone(zone, step);
+    allWzones.push(quantized);
+    extraStoreKeys.add(quantized.key);
+  }
+  const filteredOmit = new Set(
+    [...continentOmit].filter((key) => {
+      if (silentZones.has(key)) return false;
+      const iso = key.slice(0, key.indexOf(':'));
+      return !excludedCountries.has(iso) && !dependencies.has(iso);
+    }),
+  );
   const sourceNames = new Map(rotated.flatMap((sub) => sub.zones.map((zone) => [zone.key, zone.name] as const)));
   try {
     const outcome = buildRegionContinent({
       id: continent.id,
       name: continent.name,
       continent: continent.name,
-      countries,
+      countries: continentCountries,
       parts: continent.subregions.map((s) => s.id),
       wzones: allWzones,
-      countryOf: countryOfAll,
-      omitKeys: continentOmit,
-      extraCountryIds,
+      countryOf: effectiveCountryOf,
+      omitKeys: filteredOmit,
+      extraCountryIds: effectiveExtraIds,
+      extraZoneKeys: extraStoreKeys,
       grid: step,
       ...(context === undefined ? {} : { context }),
       ...(rotation === 0 ? {} : { rotation }),
-      ...(excludedCountries.size === 0 ? {} : { excludedCountries }),
       ...(provinceGroups === undefined ? {} : { provinceGroups }),
       sourceNames,
     });
@@ -642,7 +714,9 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
           modes: { countries: line.report.countriesZones, provinces: line.report.provincesZones },
           bytes: line.report.bytes,
           ...(sub.aliases === undefined || sub.aliases.length === 0 ? {} : { aliases: sub.aliases }),
-          countries: Object.values(sub.countries),
+          countries: Object.entries(sub.countries)
+            .filter(([iso]) => !groups.excludeCountries?.[iso] && !groups.dependencies?.[iso])
+            .map(([, name]) => name),
         });
       }
       const continentLine = regionById.get(continent.id);
@@ -655,8 +729,14 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
           bytes: continentBytes,
           ...(continent.aliases === undefined || continent.aliases.length === 0 ? {} : { aliases: continent.aliases }),
           countries: [
-            ...continent.subregions.flatMap((sub) => Object.values(sub.countries)),
-            ...Object.values(continent.extraCountries ?? {}),
+            ...continent.subregions.flatMap((sub) =>
+              Object.entries(sub.countries)
+                .filter(([iso]) => !groups.excludeCountries?.[iso] && !groups.dependencies?.[iso])
+                .map(([, name]) => name),
+            ),
+            ...Object.entries(continent.extraCountries ?? {})
+              .filter(([iso]) => !groups.excludeCountries?.[iso] && !groups.dependencies?.[iso])
+              .map(([, name]) => name),
           ],
         });
       }

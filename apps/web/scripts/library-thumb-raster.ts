@@ -17,13 +17,14 @@ export function regionThumbnailOutcome(
   regionId: string,
   name: string,
   contextBytes: Uint8Array,
+  mode: 'countries' | 'provinces' = 'countries',
 ): Converted {
-  const map = regionLibraryMap(regions, regionId, 'countries');
+  const map = regionLibraryMap(regions, regionId, mode);
   const copy = new ArrayBuffer(contextBytes.length);
   new Uint8Array(copy).set(contextBytes);
   const request = libraryRegionRequest(regions, regionId, {
     name,
-    mode: 'countries',
+    mode,
     context: new Blob([copy]),
   });
   const original = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');

@@ -54,6 +54,23 @@ describe('spec 052 library data comes from the committed generator', () => {
     expect(checked.length).toBeGreaterThanOrEqual(245);
   });
 
+  it('stores one minimum piece size for every map and excludes no zone', () => {
+    const countryDir = new URL('countries/', LIBRARY);
+    for (const name of readdirSync(countryDir).filter((entry) => entry.endsWith('.json'))) {
+      const raw = JSON.parse(readFileSync(new URL(name, countryDir), 'utf8')) as { params: { minPieceSize: number }; exclude: string[] };
+      expect(raw.params.minPieceSize, `countries/${name}`).toBe(40);
+      expect(raw.exclude, `countries/${name}`).toStrictEqual([]);
+    }
+    const regionDir = new URL('regions/', LIBRARY);
+    for (const name of readdirSync(regionDir).filter((entry) => entry.endsWith('.json'))) {
+      const raw = JSON.parse(readFileSync(new URL(name, regionDir), 'utf8')) as { modes: Record<string, { params: { minPieceSize: number }; exclude: string[] }> };
+      for (const [mode, plan] of Object.entries(raw.modes)) {
+        expect(plan.params.minPieceSize, `regions/${name}:${mode}`).toBe(40);
+        expect(plan.exclude, `regions/${name}:${mode}`).toStrictEqual([]);
+      }
+    }
+  });
+
   const source = process.env.MBRG_LIBRARY_SOURCE;
   it.skipIf(source === undefined || !existsSync(source))(
     'rebuilds a small country byte-identically from the Natural Earth source (set MBRG_LIBRARY_SOURCE to enable)',

@@ -3,7 +3,7 @@
 // Run: npx tsx apps/web/scripts/library-thumbs.ts [libraryDir] [id,id,...]
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { encodePalettePng } from '../../../tools/build-map/src/io/palette-png';
+import { encodePalettePng, encodeRgbPng } from '../../../tools/build-map/src/io/palette-png';
 import { renderRegionThumb } from '../../../tools/build-map/src/library/thumb';
 import {
   parseLibraryIndex,
@@ -36,17 +36,20 @@ for (const entry of index.value.regions) {
   if (only !== undefined && !only.has(entry.id)) continue;
   const target = readRegion(entry.id);
   const regions = target.parts.length === 0 ? [target] : [target, ...target.parts.map(readRegion)];
-  const outcome = regionThumbnailOutcome(regions, entry.id, target.name, contextBytes);
-  const thumb = renderRegionThumb({
-    width: outcome.width,
-    pixels: outcome.pixels,
-    territories: outcome.map.territories,
-    factions: outcome.presentation.factions,
-  });
-  const bytes = encodePalettePng(thumb.width, thumb.height, thumb.indices, thumb.palette);
-  writeFileSync(join(outDir, `${entry.id}-countries.png`), bytes);
-  count++;
-  maxBytes = Math.max(maxBytes, bytes.length);
-  console.log(`${entry.id}-countries.png ${bytes.length} B colours=${thumb.distinctColors} land=${(thumb.landShare * 100).toFixed(1)}% sourceLand=${(thumb.sourceLandShare * 100).toFixed(1)}%`);
+  const modes: ('countries' | 'provinces')[] = entry.modes.provinces === undefined ? ['countries'] : ['countries', 'provinces'];
+  for (const mode of modes) {
+    const outcome = regionThumbnailOutcome(regions, entry.id, target.name, contextBytes, mode);
+    const thumb = renderRegionThumb({
+      width: outcome.width,
+      pixels: outcome.pixels,
+      territories: outcome.map.territories,
+      factions: outcome.presentation.factions,
+    });
+    const bytes = thumb.palette.length <= 256 ? encodePalettePng(thumb.width, thumb.height, thumb.indices, thumb.palette) : encodeRgbPng(thumb.width, thumb.height, thumb.rgb);
+    writeFileSync(join(outDir, `${entry.id}-${mode}.png`), bytes);
+    count++;
+    maxBytes = Math.max(maxBytes, bytes.length);
+    console.log(`${entry.id}-${mode}.png ${bytes.length} B colours=${thumb.distinctColors} land=${(thumb.landShare * 100).toFixed(1)}% sourceLand=${(thumb.sourceLandShare * 100).toFixed(1)}%`);
+  }
 }
 console.log(`thumbs: ${count} PNGs, max ${maxBytes} bytes`);
