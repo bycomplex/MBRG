@@ -6,7 +6,7 @@ import { lobbyMessage } from '../core/announce';
 import { boardView } from '../core/board';
 import { historyMessage, stackAfter } from '../core/history';
 import { rankingMessage, rankingUnavailable } from '../core/ranking';
-import { nameBook } from '../core/names';
+import { mapSourceLine, nameBook } from '../core/names';
 import type { HistoryPage, RankingOrder, RankingPage } from '@mbrg/protocol';
 import { cleanDisplayName } from '../core/display-name';
 import type { Reply, TimePeriod } from '../core/model';
@@ -102,6 +102,8 @@ export function createHandler(options: HandlerOptions): (action: Action, who: Wh
         // Spec 044: with images on, a fast match on a map with thousands of territories is made as normal (its round image would not be ready in time).
         let pace = action.pace;
         if (pace === 'fast' && options.capture !== undefined) pace = effectivePace(pace, await territoriesOf(action.mapId));
+        // Spec 052 FR-988: read before the match exists, so nothing is announced while it loads; unreadable: no line.
+        const source = await client.mapSource(action.mapId);
         const made = await client.create({ mapId: action.mapId, timing: paceTiming(pace, config.value), requestId: options.newRequestId(), community: action.community });
         if (!made.ok) return failed(made.failure, true);
         // Two creations at once in one channel: the second finds the channel taken and creates nothing more.
@@ -109,7 +111,7 @@ export function createHandler(options: HandlerOptions): (action: Action, who: Wh
         const { matchId, hostToken, match } = made.value;
         store.set(who.channelId, { matchId, mapId: match.mapId, hostToken, lastSeq: match.lastSeq, appliedRounds: 0, forcedRound: 0, creatorId: who.userId });
         follower.follow(who.channelId);
-        return { type: 'channel', messages: [lobbyMessage(matchId, match.mapId, options.viewerUrl, pace === action.pace ? undefined : STRINGS.paceLifted)] };
+        return { type: 'channel', messages: [lobbyMessage(matchId, match.mapId, options.viewerUrl, pace === action.pace ? undefined : STRINGS.paceLifted, source === undefined ? undefined : mapSourceLine(source))] };
       }
       case 'start': {
         if (entry === undefined) return text(STRINGS.notFollowing);

@@ -1,6 +1,6 @@
 {
- "note": "SHA-256 of every file under the protected paths of spec 011 as they are at spec 050 M1, shared re-pinned, then spec 052 M1 (png.ts, package-check.ts added, index.ts exports), then spec 052 M4 (flag-provenance.ts, the flag catalogue digests, index.ts exports) (079384c61ecf321f542e9aceed266344204064f5); text files with LF line endings. Written by generate-protected-files.ts.",
- "commit": "079384c61ecf321f542e9aceed266344204064f5",
+ "note": "SHA-256 of every file under the protected paths of spec 011 as they are at spec 050 M1, shared re-pinned, then spec 052 M1 and M4, then the map data source of spec 052 (map-sources.ts added, package-types.ts, presentation.ts, index.ts exports) (c5a51e50134c73f000a5fa88abd49e7aaeb04483); text files with LF line endings. Written by generate-protected-files.ts.",
+ "commit": "c5a51e50134c73f000a5fa88abd49e7aaeb04483",
  "roots": [
   "packages/sim/src",
   "packages/shared/src",
@@ -11,7 +11,7 @@
   "apps/web/test/golden/tour-frame-pins.json",
   "apps/web/test/golden/tour-frame-pins-debug.json"
  ],
- "count": 46,
+ "count": 47,
  "files": {
   "apps/server/test/golden/dev-secrets.json": "77727ba2aa271e4e7c62dadec9f6f285629d112427f10494ef1a4995f64513b8",
   "apps/web/test/golden/tour-frame-pins-debug.json": "9c02a74888fcddc19e078d09aee73291aca355a0ff9d95183af09fb78fa33bee",
@@ -29,15 +29,16 @@
   "packages/shared/src/id-image.ts": "3c736ea2e4af2cc92b6fefce3e9e543c292649b852dff03f164cda2a309c2020",
   "packages/shared/src/ids.ts": "1109c47edbf6310c7ba26d0bc50ef836639172a674ce43c481a8bb391e2cb881",
   "packages/shared/src/image-input.ts": "9b2e7f20f6d267c042ac39fc2110daa44cad976e53e3b3a33126829704ac2696",
-  "packages/shared/src/index.ts": "1720c62c0d109afac12bd7b31e1e36dd70b5b6afcfb213f0c5b7b99e8006d3ce",
+  "packages/shared/src/index.ts": "202609be5e551475f1e013273bcfe53e0484a08b3d4da3b3fb596272b4b1c3f0",
   "packages/shared/src/kinds.ts": "2279ecde442b5f5d4a43f3fc8acd023d9b06c8b6f88e9d6be4d34fc2801d377a",
+  "packages/shared/src/map-sources.ts": "14e5aa7079b33a8a0aa7430f4aafc74ba98804516d6202c661cb2b7236ccc9cf",
   "packages/shared/src/names.ts": "dfa7653dc93abf04e326c49d7c6a90be68cb51d04fabd8a6701695b7cebda663",
   "packages/shared/src/package-check.ts": "61a909b5fc6e7f5b0a2a68830ad1ba574b20ab0839327dc36709aee296840d9c",
   "packages/shared/src/package-errors.ts": "7cac5f99abcaa02c88f7a34799ef56bea107ccddaea5a74cb8fa0e074113ad37",
-  "packages/shared/src/package-types.ts": "eaf3f24db2dadf9884d1482033e7cfd099fb4ef8e09b7e1327b468cd99047107",
+  "packages/shared/src/package-types.ts": "7b97c50cf52e6dcb679ed4ec472c3df5f9bd37dd7626e2f7be75d7713b56e7bd",
   "packages/shared/src/pixel-codec.ts": "cc82f8bb992570e42e4fba19cb862b05aeccc4201dbe3fd04d4abf225a7a5833",
   "packages/shared/src/png.ts": "8cd947b72b2ed585a3c2e28e08c3a45be47e87e75c2e45cf24934325faf34651",
-  "packages/shared/src/presentation.ts": "2aab181a9a3524f7ef41814400194d661fa0edf343be0b8d4d810d9629c1dd6f",
+  "packages/shared/src/presentation.ts": "20f58424ff4ac20db17bf7c365f22938351150b93fa0384d34034cf4ee9bc0e5",
   "packages/shared/src/types.ts": "95bbf1800fd438c5d0e301d9a4aacec80a40df33c7f3e5331a513408fc3541b3",
   "packages/shared/src/validate-relational.ts": "e6badcb729573de574f7abff6688ecd238963472c5bd5128e8c90dbc6eb79e7d",
   "packages/shared/src/validate-structural.ts": "7db91971b669306be794b1fc07a8282b80ee2d5d752319a6c66f930f2b3f04fd",

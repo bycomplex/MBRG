@@ -6,7 +6,7 @@
 import { inflateSync } from 'node:zlib';
 import { UPLOAD_PREFIX_LENGTH, mapDigestBytes, readUploadHeader } from '@mbrg/protocol';
 import type { UploadEntry } from '@mbrg/protocol';
-import { checkPackage, decodeIdPng, readPngHeader, withinPngLimits } from '@mbrg/shared';
+import { checkPackage, decodeIdPng, isMapSourceId, readPngHeader, withinPngLimits } from '@mbrg/shared';
 import { checkFlags, declaredFlags, flagFileItems } from './flag-package';
 import type { CheckedFlags } from './flag-package';
 import { sha256Bytes } from './ids';
@@ -22,7 +22,7 @@ export interface ValidationLimits {
 }
 
 /** Why a package is refused, besides the kinds `checkPackage` reports (all closed identifiers). */
-export const VALIDATION_ITEMS = ['invalid-json', 'invalid-png', 'image-too-large', 'too-many-territories', 'too-many-factions', 'package-too-heavy'] as const;
+export const VALIDATION_ITEMS = ['invalid-json', 'invalid-png', 'image-too-large', 'too-many-territories', 'too-many-factions', 'package-too-heavy', 'invalid-source'] as const;
 
 /** The files of a valid package, as stored: the three core ones, and the atlas of a flagged map. */
 export interface PackageBytes {
@@ -99,6 +99,9 @@ export async function validatePackage(frame: Uint8Array, limits: ValidationLimit
   const map = parse(mapBytes);
   const presentation = parse(presentationBytes);
   if (!map.ok || !presentation.ok) return refused('invalid-json');
+  // FR-987: the data source is a code of the closed list or nothing: no user writes an attribution of their own.
+  const named = presentation.value;
+  if (typeof named === 'object' && named !== null && Object.hasOwn(named, 'source') && !isMapSourceId((named as { source?: unknown }).source)) return refused('invalid-source');
   const descriptor = declaredFlags(presentation.value);
   const atlas = files.get('flags.png');
   const manifest = files.get('provenance.json');

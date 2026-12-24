@@ -135,6 +135,6 @@ describe('spec 052 T1.5 the checks of the child: every refusal by its closed ite
   });
 
   it('FR-964 the extra closed items of the child are exactly this list', () => {
-    expect(VALIDATION_ITEMS).toStrictEqual(['invalid-json', 'invalid-png', 'image-too-large', 'too-many-territories', 'too-many-factions', 'package-too-heavy']);
+    expect(VALIDATION_ITEMS).toStrictEqual(['invalid-json', 'invalid-png', 'image-too-large', 'too-many-territories', 'too-many-factions', 'package-too-heavy', 'invalid-source']);
   });
 });

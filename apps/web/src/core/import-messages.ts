@@ -1,6 +1,7 @@
 // Spec 052 FR-957, FR-961, FR-965: what the page and the import worker say to each other, and the browser's limits. Pure;
 // the main thread imports only types of the importer, so none of it is in the first page load.
 import type { CurationStageError, Extent, ImportError, ImportStage, SourceSummary, ViewerWarning } from '@mbrg/build-map/importer';
+import type { MapSourceId } from '@mbrg/shared';
 
 /** FR-965: the source caps, checked before the file is read (bytes) and while it is (features, positions). */
 export const BROWSER_CAPS = { bytes: 40 * 1024 * 1024, features: 50_000, positions: 2_000_000 } as const;
@@ -15,7 +16,7 @@ export type JobStage = 'reading' | ImportStage | 'encoding';
 export type JobRequest =
   | { job: 'inspect'; file: Blob; name: string }
   | { job: 'prepare'; file: Blob; name: string; curation: string; context?: Blob }
-  | { job: 'convert'; file: Blob; name: string; curation: string; context?: Blob; contextRotation?: number };
+  | { job: 'convert'; file: Blob; name: string; curation: string; context?: Blob; contextRotation?: number; source?: MapSourceId };
 
 /** Why a job gave no result. */
 export type JobFailure =

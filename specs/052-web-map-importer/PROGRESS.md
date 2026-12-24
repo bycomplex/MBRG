@@ -445,3 +445,11 @@
 - "Volver" now steps back inside the one-page importer: review/errors/own-file guide go to the previous step with choices kept; step I is a button on the review. Creating, saved step and the choice keep the previous-page link. Advanced flow: form returns to the guide (when it came from there), prepare to the form, convert errors to prepare.
 - Region cards no longer show the play time; the chosen card shows the provinces thumbnail once it loads (the `-provinces.png` files come from another branch).
 - Tests: `npm run typecheck`; 24 affected web test files; browser check of the Volver paths and thumbnail swap with a stubbed server. Untested: real server upload, Firefox. Next: review.
+
+## 2026-12-24 - Map data source (`feat/052-map-source`)
+- Done: optional `source` code in `presentation.json` (FR-987, table in `packages/shared/src/map-sources.ts`), server refusal `invalid-source`, library Countries/Regions set `natural-earth`, line and detail in the live viewer (FR-988), one sentence in the Discord lobby message. `libraryRequest`/`libraryRegionRequest` take `source` (historical maps only need to pass `cliopatria`). Protected pins regenerated.
+- Deploy order: any. The bot and viewer ignore a missing or unknown code; the web retries without a public-domain source against an older server. A viewer built before this change (or an open tab, or a rollback) rejects a map that carries the field (`presentation-unknown-field`) until reloaded.
+- Not covered: predefined maps (`maps/`) carry no `source` (changing them would change their digest and halt running matches), so Discord shows no line for them.
+- Tests: new `shared/map-sources`, `server/map-source`, `web/map-source`, `bot/map-source`; bot, shared, affected web and server files, `tools/build-map`, the scan/purity tests and the pin tests passed; `npm run typecheck` green. Screenshots in `.claude/review/map-source/` (local run, copy of `world-countries` with the field added). Untested: full suite (CI), real Discord, real phone, Firefox.
+- Review round (GLM): a bot string with broken accents fixed (guarded by `bot/strings-encoding`); Escape closes only the open detail and returns the focus to the line; a press outside closes it and still reaches the map. `origin/main` (#146) merged.
+- State: branch pushed, no PR. Next: review, then PR.

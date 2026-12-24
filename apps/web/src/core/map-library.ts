@@ -1,7 +1,7 @@
 // Spec 052 map library (delivery 1): pure types, readers and validators for the offline country library,
 // accent-insensitive search, and the conversion request for the existing worker (`runJob` convert).
 // No DOM, no I/O, no clock and no randomness.
-import { isValidColor, isValidName } from '@mbrg/shared';
+import { isValidColor, isValidName, type MapSourceId } from '@mbrg/shared';
 import type { Filter, InsetEntry } from '@mbrg/build-map/importer';
 import { distinctFactionColors } from './colors';
 import type { ImportParams, ImportTiling } from './import-curation';
@@ -140,6 +140,8 @@ export interface LibraryRequestOptions {
   readonly grouping: 'zones' | 'regions';
   /** Shared context bytes (fetch `LIBRARY_CONTEXT_URL` once); when present and the map has sea, grey neighbours are drawn. */
   readonly context?: Blob;
+  /** Where the map data comes from (spec 052 FR-987); invented maps name none. */
+  readonly source?: MapSourceId;
 }
 
 export interface LibraryRegionRequestOptions {
@@ -148,6 +150,8 @@ export interface LibraryRegionRequestOptions {
   readonly mode: LibraryRegionMode;
   /** Shared context bytes (fetch `LIBRARY_CONTEXT_URL` once); optional, needed for grey neighbours. */
   readonly context?: Blob;
+  /** Where the map data comes from (spec 052 FR-987). */
+  readonly source?: MapSourceId;
 }
 
 type ConvertRequest = Extract<JobRequest, { job: 'convert' }>;
@@ -938,6 +942,7 @@ export function libraryRegionRequest(
     name: options.name,
     grouping: 'zones',
     ...(options.context === undefined ? {} : { context: options.context }),
+    ...(options.source === undefined ? {} : { source: options.source }),
   });
 }
 
@@ -1071,5 +1076,6 @@ export function libraryRequest(map: LibraryMap, options: LibraryRequestOptions):
     curation: JSON.stringify(curation),
     ...(useContext ? { context: options.context } : {}),
     ...(useContext && map.rotation !== undefined ? { contextRotation: map.rotation } : {}),
+    ...(options.source === undefined ? {} : { source: options.source }),
   };
 }
