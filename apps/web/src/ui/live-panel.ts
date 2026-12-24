@@ -725,8 +725,8 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
     if (credit === undefined) return;
     const whole = root.getBoundingClientRect();
     const desk = layout === 'desk';
-    // On the phone the folded dock floats its round controls over itself: the line stands over them.
-    const anchor = desk ? command : dockNow.folded && strip.getBoundingClientRect().height > 0 ? strip : dock;
+    // On the phone the folded dock floats the skip button over itself while a tour plays: the line then stands over it.
+    const anchor = desk ? command : dockNow.folded && strip.getBoundingClientRect().width > 0 ? strip : dock;
     const box = anchor.getBoundingClientRect();
     const style = credit.box.style;
     style.right = desk && box.width > 0 ? `${Math.round(whole.right - box.right)}px` : '';
@@ -1064,7 +1064,9 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
       dockSet(dockStep(dockNow, { tabs: shownTabs, held: hud.hold === true, offer: hud.play?.predict?.countdown !== undefined }));
     },
     showSkip(visible: boolean): void {
+      if (skip.hidden === !visible) return;
       skip.hidden = !visible;
+      placeCredit();
     },
     showMessages(list: readonly string[]): void {
       messages.replaceChildren(
