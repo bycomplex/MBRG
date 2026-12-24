@@ -139,6 +139,11 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Problem:** at first every change carried a spec, a plan and tasks. That protected the delicate parts and slowed down the small ones.
 - **Decision:** match the process to the risk. Full documents will be dropped once 052 is closed.
 
+### 22. Countries, regions and a few historical maps are enough (December 2026)
+- **Problem:** the library delivery also planned municipality maps (Spain by provinces, Brazil by states, whole countries by municipality-level units from geoBoundaries); their huge sources, mixed licences and >1,220-faction maps were costly.
+- **Decision:** drop municipalities entirely; the library keeps countries, regions and nine historical maps from Cliopatria, and users who want municipalities import their own maps. The user's reason: *"municipios yo no lo haría sincremente, ahi que cada uno cree sus mapas, con paises y regiones vamos sobrados y meter algunso historicos estará bien también"*.
+- **Where:** spec 052, `specs/052-web-map-importer/plan-municipios-historicos.md` (section 1 marked discarded).
+
 ## Adding a decision
 
 Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.
