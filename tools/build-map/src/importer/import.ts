@@ -273,7 +273,15 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
   const pixelKm = (views.value.main.frame.side / params.side) * 6371;
   const contextGap = params.contextGap ?? defaultContextGap(pixelKm);
   const enclosedReach = params.enclosedReach ?? defaultEnclosedReach(pixelKm);
-  const contextGapPixels = closeContextGaps(params.side, raster.value, contextGap, (value) => value >= 1 && value <= landCount);
+  let insetMask: Uint8Array | undefined;
+  if (views.value.insets.length > 0) {
+    insetMask = new Uint8Array(params.side * params.side);
+    for (const inset of views.value.insets) {
+      const { x, y, w, h } = inset.rect;
+      for (let row = y; row < y + h; row++) insetMask.fill(1, row * params.side + x, row * params.side + x + w);
+    }
+  }
+  const contextGapPixels = closeContextGaps(params.side, raster.value, contextGap, (value) => value >= 1 && value <= landCount, insetMask);
   const zones: SeaZone[] = numbering.sea.map((s) => (s.seed === undefined ? { id: s.id } : { id: s.id, seed: curation.seas[s.seed]! }));
   const fill = params.gapFill === undefined ? undefined : makeGapFill(params.side, params.gapFill, (value) => value >= 1 && value <= landCount);
   const water = assignSea({ views: views.value, pixels: raster.value, zones, enclosedReach, ...(fill === undefined ? {} : { between: fill.between }) });

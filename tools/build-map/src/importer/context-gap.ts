@@ -90,7 +90,13 @@ export function openWater(
  * land, or neither, and the pixels of a sea zone, are never changed. Pure apart from the pixels it turns into other
  * land; returns how many it turned.
  */
-export function closeContextGaps(width: number, pixels: Uint32Array, gap: number, isLand: (value: number) => boolean): number {
+export function closeContextGaps(
+  width: number,
+  pixels: Uint32Array,
+  gap: number,
+  isLand: (value: number) => boolean,
+  protectedMask?: Uint8Array,
+): number {
   const radius = Math.floor(gap / 2);
   if (radius < 1) return 0;
   const total = width * width;
@@ -98,6 +104,7 @@ export function closeContextGaps(width: number, pixels: Uint32Array, gap: number
   const seen = new Uint8Array(total);
   let closed = 0;
   for (let start = 0; start < total; start++) {
+    if (protectedMask?.[start] === 1) continue;
     if (pixels[start] !== WATER || open[start] === 1 || seen[start] === 1) continue;
     const members = [start];
     seen[start] = 1;
@@ -117,7 +124,7 @@ export function closeContextGaps(width: number, pixels: Uint32Array, gap: number
           const value = pixels[q]!;
           if (value === 0) touchesOther = true;
           else if (isLand(value)) touchesLand = true;
-          else if (value === WATER && open[q] === 0 && seen[q] === 0) {
+          else if (value === WATER && open[q] === 0 && seen[q] === 0 && protectedMask?.[q] !== 1) {
             seen[q] = 1;
             members.push(q);
           }

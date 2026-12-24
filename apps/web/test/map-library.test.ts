@@ -213,7 +213,7 @@ describe('spec 052 map library readers and search', () => {
     expect(map.params.side).toBeGreaterThanOrEqual(2048);
     expect(map.params.tiling).not.toBe(false);
     expect(map.params.tiling).toMatchObject({ targetTiles: 78 });
-    expect(map.seas).toHaveLength(2);
+    expect(map.seas).toHaveLength(3);
     expect(map.rotation).toBeUndefined();
     expect(map.params.margin).toBeGreaterThanOrEqual(0.02);
     expect(map.params.minPieceSize).toBeGreaterThanOrEqual(1);
@@ -478,7 +478,7 @@ describe('spec 052 libraryRequest', () => {
     expect(parsedZones.value.context).toStrictEqual([]);
     expect(parsedZones.value.insets).toStrictEqual(map.insets);
     expect(parsedZones.value.exclude).toStrictEqual(map.exclude);
-    expect(parsedZones.value.seas).toHaveLength(2);
+    expect(parsedZones.value.seas).toHaveLength(3);
     expect(zones.context).toBeUndefined();
     // With the shared context Blob, the curation names it (and carries the captured map's rotation if any).
     const withContext = libraryRequest(map, { name: 'España', grouping: 'zones', context: contextBlob() });
