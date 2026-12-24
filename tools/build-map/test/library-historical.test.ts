@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -42,6 +43,18 @@ function sampleSquare(west: number, south: number, east: number, north: number):
 function tableWith(patch: Partial<HistoricalSource>): unknown {
   const raw = JSON.parse(readFileSync(TABLE, 'utf8')) as { source: Record<string, unknown> };
   return { ...raw, source: { ...raw.source, ...patch } };
+}
+
+/** Writes a temp copy of the sample source and a table whose pinned GeoJSON hash matches it. */
+function sampleCliInputs(dir: string): { source: string; table: string } {
+  const sourceBytes = readFileSync(SAMPLE_SOURCE);
+  const source = join(dir, 'cliopatria-sample.geojson');
+  writeFileSync(source, sourceBytes);
+  const raw = JSON.parse(readFileSync(SAMPLE_TABLE, 'utf8')) as { source: Record<string, unknown> };
+  raw.source.geojsonSha256 = createHash('sha256').update(sourceBytes).digest('hex');
+  const table = join(dir, 'historical-sample.json');
+  writeFileSync(table, JSON.stringify(raw));
+  return { source, table };
 }
 
 describe('spec 052 historical maps: reviewed table and Cliopatria source rules', () => {
@@ -349,6 +362,81 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
     expect(stderr).toContain('source-rejected');
     expect(stdout).toBe('');
   });
+
+  it('prints a clear error and exits non-zero for an unknown historical map id', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mbrg-historical-ids-'));
+    dirs.push(dir);
+    const { source, table } = sampleCliInputs(dir);
+    const out = join(dir, 'out');
+    let stdout = '';
+    let stderr = '';
+    const status = await runLibrary(
+      ['historical', `--source=${source}`, `--table=${table}`, `--out=${out}`, '--ids=999-nowhere'],
+      {
+        root: process.cwd(),
+        stdout: (text) => {
+          stdout += text;
+        },
+        stderr: (text) => {
+          stderr += text;
+        },
+      },
+    );
+    expect(status).toBe(2);
+    expect(stderr).toContain('unknown historical map id: 999-nowhere');
+    expect(stdout).toBe('');
+    expect(existsSync(join(out, 'historical', 'index.json'))).toBe(false);
+  });
+
+  it('keeps the other maps in historical/index.json when rebuilding a subset with --ids', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mbrg-historical-partial-'));
+    dirs.push(dir);
+    const { source, table } = sampleCliInputs(dir);
+    const out = join(dir, 'out');
+    mkdirSync(join(out, 'historical', 'thumbs'), { recursive: true });
+    const existing = {
+      v: 1,
+      maps: [
+        { id: '999-other', name: 'Otra 999', year: 999, zone: 'Otra', zones: 5, bytes: 123 },
+        { id: '1000-test', name: 'Prueba 1000', year: 1000, zone: 'Prueba', zones: 99, bytes: 1 },
+      ],
+    };
+    writeFileSync(join(out, 'historical', 'index.json'), JSON.stringify(existing) + '\n');
+    writeFileSync(join(out, 'historical', '999-other.json'), '{"keep":true}');
+    let stdout = '';
+    let stderr = '';
+    const status = await runLibrary(
+      ['historical', `--source=${source}`, `--table=${table}`, `--out=${out}`, '--ids=1000-test'],
+      {
+        root: process.cwd(),
+        stdout: (text) => {
+          stdout += text;
+        },
+        stderr: (text) => {
+          stderr += text;
+        },
+      },
+    );
+    expect(stderr).toBe('');
+    expect(status, stdout).toBe(0);
+    const saved = JSON.parse(readFileSync(join(out, 'historical', 'index.json'), 'utf8')) as {
+      v: number;
+      maps: { id: string; name: string; year: number; zone: string; zones: number; bytes: number }[];
+    };
+    expect(saved.v).toBe(1);
+    expect(saved.maps.map((entry) => entry.id)).toStrictEqual(['999-other', '1000-test']);
+    expect(saved.maps[0]).toStrictEqual(existing.maps[0]);
+    expect(saved.maps[1]).toMatchObject({
+      id: '1000-test',
+      name: 'Prueba 1000',
+      year: 1000,
+      zone: 'Prueba',
+      bytes: readFileSync(join(out, 'historical', '1000-test.json')).length,
+    });
+    expect(saved.maps[1]!.zones).toBeGreaterThan(0);
+    expect(saved.maps[1]!.zones).not.toBe(99);
+    expect(readFileSync(join(out, 'historical', '999-other.json'), 'utf8')).toBe('{"keep":true}');
+  }, 60_000);
 
   const fullSource = process.env.MBRG_CLIOPATRIA_SOURCE;
   it.skipIf(fullSource === undefined || !existsSync(fullSource))(

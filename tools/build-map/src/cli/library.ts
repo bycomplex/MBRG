@@ -894,6 +894,41 @@ function historicalIndexText(entries: readonly HistoricalIndexEntry[]): string {
   return JSON.stringify({ v: 1, maps: sorted }) + '\n';
 }
 
+/** Reads the entries of an existing historical index so a partial `--ids` run can keep the other maps. */
+function readHistoricalIndexEntries(path: string): HistoricalIndexEntry[] {
+  const raw = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('not an object');
+  const record = raw as Record<string, unknown>;
+  if (record.v !== 1 || !Array.isArray(record.maps)) throw new Error('invalid header');
+  const entries: HistoricalIndexEntry[] = [];
+  for (const item of record.maps) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new Error('invalid entry');
+    const entry = item as Record<string, unknown>;
+    if (
+      typeof entry.id !== 'string' ||
+      typeof entry.name !== 'string' ||
+      typeof entry.year !== 'number' ||
+      !Number.isSafeInteger(entry.year) ||
+      typeof entry.zone !== 'string' ||
+      typeof entry.zones !== 'number' ||
+      !Number.isSafeInteger(entry.zones) ||
+      typeof entry.bytes !== 'number' ||
+      !Number.isSafeInteger(entry.bytes)
+    ) {
+      throw new Error('invalid entry');
+    }
+    entries.push({
+      id: entry.id,
+      name: entry.name,
+      year: entry.year,
+      zone: entry.zone,
+      zones: entry.zones,
+      bytes: entry.bytes,
+    });
+  }
+  return entries;
+}
+
 /** Historical subcommand: Cliopatria -> apps/web/public/library/historical/{index.json,<year>-<zone>.json} + thumbs. */
 async function runHistorical(args: string[], deps: LibraryCliDeps): Promise<number> {
   const opts = parseHistoricalArgs(args, deps.root);
@@ -945,14 +980,30 @@ async function runHistorical(args: string[], deps: LibraryCliDeps): Promise<numb
     deps.stderr(`shared context rejected: ${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
   }
-  const specs: HistoricalMapSpec[] = opts.ids === undefined
-    ? table.maps
-    : opts.ids.map((id) => {
-        const spec = table.maps.find((entry) => entry.id === id);
-        if (spec === undefined) throw new Error(`unknown historical map id: ${id}`);
-        return spec;
-      });
+  const specs: HistoricalMapSpec[] = [];
+  if (opts.ids === undefined) {
+    specs.push(...table.maps);
+  } else {
+    for (const id of opts.ids) {
+      const spec = table.maps.find((entry) => entry.id === id);
+      if (spec === undefined) {
+        deps.stderr(`unknown historical map id: ${id}\n`);
+        return 2;
+      }
+      specs.push(spec);
+    }
+  }
   const historicalDir = join(opts.out, 'historical');
+  const indexPath = join(historicalDir, 'index.json');
+  let baseEntries: HistoricalIndexEntry[] = [];
+  if (opts.ids !== undefined && existsSync(indexPath)) {
+    try {
+      baseEntries = readHistoricalIndexEntries(indexPath);
+    } catch {
+      deps.stderr(`existing historical index rejected: ${indexPath}\n`);
+      return 1;
+    }
+  }
   if (opts.ids === undefined && existsSync(historicalDir)) rmSync(historicalDir, { recursive: true, force: true });
   mkdirSync(historicalDir, { recursive: true });
   const thumbsDir = join(historicalDir, 'thumbs');
@@ -1012,8 +1063,10 @@ async function runHistorical(args: string[], deps: LibraryCliDeps): Promise<numb
     if (report.lostSmall.length > 0) out.push(`  lost small: ${report.lostSmall.join(', ')}`);
     if (report.outsideFrame.length > 0) out.push(`  outside frame: ${report.outsideFrame.join(', ')}`);
   }
-  const indexBytes = new TextEncoder().encode(historicalIndexText(entries));
-  writeFileSync(join(historicalDir, 'index.json'), indexBytes);
+  const indexById = new Map(baseEntries.map((entry) => [entry.id, entry] as const));
+  for (const entry of entries) indexById.set(entry.id, entry);
+  const indexBytes = new TextEncoder().encode(historicalIndexText([...indexById.values()]));
+  writeFileSync(indexPath, indexBytes);
   writeHistoricalProvenance(join(opts.out, 'PROVENANCE.md'), historicalProvenanceSection(table, opts.date));
   const totalBytes = totalMapBytes + indexBytes.length;
   if (totalBytes > MAX_HISTORICAL_BYTES) {
