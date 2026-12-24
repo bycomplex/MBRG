@@ -17,7 +17,7 @@ const isObject = (x: unknown): x is Record<string, unknown> =>
 const isSlot = (v: unknown, count: number): boolean => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < count;
 
 const ENTRY_FIELDS: Record<PresentationList, readonly string[]> = {
-  factions: ['id', 'name', 'color', 'flag'],
+  factions: ['id', 'name', 'shortName', 'color', 'flag'],
   territories: ['id', 'name'],
 };
 
@@ -181,6 +181,58 @@ function relationalErrors(map: MapData, data: Record<string, unknown>): Presenta
 function sortByKind(errors: readonly PresentationError[]): PresentationError[] {
   const rank = (e: PresentationError): number => PRESENTATION_KIND_ORDER.indexOf(e.kind);
   return [...errors].sort((a, b) => rank(a) - rank(b));
+}
+
+/** A faction as far as its labels go: entries of the presentation data, of a curation or of a library map. */
+export interface Labelled {
+  readonly name?: unknown;
+  readonly shortName?: unknown;
+}
+
+/** Why the short name of the faction at `position` cannot be drawn. */
+export interface ShortNameProblem {
+  position: number;
+  problem: 'invalid' | 'duplicate';
+}
+
+/**
+ * Spec 052 FR-989: the short names that cannot be drawn, in position order. A short name follows the rules of a name and no
+ * two factions may draw one label: it repeats no other short name and no other faction's name. `checkPresentation` does not
+ * judge it, so that a map never stops loading over it: the server refuses such an upload and the viewer draws the full name.
+ */
+export function shortNameProblems(factions: readonly Labelled[]): ShortNameProblem[] {
+  const shortNames = new Map<unknown, number>();
+  const names = new Map<unknown, number>();
+  for (const faction of factions) {
+    if (Object.hasOwn(faction, 'name')) names.set(faction.name, (names.get(faction.name) ?? 0) + 1);
+    if (Object.hasOwn(faction, 'shortName')) shortNames.set(faction.shortName, (shortNames.get(faction.shortName) ?? 0) + 1);
+  }
+  const out: ShortNameProblem[] = [];
+  factions.forEach((faction, position) => {
+    if (!Object.hasOwn(faction, 'shortName')) return;
+    const short = faction.shortName;
+    if (!isValidName(short)) {
+      out.push({ position, problem: 'invalid' });
+      return;
+    }
+    const own = Object.hasOwn(faction, 'name') && faction.name === short ? 1 : 0;
+    if (shortNames.get(short)! > 1 || (names.get(short) ?? 0) > own) out.push({ position, problem: 'duplicate' });
+  });
+  return out;
+}
+
+/**
+ * Spec 052 FR-989: what the map draws instead of a full name, keyed by that name; a name without a drawable short name is
+ * absent. Keyed by name so that a territory named after a faction is drawn like the faction.
+ */
+export function shortNameLabels(factions: readonly Labelled[]): ReadonlyMap<string, string> {
+  const unusable = new Set(shortNameProblems(factions).map((p) => p.position));
+  const out = new Map<string, string>();
+  factions.forEach((faction, position) => {
+    if (unusable.has(position) || !Object.hasOwn(faction, 'shortName') || typeof faction.name !== 'string') return;
+    out.set(faction.name, faction.shortName as string);
+  });
+  return out;
 }
 
 /**

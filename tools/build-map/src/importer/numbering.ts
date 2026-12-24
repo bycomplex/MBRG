@@ -26,7 +26,7 @@ export interface NumberedSeaZone {
 /** FR-605: the ids of the whole map and the values built from them. */
 export interface ImportNumbering {
   /** The factions with their ids 1..K, in faction order. */
-  factions: { id: number; key: string; name: string; color?: string }[];
+  factions: { id: number; key: string; name: string; shortName?: string; color?: string }[];
   /** The land territories with ids 1..L, grouped by faction. */
   land: NumberedLandTerritory[];
   /** The sea zones with ids L+1.., sea territories before seeds. */
@@ -56,7 +56,13 @@ export interface NumberingInput {
  * field anywhere); the presentation values hold every name exactly as given, never trimmed or normalised. Pure.
  */
 export function numberMap(input: NumberingInput): ImportNumbering {
-  const factions = input.factions.map((faction, i) => (faction.color === undefined ? { id: i + 1, key: faction.key, name: faction.name } : { id: i + 1, key: faction.key, name: faction.name, color: faction.color }));
+  const factions = input.factions.map((faction, i) => ({
+    id: i + 1,
+    key: faction.key,
+    name: faction.name,
+    ...(faction.shortName === undefined ? {} : { shortName: faction.shortName }),
+    ...(faction.color === undefined ? {} : { color: faction.color }),
+  }));
   const land: NumberedLandTerritory[] = [];
   for (const faction of factions) {
     const own = input.territories
@@ -86,7 +92,12 @@ export function numberMap(input: NumberingInput): ImportNumbering {
     ...sea.map((s): PieceEntry => ({ id: s.id, kind: 'sea' })),
   ];
   const presentation: BuiltPresentation = {
-    factions: factions.map((f) => (f.color === undefined ? { id: f.id, name: f.name } : { id: f.id, name: f.name, color: f.color })),
+    factions: factions.map((f) => ({
+      id: f.id,
+      name: f.name,
+      ...(f.shortName === undefined ? {} : { shortName: f.shortName }),
+      ...(f.color === undefined ? {} : { color: f.color }),
+    })),
     territories: [
       ...land.map((l) => (l.territory.name === undefined ? { id: l.id } : { id: l.id, name: l.territory.name })),
       ...sea.map((s) => (s.name === undefined ? { id: s.id } : { id: s.id, name: s.name })),

@@ -87,6 +87,8 @@ export interface GroupBy {
 export interface FactionEntry {
   key: string;
   name: string;
+  /** Spec 052 FR-989: the name drawn on the map instead of `name`. */
+  shortName?: string;
   color?: string;
 }
 
@@ -515,12 +517,13 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
           return;
         }
         const before = problems.paths.length;
-        noUnknown(entry, ['key', 'name', 'color'], path, problems);
+        noUnknown(entry, ['key', 'name', 'shortName', 'color'], path, problems);
         const key = text(entry, 'key', path, problems);
         const name = text(entry, 'name', path, problems);
+        const shortName = optionalText(entry, 'shortName', path, problems);
         const color = optionalText(entry, 'color', path, problems);
         if (problems.paths.length === before && key !== undefined && name !== undefined) {
-          factions.push(color === undefined ? { key, name } : { key, name, color });
+          factions.push({ key, name, ...(shortName === undefined ? {} : { shortName }), ...(color === undefined ? {} : { color }) });
         }
       });
     }

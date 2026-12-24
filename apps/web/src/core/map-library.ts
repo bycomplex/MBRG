@@ -1,7 +1,7 @@
 // Spec 052 map library (delivery 1): pure types, readers and validators for the offline country library,
 // accent-insensitive search, and the conversion request for the existing worker (`runJob` convert).
 // No DOM, no I/O, no clock and no randomness.
-import { isValidColor, isValidName, type MapSourceId } from '@mbrg/shared';
+import { isValidColor, isValidName, shortNameProblems, type MapSourceId } from '@mbrg/shared';
 import type { Filter, InsetEntry } from '@mbrg/build-map/importer';
 import { distinctFactionColors } from './colors';
 import type { ImportParams, ImportTiling } from './import-curation';
@@ -41,6 +41,8 @@ export interface LibraryPolygon {
 export interface LibraryZone {
   readonly key: string;
   readonly name: string;
+  /** Spec 052 FR-989: the name drawn on the map for the faction of this zone; lists and texts keep `name`. */
+  readonly shortName?: string;
   readonly region?: string;
   /** Preferred #rrggbb colour stored by the generator (absent in older files). */
   readonly color?: string;
@@ -895,7 +897,9 @@ export function regionLibraryMap(regions: readonly LibraryRegion[], regionId: st
     });
   };
   if (mode === 'provinces') {
-    const all = sources.flatMap((source) => source.zones.map((zone) => ({ key: zone.key, name: zone.name, polygons: zone.polygons })));
+    const all = sources.flatMap((source) =>
+      source.zones.map((zone) => ({ key: zone.key, name: zone.name, ...(zone.shortName === undefined ? {} : { shortName: zone.shortName }), polygons: zone.polygons })),
+    );
     const zones = attachZoneColors(all, new Set(plan.exclude));
     return {
       id: target.id,
@@ -929,6 +933,16 @@ export function regionLibraryMap(regions: readonly LibraryRegion[], regionId: st
     ...(plan.seas === undefined ? {} : { seas: plan.seas }),
     ...(target.rotation === undefined ? {} : { rotation: target.rotation }),
   };
+}
+
+/** The factions without the short names that cannot be drawn: library data never stops a conversion or an upload (FR-989). */
+function withDrawableShortNames<T extends { name: string; shortName?: string }>(factions: readonly T[]): T[] {
+  const unusable = new Set(shortNameProblems(factions).map((p) => p.position));
+  return factions.map((faction, i) => {
+    if (!unusable.has(i)) return faction;
+    const { shortName: _, ...rest } = faction;
+    return rest as T;
+  });
 }
 
 /** The convert job request of a region map in either mode (one zone/faction per country, or one per province). */
@@ -1036,7 +1050,7 @@ export function libraryRequest(map: LibraryMap, options: LibraryRequestOptions):
   if (options.grouping === 'regions' && map.regions.length === 0) throw new RangeError('map has no regions');
   const excluded = new Set(map.exclude);
   const playable = map.zones.filter((zone) => !excluded.has(zone.key));
-  let factions: { key: string; name: string; color: string }[];
+  let factions: { key: string; name: string; shortName?: string; color: string }[];
   let factionBy: { property: string };
   if (options.grouping === 'regions') {
     const colors = distinctFactionColors(map.regions.length);
@@ -1046,7 +1060,14 @@ export function libraryRequest(map: LibraryMap, options: LibraryRequestOptions):
   } else {
     const names = uniqueFactionNames(playable.map((zone) => zone.name));
     const colors = distinctFactionColors(playable.length);
-    factions = playable.map((zone, i) => ({ key: zone.key, name: names[i]!, color: zone.color ?? colors[i]! }));
+    factions = withDrawableShortNames(
+      playable.map((zone, i) => ({
+        key: zone.key,
+        name: names[i]!,
+        ...(zone.shortName === undefined ? {} : { shortName: zone.shortName }),
+        color: zone.color ?? colors[i]!,
+      })),
+    );
     factionBy = { property: 'key' };
   }
   const seas = (map.seas ?? []).map((sea) => ({ name: sea.name, lon: sea.lon, lat: sea.lat }));

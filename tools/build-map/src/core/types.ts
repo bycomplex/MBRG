@@ -163,7 +163,7 @@ export interface NumberedPlan {
 
 /** FR-121: presentation entries; `name` is absent when no name is present (the self-check then fails). */
 export interface BuiltPresentation {
-  factions: { id: number; name?: string; color?: string; flag?: number }[];
+  factions: { id: number; name?: string; shortName?: string; color?: string; flag?: number }[];
   territories: { id: number; name?: string }[];
   /** Spec 050 FR-901: present only when the build packed a flag atlas. */
   flags?: FlagsDescriptor;
