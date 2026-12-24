@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { isValidName } from '@mbrg/shared';
 import { runLibrary } from '../src/cli/library';
 import {
+  MAX_SHORT_NAME_LETTERS,
   buildHistoricalMap,
   clipPolygonsToFrame,
   clipRingToFrame,
@@ -13,6 +14,7 @@ import {
   parseHistoricalTable,
   prepareHistoricalZones,
   readCliopatria,
+  shortNameLetterCount,
   type HistoricalSource,
   type HistoricalTable,
 } from '../src/library/historical';
@@ -43,7 +45,7 @@ function tableWith(patch: Partial<HistoricalSource>): unknown {
 }
 
 describe('spec 052 historical maps: reviewed table and Cliopatria source rules', () => {
-  it('has the nine approved year+zone maps with Spanish names, frames and CC BY 4.0 Cliopatria source', () => {
+  it('has the ten approved year+zone maps with Spanish names, short labels, frames and CC BY 4.0 Cliopatria source', () => {
     const table = parseHistoricalTable(JSON.parse(readFileSync(TABLE, 'utf8')));
     expect(table.source).toMatchObject({
       id: 'cliopatria',
@@ -64,6 +66,7 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
       '1500-east-asia',
       '1300-southeast-asia',
       '1900-south-america',
+      '1850-germany',
     ]);
     const expectedNames: Record<string, number> = {
       '1200-europe': 78,
@@ -75,17 +78,84 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
       '1500-east-asia': 16,
       '1300-southeast-asia': 18,
       '1900-south-america': 13,
+      '1850-germany': 34,
     };
     for (const map of table.maps) {
       expect(map.name).toBe(`${map.zoneName} ${map.year}`);
       expect(Object.keys(map.names), map.id).toHaveLength(expectedNames[map.id]!);
+      const fullNames = new Set(Object.values(map.names));
+      const seenShorts = new Set<string>();
       for (const [source, spanish] of Object.entries(map.names)) {
         expect(source.trim(), map.id).not.toBe('');
         expect(isValidName(spanish), `${map.id}: ${source}`).toBe(true);
       }
+      for (const [source, short] of Object.entries(map.shortNames)) {
+        expect(Object.hasOwn(map.names, source), `${map.id}: short for unnamed ${source}`).toBe(true);
+        expect(isValidName(short), `${map.id}: ${source} short`).toBe(true);
+        expect(shortNameLetterCount(short), `${map.id}: ${source} short length`).toBeLessThanOrEqual(MAX_SHORT_NAME_LETTERS);
+        expect(short, `${map.id}: ${source} short repeats its full name`).not.toBe(map.names[source]);
+        expect(fullNames.has(short), `${map.id}: ${short} equals a full name`).toBe(false);
+        expect(seenShorts.has(short), `${map.id}: duplicate short ${short}`).toBe(false);
+        seenShorts.add(short);
+      }
+      for (const [source, full] of Object.entries(map.names)) {
+        if (shortNameLetterCount(full) > 15) {
+          expect(map.shortNames[source], `${map.id}: long name ${full} needs a short label`).toBeDefined();
+        }
+      }
       expect(new Set(Object.values(map.names)).size, `${map.id} duplicate Spanish names`).toBe(Object.keys(map.names).length);
       expect(map.frame[0]).toBeLessThan(map.frame[2]);
       expect(map.frame[1]).toBeLessThan(map.frame[3]);
+    }
+    const germany = table.maps.find((map) => map.id === '1850-germany')!;
+    expect(germany.names['German Confederation']).toBe('Prusia');
+    expect(germany.names['Free City of Lübeck']).toBe('Mecklemburgo-Strelitz');
+    expect(germany.names['Duchy of Mecklenburg']).toBe('Mecklemburgo-Schwerin');
+    expect(germany.names['Duchy of Holstein']).toBe('Schleswig-Holstein');
+    expect(germany.names['Hungarian Nationalists']).toBe('Hungría');
+    expect(germany.ignore).toStrictEqual(['Kingdom of Greece']);
+    expect(germany.mergeInto).toStrictEqual({ 'Free City of Frankfurt': 'Grand Duchy of Hesse' });
+    expect(Object.keys(germany.notes)).toEqual(
+      expect.arrayContaining(['German Confederation', 'Free City of Lübeck', 'Duchy of Mecklenburg', 'Duchy of Holstein', 'Free City of Frankfurt', 'Kingdom of Greece']),
+    );
+  });
+
+  it('rejects invalid short labels, ignores, merges and notes in the table', () => {
+    const base = JSON.parse(readFileSync(SAMPLE_TABLE, 'utf8')) as { maps: Record<string, unknown>[] };
+    const copy = (): { maps: Record<string, any>[] } => JSON.parse(JSON.stringify(base)) as { maps: Record<string, any>[] };
+    const dropFar = (raw: { maps: Record<string, any>[] }): void => {
+      delete raw.maps[0]!.names.Far;
+      delete raw.maps[0]!.shortNames.Far;
+    };
+    const cases: ((raw: { maps: Record<string, any>[] }) => void)[] = [
+      (raw) => (raw.maps[0]!.shortNames.Unknown = 'X'),
+      (raw) => (raw.maps[0]!.shortNames.Gamma = 'Unaetiquetamuyylarga'),
+      (raw) => (raw.maps[0]!.shortNames.Gamma = 'Gamma'),
+      (raw) => (raw.maps[0]!.shortNames.Gamma = 'Alfa'),
+      (raw) => (raw.maps[0]!.shortNames.Gamma = 'Dim'),
+      (raw) => (raw.maps[0]!.ignore = ['Alfa']),
+      (raw) => (raw.maps[0]!.ignore = ['Tiny', 'Tiny']),
+      (raw) => (raw.maps[0]!.mergeInto = { Alfa: 'Beta' }),
+      (raw) => {
+        dropFar(raw);
+        raw.maps[0]!.mergeInto = { Far: 'Unknown' };
+      },
+      (raw) => {
+        dropFar(raw);
+        raw.maps[0]!.ignore = ['Far'];
+        raw.maps[0]!.mergeInto = { Far: 'Alfa' };
+      },
+      (raw) => {
+        dropFar(raw);
+        raw.maps[0]!.notes = { Far: 'Note' };
+      },
+      (raw) => (raw.maps[0]!.notes = { Unknown: 'Note' }),
+      (raw) => (raw.maps[0]!.notes = { Alfa: '' }),
+    ];
+    for (const mutate of cases) {
+      const raw = copy();
+      mutate(raw);
+      expect(() => parseHistoricalTable(raw), JSON.stringify(raw.maps[0])).toThrow();
     }
   });
 
@@ -165,6 +235,43 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
     expect(prepareHistoricalZones(data, duplicated.maps[0]!)).toEqual({ ok: false, error: 'duplicate-table-name:Alfa' });
   });
 
+  it('ignores listed source rows and merges listed source polygons into their target zone', () => {
+    const table = parseHistoricalTable(JSON.parse(readFileSync(SAMPLE_TABLE, 'utf8')));
+    const data = readCliopatria(JSON.parse(readFileSync(SAMPLE_SOURCE, 'utf8')));
+    const base = prepareHistoricalZones(data, table.maps[0]!);
+    expect(base.ok).toBe(true);
+    if (!base.ok) return;
+    const dropFar = parseHistoricalTable(
+      (() => {
+        const raw = JSON.parse(readFileSync(SAMPLE_TABLE, 'utf8')) as { maps: Record<string, any>[] };
+        delete raw.maps[0]!.names.Far;
+        return raw;
+      })(),
+    );
+    // Merge Beta (same rectangle width as Alfa) into Alfa and ignore Tiny; Far drops out of the table.
+    const mergedSpec = {
+      ...dropFar.maps[0]!,
+      names: { Alfa: 'Alfa', Gamma: 'Gamma' },
+      shortNames: {},
+      mergeInto: { Beta: 'Alfa' },
+      ignore: ['Tiny'],
+      notes: {},
+    };
+    const merged = prepareHistoricalZones(data, mergedSpec);
+    expect(merged.ok).toBe(true);
+    if (!merged.ok) return;
+    expect(merged.value.zones.map((zone) => zone.key)).toStrictEqual(['Alfa', 'Gamma']);
+    const baseAlfa = base.value.zones.find((zone) => zone.key === 'Alfa')!;
+    const baseBeta = base.value.zones.find((zone) => zone.key === 'Beta')!;
+    const alfa = merged.value.zones.find((zone) => zone.key === 'Alfa')!;
+    expect(alfa.polygons).toHaveLength(baseAlfa.polygons.length + baseBeta.polygons.length);
+    expect(merged.value.reference.get('Alfa')).toHaveLength(
+      (base.value.reference.get('Alfa')?.length ?? 0) + (base.value.reference.get('Beta')?.length ?? 0),
+    );
+    expect(merged.value.sourceFactions).toBe(base.value.sourceFactions);
+    expect(merged.value.outsideFrame).toStrictEqual([]);
+  });
+
   it('builds the committed small sample map and thumbnail byte-identically from the sample source', () => {
     const table = parseHistoricalTable(JSON.parse(readFileSync(SAMPLE_TABLE, 'utf8')));
     const data = readCliopatria(JSON.parse(readFileSync(SAMPLE_SOURCE, 'utf8')));
@@ -187,14 +294,18 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
     expect(Buffer.from(first.thumb!).equals(readFileSync(SAMPLE_THUMB))).toBe(true);
   });
 
-  it('keeps every reviewed table name in its map and no name that never appears in a map', () => {
+  it('keeps every reviewed table name and short label in its map and no name that never appears in a map', () => {
     const table = parseHistoricalTable(JSON.parse(readFileSync(TABLE, 'utf8')));
     for (const map of table.maps) {
       const saved = JSON.parse(readFileSync(new URL(`historical/${map.id}.json`, LIBRARY), 'utf8')) as {
-        zones: { k: string }[];
+        zones: { k: string; n: string; sn?: string }[];
       };
       const stored = new Set(saved.zones.map((zone) => zone.k));
       expect(Object.keys(map.names).sort(), `${map.id} unused table names`).toStrictEqual([...stored].sort());
+      for (const zone of saved.zones) {
+        expect(zone.n, `${map.id}: ${zone.k} full name`).toBe(map.names[zone.k]);
+        expect(zone.sn, `${map.id}: ${zone.k} short label`).toBe(map.shortNames[zone.k]);
+      }
       expect(Object.hasOwn(map.names, 'United States of America'), map.id).toBe(false);
     }
   });
@@ -241,7 +352,7 @@ describe('spec 052 historical maps: reviewed table and Cliopatria source rules',
 
   const fullSource = process.env.MBRG_CLIOPATRIA_SOURCE;
   it.skipIf(fullSource === undefined || !existsSync(fullSource))(
-    'rebuilds the nine committed historical maps, index and thumbnails byte-identically from the Cliopatria source (set MBRG_CLIOPATRIA_SOURCE)',
+    'rebuilds the ten committed historical maps, index and thumbnails byte-identically from the Cliopatria source (set MBRG_CLIOPATRIA_SOURCE)',
     async () => {
       const dir = mkdtempSync(join(tmpdir(), 'mbrg-historical-full-'));
       dirs.push(dir);

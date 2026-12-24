@@ -25,6 +25,10 @@
         "Gamma": "Gamma",
         "Tiny": "Diminuta",
         "Far": "Lejana"
+      },
+      "shortNames": {
+        "Gamma": "Gama",
+        "Tiny": "Dim"
       }
     }
   ]

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
+import { isValidName } from '@mbrg/shared';
 import { encodeUpload } from '@mbrg/protocol';
 import { absorptionCandidatesOf, getState } from '@mbrg/sim';
 import { validatePackage } from '../../../apps/server/src/service/package-validation';
@@ -14,8 +15,8 @@ import {
   readHistoricalMap,
   searchHistoricalMaps,
   type HistoricalIndexEntry,
+  type HistoricalLibraryMap,
 } from '../src/core/historical-library';
-import type { LibraryMap } from '../src/core/map-library';
 
 const LIBRARY = new URL('../public/library/', import.meta.url);
 const readLibrary = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(name, LIBRARY)));
@@ -33,11 +34,14 @@ const EXPECTED_IDS = [
   '1500-east-asia',
   '1500-europe',
   '1700-south-asia',
+  '1850-germany',
   '1900-europe',
   '1900-south-america',
 ];
 
-function readMap(entry: HistoricalIndexEntry): LibraryMap {
+const letterCount = (text: string): number => [...text].filter((ch) => /^\p{L}$/u.test(ch)).length;
+
+function readMap(entry: HistoricalIndexEntry): HistoricalLibraryMap {
   const parsed = readHistoricalMap(readLibrary(`historical/${entry.id}.json`));
   if (!parsed.ok) throw new Error(`${entry.id}: ${parsed.error}`);
   return parsed.value;
@@ -47,13 +51,14 @@ const SEA_RGB = [0x24, 0x41, 0x4d];
 const GREY_RGB = [0xbd, 0xb8, 0xaa];
 
 describe('spec 052 historical maps: index, files, thumbnails and real conversions', () => {
-  it('indexes the nine historical maps and decodes every saved file with Spanish names, colours and crop', () => {
+  it('indexes the ten historical maps and decodes every saved file with Spanish names, short labels, colours and crop', () => {
     const index = readHistoricalIndex(readLibrary('historical/index.json'));
     expect(index.ok).toBe(true);
     if (!index.ok) return;
     expect(index.value.maps.map((entry) => entry.id)).toStrictEqual(EXPECTED_IDS);
     expect(index.value.maps.every((entry) => entry.id.startsWith(`${entry.year}-`))).toBe(true);
     expect(searchHistoricalMaps(index.value.maps, 'sudamerica').map((entry) => entry.id)).toStrictEqual(['1900-south-america']);
+    expect(searchHistoricalMaps(index.value.maps, 'alemania').map((entry) => entry.id)).toStrictEqual(['1850-germany']);
     expect(searchHistoricalMaps(index.value.maps, 'europa').map((entry) => entry.id)).toStrictEqual([
       '1200-europe',
       '1500-europe',
@@ -75,19 +80,45 @@ describe('spec 052 historical maps: index, files, thumbnails and real conversion
       expect(new Set(playable.map((zone) => zone.name)).size, `${entry.id} unique names`).toBe(playable.length);
       expect(playable.every((zone) => zone.color !== undefined && /^#[0-9a-f]{6}$/.test(zone.color)), `${entry.id} colours`).toBe(true);
       expect(new Set(playable.map((zone) => zone.color)).size, `${entry.id} distinct colours`).toBe(playable.length);
+      const shortZones = map.zones.filter((zone) => zone.shortName !== undefined);
+      expect(shortZones.length, `${entry.id} short labels`).toBeGreaterThan(0);
+      expect(new Set(shortZones.map((zone) => zone.shortName)).size, `${entry.id} unique short labels`).toBe(shortZones.length);
+      for (const zone of shortZones) {
+        const short = zone.shortName!;
+        expect(isValidName(short), `${entry.id}: ${zone.key} short label`).toBe(true);
+        expect(letterCount(short), `${entry.id}: ${short} short length`).toBeLessThanOrEqual(14);
+        expect(short, `${entry.id}: ${short} repeats its full name`).not.toBe(zone.name);
+        for (const other of map.zones) {
+          if (other === zone) continue;
+          expect(short, `${entry.id}: ${short} equals the full name of ${other.key}`).not.toBe(other.name);
+        }
+      }
       expect(map.params.crop, `${entry.id} crop`).toBeDefined();
       const crop = map.params.crop!;
       expect(crop.x + crop.width, `${entry.id} crop inside frame`).toBeLessThanOrEqual(map.params.side);
       expect(crop.y + crop.height, `${entry.id} crop inside frame`).toBeLessThanOrEqual(map.params.side);
       for (const zone of playable) expect(zone.polygons.length, `${entry.id}: ${zone.name}`).toBeGreaterThan(0);
     }
-    // A few reviewed Spanish historical names from the table reached the saved files.
+    // A few reviewed Spanish historical names and short labels from the table reached the saved files.
     const europe1200 = readMap(index.value.maps.find((entry) => entry.id === '1200-europe')!);
-    expect(europe1200.zones.some((zone) => zone.name === 'Sacro Imperio Romano Germánico')).toBe(true);
+    expect(europe1200.zones.some((zone) => zone.name === 'Sacro Imperio Romano Germánico' && zone.shortName === 'Sacro Imperio')).toBe(true);
     expect(europe1200.zones.some((zone) => zone.name === 'Rus de Kiev')).toBe(true);
+    expect(europe1200.zones.some((zone) => zone.name === 'Bizancio')).toBe(false);
+    expect(europe1200.zones.some((zone) => zone.name === 'Imperio bizantino' && zone.shortName === 'Bizancio')).toBe(true);
     const southAmerica = readMap(index.value.maps.find((entry) => entry.id === '1900-south-america')!);
-    expect(southAmerica.zones.some((zone) => zone.name === 'República brasileña')).toBe(true);
+    expect(southAmerica.zones.some((zone) => zone.name === 'República de Brasil' && zone.shortName === 'Brasil')).toBe(true);
     expect(southAmerica.zones.some((zone) => zone.name === 'República Oriental del Uruguay')).toBe(true);
+    const germany = readMap(index.value.maps.find((entry) => entry.id === '1850-germany')!);
+    const germanyZone = (key: string) => germany.zones.find((zone) => zone.key === key);
+    expect(germanyZone('German Confederation')).toMatchObject({ name: 'Prusia' });
+    expect(germanyZone('German Confederation')?.shortName).toBeUndefined();
+    expect(germanyZone('Free City of Lübeck')).toMatchObject({ name: 'Mecklemburgo-Strelitz', shortName: 'Strelitz' });
+    expect(germanyZone('Duchy of Mecklenburg')).toMatchObject({ name: 'Mecklemburgo-Schwerin', shortName: 'Mecklemburgo' });
+    expect(germanyZone('Duchy of Holstein')).toMatchObject({ name: 'Schleswig-Holstein', shortName: 'Schleswig' });
+    expect(germanyZone('Hungarian Nationalists')).toMatchObject({ name: 'Hungría' });
+    expect(germanyZone('Grand Duchy of Hesse')?.name).toBe('Hesse-Darmstadt');
+    expect(germanyZone('Free City of Frankfurt')).toBeUndefined();
+    expect(germanyZone('Kingdom of Greece')).toBeUndefined();
   });
 
   it('has one 480x300 indexed PNG thumbnail per historical map, with sea, grey context and flat colours', () => {
@@ -116,7 +147,7 @@ describe('spec 052 historical maps: index, files, thumbnails and real conversion
   });
 
   it(
-    'converts all nine saved maps with the real converter, passes the package validator and gives every faction an absorber',
+    'converts all ten saved maps with the real converter, passes the package validator and gives every faction an absorber',
     async () => {
       const index = readHistoricalIndex(readLibrary('historical/index.json'));
       if (!index.ok) throw new Error(index.error);

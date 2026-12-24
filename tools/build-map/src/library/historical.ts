@@ -92,6 +92,23 @@ export interface HistoricalMapSpec {
   zoneName: string;
   frame: Frame;
   names: Record<string, string>;
+  /** Reviewed short labels shown on the map, only where the full Spanish name is not already short. */
+  shortNames: Record<string, string>;
+  /** Source-row notes (anomalies, renames, merges) kept with the reviewed table. */
+  notes: Record<string, string>;
+  /** Active source rows left out on purpose (for example a stray polygon of another place). */
+  ignore: string[];
+  /** Active source rows whose geometry is merged into another reviewed zone (source key -> target key). */
+  mergeInto: Record<string, string>;
+}
+
+export const MAX_SHORT_NAME_LETTERS = 14;
+
+/** Counts Unicode letters only, so spaces, hyphens and punctuation do not count against the short label limit. */
+export function shortNameLetterCount(text: string): number {
+  let count = 0;
+  for (const ch of text) if (/^\p{L}$/u.test(ch)) count++;
+  return count;
 }
 
 export interface HistoricalTable {
@@ -105,7 +122,7 @@ export interface StoredHistorical {
   v: 1;
   id: string;
   name: string;
-  zones: { k: string; n: string; col?: string }[];
+  zones: { k: string; n: string; sn?: string; col?: string }[];
   grid: number;
   geometry: [number, string[][]][];
   params: Params;
@@ -255,10 +272,77 @@ export function parseHistoricalTable(raw: unknown): HistoricalTable {
       if (typeof value !== 'string' || !isValidName(value)) throw new Error(`${path}.names.${key}`);
       names[key] = value;
     }
+    const shortNames: Record<string, string> = {};
+    const fullNames = new Set(Object.values(names));
+    const seenShorts = new Set<string>();
+    const shortRaw = own(item, 'shortNames');
+    if (shortRaw !== undefined) {
+      if (!isObject(shortRaw)) throw new Error(`${path}.shortNames`);
+      for (const [key, value] of Object.entries(shortRaw)) {
+        if (!Object.hasOwn(names, key)) throw new Error(`${path}.shortNames.${key}:not-named`);
+        if (typeof value !== 'string' || !isValidName(value)) throw new Error(`${path}.shortNames.${key}`);
+        if (shortNameLetterCount(value) > MAX_SHORT_NAME_LETTERS) throw new Error(`${path}.shortNames.${key}:length`);
+        if (value === names[key]) throw new Error(`${path}.shortNames.${key}:same-as-name`);
+        if (fullNames.has(value)) throw new Error(`${path}.shortNames.${key}:another-name`);
+        if (seenShorts.has(value)) throw new Error(`${path}.shortNames.${key}:duplicate`);
+        seenShorts.add(value);
+        shortNames[key] = value;
+      }
+    }
+    const ignore: string[] = [];
+    const ignoreRaw = own(item, 'ignore');
+    if (ignoreRaw !== undefined) {
+      if (!Array.isArray(ignoreRaw)) throw new Error(`${path}.ignore`);
+      for (let j = 0; j < ignoreRaw.length; j++) {
+        const key: unknown = ignoreRaw[j];
+        if (typeof key !== 'string' || key.trim() === '' || ignore.includes(key)) throw new Error(`${path}.ignore[${j}]`);
+        if (Object.hasOwn(names, key)) throw new Error(`${path}.ignore[${j}]:named`);
+        ignore.push(key);
+      }
+    }
+    const mergeInto: Record<string, string> = {};
+    const mergeRaw = own(item, 'mergeInto');
+    if (mergeRaw !== undefined) {
+      if (!isObject(mergeRaw)) throw new Error(`${path}.mergeInto`);
+      for (const [source, target] of Object.entries(mergeRaw)) {
+        if (source.trim() === '' || typeof target !== 'string' || target.trim() === '') {
+          throw new Error(`${path}.mergeInto.${source}`);
+        }
+        if (Object.hasOwn(names, source)) throw new Error(`${path}.mergeInto.${source}:named`);
+        if (ignore.includes(source)) throw new Error(`${path}.mergeInto.${source}:ignored`);
+        if (!Object.hasOwn(names, target)) throw new Error(`${path}.mergeInto.${source}:target`);
+        mergeInto[source] = target;
+      }
+      for (const source of Object.keys(mergeInto)) {
+        if (Object.hasOwn(mergeInto, mergeInto[source]!)) throw new Error(`${path}.mergeInto.${source}:chained`);
+      }
+    }
+    const notes: Record<string, string> = {};
+    const notesRaw = own(item, 'notes');
+    if (notesRaw !== undefined) {
+      if (!isObject(notesRaw)) throw new Error(`${path}.notes`);
+      const known = new Set([...Object.keys(names), ...ignore, ...Object.keys(mergeInto)]);
+      for (const [key, value] of Object.entries(notesRaw)) {
+        if (!known.has(key) || typeof value !== 'string' || value.trim() === '') throw new Error(`${path}.notes.${key}`);
+        notes[key] = value;
+      }
+    }
     const id = `${year}-${zone}`;
     if (ids.has(id)) throw new Error(`${path}.id:${id}`);
     ids.add(id);
-    maps.push({ id, name: `${zoneName} ${year}`, year, zone, zoneName, frame: [west!, south!, east!, north!], names });
+    maps.push({
+      id,
+      name: `${zoneName} ${year}`,
+      year,
+      zone,
+      zoneName,
+      frame: [west!, south!, east!, north!],
+      names,
+      shortNames,
+      notes,
+      ignore,
+      mergeInto,
+    });
   }
   return { v: 1, source, maps };
 }
@@ -529,32 +613,44 @@ export function prepareHistoricalZones(
     if (seenNames.has(spanish)) return { ok: false, error: `duplicate-table-name:${spanish}` };
     seenNames.add(spanish);
   }
+  const ignored = new Set(spec.ignore);
   const clipFrame = generousClipFrame(spec.frame);
   const raw: RawZone[] = [];
+  const zoneByKey = new Map<string, RawZone>();
   const reference = new Map<string, RawPolygon[]>();
   const outsideFrame: string[] = [];
-  const keys = new Set<string>();
+  const seenSources = new Set<string>();
   let sourceFactions = 0;
   for (const polity of data.polities) {
     if (polity.fromYear > spec.year || spec.year > polity.toYear) continue;
     if (!intersectsFrame(polity.polygons, spec.frame)) continue;
     sourceFactions++;
+    if (ignored.has(polity.name)) continue;
     const refClipped = clipPolygonsToFrame(polity.polygons, spec.frame);
     if (refClipped.length === 0) {
       outsideFrame.push(polity.name);
       continue;
     }
-    const spanish = spec.names[polity.name];
-    if (spanish === undefined) return { ok: false, error: `name-not-in-table:${polity.name}` };
-    if (keys.has(polity.name)) return { ok: false, error: `duplicate-active-polity:${polity.name}` };
+    const targetKey = spec.mergeInto[polity.name] ?? polity.name;
+    const spanish = spec.names[targetKey];
+    if (spanish === undefined) return { ok: false, error: `name-not-in-table:${targetKey}` };
+    if (seenSources.has(polity.name)) return { ok: false, error: `duplicate-active-polity:${polity.name}` };
     const clipped = clipPolygonsToFrame(polity.polygons, clipFrame);
     if (clipped.length === 0) {
       outsideFrame.push(polity.name);
       continue;
     }
-    keys.add(polity.name);
-    raw.push({ key: polity.name, name: spanish, sourceName: polity.name, polygons: clipped });
-    reference.set(polity.name, refClipped);
+    seenSources.add(polity.name);
+    const existing = zoneByKey.get(targetKey);
+    if (existing !== undefined) {
+      existing.polygons.push(...clipped);
+      reference.get(targetKey)!.push(...refClipped);
+      continue;
+    }
+    const zone: RawZone = { key: targetKey, name: spanish, sourceName: targetKey, polygons: clipped };
+    zoneByKey.set(targetKey, zone);
+    raw.push(zone);
+    reference.set(targetKey, refClipped);
   }
   if (raw.length < 2) return { ok: false, error: 'too-few-polities' };
   let droppedPieces = 0;
@@ -1115,11 +1211,15 @@ export function buildHistoricalMap(
   const emptyTouch: ConvertedTouching = { landPairs: [], coastal: new Set<string>() };
   const colors = assignLibraryColors(zoneFactions(playableZones), result.touching ?? emptyTouch).colors;
   const colorByKey = new Map(playableZones.map((zone, index) => [zone.key, colors[index]!]));
-  const storedZones = zones.map((zone) => ({
-    k: zone.key,
-    n: zone.name,
-    ...(colorByKey.has(zone.key) ? { col: colorByKey.get(zone.key)! } : {}),
-  }));
+  const storedZones = zones.map((zone) => {
+    const shortName = spec.shortNames[zone.key];
+    return {
+      k: zone.key,
+      n: zone.name,
+      ...(shortName === undefined ? {} : { sn: shortName }),
+      ...(colorByKey.has(zone.key) ? { col: colorByKey.get(zone.key)! } : {}),
+    };
+  });
   const geometry: [number, string[][]][] = zones.map((zone, index) => [
     index,
     zone.polygons.length === 0

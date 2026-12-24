@@ -44,6 +44,16 @@ export interface HistoricalIndex {
   readonly maps: HistoricalIndexEntry[];
 }
 
+/** One historical zone: the common library zone plus the manually reviewed short label (`sn`), when present. */
+export interface HistoricalLibraryZone extends LibraryZone {
+  readonly shortName?: string;
+}
+
+/** One historical map as the reader returns it (a `LibraryMap` whose zones may carry `shortName`). */
+export interface HistoricalLibraryMap extends LibraryMap {
+  readonly zones: HistoricalLibraryZone[];
+}
+
 export interface HistoricalRequestOptions {
   readonly name: string;
   /** Shared context bytes (fetch `LIBRARY_CONTEXT_URL` once); optional, needed for grey neighbours. */
@@ -354,13 +364,13 @@ function parseSeaList(value: unknown, path: string): LibraryRead<LibrarySea[]> {
 }
 
 /** Reads and validates one historical map file (UTF-8 JSON). */
-export function readHistoricalMap(bytes: Uint8Array): LibraryRead<LibraryMap> {
+export function readHistoricalMap(bytes: Uint8Array): LibraryRead<HistoricalLibraryMap> {
   const parsed = decodeJsonBytes(bytes);
   return parsed.ok ? parseHistoricalMap(parsed.value) : parsed;
 }
 
 /** Validates and decodes one parsed historical map file to the common `LibraryMap`, with closed rings in degrees. */
-export function parseHistoricalMap(raw: unknown): LibraryRead<LibraryMap> {
+export function parseHistoricalMap(raw: unknown): LibraryRead<HistoricalLibraryMap> {
   if (!isRec(raw)) return fail('historical-map');
   for (const key of Object.keys(raw)) {
     if (!['v', 'id', 'name', 'zones', 'grid', 'geometry', 'params', 'insets', 'seas', 'exclude', 'rotation', 'source'].includes(key)) {
@@ -379,21 +389,29 @@ export function parseHistoricalMap(raw: unknown): LibraryRead<LibraryMap> {
   if (!isNum(grid) || grid <= 0) return fail('historical-map.grid');
   const zonesRaw = own(raw, 'zones');
   if (!Array.isArray(zonesRaw) || zonesRaw.length === 0) return fail('historical-map.zones');
-  const zones: { key: string; name: string; color?: string; polygons: LibraryPolygon[] }[] = [];
+  const zones: { key: string; name: string; shortName?: string; color?: string; polygons: LibraryPolygon[] }[] = [];
   const keys = new Set<string>();
   for (let i = 0; i < zonesRaw.length; i++) {
     const item: unknown = zonesRaw[i];
     const path = `historical-map.zones[${i}]`;
     if (!isRec(item)) return fail(path);
-    for (const key of Object.keys(item)) if (key !== 'k' && key !== 'n' && key !== 'col') return fail(`${path}.${key}`);
+    for (const key of Object.keys(item)) if (key !== 'k' && key !== 'n' && key !== 'sn' && key !== 'col') return fail(`${path}.${key}`);
     const key = own(item, 'k');
     const zoneName = own(item, 'n');
+    const shortName = own(item, 'sn');
     const color = own(item, 'col');
     if (typeof key !== 'string' || key === '' || key.length > 256 || keys.has(key)) return fail(`${path}.k`);
     keys.add(key);
     if (typeof zoneName !== 'string' || !isValidName(zoneName)) return fail(`${path}.n`);
+    if (Object.hasOwn(item, 'sn') && (typeof shortName !== 'string' || !isValidName(shortName))) return fail(`${path}.sn`);
     if (Object.hasOwn(item, 'col') && (typeof color !== 'string' || !isValidColor(color))) return fail(`${path}.col`);
-    zones.push({ key, name: zoneName, ...(typeof color === 'string' ? { color } : {}), polygons: [] });
+    zones.push({
+      key,
+      name: zoneName,
+      ...(typeof shortName === 'string' ? { shortName } : {}),
+      ...(typeof color === 'string' ? { color } : {}),
+      polygons: [],
+    });
   }
   const excludeRaw = own(raw, 'exclude');
   if (!Array.isArray(excludeRaw)) return fail('historical-map.exclude');
@@ -464,9 +482,10 @@ export function parseHistoricalMap(raw: unknown): LibraryRead<LibraryMap> {
     if (!isNum(value)) return fail('historical-map.rotation');
     rotation = value;
   }
-  const mapped: LibraryZone[] = zones.map((zone) => ({
+  const mapped: HistoricalLibraryZone[] = zones.map((zone) => ({
     key: zone.key,
     name: zone.name,
+    ...(zone.shortName === undefined ? {} : { shortName: zone.shortName }),
     ...(zone.color === undefined ? {} : { color: zone.color }),
     polygons: zone.polygons,
   }));
