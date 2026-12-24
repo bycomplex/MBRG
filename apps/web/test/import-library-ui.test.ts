@@ -360,7 +360,7 @@ describe('map library UI: Históricos tab', () => {
     else (globalThis as unknown as { window: unknown }).window = prevWin;
   });
 
-  it('sits between Regiones and Inventados and shows nine cards by year, the time only in the panel', async () => {
+  it('sits between Regiones and Inventados and shows ten cards by year, the time only in the panel', async () => {
     const s = setup();
     await s.openTab();
     expect(findAll(s.parent, (el) => el.className === 'lib-tab').map((tab) => tab.textContent)).toStrictEqual([
@@ -370,7 +370,7 @@ describe('map library UI: Históricos tab', () => {
       STRINGS.libTabInvented,
     ]);
     const cards = s.cards();
-    expect(cards).toHaveLength(9);
+    expect(cards).toHaveLength(10);
     const years = cards.map((card) => Number.parseInt(card.dataset.historicalId!, 10));
     expect(years).toStrictEqual([...years].sort((a, b) => a - b));
     const europe = cards.find((card) => card.dataset.historicalId === '1200-europe')!;
@@ -396,7 +396,7 @@ describe('map library UI: Históricos tab', () => {
     await s.openTab();
     expect(s.cards()).toHaveLength(0);
     await retry();
-    expect(s.cards()).toHaveLength(9);
+    expect(s.cards()).toHaveLength(10);
 
     s.byId('lib-hist-continue')!.click();
     await flush(10);

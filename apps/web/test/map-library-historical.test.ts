@@ -16,8 +16,8 @@ import {
   readHistoricalMap,
   searchHistoricalMaps,
   type HistoricalIndexEntry,
-  type HistoricalLibraryMap,
 } from '../src/core/historical-library';
+import type { LibraryMap } from '../src/core/map-library';
 
 const LIBRARY = new URL('../public/library/', import.meta.url);
 const readLibrary = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(name, LIBRARY)));
@@ -42,7 +42,7 @@ const EXPECTED_IDS = [
 
 const letterCount = (text: string): number => [...text].filter((ch) => /^\p{L}$/u.test(ch)).length;
 
-function readMap(entry: HistoricalIndexEntry): HistoricalLibraryMap {
+function readMap(entry: HistoricalIndexEntry): LibraryMap {
   const parsed = readHistoricalMap(readLibrary(`historical/${entry.id}.json`));
   if (!parsed.ok) throw new Error(`${entry.id}: ${parsed.error}`);
   return parsed.value;
@@ -202,8 +202,15 @@ describe('spec 052 historical maps: index, files, thumbnails and real conversion
           territories: { id: number; owner?: number; neighbors: number[] }[];
         };
         const presentation = JSON.parse(new TextDecoder().decode(verdict.files['presentation.json'])) as {
-          factions: { id: number; name: string; color?: string }[];
+          factions: { id: number; name: string; shortName?: string; color?: string }[];
         };
+        // Spec 052 FR-989: every short label of a playing zone reaches the package; none is dropped on the way.
+        const written = map.zones
+          .filter((zone) => !map.exclude.includes(zone.key) && zone.shortName !== undefined)
+          .map((zone) => `${zone.name}=${zone.shortName}`);
+        expect(written.length, `${entry.id} has short labels`).toBeGreaterThan(0);
+        const carried = presentation.factions.filter((faction) => faction.shortName !== undefined).map((faction) => `${faction.name}=${faction.shortName}`);
+        expect(carried.sort(), `${entry.id} short labels in the package`).toStrictEqual(written.sort());
         for (const territory of mapData.territories) {
           expect(territory.neighbors.length, `${entry.id} territory ${territory.id} has neighbours`).toBeGreaterThan(0);
         }
