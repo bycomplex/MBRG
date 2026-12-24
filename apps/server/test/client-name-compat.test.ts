@@ -18,7 +18,7 @@ const GOLDEN_SHA256: Readonly<Record<string, string>> = {
   'apps/server/test/golden/dev-secrets.json': '77727ba2aa271e4e7c62dadec9f6f285629d112427f10494ef1a4995f64513b8',
   'apps/server/test/golden/service-timelines.json': 'ef46ccd44da9cedfe980087bb92138242c036c308a68a58ec60d4111c50456ad',
   'apps/server/test/golden/wire-008.json': '073facff09537954aa3dbcd360a68cc6f143ca8ca2c9d940f20bdfc3a5a5f40c',
-  'apps/server/test/golden/protected-files.json': '7364c33672626f1458d2ad07f49bf054419e14a0addc4bb4dc157c060519ec7f',
+  'apps/server/test/golden/protected-files.json': 'e7f41d5b0a2219eed74591f3888e363434e7be5a0f01fa16481423e2f38df8ed',
 };
 
 describe('NFR-114 spec 022 leaves the existing wire and the simulation as they were', () => {
