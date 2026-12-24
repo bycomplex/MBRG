@@ -227,11 +227,29 @@ function buildCredit(root: HTMLElement, presentation: PresentationData | undefin
     line.setAttribute('aria-expanded', String(open));
   };
   show(false);
+  // Escape closes the open detail and nothing else (heard before the map's own Escape, which skips a tour); the focus that was
+  // inside goes back to the line.
   const onKey = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') show(false);
+    if (event.key !== 'Escape' || pop.hidden === true) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const held = box.contains(document.activeElement);
+    show(false);
+    if (held) line.focus();
   };
-  window.addEventListener('keydown', onKey);
-  return { box, dispose: () => window.removeEventListener('keydown', onKey) };
+  // A press anywhere else closes it too; the press itself goes on to the map untouched.
+  const onPress = (event: Event): void => {
+    if (pop.hidden !== true && !box.contains(event.target as Node | null)) show(false);
+  };
+  window.addEventListener('keydown', onKey, true);
+  document.addEventListener('pointerdown', onPress, true);
+  return {
+    box,
+    dispose: () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onPress, true);
+    },
+  };
 }
 
 export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<number, Rgb>, handlers: LivePanelHandlers, presentation?: PresentationData): LivePanel {

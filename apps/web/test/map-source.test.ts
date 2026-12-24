@@ -118,8 +118,9 @@ describe('spec 052 FR-988 the line on the match screen', () => {
     dom.win.removeEventListener = (type, fn) => (type === 'keydown' ? void keys.delete(fn) : remove(type, fn));
     const container = dom.doc.createElement('div');
     const panel = createLivePanel(container as unknown as HTMLElement, COLORS, handlers, presentation as PresentationData);
-    const press = (key: string): void => keys.forEach((fn) => fn({ key }));
-    return { panel, container, keys, press };
+    const stopped: string[] = [];
+    const press = (key: string): void => keys.forEach((fn) => fn({ key, preventDefault: () => undefined, stopPropagation: () => void stopped.push(key) }));
+    return { panel, container, keys, press, doc: dom.doc, stopped };
   }
   const press = (element: FakeElement): void => element.dispatch('click', { preventDefault: () => undefined, stopPropagation: () => undefined });
 
@@ -144,6 +145,43 @@ describe('spec 052 FR-988 the line on the match screen', () => {
       expect([pop.hidden, line.getAttribute('aria-expanded')]).toStrictEqual([true, 'false']);
       vi.unstubAllGlobals();
     }
+  });
+
+  it('FR-988 Escape closes only the open detail, and the focus that was inside goes back to the line', () => {
+    const { container, press: key, doc, stopped } = mount({ ...BASE_DATA, source: 'natural-earth' });
+    const line = firstWithClass(container, 'hud-credit-line')!;
+    const link = firstWithClass(container, 'hud-credit-pop')!.find((e) => e.tagName === 'A')!;
+    // Closed: Escape is left to whoever else listens (it skips a tour).
+    key('Escape');
+    expect(stopped).toStrictEqual([]);
+    press(line);
+    link.focus();
+    key('Escape');
+    expect(doc.activeElement).toBe(line);
+    expect(stopped).toStrictEqual(['Escape']);
+    // Focus somewhere else stays where it is.
+    press(line);
+    const elsewhere = doc.createElement('button');
+    elsewhere.focus();
+    key('Escape');
+    expect(doc.activeElement).toBe(elsewhere);
+  });
+
+  it('FR-988 a press outside closes the detail and is not taken from the map; one inside does not', () => {
+    const { panel, container, doc } = mount({ ...BASE_DATA, source: 'natural-earth' });
+    const line = firstWithClass(container, 'hud-credit-line')!;
+    const pop = firstWithClass(container, 'hud-credit-pop')!;
+    let taken = 0;
+    const pointer = (target: unknown): void => doc.dispatch('pointerdown', { target, preventDefault: () => void (taken += 1), stopPropagation: () => void (taken += 1) });
+    press(line);
+    pointer(pop.find((e) => e.tagName === 'A'));
+    pointer(line);
+    expect(pop.hidden).toBe(false);
+    pointer(doc.createElement('canvas'));
+    expect([pop.hidden, line.getAttribute('aria-expanded'), taken]).toStrictEqual([true, 'false', 0]);
+    const listening = doc.listenerCount('pointerdown');
+    panel.destroy();
+    expect(doc.listenerCount('pointerdown')).toBe(listening - 1);
   });
 
   it('FR-988 a saved match without the field, or with a value this version does not know, shows no line at all', () => {
