@@ -19,6 +19,6 @@
 - Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 - DOI: 10.1038/s41597-025-04516-9
 - Attribution: Cliopatria, Seshat Global History Databank (CC BY 4.0, doi:10.1038/s41597-025-04516-9); filtered and simplified.
-- Changes: discarded Type=RELATION rows and parent aggregate POLITY rows in parentheses targeted by MemberOf; kept active leaf polities for each map year; clipped them to the reviewed frame; dropped small far pieces; rounded geometry to a per-map grid; converted with the map importer (automatic sea, grey context, insets and crop); Spanish faction names from tools/build-map/data/library/historical.json; PNG thumbnails rendered from the converted raster.
+- Changes: discarded Type=RELATION rows and parent aggregate POLITY rows in parentheses targeted by MemberOf; kept active leaf polities for each map year; clipped them to the reviewed frame; dropped small far pieces; rounded geometry to a per-map grid; converted with the map importer (automatic sea, grey context, insets and crop); absorbed small coastal context-land slivers touching or near a faction into that faction (historical option); Spanish faction names, short labels (stored as sn), source-row ignores/merges and notes from tools/build-map/data/library/historical.json; PNG thumbnails rendered from the converted raster.
 - Table: tools/build-map/data/library/historical.json
 - Generator: tools/build-map/src/cli/library.ts historical (generated files; do not edit by hand)

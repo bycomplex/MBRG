@@ -12,6 +12,9 @@ export interface PixelLayer {
   units: readonly Unit[];
 }
 
+/** Internal marker for context-land pixels when the caller asks for a context mask; never kept in the output. */
+export const CONTEXT_MARK = 0xfffffffe;
+
 /** What the pixel step takes. */
 export interface PixelInput {
   views: ViewSet;
@@ -23,6 +26,8 @@ export interface PixelInput {
   context: readonly (readonly SourcePolygon[])[];
   /** The excluded units and every unselected primary unit, in unit order: other land, never water. */
   other: readonly Unit[];
+  /** Optional mask (side x side): set to 1 where the visible value 0 came from context land. */
+  contextMask?: Uint8Array;
 }
 
 /**
@@ -55,15 +60,22 @@ function layersOf(view: View, members: ReadonlySet<Unit>, input: PixelInput): Ra
   const layers = input.land.map(layer);
   // other land: context features in list order (never inside an inset rectangle), then the excluded and unselected
   // units; a Lambert view ignores a polygon with a vertex beyond 90 degrees of arc from its centre
-  const otherPolygons: SourcePolygon[] = [];
-  const add = (polygons: readonly SourcePolygon[]): void => {
-    for (const polygon of polygonsOf(view, visiblePolygons(view, polygons))) otherPolygons.push(polygon);
-  };
+  const contextPolygons: SourcePolygon[] = [];
   if (view.kind !== 'inset') {
-    for (const polygons of input.context) add(polygons);
+    for (const polygons of input.context) {
+      for (const polygon of polygonsOf(view, visiblePolygons(view, polygons))) contextPolygons.push(polygon);
+    }
   }
-  for (const unit of input.other) add(unit.polygons);
-  layers.push({ value: 0, polygons: otherPolygons });
+  const otherPolygons: SourcePolygon[] = [];
+  for (const unit of input.other) {
+    for (const polygon of polygonsOf(view, visiblePolygons(view, unit.polygons))) otherPolygons.push(polygon);
+  }
+  if (input.contextMask !== undefined) {
+    if (contextPolygons.length > 0) layers.push({ value: CONTEXT_MARK, polygons: contextPolygons });
+    layers.push({ value: 0, polygons: otherPolygons });
+  } else {
+    layers.push({ value: 0, polygons: [...contextPolygons, ...otherPolygons] });
+  }
   for (const entry of input.seas) layers.push(layer(entry));
   return layers;
 }
@@ -79,13 +91,30 @@ function layersOf(view: View, members: ReadonlySet<Unit>, input: PixelInput): Ra
 export function composePixels(input: PixelInput): Result<Uint32Array, InsetError> {
   const { views } = input;
   const main = rasterize(views.main.side, layersOf(views.main, new Set(views.mainUnits), input));
+  if (input.contextMask !== undefined) {
+    for (let i = 0; i < main.length; i++) {
+      if (main[i] === CONTEXT_MARK) {
+        input.contextMask[i] = 1;
+        main[i] = 0;
+      }
+    }
+  }
   const landValues = new Set(input.land.map((entry) => entry.value));
   const hidden = insetHidesLand(views, main, (value) => landValues.has(value));
   if (hidden.length > 0) return { ok: false, errors: hidden };
   for (const inset of views.insets) {
     const raster = rasterize(inset.side, layersOf(inset, new Set(inset.units), input));
     const { x, y, w, h } = inset.rect;
-    for (let row = 0; row < h; row++) main.set(raster.subarray(row * inset.side, row * inset.side + w), (y + row) * views.width + x);
+    for (let row = 0; row < h; row++) {
+      for (let col = 0; col < w; col++) {
+        const at = row * inset.side + col;
+        if (raster[at] === CONTEXT_MARK) {
+          if (input.contextMask !== undefined) input.contextMask[(y + row) * views.width + x + col] = 1;
+          raster[at] = 0;
+        }
+      }
+      main.set(raster.subarray(row * inset.side, row * inset.side + w), (y + row) * views.width + x);
+    }
   }
   return { ok: true, value: main };
 }

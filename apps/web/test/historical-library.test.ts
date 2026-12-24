@@ -82,6 +82,9 @@ describe('spec 052 historical library pure reader', () => {
     expect(map.exclude).toStrictEqual(['Tiny']);
     const playable = map.zones.filter((zone) => !map.exclude.includes(zone.key));
     expect(playable.map((zone) => zone.name)).toStrictEqual(['Alfa', 'Beta', 'Gamma']);
+    expect(playable.map((zone) => zone.shortName)).toStrictEqual([undefined, undefined, 'Gama']);
+    const excluded = map.zones.find((zone) => zone.key === 'Tiny');
+    expect(excluded?.shortName).toBe('Dim');
     expect(playable.every((zone) => zone.color !== undefined)).toBe(true);
     for (const zone of playable) {
       expect(zone.polygons.length).toBeGreaterThan(0);
@@ -92,6 +95,7 @@ describe('spec 052 historical library pure reader', () => {
       }
     }
     expect(map.params.crop).toBeDefined();
+    expect(map.params.absorbContextSlivers).toBe(true);
     expect(map.insets).toStrictEqual([]);
     expect(readHistoricalMap(new TextEncoder().encode(JSON.stringify(SAMPLE))).ok).toBe(true);
   });
@@ -130,9 +134,13 @@ describe('spec 052 historical library pure reader', () => {
       (raw: Record<string, any>) => (raw.v = 2),
       (raw: Record<string, any>) => (raw.params.side = 32),
       (raw: Record<string, any>) => (raw.params.crop.width = 9999),
+      (raw: Record<string, any>) => (raw.params.absorbContextSlivers = 'yes'),
       (raw: Record<string, any>) => (raw.exclude = ['Nope']),
       (raw: Record<string, any>) => (raw.geometry[0]![1] = []),
       (raw: Record<string, any>) => (raw.zones[0]!.col = 'red'),
+      (raw: Record<string, any>) => (raw.zones[0]!.sn = ''),
+      (raw: Record<string, any>) => (raw.zones[2]!.sn = 42),
+      (raw: Record<string, any>) => (raw.zones[0]!.unknown = 'Short'),
       (raw: Record<string, any>) => (raw.unknown = 1),
     ]) {
       const raw = sample();
