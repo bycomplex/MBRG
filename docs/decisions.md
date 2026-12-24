@@ -135,6 +135,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Cost:** every new source needs a code change, and a viewer built before the field rejects maps that carry it until it is reloaded.
 - **Where:** 052 (FR-987, FR-988), `packages/shared/src/map-sources.ts`.
 
+### 23. Long faction names get a short one, written by hand (December 2026)
+- **Problem:** historical names such as "Sacro Imperio Romano Germánico" are too long to draw on the map.
+- **Decision:** a faction may carry an optional short name, written by hand, drawn on the map only; lists, texts and Discord keep the full name.
+- **Rejected:** removing titles automatically, because "Rus de Kiev" and "Principado de Kiev" would both read "Kiev".
+- **Cost:** someone writes each short name; a one-word short name has no initials form, so some small factions lose their label until the map is zoomed.
+- **Where:** 052 (FR-989), `packages/shared/src/presentation.ts`, `apps/web/src/core/label-input.ts`.
+
 ## Way of working
 
 ### 20. Development with AI agents, under human control
