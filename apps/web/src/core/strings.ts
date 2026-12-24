@@ -753,7 +753,7 @@ export const STRINGS = {
   libCountryListLabel: 'Lista de países',
   libEmptySearch: 'No hay ningún país que coincida con esa búsqueda.',
   libEmptyRegionsSearch: 'No hay ninguna región que coincida con esa búsqueda.',
-  libRegionCountriesMeta: '{count} países · ~{time}',
+  libRegionCountriesMeta: '{count} países',
   libRegionSubMeta: '{count} países · {total} provincias',
   libRegionModeLabel: 'Cómo jugar',
   libRegionWholeNote: 'Continente entero: solo por países.',

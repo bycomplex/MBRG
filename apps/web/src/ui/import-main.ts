@@ -11,7 +11,7 @@ import { createImportSession } from '../core/import-session';
 import { STRINGS } from '../core/strings';
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import { mountAccount } from './account-control';
-import { leaveImportForMaps, wireBackLink } from './back-nav';
+import { interceptBackLink, leaveImportForMaps, wireBackLink } from './back-nav';
 import { ACCOUNT_CSS } from './account-style';
 import { mountImportConvert } from './import-convert';
 import { mountImportForm } from './import-form';
@@ -76,6 +76,8 @@ export function showImport(reimportMapId?: string): void {
   const backLink = h('a', 'create-back', topLeft) as HTMLAnchorElement;
   backLink.textContent = STRINGS.createBack;
   wireBackLink(backLink);
+  let backAction: (() => void) | undefined;
+  interceptBackLink(backLink, () => backAction);
   h('h1', 'create-heading', topLeft).textContent = titleText;
 
   const { net } = playNets();
@@ -108,6 +110,10 @@ export function showImport(reimportMapId?: string): void {
   let state: ImportState = emptyImportState('', '');
   let lockedMapName: string | undefined;
   let prepared: PreparedMap | undefined;
+  // Set while the own-file guide handed off to the wizard: Volver on the form returns to it.
+  let resumeLibrary: (() => void) | undefined;
+  // Bumped when the form is left, so that a late "prepare" answer never brings the wizard back.
+  let formGen = 0;
 
   const renderStepper = (active: 1 | 2 | 3): HTMLElement => {
     const nav = h('nav', 'import-steps', content);
@@ -131,6 +137,7 @@ export function showImport(reimportMapId?: string): void {
       showStep1();
       return;
     }
+    backAction = undefined;
     content.replaceChildren();
     renderStepper(3);
     mountImportConvert(content, {
@@ -139,6 +146,9 @@ export function showImport(reimportMapId?: string): void {
       file,
       state,
       reimportMapId,
+      setBackAction: (action) => {
+        backAction = action;
+      },
       onBackForm: showStep1,
       onBackPrepare: showStep2,
       onUploaded: () => {
@@ -156,7 +166,7 @@ export function showImport(reimportMapId?: string): void {
     }
     content.replaceChildren();
     renderStepper(2);
-    mountImportPrepare(content, {
+    backAction = mountImportPrepare(content, {
       prepared,
       initialState: state,
       onBack: (nextState) => {
@@ -174,6 +184,17 @@ export function showImport(reimportMapId?: string): void {
     ownFileSlot.replaceChildren();
     content.replaceChildren();
     renderStepper(1);
+    const gen = ++formGen;
+    const resume = resumeLibrary;
+    backAction =
+      resume === undefined
+        ? undefined
+        : () => {
+            formGen++;
+            if (session.running()) session.cancel();
+            backAction = undefined;
+            resume();
+          };
     mountImportForm(content, {
       session,
       initial: { file, summary, state },
@@ -188,6 +209,7 @@ export function showImport(reimportMapId?: string): void {
           name: data.file.name,
           curation: curationJson(data.state),
         });
+        if (gen !== formGen) return undefined;
         if (!result.ok) {
           const items = jobFailureItems(result);
           return items.map((i) => `${i.title}: ${i.detail}`).join(' ');
@@ -207,12 +229,15 @@ export function showImport(reimportMapId?: string): void {
   const showLibrary = (): void => {
     disposeLibrary?.();
     content.replaceChildren();
-    disposeLibrary = mountImportLibrary(content, {
+    const dispose = mountImportLibrary(content, {
       session,
       net,
       authBase: base,
       ownFileSlot,
-      onOpenAdvanced: (handoff?: LibraryAdvancedHandoff) => {
+      setBackAction: (action) => {
+        backAction = action;
+      },
+      onOpenAdvanced: (handoff?: LibraryAdvancedHandoff, resume?: () => void) => {
         disposeLibrary?.();
         disposeLibrary = undefined;
         if (handoff !== undefined) {
@@ -220,9 +245,19 @@ export function showImport(reimportMapId?: string): void {
           summary = handoff.summary;
           state = handoff.state;
         }
+        resumeLibrary =
+          resume === undefined
+            ? undefined
+            : () => {
+                disposeLibrary = dispose;
+                ownFileSlot.replaceChildren();
+                content.replaceChildren();
+                resume();
+              };
         showStep1();
       },
     });
+    disposeLibrary = dispose;
   };
 
   const boot = (): void => {

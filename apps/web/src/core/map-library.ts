@@ -24,7 +24,7 @@ export function libraryRegionUrl(id: string): string {
   return `${LIBRARY_BASE}/regions/${id}.json`;
 }
 
-/** URL of one small PNG thumbnail of a region mode (only the countries mode has a thumbnail). */
+/** URL of one small PNG thumbnail of a region mode (whole continents have none for provinces). */
 export function libraryRegionThumbUrl(id: string, mode: LibraryRegionMode): string {
   return `${LIBRARY_BASE}/thumbs/${id}-${mode}.png`;
 }
