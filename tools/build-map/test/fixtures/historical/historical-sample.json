@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "source": {
+    "id": "cliopatria",
+    "repository": "Seshat-Global-History-Databank/cliopatria",
+    "commit": "04b4e06b",
+    "url": "https://github.com/Seshat-Global-History-Databank/cliopatria",
+    "downloadUrl": "https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/main/cliopatria.geojson.zip",
+    "licence": "CC BY 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "doi": "10.1038/s41597-025-04516-9",
+    "credit": "Cliopatria, Seshat Global History Databank (CC BY 4.0, doi:10.1038/s41597-025-04516-9); filtered and simplified.",
+    "zipSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "geojsonSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "maps": [
+    {
+      "year": 1000,
+      "zone": "test",
+      "zoneName": "Prueba",
+      "frame": [0, 0, 6, 4],
+      "names": {
+        "Alfa": "Alfa",
+        "Beta": "Beta",
+        "Gamma": "Gamma",
+        "Tiny": "Diminuta",
+        "Far": "Lejana"
+      }
+    }
+  ]
+}
