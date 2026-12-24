@@ -48,7 +48,8 @@ const FALLBACK_COLOR = '#7a7265';
 
 type RailTab = 'territories' | 'factions' | 'seas';
 
-export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps): void {
+/** Returns the same action as its own "back to options" button, edits included. */
+export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps): () => void {
   let state = deps.initialState;
   let activeTab: RailTab = 'territories';
   let searchQuery = '';
@@ -378,7 +379,8 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
   const footer = h('div', 'prep-footer', panel);
   const statusEl = h('span', 'prep-status', footer);
   const footerActions = h('div', 'prep-footer-actions', footer);
-  button(footerActions, STRINGS.prepBackOptions, () => deps.onBack(state));
+  const goBack = (): void => deps.onBack(state);
+  button(footerActions, STRINGS.prepBackOptions, goBack);
   button(footerActions, STRINGS.prepExportDraft, () => {
     const bytes = encodeCuration(state);
     const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/json' });
@@ -631,4 +633,5 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
   };
 
   syncAll();
+  return goBack;
 }
