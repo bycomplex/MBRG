@@ -491,6 +491,8 @@ export interface PlanInsetsOptions {
   mergeMinZones?: number;
   /** Largest-piece pixels an inset zone needs at its scale before it is shrunk further (defaults to minPieceSize). */
   minInsetPiecePixels?: number;
+  /** When false, skip the final interior compaction while choosing the margin/side. */
+  compact?: boolean;
 }
 
 export function planInsets(
@@ -1081,127 +1083,364 @@ export function planInsets(
     excluded.add(next.keys[0]!);
   }
 
-  /**
-   * After the real-side placements, compacts the insets: starting from the current layout, tries valid positions
-   * on each inset's real-side outer edges at its chosen scale and keeps a move only when it makes the final crop
-   * rectangle (selected main land + every inset rectangle, with the library margin) strictly smaller. Positions
-   * stay flush to the frame edge, over open water clear of grey context and other insets, within the allowed
-   * direction miss. Maps with no better fit keep their placements unchanged.
-   */
-  const strictlySmaller = (a: { area: number; perimeter: number }, b: { area: number; perimeter: number }): boolean =>
-    a.area < b.area || (a.area === b.area && a.perimeter < b.perimeter);
-  const overlapsOthers = (list: readonly InsetPlacement[], index: number, x: number, y: number, w: number, h: number): boolean =>
-    list.some(
-      (p, j) =>
-        j !== index &&
-        x < p.at[0] + p.w + insetGap &&
-        p.at[0] < x + w + insetGap &&
-        y < p.at[1] + p.h + insetGap &&
-        p.at[1] < y + h + insetGap,
-    );
-  if (mainMaxX >= mainMinX && mainMaxY >= mainMinY && placed.length > 0) {
-    for (let pass = 0; pass < 8; pass++) {
-      let moved = false;
-      for (let index = 0; index < placed.length; index++) {
-        const current = placed[index]!;
-        const desired = desiredDirection(current.keys);
-        const preferred = desired === null ? 'left' : edgeOfDirection(desired[0], desired[1]);
-        let baseMinX = mainMinX;
-        let baseMinY = mainMinY;
-        let baseMaxX = mainMaxX;
-        let baseMaxY = mainMaxY;
-        for (let j = 0; j < placed.length; j++) {
-          if (j === index) continue;
-          const p = placed[j]!;
-          if (p.at[0] < baseMinX) baseMinX = p.at[0];
-          if (p.at[1] < baseMinY) baseMinY = p.at[1];
-          if (p.at[0] + p.w - 1 > baseMaxX) baseMaxX = p.at[0] + p.w - 1;
-          if (p.at[1] + p.h - 1 > baseMaxY) baseMaxY = p.at[1] + p.h - 1;
-        }
-        const scoreAt = (x: number, y: number, w: number, h: number): { area: number; perimeter: number } => {
-          const minX = Math.min(baseMinX, x);
-          const minY = Math.min(baseMinY, y);
-          const maxX = Math.max(baseMaxX, x + w - 1);
-          const maxY = Math.max(baseMaxY, y + h - 1);
-          const contentW = maxX - minX + 1;
-          const contentH = maxY - minY + 1;
-          const margin = Math.max(1, Math.round(Math.max(contentW, contentH) * LIBRARY_CROP_MARGIN_SHARE));
-          const left = Math.max(0, minX - margin);
-          const top = Math.max(0, minY - margin);
-          const right = Math.min(side - 1, maxX + margin);
-          const bottom = Math.min(side - 1, maxY + margin);
-          const width = right - left + 1;
-          const height = bottom - top + 1;
-          return { area: width * height, perimeter: width + height };
-        };
-        const baselineScore = scoreAt(current.at[0], current.at[1], current.w, current.h);
-        const allowedMiss = Math.max(MAX_DIRECTION_MISS, current.delta);
-        let best: {
-          at: [number, number];
-          delta: number;
-          angle: number;
-          edge: Edge;
-          edgeOrder: number;
-          dist: number;
-          score: { area: number; perimeter: number };
-        } | null = null;
-        const edges = edgePriority(preferred);
-        for (let edgeOrder = 0; edgeOrder < edges.length; edgeOrder++) {
-          const { edge, delta: edgeDelta } = edges[edgeOrder]!;
-          const w = current.w;
-          const h = current.h;
-          const maxX = side - w;
-          const maxY = side - h;
-          if (maxX < 0 || maxY < 0) continue;
-          const alongX = edge === 'top' || edge === 'bottom';
-          const limit = alongX ? maxX : maxY;
-          for (let v = 0; v <= limit; v++) {
-            const x = edge === 'left' ? 0 : edge === 'right' ? maxX : v;
-            const y = edge === 'top' ? 0 : edge === 'bottom' ? maxY : v;
-            if (overlapsOthers(placed, index, x, y, w, h)) continue;
-            if (!openSea(x, y, w, h)) continue;
-            const dx = x + w / 2 - cx;
-            const dy = y + h / 2 - cy;
-            let angle = 0;
-            if (desired !== null && Math.hypot(dx, dy) > 1e-9 && Math.hypot(desired[0], desired[1]) > 1e-9) {
-              const cross = dx * desired[1] - dy * desired[0];
-              const dot = dx * desired[0] + dy * desired[1];
-              angle = Math.abs(Math.atan2(cross, dot));
+  if (planOptions.compact !== false && mainMaxX >= mainMinX && mainMaxY >= mainMinY && placed.length > 0) {
+    // Interior compaction: every inset sits on its real-side outer border of the final cropped map, over open
+    // water (no chosen or grey land inside the rectangle) connected to the main sea, at its chosen scale, with
+    // insetGap clearance from other insets. Same-side insets share their border line and are moved together;
+    // the layout is accepted only when the final crop rectangle is strictly smaller.
+    const initialDeltas = placed.map((p) => p.delta);
+    const desiredOf = placed.map((p) => desiredDirection(p.keys));
+    const allowedEdgesOf = placed.map((p) => {
+      const desired = desiredDirection(p.keys);
+      const preferred = desired === null ? 'left' : edgeOfDirection(desired[0], desired[1]);
+      return edgePriority(preferred);
+    });
+
+    const layoutScore = (list: readonly InsetPlacement[]): { area: number; perimeter: number } => {
+      let minX = mainMinX;
+      let minY = mainMinY;
+      let maxX = mainMaxX;
+      let maxY = mainMaxY;
+      for (const p of list) {
+        if (p.at[0] < minX) minX = p.at[0];
+        if (p.at[1] < minY) minY = p.at[1];
+        if (p.at[0] + p.w - 1 > maxX) maxX = p.at[0] + p.w - 1;
+        if (p.at[1] + p.h - 1 > maxY) maxY = p.at[1] + p.h - 1;
+      }
+      if (minX > maxX || minY > maxY) return { area: 0, perimeter: 0 };
+      const contentW = maxX - minX + 1;
+      const contentH = maxY - minY + 1;
+      const margin = Math.max(1, Math.round(Math.max(contentW, contentH) * LIBRARY_CROP_MARGIN_SHARE));
+      const left = Math.max(0, minX - margin);
+      const top = Math.max(0, minY - margin);
+      const right = Math.min(side - 1, maxX + margin);
+      const bottom = Math.min(side - 1, maxY + margin);
+      const width = right - left + 1;
+      const height = bottom - top + 1;
+      return { area: width * height, perimeter: width + height };
+    };
+    const strictlySmallerScore = (
+      a: { area: number; perimeter: number },
+      b: { area: number; perimeter: number },
+    ): boolean => a.area < b.area || (a.area === b.area && a.perimeter < b.perimeter);
+    const bordersOk = (list: readonly InsetPlacement[]): boolean => {
+      let minX = mainMinX;
+      let minY = mainMinY;
+      let maxX = mainMaxX;
+      let maxY = mainMaxY;
+      for (const p of list) {
+        if (p.at[0] < minX) minX = p.at[0];
+        if (p.at[1] < minY) minY = p.at[1];
+        if (p.at[0] + p.w - 1 > maxX) maxX = p.at[0] + p.w - 1;
+        if (p.at[1] + p.h - 1 > maxY) maxY = p.at[1] + p.h - 1;
+      }
+      for (const p of list) {
+        if (p.edge === 'left' && p.at[0] !== minX) return false;
+        if (p.edge === 'right' && p.at[0] + p.w - 1 !== maxX) return false;
+        if (p.edge === 'top' && p.at[1] !== minY) return false;
+        if (p.edge === 'bottom' && p.at[1] + p.h - 1 !== maxY) return false;
+      }
+      return true;
+    };
+    const waterAt = (x: number, y: number, w: number, h: number): boolean => {
+      if (x < 0 || y < 0 || x + w > side || y + h > side) return false;
+      if (landIn(x, y, w, h) !== 0) return false;
+      return goodWater[(y + (h >> 1)) * side + (x + (w >> 1))] === 1;
+    };
+    const angleTo = (x: number, y: number, w: number, h: number, desired: [number, number] | null): number => {
+      if (desired === null) return 0;
+      const dx = x + w / 2 - cx;
+      const dy = y + h / 2 - cy;
+      if (Math.hypot(dx, dy) <= 1e-9 || Math.hypot(desired[0], desired[1]) <= 1e-9) return 0;
+      const cross = dx * desired[1] - dy * desired[0];
+      const dot = dx * desired[0] + dy * desired[1];
+      return Math.abs(Math.atan2(cross, dot));
+    };
+    const sectorDelta = (angle: number): number =>
+      Math.max(0, Math.ceil(angle / (Math.PI / 6) - 1e-9));
+    const overlap = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean =>
+      a.x < b.x + b.w + insetGap && b.x < a.x + a.w + insetGap && a.y < b.y + b.h + insetGap && b.y < a.y + a.h + insetGap;
+    const permutations = (items: readonly number[]): number[][] => {
+      if (items.length <= 1) return [items.slice()];
+      const out: number[][] = [];
+      for (let i = 0; i < items.length; i++) {
+        const rest = items.slice(0, i).concat(items.slice(i + 1));
+        for (const tail of permutations(rest)) out.push([items[i]!, ...tail]);
+      }
+      return out;
+    };
+
+    const tryOptimize = (moveIndices: readonly number[], edge: Edge): boolean => {
+      const groupSet = new Set<number>(moveIndices);
+      for (let i = 0; i < placed.length; i++) if (placed[i]!.edge === edge) groupSet.add(i);
+      const indices = [...groupSet].sort((a, b) => a - b);
+      if (indices.length === 0) return false;
+      // Every inset in the group must allow this side and keep its real direction.
+      for (const i of indices) {
+        const p = placed[i]!;
+        const edges = allowedEdgesOf[i]!;
+        const edgeEntry = edges.find((e) => e.edge === edge);
+        if (edgeEntry === undefined) return false;
+      }
+      const baseLayout = placed.slice();
+      const baseScore = layoutScore(baseLayout);
+      const old = indices.map((i) => placed[i]!);
+      const others: InsetPlacement[] = [];
+      for (let i = 0; i < placed.length; i++) if (!groupSet.has(i)) others.push(placed[i]!);
+
+      let otherMinX = mainMinX;
+      let otherMinY = mainMinY;
+      let otherMaxX = mainMaxX;
+      let otherMaxY = mainMaxY;
+      let fixedLeft: number | undefined;
+      let fixedRight: number | undefined;
+      let fixedTop: number | undefined;
+      let fixedBottom: number | undefined;
+      for (const p of others) {
+        if (p.at[0] < otherMinX) otherMinX = p.at[0];
+        if (p.at[1] < otherMinY) otherMinY = p.at[1];
+        if (p.at[0] + p.w - 1 > otherMaxX) otherMaxX = p.at[0] + p.w - 1;
+        if (p.at[1] + p.h - 1 > otherMaxY) otherMaxY = p.at[1] + p.h - 1;
+        if (p.edge === 'left') fixedLeft = fixedLeft === undefined ? p.at[0] : Math.max(fixedLeft, p.at[0]);
+        if (p.edge === 'right') fixedRight = fixedRight === undefined ? p.at[0] + p.w - 1 : Math.min(fixedRight, p.at[0] + p.w - 1);
+        if (p.edge === 'top') fixedTop = fixedTop === undefined ? p.at[1] : Math.max(fixedTop, p.at[1]);
+        if (p.edge === 'bottom') fixedBottom = fixedBottom === undefined ? p.at[1] + p.h - 1 : Math.min(fixedBottom, p.at[1] + p.h - 1);
+      }
+
+      const alongX = edge === 'top' || edge === 'bottom';
+      const insets = indices.map((i) => placed[i]!);
+      let bMin: number;
+      let bMax: number;
+      if (edge === 'bottom') {
+        bMin = Math.max(otherMaxY, ...insets.map((p) => p.h - 1));
+        bMax = side - 1;
+      } else if (edge === 'top') {
+        bMin = 0;
+        bMax = Math.min(otherMinY, ...insets.map((p) => side - p.h));
+      } else if (edge === 'left') {
+        bMin = 0;
+        bMax = Math.min(otherMinX, ...insets.map((p) => side - p.w));
+      } else {
+        bMin = Math.max(otherMaxX, ...insets.map((p) => p.w - 1));
+        bMax = side - 1;
+      }
+      if (bMin > bMax) return false;
+
+      const fixedOk = (x: number, y: number, w: number, h: number): boolean => {
+        if (fixedLeft !== undefined && x < fixedLeft) return false;
+        if (fixedRight !== undefined && x + w - 1 > fixedRight) return false;
+        if (fixedTop !== undefined && y < fixedTop) return false;
+        if (fixedBottom !== undefined && y + h - 1 > fixedBottom) return false;
+        return true;
+      };
+      const rectAt = (p: InsetPlacement, b: number, along: number): { x: number; y: number; w: number; h: number } => {
+        if (edge === 'bottom') return { x: along, y: b - p.h + 1, w: p.w, h: p.h };
+        if (edge === 'top') return { x: along, y: b, w: p.w, h: p.h };
+        if (edge === 'left') return { x: b, y: along, w: p.w, h: p.h };
+        return { x: b - p.w + 1, y: along, w: p.w, h: p.h };
+      };
+      const validAlong = (
+        localIndex: number,
+        p: InsetPlacement,
+        b: number,
+        step: number,
+        window?: { center: number; radius: number },
+      ): number[] => {
+        const limit = alongX ? side - p.w : side - p.h;
+        const values: number[] = [];
+        const start = window === undefined ? 0 : Math.max(0, window.center - window.radius);
+        const end = window === undefined ? limit : Math.min(limit, window.center + window.radius);
+        for (let v = start; v <= end; v += step) values.push(v);
+        if (window === undefined && (values.length === 0 || values[values.length - 1] !== limit)) values.push(limit);
+        const desired = desiredOf[indices[localIndex]!]!;
+        // Outer-border spots on the real side keep the direction within one 60-degree side band.
+        const allowedAngle = Math.max(MAX_DIRECTION_MISS, initialDeltas[indices[localIndex]!]!) * (Math.PI / 3);
+        const out: number[] = [];
+        for (const along of values) {
+          const r = rectAt(p, b, along);
+          if (!fixedOk(r.x, r.y, r.w, r.h)) continue;
+          if (!waterAt(r.x, r.y, r.w, r.h)) continue;
+          if (angleTo(r.x, r.y, r.w, r.h, desired) > allowedAngle + 1e-9) continue;
+          let clash = false;
+          for (const o of others) {
+            if (overlap(r, { x: o.at[0], y: o.at[1], w: o.w, h: o.h })) {
+              clash = true;
+              break;
             }
-            const directionDelta =
-              desired === null || Math.hypot(desired[0], desired[1]) <= 1e-9 || Math.hypot(dx, dy) <= 1e-9
-                ? 0
-                : Math.max(0, Math.ceil(angle / (Math.PI / 6) - 1e-9));
-            const delta = edgeDelta + directionDelta;
-            if (delta > allowedMiss) continue;
-            const score = scoreAt(x, y, w, h);
-            if (!strictlySmaller(score, baselineScore)) continue;
-            const dist = dx * dx + dy * dy;
-            const candidate = { at: [x, y] as [number, number], delta, angle, edge, edgeOrder, dist, score };
+          }
+          if (clash) continue;
+          out.push(along);
+        }
+        return out;
+      };
+
+      interface GroupChoice {
+        along: number[];
+        score: { area: number; perimeter: number };
+        movement: number;
+        delta: number;
+        angle: number;
+      }
+      const bestAtBoundary = (
+        b: number,
+        alongStep: number,
+        windows?: { center: number; radius: number }[],
+      ): GroupChoice | null => {
+        const lists: number[][] = [];
+        for (let li = 0; li < insets.length; li++) {
+          const list = validAlong(li, insets[li]!, b, alongStep, windows?.[li]);
+          if (list.length === 0) return null;
+          lists.push(list);
+        }
+        const perms = insets.length <= 4 ? permutations(insets.map((_, i) => i)) : [insets.map((_, i) => i)];
+        const extentOf = (li: number): number => (alongX ? insets[li]!.w : insets[li]!.h);
+        const lowerBound = (list: readonly number[], value: number): number => {
+          let lo = 0;
+          let hi = list.length;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (list[mid]! < value) lo = mid + 1;
+            else hi = mid;
+          }
+          return lo;
+        };
+        let best: GroupChoice | null = null;
+        for (const order of perms) {
+          const first = order[0]!;
+          for (const start of lists[first]!) {
+            const chosen = new Array<number>(insets.length).fill(0);
+            chosen[first] = start;
+            let end = start + extentOf(first) - 1;
+            let ok = true;
+            for (let oi = 1; oi < order.length; oi++) {
+              const li = order[oi]!;
+              const need = end + 1 + insetGap;
+              const atIndex = lowerBound(lists[li]!, need);
+              if (atIndex >= lists[li]!.length) {
+                ok = false;
+                break;
+              }
+              const val = lists[li]![atIndex]!;
+              chosen[li] = val;
+              end = val + extentOf(li) - 1;
+            }
+            if (!ok) continue;
+            if (order.length < insets.length) continue;
+            // Complete the layout with the chosen positions and evaluate its crop.
+            const trial: InsetPlacement[] = baseLayout.slice();
+            let movement = 0;
+            let totalDelta = 0;
+            let totalAngle = 0;
+            for (let li = 0; li < insets.length; li++) {
+              const idx = indices[li]!;
+              const p = insets[li]!;
+              const r = rectAt(p, b, chosen[li]!);
+              const edges = allowedEdgesOf[idx]!;
+              const edgeEntry = edges.find((entry) => entry.edge === edge)!;
+              const angle = angleTo(r.x, r.y, r.w, r.h, desiredOf[idx]!);
+              const delta = edgeEntry.delta + sectorDelta(angle);
+              trial[idx] = { ...p, at: [r.x, r.y], edge, delta };
+              movement += Math.abs(r.x - p.at[0]) + Math.abs(r.y - p.at[1]);
+              totalDelta += delta;
+              totalAngle += angle;
+            }
+            const score = layoutScore(trial);
+            const candidate: GroupChoice = { along: chosen, score, movement, delta: totalDelta, angle: totalAngle };
             const better =
               best === null ||
-              score.area < best.score.area ||
-              (score.area === best.score.area &&
-                (score.perimeter < best.score.perimeter ||
-                  (score.perimeter === best.score.perimeter &&
-                    (candidate.delta < best.delta ||
-                      (candidate.delta === best.delta &&
-                        (angle < best.angle - 1e-9 ||
-                          (Math.abs(angle - best.angle) <= 1e-9 &&
-                            (edgeOrder < best.edgeOrder ||
-                              (edgeOrder === best.edgeOrder &&
-                                (dist < best.dist ||
-                                  (dist === best.dist &&
-                                    (y < best.at[1] || (y === best.at[1] && x < best.at[0])))))))))))));
+              candidate.score.area < best.score.area ||
+              (candidate.score.area === best.score.area &&
+                (candidate.score.perimeter < best.score.perimeter ||
+                  (candidate.score.perimeter === best.score.perimeter &&
+                    (candidate.movement < best.movement ||
+                      (candidate.movement === best.movement &&
+                        (candidate.delta < best.delta ||
+                          (candidate.delta === best.delta &&
+                            (candidate.angle < best.angle - 1e-9 ||
+                              (Math.abs(candidate.angle - best.angle) <= 1e-9 &&
+                                chosen.some((v, k) => v !== best!.along[k]!))))))))));
             if (better) best = candidate;
           }
         }
-        if (best !== null) {
-          placed[index] = { ...current, at: best.at, delta: best.delta, edge: best.edge };
-          moved = true;
+        return best;
+      };
+
+      interface BoundaryBest {
+        b: number;
+        choice: GroupChoice;
+      }
+      let bestBoundary: BoundaryBest | null = null;
+      const bValues: number[] = [];
+      for (let b = bMin; b <= bMax; b += 8) bValues.push(b);
+      if (bValues[bValues.length - 1] !== bMax) bValues.push(bMax);
+      for (const b of bValues) {
+        const choice = bestAtBoundary(b, 8);
+        if (choice === null) continue;
+        if (
+          bestBoundary === null ||
+          strictlySmallerScore(choice.score, bestBoundary.choice.score) ||
+          (choice.score.area === bestBoundary.choice.score.area &&
+            choice.score.perimeter === bestBoundary.choice.score.perimeter &&
+            (choice.movement < bestBoundary.choice.movement ||
+              (choice.movement === bestBoundary.choice.movement &&
+                choice.delta < bestBoundary.choice.delta)))
+        ) {
+          bestBoundary = { b, choice };
         }
       }
-      if (!moved) break;
+      if (bestBoundary === null) return false;
+      // Refine the boundary and along positions to single-pixel steps around the coarse optimum.
+      const coarseAlong = bestBoundary.choice.along;
+      const windows = coarseAlong.map((center) => ({ center, radius: 16 }));
+      for (let b = Math.max(bMin, bestBoundary.b - 8); b <= Math.min(bMax, bestBoundary.b + 8); b++) {
+        const choice = bestAtBoundary(b, 1, windows);
+        if (choice === null) continue;
+        if (
+          strictlySmallerScore(choice.score, bestBoundary.choice.score) ||
+          (choice.score.area === bestBoundary.choice.score.area &&
+            choice.score.perimeter === bestBoundary.choice.score.perimeter &&
+            (choice.movement < bestBoundary.choice.movement ||
+              (choice.movement === bestBoundary.choice.movement &&
+                choice.delta < bestBoundary.choice.delta)))
+        ) {
+          bestBoundary = { b, choice };
+        }
+      }
+      const trial: InsetPlacement[] = baseLayout.slice();
+      for (let li = 0; li < insets.length; li++) {
+        const idx = indices[li]!;
+        const p = insets[li]!;
+        const r = rectAt(p, bestBoundary.b, bestBoundary.choice.along[li]!);
+        const edges = allowedEdgesOf[idx]!;
+        const edgeEntry = edges.find((entry) => entry.edge === edge)!;
+        const angle = angleTo(r.x, r.y, r.w, r.h, desiredOf[idx]!);
+        trial[idx] = { ...p, at: [r.x, r.y], edge, delta: edgeEntry.delta + sectorDelta(angle) };
+      }
+      if (!strictlySmallerScore(layoutScore(trial), baseScore)) return false;
+      if (!bordersOk(trial)) return false;
+      placed.length = 0;
+      placed.push(...trial);
+      return true;
+    };
+
+    for (let pass = 0; pass < 6; pass++) {
+      let improved = false;
+      for (const edge of ['right', 'bottom', 'left', 'top'] as const) {
+        const group: number[] = [];
+        for (let i = 0; i < placed.length; i++) if (placed[i]!.edge === edge) group.push(i);
+        if (group.length > 0 && tryOptimize(group, edge)) improved = true;
+      }
+      for (let i = 0; i < placed.length; i++) {
+        const currentEdge = placed[i]!.edge;
+        for (const entry of allowedEdgesOf[i]!) {
+          if (entry.edge === currentEdge) continue;
+          if (tryOptimize([i], entry.edge)) {
+            improved = true;
+            break;
+          }
+        }
+      }
+      if (!improved) break;
     }
   }
 
@@ -1429,6 +1668,7 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
     return planInsets(zones, features, excluded, p, {
       ...(context === undefined ? {} : { context }),
       minInsetPiecePixels: 1,
+      compact: false,
     });
   };
   let planned = planAt(params.margin);
@@ -1463,6 +1703,13 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
         if (accept(margin) !== null) break;
       }
     }
+  }
+  if (planned.error === undefined) {
+    const compacted = planInsets(zones, features, excluded, params, {
+      ...(context === undefined ? {} : { context }),
+      minInsetPiecePixels: 1,
+    });
+    if (compacted.error === undefined) planned = compacted;
   }
   if (planned.error !== undefined) {
     return { ok: false, report: reportBase({ excluded: zones.filter((z) => planned.excluded.has(z.key)).map((z) => ({ key: z.key, name: z.name })), error: planned.error }), errors: [] };

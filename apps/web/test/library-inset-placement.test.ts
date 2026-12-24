@@ -209,9 +209,12 @@ describe('library insets: real absorption and outer-edge placement', () => {
       ] as const) {
         const converted = await loadConverted(spec);
         const keys = zoneKeyByName(converted.map);
+        const crop = converted.map.params.crop!;
         for (const name of names) {
           const rect = insetRectOf(converted, keys.get(name)!);
-          expect(rect.x, `${spec} ${name} left edge`).toBe(0);
+          expect(rect.x - crop.x, `${spec} ${name} left border distance`).toBeLessThanOrEqual(
+            Math.round(converted.map.params.side * 0.06),
+          );
         }
       }
     },
@@ -264,15 +267,19 @@ describe('library insets: real absorption and outer-edge placement', () => {
     600_000,
   );
 
-  it('compacts the Europe West province insets so the final crop is shorter than the old 2836 px', () => {
-    const raw = JSON.parse(
-      readFileSync(new URL('../public/library/regions/europe-west.json', import.meta.url), 'utf8'),
-    ) as { modes: { provinces: { params: { crop: { width: number; height: number } } } } };
-    expect(raw.modes.provinces.params.crop.height).toBeLessThan(2836);
+  it('compacts Europe West and Europe South insets to the measured final crop heights (<= 2450 and <= 1110 px)', () => {
+    const cropHeight = (id: string): number => {
+      const raw = JSON.parse(
+        readFileSync(new URL(`../public/library/regions/${id}.json`, import.meta.url), 'utf8'),
+      ) as { modes: { provinces: { params: { crop: { height: number } } } } };
+      return raw.modes.provinces.params.crop.height;
+    };
+    expect(cropHeight('europe-west')).toBeLessThanOrEqual(2450);
+    expect(cropHeight('europe-south')).toBeLessThanOrEqual(1110);
   });
 
   it(
-    'never leaves an inset between chosen lands: every inset is at the clearance gap from an outer edge with open sea around it',
+    'puts every inset over open water next to the cropped map border with insetGap between insets, without covering chosen land',
     async () => {
       const specs = ['europe-south:provinces', 'ES:c', 'PT:c', 'FR:c', 'europe-west:provinces'];
       for (const spec of specs) {
@@ -302,11 +309,7 @@ describe('library insets: real absorption and outer-edge placement', () => {
         const crop = map.params.crop!;
         for (const inset of outcome.details.views.insets) {
           const { x, y, w, h } = inset.rect;
-          expect(
-            x === 0 || y === 0 || x + w === side || y + h === side,
-            `${spec} inset [${x},${y},${w},${h}] not flush to an outer edge of ${side}`,
-          ).toBe(true);
-          // After the final crop every inset sits inside the new rectangle near its border.
+          // After the final crop every inset sits inside the new rectangle at its outer border (or the crop margin).
           const cx = x - crop.x;
           const cy = y - crop.y;
           expect(cx, `${spec} inset left inside crop`).toBeGreaterThanOrEqual(0);
@@ -315,12 +318,18 @@ describe('library insets: real absorption and outer-edge placement', () => {
           expect(cy + h, `${spec} inset bottom inside crop`).toBeLessThanOrEqual(crop.height);
           const border = Math.min(cx, cy, crop.width - (cx + w), crop.height - (cy + h));
           expect(border, `${spec} inset [${x},${y},${w},${h}] border distance`).toBeLessThanOrEqual(Math.round(side * 0.06));
-          const gap = Math.max(2, Math.round(side * 0.03));
-          const x0 = Math.max(0, x - gap);
-          const y0 = Math.max(0, y - gap);
-          const x1 = Math.min(side, x + w + gap);
-          const y1 = Math.min(side, y + h + gap);
-          expect(landIn(x0, y0, x1 - x0, y1 - y0), `${spec} inset [${x},${y},${w},${h}] has chosen land inside or around it`).toBe(0);
+          expect(landIn(x, y, w, h), `${spec} inset [${x},${y},${w},${h}] covers chosen land`).toBe(0);
+        }
+        const gap = Math.max(6, Math.round(side * 0.04));
+        const rects = outcome.details.views.insets.map((inset) => inset.rect);
+        for (let a = 0; a < rects.length; a++) {
+          for (let b = a + 1; b < rects.length; b++) {
+            const p = rects[a]!;
+            const q = rects[b]!;
+            const overlap =
+              p.x < q.x + q.w + gap && q.x < p.x + p.w + gap && p.y < q.y + q.h + gap && q.y < p.y + p.h + gap;
+            expect(overlap, `${spec} insets ${a} and ${b} keep insetGap`).toBe(false);
+          }
         }
       }
     },

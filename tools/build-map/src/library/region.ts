@@ -250,6 +250,7 @@ export function solveMode(
       clusterOrder: 'area',
       mergeMinZones: MERGE_MIN_ZONES,
       minInsetPiecePixels: Math.max(1, params.minPieceSize * 1.02),
+      compact: false,
     });
   let planned = planAt(params.margin);
   if (planned.error === undefined && (!planned.complete || planned.worst > MAX_DIRECTION_MISS)) {
@@ -278,6 +279,15 @@ export function solveMode(
         if (accept(margin) !== null) break;
       }
     }
+  }
+  if (planned.error === undefined) {
+    const compacted = planInsets(zones, features, excluded, params, {
+      ...(context === undefined ? {} : { context }),
+      clusterOrder: 'area',
+      mergeMinZones: MERGE_MIN_ZONES,
+      minInsetPiecePixels: Math.max(1, params.minPieceSize * 1.02),
+    });
+    if (compacted.error === undefined) planned = compacted;
   }
   if (planned.error !== undefined) return { ok: false, params, insets, seas, excluded, attempts: 0, error: planned.error, errors: [] };
   for (const key of planned.excluded) excluded.add(key);
