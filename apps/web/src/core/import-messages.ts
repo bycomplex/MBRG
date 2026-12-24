@@ -14,8 +14,8 @@ export type JobStage = 'reading' | ImportStage | 'encoding';
 /** What the page asks. `curation` is the text of a curation file; the worker never fetches anything. */
 export type JobRequest =
   | { job: 'inspect'; file: Blob; name: string }
-  | { job: 'prepare'; file: Blob; name: string; curation: string }
-  | { job: 'convert'; file: Blob; name: string; curation: string };
+  | { job: 'prepare'; file: Blob; name: string; curation: string; context?: Blob }
+  | { job: 'convert'; file: Blob; name: string; curation: string; context?: Blob; contextRotation?: number };
 
 /** Why a job gave no result. */
 export type JobFailure =
@@ -58,6 +58,7 @@ export interface PreparedMap {
 export interface ConvertedPackage {
   files: { 'map.json': Uint8Array; 'presentation.json': Uint8Array; 'ids.png': Uint8Array };
   width: number;
+  height: number;
   territories: number;
   factions: number;
   /** FR-962: the viewer limits the package exceeds. */

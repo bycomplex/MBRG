@@ -46,6 +46,8 @@ export interface ConvertInput {
   caps?: Partial<SourceCaps>;
   /** Spec 052 FR-961: told each stage as it starts. */
   onStage?: (stage: ImportStage) => void;
+  /** Spec 052 map library: refuse a crop that leaves a neighborless territory instead of dropping stray sea pieces. */
+  rejectOrphanSea?: boolean;
 }
 
 /** What the import core takes: the parsed curation and the bytes of its sources, the PNG codec injected (NFR-134). */
@@ -84,6 +86,7 @@ export type ImportOutcome =
       presentation: BuiltPresentation;
       pixels: Uint32Array;
       width: number;
+      height: number;
       files: BuildFiles;
       details: ImportDetails;
       /** FR-610: the preview of the final assignment. */
@@ -105,6 +108,7 @@ export interface Converted {
   presentation: BuiltPresentation;
   pixels: Uint32Array;
   width: number;
+  height: number;
   /** Spec 050: the packed flag atlas, when the curation has flags. */
   flags?: Uint8Array;
   details: ImportDetails;
@@ -122,12 +126,12 @@ export function buildPackage(input: ImportInput): ImportOutcome {
   const { codec, ...rest } = input;
   const converted = convertMap({ ...rest, ...(codec.rgba === undefined ? {} : { flagCodec: codec.rgba }) });
   if (!converted.ok) return converted;
-  const { map, presentation, pixels, width, flags, details, preview } = converted;
-  const png = codec.encode(width, width, toRgb(pixels));
-  const errors = selfCheck(map, presentation, width, pixels, png, codec);
+  const { map, presentation, pixels, width, height, flags, details, preview } = converted;
+  const png = codec.encode(width, height, toRgb(pixels));
+  const errors = selfCheck(map, presentation, width, pixels, png, codec, height);
   if (errors.length > 0) return { ok: false, stage: 'self-check', errors, preview };
   const files: BuildFiles = { map: formatJson(map), presentation: formatJson(presentation), image: png, ...(flags === undefined ? {} : { flags }) };
-  return { ok: true, map, presentation, pixels, width, files, details, preview };
+  return { ok: true, map, presentation, pixels, width, height, files, details, preview };
 }
 
 /**
@@ -233,8 +237,9 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
   const baseNumbering = numberMap({ territories: plan.territories, factions: plan.factions, factionOf: plan.factionOf, seas: curation.seas });
   let numbering: ImportNumbering = baseNumbering;
   /** FR-610: the preview of the last assignment computed; the piece entries are in map order. */
-  const previewOf = (pixels: Uint32Array): PreviewSource => ({
-    width: params.side,
+  const previewOf = (pixels: Uint32Array, width: number = params.side, height: number = params.side): PreviewSource => ({
+    width,
+    ...(height === width ? {} : { height }),
     pixels,
     factions: withPreviewColors(numbering.factions.map((f) => (f.color === undefined ? { id: f.id } : { id: f.id, color: f.color }))),
     entries: numbering.pieceEntries.map((e): PreviewEntry => (e.kind === 'land' ? { id: e.id, kind: 'land', owner: e.owner } : { id: e.id, kind: 'sea' })),
@@ -268,7 +273,15 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
   const pixelKm = (views.value.main.frame.side / params.side) * 6371;
   const contextGap = params.contextGap ?? defaultContextGap(pixelKm);
   const enclosedReach = params.enclosedReach ?? defaultEnclosedReach(pixelKm);
-  const contextGapPixels = closeContextGaps(params.side, raster.value, contextGap, (value) => value >= 1 && value <= landCount);
+  let insetMask: Uint8Array | undefined;
+  if (views.value.insets.length > 0) {
+    insetMask = new Uint8Array(params.side * params.side);
+    for (const inset of views.value.insets) {
+      const { x, y, w, h } = inset.rect;
+      for (let row = y; row < y + h; row++) insetMask.fill(1, row * params.side + x, row * params.side + x + w);
+    }
+  }
+  const contextGapPixels = closeContextGaps(params.side, raster.value, contextGap, (value) => value >= 1 && value <= landCount, insetMask);
   const zones: SeaZone[] = numbering.sea.map((s) => (s.seed === undefined ? { id: s.id } : { id: s.id, seed: curation.seas[s.seed]! }));
   const fill = params.gapFill === undefined ? undefined : makeGapFill(params.side, params.gapFill, (value) => value >= 1 && value <= landCount);
   const water = assignSea({ views: views.value, pixels: raster.value, zones, enclosedReach, ...(fill === undefined ? {} : { between: fill.between }) });
@@ -325,36 +338,131 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
     reassigned = [...reassigned, ...again.value.reassigned];
   }
 
+  // Spec 052 map library: optional final crop of the full W x W raster. Same pixel values and scale, subset only.
+  let outPixels = pixels;
+  let outWidth = params.side;
+  let outHeight = params.side;
+  let outNumbering = numbering;
+  const crop = params.crop;
+  const filterNumbering = (base: ImportNumbering, ids: ReadonlySet<number>): ImportNumbering => {
+    const sea = base.sea.filter((s) => ids.has(s.id));
+    const keptSea = new Set(sea.map((s) => s.id));
+    return {
+      ...base,
+      sea,
+      plan: { ...base.plan, sea: base.plan.sea.filter((s) => keptSea.has(s.id)) },
+      pieceEntries: base.pieceEntries.filter((e) => e.kind === 'land' || keptSea.has(e.id)),
+      presentation: {
+        ...base.presentation,
+        territories: base.presentation.territories.filter((t) => ids.has(t.id)),
+      },
+    };
+  };
+  if (crop !== undefined) {
+    const { x, y, width, height } = crop;
+    if (
+      !Number.isInteger(x) ||
+      !Number.isInteger(y) ||
+      !Number.isInteger(width) ||
+      !Number.isInteger(height) ||
+      x < 0 ||
+      y < 0 ||
+      width < 1 ||
+      height < 1 ||
+      x + width > params.side ||
+      y + height > params.side
+    ) {
+      return { ok: false, stage: 'pixels', errors: [{ kind: 'invalid-curation', path: 'params.crop' }], preview: previewOf(pixels) };
+    }
+    outPixels = new Uint32Array(width * height);
+    for (let row = 0; row < height; row++) {
+      const from = (y + row) * params.side + x;
+      outPixels.set(pixels.subarray(from, from + width), row * width);
+    }
+    const present = new Set<number>();
+    for (const value of outPixels) if (value !== 0) present.add(value);
+    for (const land of numbering.land) {
+      if (!present.has(land.id)) {
+        return { ok: false, stage: 'pixels', errors: [{ kind: 'invalid-curation', path: 'params.crop.land' }], preview: previewOf(pixels) };
+      }
+    }
+    outNumbering = filterNumbering(numbering, present);
+    outWidth = width;
+    outHeight = height;
+    numbering = outNumbering;
+  }
+
   // FR-606: the package gate of 003b on the final map.
   onStage?.('self-check');
-  const map = buildMapData(params.side, pixels, numbering.plan);
+  let map = buildMapData(outWidth, outPixels, outNumbering.plan);
+  if (crop !== undefined) {
+    for (const entry of map.territories) {
+      if (entry.neighbors.length === 0 && (input.rejectOrphanSea === true || !('kind' in entry))) {
+        return { ok: false, stage: 'pixels', errors: [{ kind: 'invalid-curation', path: `params.crop.orphan.${entry.id}` }], preview: previewOf(outPixels, outWidth, outHeight) };
+      }
+    }
+    // A crop can cut the open-sea tile network into components that touch no land; they are stray sea pieces that
+    // cannot connect to the chosen land, so they disappear like sea zones outside the crop.
+    const byId = new Map(map.territories.map((entry) => [entry.id, entry]));
+    const seen = new Set<number>();
+    const straySea = new Set<number>();
+    for (const start of map.territories) {
+      if (seen.has(start.id)) continue;
+      const stack = [start.id];
+      seen.add(start.id);
+      const component: number[] = [];
+      let hasLand = false;
+      while (stack.length > 0) {
+        const id = stack.pop()!;
+        component.push(id);
+        const entry = byId.get(id)!;
+        if (!('kind' in entry)) hasLand = true;
+        for (const n of entry.neighbors) {
+          if (byId.has(n) && !seen.has(n)) {
+            seen.add(n);
+            stack.push(n);
+          }
+        }
+      }
+      if (!hasLand) for (const id of component) straySea.add(id);
+    }
+    if (straySea.size > 0) {
+      for (let i = 0; i < outPixels.length; i++) if (straySea.has(outPixels[i]!)) outPixels[i] = 0;
+      const present = new Set<number>();
+      for (const value of outPixels) if (value !== 0) present.add(value);
+      outNumbering = filterNumbering(numbering, present);
+      map = buildMapData(outWidth, outPixels, outNumbering.plan);
+      numbering = outNumbering;
+    }
+  }
   const presentation: BuiltPresentation =
     flagAtlas === undefined
-      ? numbering.presentation
+      ? outNumbering.presentation
       : {
-          ...numbering.presentation,
-          factions: numbering.presentation.factions.map((entry) => {
-            const faction = numbering.factions.find((f) => f.id === entry.id);
+          ...outNumbering.presentation,
+          factions: outNumbering.presentation.factions.map((entry) => {
+            const faction = outNumbering.factions.find((f) => f.id === entry.id);
             const flag = faction === undefined ? undefined : flagSlots.get(faction.key);
             return flag === undefined ? entry : { ...entry, flag };
           }),
           flags: flagAtlas.descriptor,
         };
-  const errors = checkData(map, presentation, params.side, pixels);
-  if (errors.length > 0) return { ok: false, stage: 'self-check', errors, preview: previewOf(pixels) };
+  const errors = checkData(map, presentation, outWidth, outPixels, outHeight);
+  if (errors.length > 0) return { ok: false, stage: 'self-check', errors, preview: previewOf(outPixels, outWidth, outHeight) };
 
   return {
     ok: true,
     map,
     presentation,
-    pixels,
-    width: params.side,
+    pixels: outPixels,
+    width: outWidth,
+    height: outHeight,
     ...(flagAtlas === undefined ? {} : { flags: flagAtlas.bytes }),
     details: {
       sources,
       curation: plan,
       views: views.value,
-      numbering,
+      numbering: outNumbering,
       filled: fill?.filled ?? [],
       contextGap,
       contextGapPixels,
@@ -365,6 +473,6 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
       reassigned,
       ...(tilingDetails === undefined ? {} : { tiling: tilingDetails }),
     },
-    preview: previewOf(pixels),
+    preview: previewOf(outPixels, outWidth, outHeight),
   };
 }

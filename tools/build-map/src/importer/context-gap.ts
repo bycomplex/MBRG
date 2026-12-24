@@ -22,8 +22,8 @@ const DIAGONAL = 4;
 const FAR = 65535;
 
 /** A two-pass chamfer distance transform (times three) of `dist`, whose sources already hold 0. */
-function chamfer(width: number, dist: Uint16Array): void {
-  for (let y = 0; y < width; y++) {
+function chamfer(width: number, height: number, dist: Uint16Array): void {
+  for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
       let v = dist[i]!;
@@ -37,13 +37,13 @@ function chamfer(width: number, dist: Uint16Array): void {
       dist[i] = v;
     }
   }
-  for (let y = width - 1; y >= 0; y--) {
+  for (let y = height - 1; y >= 0; y--) {
     for (let x = width - 1; x >= 0; x--) {
       const i = y * width + x;
       let v = dist[i]!;
       if (v === 0) continue;
       if (x < width - 1) v = Math.min(v, dist[i + 1]! + AXIS);
-      if (y < width - 1) {
+      if (y < height - 1) {
         v = Math.min(v, dist[i + width]! + AXIS);
         if (x < width - 1) v = Math.min(v, dist[i + width + 1]! + DIAGONAL);
         if (x > 0) v = Math.min(v, dist[i + width - 1]! + DIAGONAL);
@@ -59,16 +59,22 @@ function chamfer(width: number, dist: Uint16Array): void {
  * the water by that disk, with chamfer distances (the disk is an octagon). Water of width at most 2 * radius is never
  * open; water of width 2 * radius + 1 is. Returns one byte per pixel, 1 for open wet pixels.
  */
-export function openWater(width: number, pixels: Uint32Array, radius: number, isLand: (value: number) => boolean): Uint8Array {
-  const total = width * width;
+export function openWater(
+  width: number,
+  pixels: Uint32Array,
+  radius: number,
+  isLand: (value: number) => boolean,
+  height: number = width,
+): Uint8Array {
+  const total = width * height;
   const dry = (value: number): boolean => value === 0 || isLand(value);
   const dist = new Uint16Array(total);
   for (let i = 0; i < total; i++) dist[i] = dry(pixels[i]!) ? 0 : FAR;
-  chamfer(width, dist);
+  chamfer(width, height, dist);
   // the core is the water at least radius + 1 from the dry land; the open water is everything within radius of the core
   const near = AXIS * (radius + 1);
   for (let i = 0; i < total; i++) dist[i] = !dry(pixels[i]!) && dist[i]! >= near ? 0 : FAR;
-  chamfer(width, dist);
+  chamfer(width, height, dist);
   const open = new Uint8Array(total);
   for (let i = 0; i < total; i++) if (!dry(pixels[i]!) && dist[i]! <= AXIS * radius) open[i] = 1;
   return open;
@@ -84,7 +90,13 @@ export function openWater(width: number, pixels: Uint32Array, radius: number, is
  * land, or neither, and the pixels of a sea zone, are never changed. Pure apart from the pixels it turns into other
  * land; returns how many it turned.
  */
-export function closeContextGaps(width: number, pixels: Uint32Array, gap: number, isLand: (value: number) => boolean): number {
+export function closeContextGaps(
+  width: number,
+  pixels: Uint32Array,
+  gap: number,
+  isLand: (value: number) => boolean,
+  protectedMask?: Uint8Array,
+): number {
   const radius = Math.floor(gap / 2);
   if (radius < 1) return 0;
   const total = width * width;
@@ -92,6 +104,7 @@ export function closeContextGaps(width: number, pixels: Uint32Array, gap: number
   const seen = new Uint8Array(total);
   let closed = 0;
   for (let start = 0; start < total; start++) {
+    if (protectedMask?.[start] === 1) continue;
     if (pixels[start] !== WATER || open[start] === 1 || seen[start] === 1) continue;
     const members = [start];
     seen[start] = 1;
@@ -111,7 +124,7 @@ export function closeContextGaps(width: number, pixels: Uint32Array, gap: number
           const value = pixels[q]!;
           if (value === 0) touchesOther = true;
           else if (isLand(value)) touchesLand = true;
-          else if (value === WATER && open[q] === 0 && seen[q] === 0) {
+          else if (value === WATER && open[q] === 0 && seen[q] === 0 && protectedMask?.[q] !== 1) {
             seen[q] = 1;
             members.push(q);
           }

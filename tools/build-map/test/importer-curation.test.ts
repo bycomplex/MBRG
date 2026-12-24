@@ -68,6 +68,21 @@ describe('FR-592 the curation file schema: what it accepts', () => {
     expect(c.insets).toStrictEqual([{ select: [{ property: 'region', in: ['IC', 8019] }], at: [10, 20] }]);
   });
 
+  it('FR-592 accepts optional inset scale in (0, 1] and omits it when absent', () => {
+    for (const scale of [1, 0.5, 0.001]) {
+      const c = parsed(changed((x) => (x.insets[0].scale = scale)));
+      expect(c.insets[0]!.scale, String(scale)).toBe(scale);
+    }
+    expect(parsed(full()).insets[0]).toStrictEqual({ select: [{ property: 'region', in: ['IC', 8019] }], at: [10, 20] });
+    expect('scale' in parsed(full()).insets[0]!).toBe(false);
+  });
+
+  it('FR-592 refuses an inset scale outside (0, 1] or not a finite number', () => {
+    for (const scale of [0, -0.1, 1.01, 2, '0.5', null, true]) {
+      expect(paths(changed((x) => (x.insets[0].scale = scale))), String(scale)).toStrictEqual(['insets[0].scale']);
+    }
+  });
+
   it('FR-592 accepts a curation with the optional members absent and gives them empty', () => {
     const c = parsed(minimal());
     expect(c.context).toStrictEqual([]);

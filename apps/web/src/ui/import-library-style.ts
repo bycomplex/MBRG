@@ -27,7 +27,7 @@ export const IMPORT_LIBRARY_CSS = `
 }
 .lib-tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   background: var(--hud-dock);
   border-bottom: 1px solid var(--hud-gilt-dim);
 }
@@ -116,12 +116,144 @@ export const IMPORT_LIBRARY_CSS = `
   background: var(--hud-wood2);
   border-color: var(--hud-gilt);
 }
+.lib-card[aria-pressed="true"] {
+  background: var(--hud-wood2);
+  border-color: var(--hud-gilt);
+  box-shadow: inset 0 0 0 1px var(--hud-gilt);
+}
 .lib-card-thumb {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   aspect-ratio: 16 / 10;
-  background: var(--hud-umber);
+  background: #24414d;
   border-bottom: 1px solid var(--hud-wood2);
   display: block;
+  object-fit: contain;
+}
+.reg-continents {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.reg-cont-btn {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  background: var(--hud-wood2);
+  color: var(--hud-text);
+  box-shadow: inset 0 0 0 1px var(--hud-gilt-dim);
+  font: 600 13px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.reg-cont-btn:hover { box-shadow: inset 0 0 0 1px var(--hud-gilt); }
+.reg-cont-btn[aria-pressed="true"] {
+  background: var(--hud-gilt);
+  color: var(--hud-on-gilt);
+  box-shadow: none;
+  font-weight: 700;
+}
+.reg-mode-panel {
+  padding: 14px 16px;
+  background: var(--hud-dock);
+  border: 1px solid var(--hud-gilt-dim);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.reg-mode-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.reg-mode-title {
+  margin: 0;
+  font: 700 17px/1.2 var(--hud-display, 'Cormorant SC', Georgia, serif);
+  letter-spacing: 0.06em;
+  color: var(--hud-gilt);
+}
+.reg-mode-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--hud-muted);
+}
+.reg-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.reg-mode-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.reg-mode-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+.reg-mode-foot .hud-btn {
+  min-width: 170px;
+  min-height: 42px;
+  justify-content: center;
+}
+.lib-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.lib-prog-bar {
+  width: min(320px, 100%);
+  height: 4px;
+  background: var(--hud-wood2);
+  overflow: hidden;
+}
+.lib-prog-bar i {
+  display: block;
+  height: 100%;
+  background: var(--hud-gilt);
+  transition: width 0.2s ease;
+}
+.conv-prog-fill.is-moving {
+  position: relative;
+  overflow: hidden;
+}
+.conv-prog-fill.is-moving::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 245, 210, 0.45), transparent);
+  animation: lib-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes lib-shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+.lib-slow-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--hud-muted);
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-bar i,
+  .conv-prog-fill.is-moving::after {
+    animation: none;
+  }
+  .lib-prog-bar i,
+  .conv-prog-fill {
+    transition: none;
+  }
 }
 .lib-card-body {
   padding: 10px 14px 12px;
@@ -443,8 +575,18 @@ export const IMPORT_LIBRARY_CSS = `
   .lib-topbar-actions { width: 100%; justify-content: space-between; gap: 8px; }
   .lib-topbar-file-btn { min-height: 44px; flex: 1 1 auto; justify-content: center; }
   .lib-canvas-stage.lib-inv-stage { height: auto; aspect-ratio: 800 / 520; }
+  .lib-tab { padding: 0 6px; font-size: 12px; letter-spacing: 0.05em; }
   .lib-body { padding: 14px 12px; gap: 14px; }
   .lib-card-grid { grid-template-columns: 1fr; }
+  .reg-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .reg-cards-grid .lib-card-body { padding: 8px 10px 10px; }
+  .reg-cards-grid .lib-card-name { font-size: 13.5px; }
+  .reg-cards-grid .lib-card-meta { font-size: 11.5px; }
+  .reg-continents { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .reg-cont-btn { min-height: 40px; font-size: 12px; padding: 4px 6px; }
+  .reg-mode-panel { padding: 12px; gap: 10px; }
+  .reg-mode-grid { grid-template-columns: 1fr; }
+  .reg-mode-foot .hud-btn { width: 100%; min-height: 44px; }
   .lib-inv-bar { flex-direction: column; align-items: stretch; }
   .lib-inv-counts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .lib-inv-actions .hud-btn { width: 100%; min-height: 44px; }

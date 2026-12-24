@@ -11,6 +11,8 @@ export interface ThinCoast {
 
 export interface CoastInput {
   width: number;
+  /** Image height when it differs from the width (rectangular cropped maps); absent means width. */
+  height?: number;
   pixels: Uint32Array;
   /** The faction of every land territory, by id. */
   owner: ReadonlyMap<number, number>;
@@ -28,8 +30,9 @@ export interface CoastInput {
 export function thinCoastFactions(input: CoastInput): ThinCoast[] {
   const { width, pixels, owner, seaIds, radius } = input;
   if (radius < 1) return [];
-  const open = openWater(width, pixels, radius, (value) => owner.has(value));
-  const total = width * width;
+  const height = input.height ?? width;
+  const open = openWater(width, pixels, radius, (value) => owner.has(value), height);
+  const total = width * height;
   const thin = new Map<number, { pixels: number; territories: Set<number> }>();
   const hasOpen = new Set<number>();
   for (let p = 0; p < total; p++) {

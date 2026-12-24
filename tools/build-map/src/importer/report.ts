@@ -297,6 +297,7 @@ export interface ImportReportInput {
   map: MapData;
   presentation: BuiltPresentation;
   width: number;
+  height?: number;
   pixels: Uint32Array;
   /** FR-686: the names file of the tiling, when one was read. */
   names?: { file: string; sha256: string };
@@ -326,9 +327,12 @@ export function formatImportReport(input: ImportReportInput): string {
     `projection: ${main.projection}`,
     `projectionCenter: lon=${main.lon0} lat=${main.lat0}`,
     `frame: west=${main.frame.west} north=${main.frame.north} side=${main.frame.side}`,
-    `pixelSideKm: ${(main.frame.side / input.width) * 6371}`,
+    `pixelSideKm: ${(main.frame.side / views.width) * 6371}`,
     `insets: ${views.insets.length}`,
-    ...views.insets.map((inset) => `  - inset=${inset.index} x=${inset.rect.x} y=${inset.rect.y} w=${inset.rect.w} h=${inset.rect.h}`),
+    ...views.insets.map(
+      (inset) =>
+        `  - inset=${inset.index} x=${inset.rect.x} y=${inset.rect.y} w=${inset.rect.w} h=${inset.rect.h}${(inset.scale ?? 1) === 1 ? '' : ` scale=${inset.scale}`}`,
+    ),
     `factions: ${numbering.factions.length}`,
     `landTerritories: ${numbering.land.length}`,
     `multiUnitTerritories: ${details.curation.territories.filter((t) => t.units.length > 1).length}`,
@@ -336,7 +340,8 @@ export function formatImportReport(input: ImportReportInput): string {
   ];
 
   const entries = numbering.land.length + numbering.sea.length;
-  const limits = viewerLimits(input.map, input.presentation, input.width, input.width, entries, numbering.factions);
+  const reportHeight = input.height ?? input.width;
+  const limits = viewerLimits(input.map, input.presentation, input.width, reportHeight, entries, numbering.factions);
   lines.push('viewerLimits:');
   lines.push(`  requiredTextureSize: ${limits.requiredTextureSize}`);
   lines.push(`  warnings: ${limits.warnings.length}`);
@@ -375,6 +380,7 @@ export function formatImportReport(input: ImportReportInput): string {
   const owner = new Map(input.map.territories.flatMap((t): [number, number][] => ('owner' in t ? [[t.id, t.owner]] : [])));
   const thinCoast = thinCoastFactions({
     width: input.width,
+    height: reportHeight,
     pixels: input.pixels,
     owner,
     seaIds: new Set(input.map.territories.filter((t) => 'kind' in t && t.kind === 'sea').map((t) => t.id)),

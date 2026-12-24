@@ -38,6 +38,14 @@ export interface TilingParams {
   names?: { file: string; nameProperty: string[] };
 }
 
+/** Spec 052 map library: the final image is cropped to this rectangle of the W x W frame (integer pixels). */
+export interface CropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** FR-600: the parameters. */
 export interface Params {
   side: number;
@@ -53,6 +61,8 @@ export interface Params {
   enclosedReach?: number;
   /** FR-670: `false` turns tiling off; absent means on with every default. */
   tiling?: false | TilingParams;
+  /** Optional final crop of the W x W frame; absent keeps the full square image byte for byte. */
+  crop?: CropRect;
 }
 
 /** FR-595: one entry of the per-unit layer. */
@@ -91,6 +101,8 @@ export interface InsetEntry {
   at: [number, number];
   /** FR-601: the name of an entry of `seas`: all the water inside the rectangle belongs to that zone. */
   sea?: string;
+  /** Spec 052 map library: draw scale relative to the main pixel scale, in (0, 1]; absent means 1 (byte-identical to before). */
+  scale?: number;
 }
 
 /** Spec 050 FR-909: optional curated flag mapping (faction key -> flag key) and its catalogue folder relative to the curation. */
@@ -322,12 +334,32 @@ function isProjection(value: unknown): value is Params['projection'] {
   return value === 'laea' || value === 'equal-earth' || value === 'robinson';
 }
 
+function readCrop(value: unknown, side: number, problems: Problems): CropRect | undefined {
+  if (!isObject(value)) {
+    problems.add('params.crop');
+    return undefined;
+  }
+  const before = problems.paths.length;
+  noUnknown(value, ['x', 'y', 'width', 'height'], 'params.crop', problems);
+  const x = own(value, 'x');
+  const y = own(value, 'y');
+  const width = own(value, 'width');
+  const height = own(value, 'height');
+  if (!isInteger(x) || x < 0) problems.add('params.crop.x');
+  if (!isInteger(y) || y < 0) problems.add('params.crop.y');
+  if (!isInteger(width) || width < 1) problems.add('params.crop.width');
+  if (!isInteger(height) || height < 1) problems.add('params.crop.height');
+  if (isInteger(x) && isInteger(width) && x + width > side) problems.add('params.crop.width');
+  if (isInteger(y) && isInteger(height) && y + height > side) problems.add('params.crop.height');
+  return problems.paths.length === before ? { x: x as number, y: y as number, width: width as number, height: height as number } : undefined;
+}
+
 function readParams(value: unknown, problems: Problems): Params | undefined {
   if (!isObject(value)) {
     problems.add('params');
     return undefined;
   }
-  noUnknown(value, ['side', 'margin', 'minPieceSize', 'projection', 'gapFill', 'contextGap', 'exclaveReach', 'enclosedReach', 'tiling'], 'params', problems);
+  noUnknown(value, ['side', 'margin', 'minPieceSize', 'projection', 'gapFill', 'contextGap', 'exclaveReach', 'enclosedReach', 'tiling', 'crop'], 'params', problems);
   const side = readRange(value, 'side', 64, 16384, true, problems);
   const margin = readRange(value, 'margin', 0, 0.5, false, problems);
   const minPieceSize = readRange(value, 'minPieceSize', 1, 10000, true, problems);
@@ -345,6 +377,8 @@ function readParams(value: unknown, problems: Problems): Params | undefined {
   if (Object.hasOwn(value, 'enclosedReach') && enclosedReach === undefined) return undefined;
   const tiling = Object.hasOwn(value, 'tiling') ? readTiling(own(value, 'tiling'), problems) : undefined;
   if (Object.hasOwn(value, 'tiling') && tiling === undefined) return undefined;
+  const crop = Object.hasOwn(value, 'crop') ? readCrop(own(value, 'crop'), side, problems) : undefined;
+  if (Object.hasOwn(value, 'crop') && crop === undefined) return undefined;
   return {
     side,
     margin,
@@ -355,6 +389,7 @@ function readParams(value: unknown, problems: Problems): Params | undefined {
     ...(exclaveReach === undefined ? {} : { exclaveReach }),
     ...(enclosedReach === undefined ? {} : { enclosedReach }),
     ...(tiling === undefined ? {} : { tiling }),
+    ...(crop === undefined ? {} : { crop }),
   };
 }
 
@@ -528,7 +563,7 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
           return;
         }
         const before = problems.paths.length;
-        noUnknown(entry, ['select', 'at', 'sea'], path, problems);
+        noUnknown(entry, ['select', 'at', 'sea', 'scale'], path, problems);
         const filters = Object.hasOwn(entry, 'select') ? readFilters(own(entry, 'select'), at(path, 'select'), problems) : (problems.add(at(path, 'select')), []);
         const position = own(entry, 'at');
         if (!Array.isArray(position) || position.length !== 2) problems.add(at(path, 'at'));
@@ -538,7 +573,20 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
           });
         const sea = Object.hasOwn(entry, 'sea') ? own(entry, 'sea') : undefined;
         if (Object.hasOwn(entry, 'sea') && (typeof sea !== 'string' || !seas.some((s) => s.name === sea))) problems.add(at(path, 'sea'));
-        if (problems.paths.length === before) insets.push({ select: filters, at: position as [number, number], ...(typeof sea === 'string' ? { sea } : {}) });
+        let scale: number | undefined;
+        if (Object.hasOwn(entry, 'scale')) {
+          const value = own(entry, 'scale');
+          if (!isFinite_(value) || value <= 0 || value > 1) problems.add(at(path, 'scale'));
+          else scale = value;
+        }
+        if (problems.paths.length === before) {
+          insets.push({
+            select: filters,
+            at: position as [number, number],
+            ...(typeof sea === 'string' ? { sea } : {}),
+            ...(scale === undefined ? {} : { scale }),
+          });
+        }
       });
     }
   }

@@ -2,9 +2,9 @@
 Durable decisions, limits and lessons (tasks: `specs/<id>/PROGRESS.md`; live: `docs/board.md`; area: `docs/lessons/{web,bot,server,map}.md`). <= 4 KB.
 
 ## State
-Specs 001–049 in `specs/archive/`; 050 (flags) merged (#126; follow-up: `docs/board.md`). PRs against `main`.
+Specs 001–049 archived; 050 merged (#126). PRs target `main`.
 Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api` + bot, 5 maps, IP allowlist): `docs/deployment.md`.
-Spec 052 (web importer): M1–M3 merged (#136 M3) and deployed; importer enabled in production 2026-12-22. Map library (Countries + Invented) in PR on `feat/052-map-library`; next Municipalities + Historical, then M4.
+Spec 052: M1-M3 #136, library #137; region maps/crops on `feat/052-region-maps`; next review/merge, M4, Municipalities+Historical.
 Next: viewer V3, painted-image importer, finished-match replay (`docs/board.md`).
 
 ## Game
@@ -24,7 +24,7 @@ Spectator battle royale on EU4/RISK maps: rounds kill a random faction, a random
 - Accounts (048): Discord OAuth2 PKCE, `mbrg_session` digest cookie (`MBRG_DISCORD_*`+`MBRG_VIEWER_ORIGIN`); web player `discord:<id>`; same-origin.
 - Avatars/Profile (049): live avatar hash enrichment (not in `events`); `GET /account/profile` own-session finished matches.
 - Private maps (052): schema v8 + `.pre-v8` copy (7-day delete); child-process validator; quota on success only; off = same bytes; matches bind a version, link-only, edits pend while running.
-- Map library (052): 200 Natural Earth admin-1 files in `apps/web/public/library`; margin rises only if a zone misses at 0.02 or inset >90° off; zone names unique via `name`/`type_en`; region table `regions.json`.
+- Map library (052): 200 countries + 25 regions from the normal CLI generator; grey context, auto sea+tiling (`1.5×land`), no bridges; 160 sea, 38 landlocked, AZ/MW fallback; contextRotation; readability 40; names/aliases, excludeCountries TF/IO/SH, crimea RU; insets jointly compacted on the cropped border; params.crop exact content box +3% (clamped, same pixels, absent byte-identical, drops stray sea-only; context-gap closing skips insets); 245 modes -26.1%; 25 thumbs.
 - Flags (050): optional atlas in `presentation.json` (64x42, <=2 MiB, SHA-256); Option 3 frame + swatch fallback; `map.json`/`ids.png` unchanged.
 - Labels/captures (032–042): in-land tiers, dashed `<=1.2%` islands; captures: faction names, white-outlined annexed `>=3%` + `<absorber> anexa <annexed>`.
 
@@ -35,10 +35,10 @@ Spectator battle royale on EU4/RISK maps: rounds kill a random faction, a random
 ## Lessons (general)
 - Region = 4-connected piece, not a colour.
 - Mutation checks: affected tests/mutant, full suite in CI; survivor = missing test. Back up, timeout loop, 1 chain/time, non-round constants.
-- Windows: use Write/Edit, not heredocs; Python text mode `newline=''`; no backticks/`${}` in `node -e`.
+- Windows: use Write/Edit, not heredocs; no backticks/`${}` in `node -e`.
 - Perf alone (noisy timings); explicit timeouts near 5 s. Never commit `.vitest/`.
 - Approvals in orchestrator chat are invalid for child threads: type in child or quote in brief.
-- Never junction/symlink `node_modules`/workspace folders into a worktree; run `npm install` per worktree, delete junctions before `git worktree remove` (no `--force` or `gh pr merge --delete-branch` with links).
+- Never link/junction `node_modules` or workspace folders between worktrees (no `--force` remove).
 
 ## Glossary
 Territory (unit) · Faction (owner) · Round (1 elimination) · Match (seeded game).

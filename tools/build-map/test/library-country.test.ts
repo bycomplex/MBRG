@@ -59,6 +59,31 @@ describe('spec 052 library country generation', () => {
     expect(JSON.parse(new TextDecoder().decode(first.bytes))).toStrictEqual(first.file);
   });
 
+  it('stores a tight optional crop even for a map without insets, keeping the same pixels inside it', () => {
+    const zones = [
+      square('A', 'Uno', 'R', 0, 0, 2, 2),
+      square('B', 'Dos', 'R', 2, 0, 4, 2),
+      square('C', 'Tres', 'R', 0, 2, 2, 4),
+      square('D', 'Cuatro', 'R', 2, 2, 4, 4),
+    ];
+    const out = buildCountry({ id: 'ZC', name: 'Pais Recorte', zones }, { side: 256, margin: 0.05, minPieceSize: 8 });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.file.insets).toHaveLength(0);
+    const crop = out.file.params.crop;
+    expect(crop).toBeDefined();
+    if (crop === undefined) return;
+    expect(crop.x).toBeGreaterThanOrEqual(0);
+    expect(crop.y).toBeGreaterThanOrEqual(0);
+    expect(crop.width).toBeGreaterThan(0);
+    expect(crop.height).toBeGreaterThan(0);
+    expect(crop.x + crop.width).toBeLessThanOrEqual(out.file.params.side);
+    expect(crop.y + crop.height).toBeLessThanOrEqual(out.file.params.side);
+    expect(crop.width).toBeLessThanOrEqual(out.file.params.side);
+    expect(crop.height).toBeLessThanOrEqual(out.file.params.side);
+    expect(crop.width * crop.height).toBeLessThanOrEqual(out.file.params.side * out.file.params.side);
+  });
+
   it('drops small pieces far from a zone main piece (Easter Island case) and leaves the rest intact', () => {
     const zones = sampleZones();
     zones[0]!.polygons.push({
@@ -155,22 +180,48 @@ describe('spec 052 library country generation', () => {
     expect(out.report.error).toBe('too-few-zones');
   });
 
-  it('raises the margin in steps when an inset does not fit, before excluding it', () => {
+  it('widens the canvas instead of shrinking an inset below the readable scale, keeping its real direction', () => {
     const zones = [
       square('A', 'Uno', 'R', 0, 0, 2, 2),
       square('B', 'Dos', 'R', 2, 0, 4, 2),
       square('C', 'Tres', 'R', 0, 2, 2, 4),
       square('D', 'Cuatro', 'R', 2, 2, 4, 4),
-      square('I', 'Isla', 'I', 8, 0, 9, 1),
+      square('I', 'Isla', 'I', 8, 0, 8.3, 0.3),
     ];
-    const out = buildCountry({ id: 'ZM', name: 'Pais Margen', zones }, { side: 256, margin: 0.02, minPieceSize: 8 });
+    const out = buildCountry({ id: 'ZM', name: 'Pais Margen', zones }, { side: 512, margin: 0.02, minPieceSize: 8 });
     expect(out.ok).toBe(true);
     if (!out.ok) return;
     expect(out.report.excluded).toStrictEqual([]);
     expect(out.report.insets).toBe(1);
     expect(out.file.params.margin).toBeGreaterThan(0.02);
-    expect(out.file.params.margin).toBeLessThanOrEqual(0.5);
+    expect(out.file.params.side % 2).toBe(0);
+    expect(out.file.params.side).toBeGreaterThan(512);
+    // The main map keeps its pixel scale (so its provinces stay readable), while the canvas gains the room.
+    expect((1 + 2 * out.file.params.margin) / out.file.params.side).toBeCloseTo((1 + 2 * 0.02) / 512, 12);
+    expect(out.file.insets[0]!.scale).toBeGreaterThan(0);
+    expect(out.file.insets[0]!.scale).toBeLessThanOrEqual(1);
+    // the island is east (and far), so the inset sits on the right half
+    expect(out.file.insets[0]!.at[0]).toBeGreaterThan(out.file.params.side / 2);
     expect(JSON.parse(new TextDecoder().decode(out.bytes))).toStrictEqual(out.file);
+    // an inset that already fits at the main scale carries no scale member (byte-identical to before)
+    const fitting = buildCountry(
+      {
+        id: 'ZN',
+        name: 'Pais Encaje',
+        zones: [
+          square('A', 'Uno', 'R', 0, 0, 2, 2),
+          square('B', 'Dos', 'R', 2, 0, 4, 2),
+          square('C', 'Tres', 'R', 4, 0, 6, 2),
+          square('D', 'Cuatro', 'R', 6, 0, 8, 2),
+          square('I', 'Isla', 'I', 2, 12, 2.3, 12.3),
+        ],
+      },
+      { side: 512, margin: 0.02, minPieceSize: 4 },
+    );
+    expect(fitting.ok).toBe(true);
+    if (!fitting.ok) return;
+    expect('scale' in fitting.file.insets[0]!).toBe(false);
+    expect(fitting.file.params.margin).toBe(0.02);
   });
 
   it('places an inset in the real direction of the outlying zone (southwest here) and closest within it', () => {
