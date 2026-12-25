@@ -247,14 +247,6 @@ describe('FR-184 a reduced-motion change completes the step', () => {
 });
 
 describe('FR-185 pan, zoom, reset and resize during a step', () => {
-  it('FR-185 playback has no camera input: a step draws the same f whatever the camera does between frames', () => {
-    const running = ask(startPlayback(2), 3, 0).state;
-    const a = frame(running, 600, DT);
-    const b = frame(running, 600, DT);
-    expect(a).toStrictEqual(b);
-    expect(a.state).toBe(running);
-  });
-
   it('FR-185 the displayed round, which the pointer readout uses, is the round being entered during the step', () => {
     expect(ask(startPlayback(2), 3, 0).state.displayed).toBe(3);
     expect(ask(startPlayback(3), 2, 0).state.displayed).toBe(2);

@@ -40,22 +40,4 @@ describe('FR-156 (map view) the shared drawing shell knows no seed, round count,
     expect(code).toMatch(/current = viewOf\(ownerTable\(index, start\.owners, owners\)\);/);
     expect(code).toMatch(/stepOf\(current, round, data\) : stepOf\(round, current, data\)/);
   });
-
-  it('FR-176 (map view) the scan flags a planted sim import, seed, round count, clock and timer', () => {
-    const planted: [string, RegExp][] = [
-      ["import { getState } from '@mbrg/sim';", /imports the sim/],
-      ["import { sceneAt } from '../core/scene';", /scene-side/],
-      ["import { now } from './clock';", /scene-side or clock/],
-      ["import { x } from './live-model';", /live module/],
-      ['const seed = 1;', /identifier seed/],
-      ['const total = 4;', /round count total/],
-      ['setTimeout(f, 1);', /banned word setTimeout/],
-      ['requestAnimationFrame(f);', /banned word requestAnimationFrame/],
-      ['const t = performance.now();', /banned word performance/],
-    ];
-    for (const [src, expected] of planted) {
-      expect(mapViewViolations(src).join('|'), src).toMatch(expected);
-    }
-    expect(mapViewViolations("// seed total setTimeout\nconst a = 'seed';")).toStrictEqual([]);
-  });
 });

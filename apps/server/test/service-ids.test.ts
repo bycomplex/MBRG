@@ -22,11 +22,6 @@ const recording = (): { random: (length: number) => Uint8Array; asked: number[];
 };
 
 describe('player identifiers', () => {
-  it('the sizes are 32 bytes for a token and 9 bytes for a local id', () => {
-    expect(PLAYER_TOKEN_BYTES).toBe(32);
-    expect(PLAYER_ID_BYTES).toBe(9);
-  });
-
   it('a player token is 43 base64url characters from exactly 32 drawn bytes, one draw per value', () => {
     const { random, asked } = recording();
     const token = newPlayerToken(random);

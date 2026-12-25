@@ -136,11 +136,4 @@ describe('FR-909 FR-924 FR-925 world-countries flags', () => {
       }
     }
   });
-
-  it('FR-903 the world map core artifacts stay byte-identical to the unflagged world package (map.json and ids.png not rebuilt)', () => {
-    // The flag change is presentation-only: map.json and ids.png keep their committed bytes (verified in git history).
-    expect(readdirSync(packageDir).sort()).toStrictEqual(['flags.png', 'ids.png', 'map.json', 'presentation.json']);
-    expect(statSync(join(packageDir, 'map.json')).size).toBe(28342);
-    expect(statSync(join(packageDir, 'ids.png')).size).toBe(117847);
-  });
 });

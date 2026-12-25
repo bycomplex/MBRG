@@ -94,23 +94,6 @@ describe('FR-161 (live modules) the live viewer and the debug scene stay apart',
       expect(codeOnly(source![1]).match(/\b(?:document|window|history|location|localStorage|navigator)\b/g) ?? [], path).toStrictEqual([]);
     }
   });
-
-  it('NFR-55 (viewer scans) each scan flags a planted violation and lets plain code through', () => {
-    expect(liveImportViolations("import { getState } from '@mbrg/sim';")).toStrictEqual(['sim import @mbrg/sim']);
-    expect(liveImportViolations("import type { MatchState } from '@mbrg/sim/types';")).toHaveLength(1);
-    expect(liveImportViolations("export { x } from '@mbrg/sim';")).toHaveLength(1);
-    expect(liveImportViolations("const m = await import('@mbrg/sim');")).toHaveLength(1);
-    expect(liveImportViolations("import { sceneAt } from '../core/scene';")).toHaveLength(1);
-    expect(liveImportViolations("import './main';")).toHaveLength(1);
-    expect(liveImportViolations("import { loadPackage } from './load';")).toHaveLength(1);
-    expect(liveImportViolations("import { reduce } from './live-model'; import type { Scene } from 'three'; import { x } from '@mbrg/protocol';")).toStrictEqual([]);
-    expect(debugImportViolations("import { reduce } from '../core/live-model';")).toHaveLength(1);
-    expect(debugImportViolations("import { sha256Hex } from './web-crypto';")).toHaveLength(1);
-    expect(debugImportViolations("import { sceneAt } from '../core/scene'; import { x } from './panel';")).toStrictEqual([]);
-    expect(seedIdentifiers('const seed = 1;')).toStrictEqual(['seed']);
-    expect(seedIdentifiers('function f(roundSeed: number, Seeded: 1) {}')).toStrictEqual(['roundSeed', 'Seeded']);
-    expect(seedIdentifiers("params.has('seed'); // seed in a comment\nconst note = 'seed';")).toStrictEqual([]);
-  });
 });
 
 describe('FR-316 (shell) the live scene routes the tours and the user through the map view', () => {

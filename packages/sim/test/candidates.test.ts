@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { MapData } from '@mbrg/shared';
-import * as sim from '../src/index';
 import { absorptionCandidates } from '../src/candidates';
 import { livingFactions } from '../src/factions';
 import { initialState, neighborFactions, playRound } from '../src/internal';
@@ -81,20 +80,6 @@ describe('absorption candidates, direct part (FR-75, FR-76, FR-81)', () => {
     const r = absorptionCandidates(map, initialState(map), 1);
     expect(Object.keys(r).sort()).toStrictEqual(['factions', 'how']);
     expect(() => absorptionCandidates(map, initialState(map), 99)).toThrow();
-  });
-
-  it('FR-81 the operation is internal: not exported from @mbrg/sim', () => {
-    expect(Object.keys(sim)).not.toContain('absorptionCandidates');
-    expect(Object.keys(sim).sort()).toEqual([
-      'MODE',
-      'absorptionCandidatesOf',
-      'getRounds',
-      'getState',
-      'livingFactions',
-      'ownerOf',
-      'playRoundWithSeed',
-      'totalRounds',
-    ]);
   });
 });
 

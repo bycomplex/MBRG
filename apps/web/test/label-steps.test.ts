@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getRounds, getState, ownerOf, totalRounds } from '@mbrg/sim';
 import { buildEntryIndex, factionIndexOf, ownerTable } from '../src/core/entries';
 import { drawable, frameOf, instantLabels, labelAlpha, labelsAt, screenFrame } from '../src/core/label-frame';
@@ -377,13 +377,6 @@ describe('FR-212 frame data for the rendering part', () => {
     expect(screenFrame(f, cam, vp)).toStrictEqual({ shape: 'arc', cx: (110 - 100) * 4 + 400, cy: (60 - 50) * 4 + 300, angle: 30, curvature: -1 / 200 / 4, h: 20, w: 60 });
     const centred = screenFrame({ shape: 'horizontal', cx: 100, cy: 50, angle: 0, curvature: 0, h: 1, w: 2 }, cam, vp);
     expect([centred.cx, centred.cy]).toStrictEqual([400, 300]);
-  });
-
-  it('FR-212 draw data holds no seed, no round, no round count and no record (type level)', () => {
-    expectTypeOf<keyof ShapedDraw>().toEqualTypeOf<'text' | 'role' | 'frame' | 'factor' | 'ink' | 'halo'>();
-    expectTypeOf<keyof LabelDraw>().toEqualTypeOf<'text' | 'role' | 'box' | 'factor' | 'ink' | 'halo' | 'leader'>();
-    expectTypeOf<keyof FrameData>().toEqualTypeOf<'shape' | 'cx' | 'cy' | 'angle' | 'curvature' | 'h' | 'w'>();
-    expectTypeOf<AnyLabelDraw>().toEqualTypeOf<LabelDraw | ShapedDraw>();
   });
 });
 

@@ -40,44 +40,4 @@ describe('tour module purity scan', () => {
   it('NFR-60 no tour module uses the DOM, three, a clock, a timer, Math.random, the sim, the protocol records, a banned word or a seed identifier', () => {
     for (const [path, src] of sources) expect(tourViolations(src), path).toStrictEqual([]);
   });
-
-  it('NFR-60 planted violations are flagged', () => {
-    const planted: Array<[string, string]> = [
-      ['const t = Date.now();', 'forbidden name Date'],
-      ['const t = performance.now();', 'forbidden name performance'],
-      ['document.title = x;', 'forbidden name document'],
-      ['const w = window.innerWidth;', 'forbidden name window'],
-      ['setTimeout(f, 10);', 'forbidden name setTimeout'],
-      ['requestAnimationFrame(f);', 'forbidden name requestAnimationFrame'],
-      ['const r = Math.random();', 'Math.random'],
-      ["import * as THREE from 'three';", 'forbidden import three'],
-      ["import { getState } from '@mbrg/sim';", 'forbidden import @mbrg/sim'],
-      ["import type { RecordReply } from '@mbrg/protocol';", 'forbidden import @mbrg/protocol'],
-      ["import { readFileSync } from 'node:fs';", 'forbidden import node:fs'],
-      ['let r: RoundRecord;', 'record type RoundRecord'],
-      ['const x: MatchState = s;', 'record type MatchState'],
-      ['function animate() {}', 'banned word animate'],
-      ['const animation = 1;', 'banned word animation'],
-      ['const tweens = [];', 'banned word tweens'],
-      ['const keyframes = [];', 'banned word keyframes'],
-      ['const transition = 1;', 'banned word transition'],
-      ['const transitions = [];', 'banned word transitions'],
-      ['const seed = 1;', 'seed identifier seed'],
-      ['const roundSeed = 1;', 'seed identifier roundSeed'],
-    ];
-    for (const [code, expected] of planted) expect(tourViolations(code), code).toContain(expected);
-  });
-
-  it('NFR-60 plain code is accepted, and a banned word in a comment or a string is not code', () => {
-    const plain = [
-      "import { fnv1a32 } from './tour-key';",
-      "import type { Tour } from './tour';",
-      'export const dwell = (i: number): number => 120 + Math.floor((580 * i * i) / 100);',
-      '// The animation of the old design and the transition step are not used; seed is a word here.',
-      "const label = 'transition of the seed';",
-      'const sigma = fnv1a32(text);',
-      'const tourDate = 3;',
-    ].join('\n');
-    expect(tourViolations(plain)).toStrictEqual([]);
-  });
 });

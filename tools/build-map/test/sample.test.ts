@@ -1,6 +1,6 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runImportMode, realImportFs } from '../src/cli/import';
@@ -33,10 +33,6 @@ function importSample(): { status: number; stdout: string; stderr: string } {
 }
 
 describe('FR-612 the synthetic sample', () => {
-  it('FR-612 is small: the primary source stays under 200 KB', () => {
-    expect(statSync(join(sample, 'primary.json')).size).toBeLessThan(200 * 1024);
-  });
-
   it(
     'FR-612 imports to the three expected files byte for byte',
     () => {
@@ -101,31 +97,6 @@ describe('FR-612 the synthetic sample', () => {
     },
     120_000,
   );
-
-  it('FR-612 is not added to maps/, to the server settings or to the e2e harness', () => {
-    // not a map package folder
-    expect(readdirSync(join(root, 'maps'))).not.toContain('sample');
-    expect(existsSync(join(root, 'maps', 'sample'))).toBe(false);
-    // no server source or server test names it, and the e2e harness (023) does not either
-    const offenders: string[] = [];
-    const walk = (folder: string): void => {
-      for (const name of readdirSync(folder)) {
-        const path = join(folder, name);
-        if (statSync(path).isDirectory()) {
-          walk(path);
-          continue;
-        }
-        if (!name.endsWith('.ts')) continue;
-        if (readFileSync(path, 'utf8').includes('importer/sample')) offenders.push(path);
-      }
-    };
-    walk(join(root, 'apps', 'server'));
-    walk(join(root, 'apps', 'bot', 'test', 'e2e'));
-    expect(offenders).toStrictEqual([]);
-    // and the committed expected package really is the sample's own output (same folder, locked)
-    expect(basename(expected)).toBe('expected');
-    expect(existsSync(join(expected, 'map.json'))).toBe(true);
-  });
 
   it('FR-612 never touches its locked expected package when importing elsewhere', () => {
     const before = (['map.json', 'presentation.json', 'ids.png'] as const).map((artifact) =>

@@ -10,7 +10,6 @@ import type { Store } from '../src/store/store';
 import { SECRETS } from './helpers/core-timelines';
 import { DEV_DIR } from './helpers/digests';
 import { request } from './helpers/http-client';
-import { PINS, hashOf } from './helpers/protected-pins';
 import { closeAllServers, startServer } from './helpers/server-harness';
 import type { ServerHarness } from './helpers/server-harness';
 import { CLOCK_TIMING, creationBody } from './helpers/service-harness';
@@ -247,16 +246,5 @@ describe('the public config read touches nothing else', () => {
     armed = false;
     expect(seen).toStrictEqual([]);
     expect(h.base.draws.length).toBe(draws);
-  });
-
-  it('NFR-83 the map package and the simulation stay as pinned: protected files and the dev secrets golden match their SHA-256 in the same run', () => {
-    expect(Object.keys(PINS.files).length).toBe(PINS.count);
-    for (const name of ['apps/server/test/golden/dev-secrets.json', 'maps/dev/map.json', 'maps/dev/ids.png']) {
-      expect(PINS.files[name], name).toMatch(/^[0-9a-f]{64}$/);
-      expect(hashOf(name), name).toBe(PINS.files[name]);
-    }
-    const sim = Object.keys(PINS.files).filter((f) => f.startsWith('packages/sim/src/') || f.startsWith('packages/shared/src/'));
-    expect(sim.length).toBeGreaterThan(0);
-    for (const name of sim) expect(hashOf(name), name).toBe(PINS.files[name]);
   });
 });

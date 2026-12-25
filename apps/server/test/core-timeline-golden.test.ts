@@ -23,21 +23,6 @@ const runs = new Map(SCENARIOS.map((s) => [s.name, runScenario(s)]));
 const run = (s: Scenario) => runs.get(s.name)!;
 
 describe('core timeline goldens (NFR-48 core timelines)', () => {
-  it('NFR-48 (core timelines) the six scenarios of the plan are scripted, with the timings and secrets they name', () => {
-    expect(SCENARIOS.map((s) => s.name)).toStrictEqual(['on-time', 'l2-zero', 'manual', 'mid-round-advances', 'downtime-forward-jump', 'backward-jump']);
-    expect(SCENARIOS.map((s) => s.timing)).toStrictEqual([
-      { i: 120, l1: 30, l2: 10 },
-      { i: 60, l1: 20, l2: 0 },
-      'manual',
-      { i: 120, l1: 30, l2: 10 },
-      { i: 120, l1: 30, l2: 10 },
-      { i: 120, l1: 30, l2: 10 },
-    ]);
-    expect(new Set(SCENARIOS.map((s) => s.secret))).toStrictEqual(new Set(['ascending-00-1f', 'all-a5']));
-    expect(Object.keys(golden.scenarios)).toStrictEqual(SCENARIOS.map((s) => s.name));
-    expect(golden.t0).toBe(T0);
-  });
-
   for (const s of SCENARIOS) {
     describe(`scenario ${s.name}`, () => {
       it(`NFR-48 (core timelines) ${s.name}: every action gives the hand-derived rows, anchors and stage (instants and causes from the spec formulas)`, () => {

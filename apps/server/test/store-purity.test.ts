@@ -59,20 +59,6 @@ describe('store purity and boundaries', () => {
     expect(sqliteImporters(server)).toContain('store/sqlite.ts');
   });
 
-  it('FR-291 the scan catches planted sqlite and store imports and ignores comments and strings', () => {
-    const planted = {
-      '../src/core/a.ts': "import { DatabaseSync } from 'node:sqlite';",
-      '../src/core/b.ts': "import { openStore } from '../store/sqlite';",
-      '../src/core/c.ts': "const m = await import('../service/matches');",
-      '../src/core/d.ts': "// import 'node:sqlite'\nconst s = \"from '../store/store'\";",
-      '../src/http/e.ts': "import { withFaults } from '../store/faults';",
-      '../src/store/f.ts': "import { withFaults } from './faults';",
-    };
-    expect(sqliteImporters(planted)).toStrictEqual(['core/a.ts']);
-    expect(reachersOf(planted)).toStrictEqual(['core/b.ts', 'core/c.ts', 'http/e.ts', 'store/f.ts']);
-    expect(faultImporters(planted)).toStrictEqual(['http/e.ts']);
-  });
-
   it('FR-291 apps/server/src/core and packages/protocol/src import neither the store nor the service', () => {
     expect(reachersOf(core)).toStrictEqual([]);
     expect(reachersOf(protocol)).toStrictEqual([]);

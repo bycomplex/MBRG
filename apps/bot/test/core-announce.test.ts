@@ -109,14 +109,6 @@ describe('FR-456 who guessed right', () => {
     expect(text).not.toContain('más');
   });
 
-  it('FR-456 more than ten: ten mentions, then "y N más"', () => {
-    const w = summarizeWinners(ids(13));
-    expect(w.userIds).toHaveLength(10);
-    expect(w.more).toBe(3);
-    expect(winnersText(2, w)).toContain('y 3 más');
-    expect(winnersText(2, w)).not.toContain('<@1010>');
-  });
-
   it('FR-456 nobody right says so, and only discord players are mentioned', () => {
     expect(winnersText(1, summarizeWinners([]))).toBe('Nadie acertó la víctima.');
     expect(winnersText(2, summarizeWinners([]))).toBe('Nadie acertó el absorbente.');

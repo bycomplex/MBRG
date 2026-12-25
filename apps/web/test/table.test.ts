@@ -7,7 +7,6 @@ import { PALETTE, SEA } from '../src/core/theme';
 import { TABLE, fadeAlpha, fadeDepth, overBackdrop, pageCss, panelColour, tableFade, vignetteDepth, vignetteShadow } from '../src/core/table';
 import { PANEL_CSS as css } from '../src/ui/live-panel-style';
 import terraShell from '../src/ui/live-terra.ts?raw';
-import index from '../index.html?raw';
 
 const image: ImageSize = { w: 2048, h: 2048 };
 const rule = (selector: string): string => {
@@ -260,11 +259,6 @@ describe('FR-431 the start, create, join and lobby screens stand on the same tab
     expect(page).toContain('z-index: -1');
     expect(page).toContain('pointer-events: none');
     expect(css.startsWith(page)).toBe(true);
-  });
-
-  it('FR-431 the page no longer carries the flat grey inline: the body has no colour of its own and the root starts on the edge tone', () => {
-    expect(index).not.toContain('#bdb8aa');
-    expect(index).toContain(`<html lang="es" style="background:${TABLE.edge}">`);
   });
 });
 

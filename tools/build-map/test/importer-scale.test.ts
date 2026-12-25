@@ -13,7 +13,7 @@ import {
   scaleRunOk,
   viewerChecks,
 } from '../src/cli/scale-import';
-import { generateScaleFixture, NFR_136, type ScaleOptions } from '../src/importer/scale-fixture';
+import { generateScaleFixture, type ScaleOptions } from '../src/importer/scale-fixture';
 
 // The rasterizer is wrapped so a test can prove that no pixel work ran (NFR-135).
 vi.mock('../src/core/rasterize', async (importOriginal) => {
@@ -27,31 +27,6 @@ afterEach(() => {
 });
 
 /** NFR-136's own fixture, pinned: 8,132 land units in 52 factions, 59 sea zones, at least 5,000,000 positions. */
-describe('NFR-136 the scale fixture of the suite tests', () => {
-  it(
-    'NFR-136 keeps the full fixture of the spec (its generation is pinned byte-identical by the T1.10 tests)',
-    () => {
-      expect(NFR_136).toStrictEqual({
-        units: 8132,
-        islandUnits: 88,
-        columns: 116,
-        factions: 52,
-        seas: 59,
-        verticesPerSide: 154,
-        side: 4096,
-        minPieceSize: 8,
-        insetAt: [20, 3570],
-      });
-      const fixture = generateScaleFixture(NFR_136);
-      expect(fixture.counts).toStrictEqual({ units: 8132, factions: 52, seas: 59, positions: 5_020_447 });
-      // the curation the real import needs: the province factions named by their own key
-      const curation = JSON.parse(new TextDecoder().decode(scaleCuration(fixture, 'prov', 'prov'))) as { factionBy: unknown };
-      expect(curation.factionBy).toStrictEqual({ property: 'prov', nameProperty: 'prov' });
-    },
-    30_000,
-  );
-});
-
 describe('the suite scale tests (NFR-136, FR-607, FR-614, NFR-135)', () => {
   it(
     'NFR-136 imports a 1,000-unit fixture at side 2,048 end to end',

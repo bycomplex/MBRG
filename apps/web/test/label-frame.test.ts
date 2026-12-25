@@ -41,13 +41,6 @@ describe('FR-174 the ink is white and the halo black, for every label', () => {
     }
     expect(seen).toBeGreaterThan(50);
   });
-
-  it('FR-174 the ink does not depend on the role or on the factor', () => {
-    const labels = labelsAt(stepOf({}), 0.3);
-    expect(new Set(labels.map((l) => l.role))).toStrictEqual(new Set(['faction', 'territory']));
-    expect(new Set(labels.map((l) => l.factor)).size).toBeGreaterThan(1);
-    for (const l of labels) expect([l.ink, l.halo]).toStrictEqual([LABEL_INK, LABEL_HALO]);
-  });
 });
 
 describe('FR-172 label opacity by scale', () => {

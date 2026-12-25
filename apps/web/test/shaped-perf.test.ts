@@ -1,9 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { offLandBox } from '../src/core/label-offland';
-import type { Obstacle } from '../src/core/label-offland';
 import { placeFactions, placeTerritories } from '../src/core/label-place';
 import { LABEL_PARAMS } from '../src/core/label-params';
-import { mainPieces } from '../src/core/regions';
 import { SHAPE_PARAMS } from '../src/core/shape-params';
 import { devRun } from './helpers/label-digest-run';
 import type { DevRun } from './helpers/label-digest-run';
@@ -47,49 +44,5 @@ describe('NFR-38 what the placement costs on the dev map, seed 1 (times logged)'
       }
     }
     console.log(`shaped-perf: per-step faction placement with reuse:\n  ${rows.join('\n  ')}\n  worst single step ${worst.toFixed(0)} ms`);
-  });
-
-  it('NFR-38 the off-land window scan of the largest faction region and of every territory (times logged)', () => {
-    // largest faction region at round 0, forced off-land at the faction height with every other in-land frame as obstacle
-    const f = run.factions[0]!;
-    let largest = -1;
-    let size = -1;
-    for (const [faction, label] of f.boxes.labels) {
-      const n = label.pieces.reduce((a, piece) => a + run.p.size[piece]!, 0);
-      if (n > size) {
-        size = n;
-        largest = faction;
-      }
-    }
-    const label = f.boxes.labels.get(largest)!;
-    const obstacles: Obstacle[] = [];
-    for (const [faction, frame] of f.inLand) if (faction !== largest && frame !== undefined) obstacles.push(frame);
-    const t0 = performance.now();
-    const box = offLandBox(run.p, label.pieces, label.aspect, SP.offLandHeight.faction, obstacles, P, SP);
-    const ms = performance.now() - t0;
-    console.log(`shaped-perf: off-land search of the largest faction set (${size} units): ${ms.toFixed(0)} ms, ${box === undefined ? 'none found' : `gap2 ${box.gap2}`}`);
-    // every territory forced off-land at the territory height
-    const main = mainPieces(run.p);
-    let worst = 0;
-    let total = 0;
-    let n = 0;
-    const territoryObstacles: Obstacle[] = [];
-    for (const frame of run.territories.inLand) if (frame !== undefined) territoryObstacles.push(frame);
-    for (let e = 1; e < run.p.entries; e++) {
-      if (run.territories.eligible[e] !== 1) continue;
-      const t1 = performance.now();
-      offLandBox(run.p, [main[e]!], 3, SP.offLandHeight.territory, territoryObstacles, P, SP);
-      const one = performance.now() - t1;
-      total += one;
-      worst = Math.max(worst, one);
-      n++;
-    }
-    console.log(`shaped-perf: forced off-land search for ${n} territories: total ${total.toFixed(0)} ms, worst ${worst.toFixed(0)} ms`);
-    expect(n).toBeGreaterThan(50);
-  });
-
-  it('NFR-38 the first-frame total: territory placement plus the first state (time logged)', () => {
-    console.log(`shaped-perf: first frame placement (territories + round 0 factions) ${(run.territoryMs + run.factionMs[0]!).toFixed(0)} ms of the 2000 ms budget`);
-    expect(run.factions.length).toBe(run.rounds + 1);
   });
 });

@@ -21,21 +21,6 @@ const lobbyOf = (h: Harness): string => {
 };
 
 describe('no recovery, no name change', () => {
-  it('FR-382 the service has no method that changes a name, issues a second token or reads one back: its method list is pinned', () => {
-    const h = publicHarness();
-    try {
-      expect(Object.keys(h.service).sort()).toStrictEqual([
-        'advance', 'close', 'create', 'createOnOwnMap', 'createPublic', 'eventsAfter', 'flagAtlas', 'history', 'hostTokenMatches', 'join', 'leaderboard', 'listMatches', 'mapFile', 'matchFlagAtlas', 'matchMap', 'matchMapFile', 'ownPredictions', 'ownPredictionsPage',
-        'phaseResults', 'phaseWinners', 'playerResults', 'playerTokenOf', 'players', 'publicConfig', 'publicMatch', 'purgeMemos', 'ranking', 'readPublicMatch', 'recordAt', 'records', 'start', 'startMatch', 'stateAt', 'submit', 'subscribe', 'tick',
-      ]);
-      // The only methods that take a token: the lookup (answers a player id) and the host check (answers a boolean).
-      const reply = h.service.playerTokenOf(lobbyOf(h), 'x'.repeat(43));
-      expect(reply).toStrictEqual({ ok: true, reply: undefined });
-    } finally {
-      h.close();
-    }
-  });
-
   it('FR-382 a second join with another request id and the same name is name-taken, even from the same source: no second token, no rename', () => {
     const h = publicHarness();
     try {

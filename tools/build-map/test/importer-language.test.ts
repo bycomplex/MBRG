@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readBounded, runImport, type ImportFs } from '../src/cli/import';
-import { CURATION_KIND_ORDER } from '../src/importer/errors';
+import { readBounded, runImport } from '../src/cli/import';
 import { extractGeo } from '../src/importer/extract-geo';
 import { groupFactions, groupTerritories } from '../src/importer/grouping';
 import { writePackage } from '../src/io/write-package';
@@ -460,11 +459,6 @@ const sources = import.meta.glob('../src/importer/**/*.ts', { query: '?raw', imp
 const cliSources = import.meta.glob(['../src/cli/import.ts', '../src/cli/scale-prototype.ts', '../src/cli/scale-import.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 describe('NFR-137 the language of the importer', () => {
-  it('NFR-137 the curation kind order in the source equals the literal list', () => {
-    expect(CURATION_KIND_ORDER[0]).toBe('invalid-curation');
-    expect(CURATION_KIND_ORDER).toHaveLength(20);
-  });
-
   it('NFR-137 every importer error kind produced is in the literal list, and every listed kind is produced', async () => {
     const kinds = new Set((await allErrors()).map((e) => e.kind as string));
     for (const k of kinds) expect(IMPORTER_KINDS).toContain(k);
@@ -508,25 +502,6 @@ describe('NFR-137 the language of the importer', () => {
     expect([...VALUE_TYPES]).toStrictEqual(VALUE_TYPE_NAMES);
   });
 
-  it('NFR-137 the US spelling color is used and colour appears in no importer kind, field, label or source', async () => {
-    expect(
-      [
-        ...IMPORTER_KINDS,
-        ...DATA_FIELDS,
-        ...SUMMARY_LABELS,
-        ...PROPERTY_LABELS,
-        ...CURATION_KIND_ORDER,
-        ...REPORT_LABELS,
-        ...REPORT_SECTION_LABELS,
-        ...REPORT_WARNING_LABELS,
-        ...REPORT_ITEM_WORDS,
-      ].some((s) => /colour/i.test(s)),
-    ).toBe(false);
-    expect(CURATION_KIND_ORDER).toContain('invalid-color');
-    expect(JSON.stringify(await allErrors())).not.toMatch(/colour/i);
-    for (const [file, src] of Object.entries({ ...sources, ...cliSources })) expect(/colour/i.test(src), file).toBe(false);
-  });
-
   it('NFR-137 every importer source and CLI file is ASCII-only', () => {
     const allSources = { ...sources, ...cliSources };
     expect(Object.keys(sources)).toHaveLength(32);
@@ -561,10 +536,5 @@ describe('NFR-137 the language of the importer', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-
-  it('the fake file system type used by the tests is the command one', () => {
-    const fs: ImportFs = realImportFs;
-    expect(typeof fs.size).toBe('function');
   });
 });

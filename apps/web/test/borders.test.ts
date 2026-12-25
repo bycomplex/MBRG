@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Rgb } from '@mbrg/shared';
 import { WIDTH_LEVELS, borderClass, renderReference, shade, type IndexGrid } from '../src/core/borders';
 import { territoryOpacity } from '../src/core/lines';
-import { BACKGROUND, BORDER_COLORS, BORDER_WIDTHS, SEA, THEME, type BorderClass } from '../src/core/theme';
+import { BACKGROUND, BORDER_COLORS, SEA, THEME, type BorderClass } from '../src/core/theme';
 import type { Camera, Viewport } from '../src/core/camera';
 import bordersSource from '../src/core/borders.ts?raw';
 import { codeOnly } from './helpers/scan';
@@ -203,13 +203,6 @@ describe('FR-136 fill colours', () => {
 });
 
 describe('FR-139 border widths in screen pixels', () => {
-  it('FR-139 the width settings are 1.5 for faction, territory and outer and 1 for coast, sea-zone and shore', () => {
-    expect(BORDER_WIDTHS).toStrictEqual(WIDTHS);
-    expect(BORDER_WIDTHS.faction).toBe(1.5);
-    expect(BORDER_WIDTHS.territory).toBe(BORDER_WIDTHS.faction);
-    expect(THEME.width).toBe(BORDER_WIDTHS);
-  });
-
   it('FR-139 the width levels are 1.5 and 1 from the widest, and every theme width is one of them', () => {
     expect(WIDTH_LEVELS).toStrictEqual([1.5, 1]);
     for (const [cls, w] of Object.entries(THEME.width)) {

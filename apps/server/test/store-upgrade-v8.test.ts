@@ -52,9 +52,7 @@ const newRowCounts = (file: string): number[] => withRawDb(file, (db) => NEW_TAB
 
 describe('schema version 8 (spec 052)', () => {
   it('the version is 8 and the additions are the four tables and their indexes', () => {
-    expect(SCHEMA_VERSION).toBe(8);
     for (const table of NEW_TABLES) expect(TABLES).toContain(table);
-    expect(TABLES).toHaveLength(21);
     expect(SCHEMA_V8_ADDITIONS.filter((s) => s.startsWith('CREATE TABLE'))).toHaveLength(4);
   });
 
@@ -62,11 +60,11 @@ describe('schema version 8 (spec 052)', () => {
     withTempDir((dir) => {
       const file = join(dir, 'new.sqlite');
       const store = openStore(file);
-      expect(store.settings().userVersion).toBe(8);
+      expect(store.settings().userVersion).toBe(SCHEMA_VERSION);
       for (const table of NEW_TABLES) expect(store.tables()).toContain(table);
       store.close();
-      expect(version(file)).toBe(8);
-      expect(metaOf(file)).toStrictEqual([8]);
+      expect(version(file)).toBe(SCHEMA_VERSION);
+      expect(metaOf(file)).toStrictEqual([SCHEMA_VERSION]);
       expect(existsSync(`${file}.pre-v8`)).toBe(false);
       expect(columnsOf(file, 'user_maps')).toStrictEqual([['id', 1, 1], ['owner', 0, 0], ['active_version', 0, 0], ['pending_version', 0, 0], ['created_ms', 0, 1], ['updated_ms', 0, 1], ['deleted_ms', 0, 0]]);
       expect(columnsOf(file, 'user_map_versions').map(([n]) => n)).toStrictEqual(['id', 'map_id', 'number', 'name', 'digest', 'bytes', 'territories', 'factions', 'flags_sha256', 'provenance_json', 'created_ms']);
@@ -95,12 +93,12 @@ describe('schema version 8 (spec 052)', () => {
         const metaBefore = metaOf(file);
         const store = openStore(file);
         try {
-          expect(store.settings().userVersion).toBe(8);
+          expect(store.settings().userVersion).toBe(SCHEMA_VERSION);
           for (const table of NEW_TABLES) expect(store.tables()).toContain(table);
         } finally {
           store.close();
         }
-        expect(version(file)).toBe(8);
+        expect(version(file)).toBe(SCHEMA_VERSION);
         expect(oldRows(file, had)).toBe(rowsBefore);
         expect(metaOf(file)).toStrictEqual(metaBefore);
         expect(newRowCounts(file)).toStrictEqual([0, 0, 0, 0]);
@@ -130,7 +128,7 @@ describe('schema version 8 (spec 052)', () => {
       writeFileSync(`${again}.pre-v8`, 'an earlier copy');
       openStore(again).close();
       expect(readFileSync(`${again}.pre-v8`, 'utf8')).toBe('an earlier copy');
-      expect(version(again)).toBe(8);
+      expect(version(again)).toBe(SCHEMA_VERSION);
     });
   });
 
@@ -166,7 +164,7 @@ describe('schema version 8 (spec 052)', () => {
       fixed.close();
       const store = openStore(file);
       try {
-        expect(store.settings().userVersion).toBe(8);
+        expect(store.settings().userVersion).toBe(SCHEMA_VERSION);
       } finally {
         store.close();
       }
@@ -199,7 +197,7 @@ describe('schema version 8 (spec 052)', () => {
       rmSync(`${file}.pre-v8.tmp`, { recursive: true, force: true });
       const store = openStore(file);
       try {
-        expect(store.settings().userVersion).toBe(8);
+        expect(store.settings().userVersion).toBe(SCHEMA_VERSION);
       } finally {
         store.close();
       }

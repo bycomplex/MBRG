@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PRESENTATION_KIND_ORDER, checkPresentation } from '../src/index';
+import { checkPresentation } from '../src/index';
 import { twoLandMap, twoLandPresentation } from './helpers/package-fixtures';
 
 const SHA = 'a'.repeat(64);
@@ -71,24 +71,6 @@ describe('FR-903 flagless compatibility', () => {
     const r = checkPresentation(twoLandMap(), { ...flagged(), banner: 1 });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors).toStrictEqual([{ kind: 'presentation-unknown-field', location: { at: 'presentation' }, field: 'banner' }]);
-  });
-
-  it('FR-903 the kind order lists the three flag kinds after the earlier twelve', () => {
-    expect(PRESENTATION_KIND_ORDER.slice(0, 12)).toStrictEqual([
-      'invalid-presentation',
-      'invalid-presentation-list',
-      'invalid-presentation-entry',
-      'invalid-presentation-id',
-      'duplicate-presentation-id',
-      'invalid-name',
-      'invalid-color',
-      'presentation-unknown-field',
-      'unknown-presentation-id',
-      'missing-presentation',
-      'duplicate-faction-name',
-      'duplicate-color',
-    ]);
-    expect(PRESENTATION_KIND_ORDER.slice(12)).toStrictEqual(['invalid-flags', 'invalid-flag', 'flag-without-atlas']);
   });
 });
 

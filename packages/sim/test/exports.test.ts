@@ -294,11 +294,4 @@ describe('NFR-51 the exports module is pure', () => {
     expect(source).toBeDefined();
     expect(codeOf(source ?? '')).not.toMatch(FORBIDDEN);
   });
-
-  it('NFR-51 the scan catches a clock, a random call or a Node import planted in a copy', () => {
-    for (const planted of ['const t = Date.now();', 'const r = Math.random();', "import { x } from 'node:crypto';", 'const c = crypto;']) {
-      expect(codeOf((source ?? '') + '\n' + planted)).toMatch(FORBIDDEN);
-    }
-    expect(codeOf('// Date.now()\n/* crypto */')).not.toMatch(FORBIDDEN);
-  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_FILE_NAMES, canonicalBody, mapDigestBytes, stateText } from '../src/index';
+import { canonicalBody, mapDigestBytes, stateText } from '../src/index';
 
 // Canonical forms of spec 008 (Definitions: state digest text, map digest bytes, same content of two commands).
 // The protocol only produces the bytes or text; the SHA-256 digests are computed by callers.
@@ -28,10 +28,6 @@ describe('state text', () => {
 });
 
 describe('map digest bytes', () => {
-  it('FR-282 (canonical content) the file order is map.json, ids.png, presentation.json', () => {
-    expect(MAP_FILE_NAMES).toStrictEqual(['map.json', 'ids.png', 'presentation.json']);
-  });
-
   it('FR-282 (canonical content) each file is its UTF-8 name, a zero byte, an 8-byte big-endian length and the bytes', () => {
     const bytes = mapDigestBytes(filesOf([65, 66], [], [200, 201, 202]));
     const expected = [

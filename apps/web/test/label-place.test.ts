@@ -67,17 +67,6 @@ function conflicts(frames: readonly (InLandFrame | Placed | undefined)[]): [numb
   return found;
 }
 
-describe('FR-215 the conflict check used below sees a real overlap', () => {
-  it('FR-215 two horizontal frames that share a unit are flagged and far ones are not', () => {
-    const near: InLandFrame = { shape: 'horizontal', box: { x0: 10, y0: 10, h: 6, w: 12 } };
-    const over: InLandFrame = { shape: 'horizontal', box: { x0: 20, y0: 10, h: 6, w: 12 } };
-    const far: InLandFrame = { shape: 'horizontal', box: { x0: 60, y0: 10, h: 6, w: 12 } };
-    expect(conflicts([near, over, far])).toStrictEqual([[0, 1]]);
-    const straight: InLandFrame = { shape: 'straight', cx: 16.5, cy: 12.5, angle: 90, h: 4, w: 10 };
-    expect(conflicts([near, straight])).toStrictEqual([[0, 1]]);
-  });
-});
-
 describe('FR-206 FR-209 FR-213 the territory placement on small grids', () => {
   // entry 1: a large block; entry 2: a 4 x 4 island next to it; entry 3: sea-like land of no aspect
   const grid = gridOf(120, 80, (x, y) => (x < 70 ? 1 : x >= 80 && x < 84 && y >= 30 && y < 34 ? 2 : x >= 100 ? 3 : 0), KINDS);

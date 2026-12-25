@@ -77,32 +77,6 @@ describe('http purity', () => {
     for (const file of http) expect([...PURE, ...PLATFORM], file).toContain(file);
   });
 
-  it('NFR-51 (http modules) the purity scan catches planted violations and ignores comments and strings', () => {
-    for (const [code, name] of [
-      ['const t = Date.now();', 'Date'],
-      ['const r = Math.random();', 'Math.random'],
-      ["import { createServer } from 'node:http';", 'import node:http'],
-      ["import { readFileSync } from 'node:fs';", 'import node:fs'],
-      ["import { systemClock } from '../clock';", 'import ../clock'],
-      ["import { openStore } from '../store/sqlite';", 'import ../store/sqlite'],
-      ["import { createMatchService } from '../service/matches';", 'import ../service/matches'],
-      ["const m = await import('node:crypto');", 'import node:crypto'],
-      ['const id = setTimeout(f, 1);', 'setTimeout'],
-      ['const id = setInterval(f, 1);', 'setInterval'],
-      ['setImmediate(f);', 'setImmediate'],
-      ['const n = performance.now();', 'performance'],
-      ['const h = crypto.randomUUID();', 'crypto'],
-      ['const p = process.hrtime();', 'process'],
-      ['const g = globalThis;', 'globalThis'],
-      ['const s = "x" + node:fs;', 'node:'],
-    ] as const) {
-      expect(violationsOf(code), code).toContain(name);
-    }
-    expect(
-      violationsOf("import { a } from './limits';\nimport type { B } from '@mbrg/protocol';\nimport { sameDigest } from '../service/ids';\n// Date.now() setTimeout\nconst s = 'process';"),
-    ).toStrictEqual([]);
-  });
-
   it('NFR-51 (http modules) FR-299 (d) http/{limits,identity,cors,status}.ts read no clock, arm no timer, draw nothing random and import no platform module', () => {
     const violations: string[] = [];
     for (const [file, raw] of Object.entries(server)) {

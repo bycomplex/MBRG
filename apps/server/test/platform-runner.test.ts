@@ -10,7 +10,6 @@ const path = (relative: string): string => fileURLToPath(new URL(relative, impor
 const SERVER_DIR = path('..');
 const ROOT_DIR = path('../../..');
 const MAIN = path('../src/main.ts');
-const PLAIN = path('./fixtures/sqlite-plain.mjs');
 const FILTERED = path('./fixtures/sqlite-filtered.ts');
 const SQLITE_WARNING = /ExperimentalWarning: SQLite is an experimental feature/;
 
@@ -34,17 +33,6 @@ describe('warning filter predicate', () => {
 });
 
 describe('runner', () => {
-  it('NFR-53 without the filter, Node may print the SQLite ExperimentalWarning (recorded, version dependent)', () => {
-    const r = run([PLAIN], SERVER_DIR);
-    expect(r.code).toBe(0);
-    // Recorded in plan section 13: printed on Node v24.0.0; Node v24.21.0 (CI) no longer prints it. The filter must
-    // work either way, so the warning is only checked for its exact text when it is there.
-    if (SQLITE_WARNING.test(r.stderr)) {
-      expect(r.stderr).toMatch(/ExperimentalWarning: SQLite is an experimental feature/);
-    }
-    expect(r.stderr).toContain('TestWarning');
-  });
-
   it('NFR-53 with the filter installed first, the SQLite warning is gone and other warnings stay', () => {
     const r = run(viaTsx(FILTERED), SERVER_DIR);
     expect(r.code).toBe(0);

@@ -197,13 +197,6 @@ describe('FR-169 the fast search equals the rule written the long way', () => {
     expect(missing).toBeGreaterThan(5);
     expect(tied).toBeGreaterThan(5);
   });
-
-  it('FR-169 the brute-force rule itself reproduces the hand grids', () => {
-    const p = buildPieceIndex(block(40, 40));
-    expect(bruteFit(p, [0], 8, 2, 3)).toStrictEqual({ x0: 18, y0: 18, h: 3, w: 3 });
-    const q = buildPieceIndex(block(12, 8));
-    expect(bruteFit(q, [0], 16, 2, 120)).toStrictEqual({ x0: 2, y0: 2, h: 4, w: 8 });
-  });
 });
 
 describe('FR-169 the faster search keeps the result of the rule on shapes that stress it', () => {

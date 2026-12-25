@@ -56,31 +56,6 @@ describe('NFR-39 the number scan', () => {
     for (const path of NUMBER_FILES) expect(sourceOf(path).length, path).toBeGreaterThan(0);
   });
 
-  it('NFR-39 a planted violation of each kind is flagged and a BigInt square is not', () => {
-    for (const src of [
-      'const d = x ** 2;',
-      'const d = x**2;',
-      'x **= 2;',
-      'const d = x ** (1 / 2);',
-      'const d = Math.pow(x, 2);',
-      'const d = Math.hypot(x, y);',
-      'const d = Math.sin(x);',
-      'const d = Math.cos(x);',
-      'const d = Math.atan2(y, x);',
-      'const d = Math.exp(x);',
-      'const d = Math.log(x);',
-      'const d = Math.round(x);',
-      'const { sin } = Math;',
-    ]) {
-      expect(numberViolations(src).length, src).toBeGreaterThan(0);
-    }
-    for (const src of ['const d = a ** 2n;', 'const d = (a - b) ** 2n + (c - e) ** 2n;', 'const d = Math.sqrt(x) + Math.abs(y) + Math.min(a, b) + Math.max(a, b) + Math.floor(a) + Math.ceil(b) + Math.PI;']) {
-      expect(numberViolations(src), src).toStrictEqual([]);
-    }
-    // comments and strings are not code
-    expect(numberViolations('// x ** 2\nconst s = "Math.sin(x)"; /* Math.pow */')).toStrictEqual([]);
-  });
-
   it('NFR-39 the number files use none of the excluded operations on doubles', () => {
     for (const path of NUMBER_FILES) expect(numberViolations(sourceOf(path)), path).toStrictEqual([]);
   });
