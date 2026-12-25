@@ -34,6 +34,8 @@ export interface ImportParams {
   tiling?: false | ImportTiling;
   /** Optional crop of the W x W frame (library maps); the editable form leaves it untouched. */
   crop?: CropRect;
+  /** Historical maps: absorb small coastal context-land slivers touching or near a faction into that faction. */
+  absorbContextSlivers?: boolean;
 }
 
 /**
@@ -102,6 +104,16 @@ function cleanUnit(entry: UnitEntry): UnitEntry {
   return out;
 }
 
+/** A faction entry with only its defined members, in schema order. */
+export function cleanFaction(entry: FactionEntry): FactionEntry {
+  return {
+    key: entry.key,
+    name: entry.name,
+    ...(entry.shortName === undefined ? {} : { shortName: entry.shortName }),
+    ...(entry.color === undefined ? {} : { color: entry.color }),
+  };
+}
+
 function cleanFilter(filter: Filter): Filter {
   if ('bbox' in filter) return { bbox: [filter.bbox[0], filter.bbox[1], filter.bbox[2], filter.bbox[3]], mode: filter.mode };
   if ('in' in filter) return { property: filter.property, in: [...filter.in] };
@@ -141,6 +153,7 @@ function cleanParams(params: ImportParams): ImportParams {
   if (params.tiling === false) out.tiling = false;
   else if (params.tiling !== undefined) out.tiling = cleanTiling(params.tiling);
   if (params.crop !== undefined) out.crop = { x: params.crop.x, y: params.crop.y, width: params.crop.width, height: params.crop.height };
+  if (params.absorbContextSlivers !== undefined) out.absorbContextSlivers = params.absorbContextSlivers;
   return out;
 }
 
@@ -158,7 +171,7 @@ export function curationFile(state: ImportState): CurationFile {
     units: recordOf(state.units, cleanUnit),
     ...(territoryBy === undefined ? {} : { territoryBy }),
     territoryNames: Object.fromEntries(Object.entries(state.territoryNames)),
-    factions: state.factions.map((entry) => ({ key: entry.key, name: entry.name, ...(entry.color === undefined ? {} : { color: entry.color }) })),
+    factions: state.factions.map(cleanFaction),
     ...(factionBy === undefined ? {} : { factionBy }),
     seas: state.seas.map((sea) => ({ name: sea.name, lon: sea.lon, lat: sea.lat })),
     insets: [],
@@ -196,6 +209,7 @@ export function curationOf(state: ImportState): Curation {
     ...(file.params.enclosedReach === undefined ? {} : { enclosedReach: file.params.enclosedReach }),
     ...(file.params.tiling === undefined ? {} : { tiling: file.params.tiling === false ? false : parsedTiling(file.params.tiling) }),
     ...(file.params.crop === undefined ? {} : { crop: { ...file.params.crop } }),
+    ...(file.params.absorbContextSlivers === undefined ? {} : { absorbContextSlivers: file.params.absorbContextSlivers }),
   };
   const curation: Curation = {
     primary: file.primary,
@@ -282,6 +296,7 @@ export function stateOfCuration(curation: Curation, mapName = ''): ImportState {
     ...(curation.params.enclosedReach === undefined ? {} : { enclosedReach: curation.params.enclosedReach }),
     ...(curation.params.tiling === undefined ? {} : { tiling: curation.params.tiling === false ? false : stateTiling(curation.params.tiling) }),
     ...(curation.params.crop === undefined ? {} : { crop: { ...curation.params.crop } }),
+    ...(curation.params.absorbContextSlivers === undefined ? {} : { absorbContextSlivers: curation.params.absorbContextSlivers }),
   };
   const territoryBy = groupOf(curation.territoryBy);
   const factionBy = groupOf(curation.factionBy);
@@ -294,7 +309,7 @@ export function stateOfCuration(curation: Curation, mapName = ''): ImportState {
     params,
     units: recordOf(Object.fromEntries(curation.units), cleanUnit),
     territoryNames: Object.fromEntries(curation.territoryNames),
-    factions: curation.factions.map((entry) => ({ key: entry.key, name: entry.name, ...(entry.color === undefined ? {} : { color: entry.color }) })),
+    factions: curation.factions.map(cleanFaction),
     seas: curation.seas.map((sea) => ({ name: sea.name, lon: sea.lon, lat: sea.lat })),
   };
   if (territoryBy !== undefined) state.territoryBy = territoryBy;

@@ -27,7 +27,7 @@ export const IMPORT_LIBRARY_CSS = `
 }
 .lib-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   background: var(--hud-dock);
   border-bottom: 1px solid var(--hud-gilt-dim);
 }
@@ -448,6 +448,11 @@ export const IMPORT_LIBRARY_CSS = `
   padding-top: 8px;
   border-top: 1px solid var(--hud-wood2);
 }
+.lib-credit-line a {
+  color: var(--hud-gilt);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .lib-side-actions {
   margin-top: auto;
   display: flex;
@@ -575,7 +580,7 @@ export const IMPORT_LIBRARY_CSS = `
   .lib-topbar-actions { width: 100%; justify-content: space-between; gap: 8px; }
   .lib-topbar-file-btn { min-height: 44px; flex: 1 1 auto; justify-content: center; }
   .lib-canvas-stage.lib-inv-stage { height: auto; aspect-ratio: 800 / 520; }
-  .lib-tab { padding: 0 6px; font-size: 12px; letter-spacing: 0.05em; }
+  .lib-tab { padding: 0 2px; font-size: 12px; letter-spacing: 0.03em; }
   .lib-body { padding: 14px 12px; gap: 14px; }
   .lib-card-grid { grid-template-columns: 1fr; }
   .reg-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

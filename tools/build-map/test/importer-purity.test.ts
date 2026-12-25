@@ -37,6 +37,7 @@ describe('NFR-134 the source scan of the importer core', () => {
       '../src/importer/check-curation.ts',
       '../src/importer/coast-check.ts',
       '../src/importer/context-gap.ts',
+      '../src/importer/context-slivers.ts',
       '../src/importer/curation.ts',
       '../src/importer/equal-earth.ts',
       '../src/importer/errors.ts',

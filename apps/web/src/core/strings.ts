@@ -737,6 +737,7 @@ export const STRINGS = {
   libTabsLabel: 'Origen del mapa',
   libTabCountries: 'Países',
   libTabRegions: 'Regiones',
+  libTabHistorical: 'Históricos',
   libTabInvented: 'Inventados',
   libLoading: 'Cargando biblioteca…',
   libLoadingCountry: 'Descargando mapa…',

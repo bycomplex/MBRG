@@ -135,6 +135,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Cost:** every new source needs a code change, and a viewer built before the field rejects maps that carry it until it is reloaded.
 - **Where:** 052 (FR-987, FR-988), `packages/shared/src/map-sources.ts`.
 
+### 23. Long faction names get a short one, written by hand (December 2026)
+- **Problem:** historical names such as "Sacro Imperio Romano Germánico" are too long to draw on the map.
+- **Decision:** a faction may carry an optional short name, written by hand, drawn on the map only; lists, texts and Discord keep the full name.
+- **Rejected:** removing titles automatically, because "Rus de Kiev" and "Principado de Kiev" would both read "Kiev".
+- **Cost:** someone writes each short name; a one-word short name has no initials form, so some small factions lose their label until the map is zoomed.
+- **Where:** 052 (FR-989), `packages/shared/src/presentation.ts`, `apps/web/src/core/label-input.ts`.
+
 ## Way of working
 
 ### 20. Development with AI agents, under human control
@@ -145,6 +152,11 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 ### 21. Less paperwork, according to risk
 - **Problem:** at first every change carried a spec, a plan and tasks. That protected the delicate parts and slowed down the small ones.
 - **Decision:** match the process to the risk. Full documents will be dropped once 052 is closed.
+
+### 24. Countries, regions and a few historical maps are enough (December 2026)
+- **Problem:** the library delivery also planned municipality maps (Spain by provinces, Brazil by states, whole countries by municipality-level units from geoBoundaries); their huge sources, mixed licences and >1,220-faction maps were costly.
+- **Decision:** drop municipalities entirely; the library keeps countries, regions and ten historical maps from Cliopatria (the original nine regional maps plus Alemania 1850), and users who want municipalities import their own maps. The user's reason: *"municipios yo no lo haría sincremente, ahi que cada uno cree sus mapas, con paises y regiones vamos sobrados y meter algunso historicos estará bien también"*.
+- **Where:** spec 052, `specs/052-web-map-importer/plan-municipios-historicos.md` (section 1 marked discarded).
 
 ## Adding a decision
 

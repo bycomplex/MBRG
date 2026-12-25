@@ -20,6 +20,8 @@ export interface AutoSeaInput {
   context: ContextPolygons;
   params: Params;
   insets: readonly { select: Filter[]; at: [number, number]; scale?: number }[];
+  /** Historical maps: seed every water body touching selected land, even if it only touches one faction and no border. */
+  seedSingleLand?: boolean;
 }
 
 export type AutoSeaOutcome = { ok: true; seeds: SeaEntry[] } | { ok: false; error: string };
@@ -196,7 +198,8 @@ export function planAutoSea(input: AutoSeaInput): AutoSeaOutcome {
     }
     // A water body is seeded only when it touches selected land at least once (open ocean at the border, or a sea
     // between selected lands). Water in a frame corner cut off by grey context land alone is left as background.
-    const shouldSeed = landNeighbours.size >= 1 && (touchesBorder || landNeighbours.size >= 2);
+    // Historical maps also seed enclosed water that touches only one selected land (Marmara, Azov, lakes on a coast).
+    const shouldSeed = landNeighbours.size >= 1 && (input.seedSingleLand === true || touchesBorder || landNeighbours.size >= 2);
     if (!shouldSeed) continue;
     if (tail < params.minPieceSize) continue;
     seedFromComponent(probe, tail, 0, views.main, 0, 0);

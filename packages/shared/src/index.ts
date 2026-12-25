@@ -35,7 +35,8 @@ export type {
 export { PRESENTATION_KIND_ORDER, ID_IMAGE_KIND_ORDER } from './package-errors';
 export { isValidName, isValidColor } from './names';
 export { factionOrder } from './faction-order';
-export { checkPresentation } from './presentation';
+export type { Labelled, ShortNameProblem } from './presentation';
+export { checkPresentation, shortNameLabels, shortNameProblems } from './presentation';
 export { encodePixel, decodePixel } from './pixel-codec';
 export { contactPairs } from './contact';
 export { checkIdImage } from './id-image';

@@ -2,10 +2,10 @@
 // self-contained state (its factions, unit assignments and territory names written into the curation's own layers);
 // edits and their rules then run locally without reading the source again. Checks for `sea-with-faction`, duplicate
 // faction names and colours, the faction counts and the other rules that stop a conversion.
-import { isValidColor, isValidName } from '@mbrg/shared';
+import { isValidColor, isValidName, shortNameProblems } from '@mbrg/shared';
 import { MAX_FACTIONS, type CurationStageError, type FactionEntry, type SeaEntry, type UnitEntry } from '@mbrg/build-map/importer';
 import { distinctFactionColors } from './colors';
-import type { ImportState } from './import-curation';
+import { cleanFaction, type ImportState } from './import-curation';
 import type { PreparedMap, PreparedTerritory } from './import-messages';
 
 /** FR-960: the faction rules the browser checks itself, before and during the prepare step. */
@@ -34,11 +34,7 @@ function copyUnits(units: Record<string, UnitEntry>): Record<string, UnitEntry> 
  */
 export function prepareState(state: ImportState, prepared: PreparedMap): ImportState {
   const listed = new Set(state.factions.map((entry) => entry.key));
-  const factions: FactionEntry[] = state.factions.map((entry) => ({
-    key: entry.key,
-    name: entry.name,
-    ...(entry.color === undefined ? {} : { color: entry.color }),
-  }));
+  const factions: FactionEntry[] = state.factions.map(cleanFaction);
   for (const faction of prepared.factions) {
     if (listed.has(faction.key)) continue;
     listed.add(faction.key);
@@ -84,19 +80,35 @@ export function nextFactionKey(state: Pick<ImportState, 'factions' | 'units'>): 
   return `f${n}`;
 }
 
+function withoutShortName(entry: FactionEntry): FactionEntry {
+  const { shortName: _, ...rest } = entry;
+  return rest;
+}
+
+/** FR-989: a name the user writes wins: any short name equal to it is removed. */
+const freeingName = (factions: readonly FactionEntry[], name: string): FactionEntry[] =>
+  factions.map((entry) => (entry.shortName === name ? withoutShortName(entry) : entry));
+
 /** FR-959 (2): adds a newly created faction with a free key; returns the new state and the key it got. */
 export function addFaction(state: ImportState, name: string, color?: string): { state: ImportState; key: string } {
   const key = nextFactionKey(state);
   const entry: FactionEntry = { key, name, ...(color === undefined ? {} : { color }) };
-  return { state: { ...state, factions: [...state.factions, entry] }, key };
+  return { state: { ...state, factions: [...freeingName(state.factions, name), entry] }, key };
 }
 
-/** FR-959 (3): renames a faction; a derived faction not yet listed is added to `factions`. */
+/**
+ * FR-959 (3): renames a faction; a derived faction not yet listed is added to `factions`. A new name removes the faction's
+ * short name, which would no longer belong to it (FR-989).
+ */
 export function renameFaction(state: ImportState, key: string, name: string): ImportState {
   if (!state.factions.some((entry) => entry.key === key)) {
-    return { ...state, factions: [...state.factions, { key, name }] };
+    return { ...state, factions: [...freeingName(state.factions, name), { key, name }] };
   }
-  return { ...state, factions: state.factions.map((entry) => (entry.key === key ? { ...entry, name } : entry)) };
+  const renamed = state.factions.map((entry) => {
+    if (entry.key !== key || entry.name === name) return entry;
+    return { ...withoutShortName(entry), name };
+  });
+  return { ...state, factions: freeingName(renamed, name) };
 }
 
 /** FR-959 (4): sets or clears (with `undefined`) the colour of a listed faction. */
@@ -238,6 +250,8 @@ function localErrors(state: ImportState, prepared: PreparedMap, out: PrepareErro
     if (faction.color !== undefined && !isValidColor(faction.color)) out.push({ kind: 'invalid-color', path: `factions[${index}].color` });
   });
   for (const key of duplicateKeys) out.push({ kind: 'duplicate-faction-key', faction: key });
+  // FR-989: a short name that is no name, or draws another faction's label (only a loaded curation file brings one).
+  for (const { position } of shortNameProblems(state.factions)) out.push({ kind: 'invalid-name', path: `factions[${position}].shortName` });
 
   // Names and keys of the per-unit layer, curated territory names and sea names.
   for (const [unitKey, entry] of Object.entries(state.units)) {

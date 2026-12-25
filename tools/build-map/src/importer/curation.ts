@@ -63,6 +63,8 @@ export interface Params {
   tiling?: false | TilingParams;
   /** Optional final crop of the W x W frame; absent keeps the full square image byte for byte. */
   crop?: CropRect;
+  /** Historical maps: absorb small coastal context-land slivers touching or near a faction into that faction. */
+  absorbContextSlivers?: boolean;
 }
 
 /** FR-595: one entry of the per-unit layer. */
@@ -87,6 +89,8 @@ export interface GroupBy {
 export interface FactionEntry {
   key: string;
   name: string;
+  /** Spec 052 FR-989: the name drawn on the map instead of `name`. */
+  shortName?: string;
   color?: string;
 }
 
@@ -359,7 +363,7 @@ function readParams(value: unknown, problems: Problems): Params | undefined {
     problems.add('params');
     return undefined;
   }
-  noUnknown(value, ['side', 'margin', 'minPieceSize', 'projection', 'gapFill', 'contextGap', 'exclaveReach', 'enclosedReach', 'tiling', 'crop'], 'params', problems);
+  noUnknown(value, ['side', 'margin', 'minPieceSize', 'projection', 'gapFill', 'contextGap', 'exclaveReach', 'enclosedReach', 'tiling', 'crop', 'absorbContextSlivers'], 'params', problems);
   const side = readRange(value, 'side', 64, 16384, true, problems);
   const margin = readRange(value, 'margin', 0, 0.5, false, problems);
   const minPieceSize = readRange(value, 'minPieceSize', 1, 10000, true, problems);
@@ -379,6 +383,12 @@ function readParams(value: unknown, problems: Problems): Params | undefined {
   if (Object.hasOwn(value, 'tiling') && tiling === undefined) return undefined;
   const crop = Object.hasOwn(value, 'crop') ? readCrop(own(value, 'crop'), side, problems) : undefined;
   if (Object.hasOwn(value, 'crop') && crop === undefined) return undefined;
+  const absorbRaw = Object.hasOwn(value, 'absorbContextSlivers') ? own(value, 'absorbContextSlivers') : undefined;
+  const absorbContextSlivers = typeof absorbRaw === 'boolean' ? absorbRaw : undefined;
+  if (Object.hasOwn(value, 'absorbContextSlivers') && absorbContextSlivers === undefined) {
+    problems.add('params.absorbContextSlivers');
+    return undefined;
+  }
   return {
     side,
     margin,
@@ -390,6 +400,7 @@ function readParams(value: unknown, problems: Problems): Params | undefined {
     ...(enclosedReach === undefined ? {} : { enclosedReach }),
     ...(tiling === undefined ? {} : { tiling }),
     ...(crop === undefined ? {} : { crop }),
+    ...(absorbContextSlivers === undefined ? {} : { absorbContextSlivers }),
   };
 }
 
@@ -515,12 +526,13 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
           return;
         }
         const before = problems.paths.length;
-        noUnknown(entry, ['key', 'name', 'color'], path, problems);
+        noUnknown(entry, ['key', 'name', 'shortName', 'color'], path, problems);
         const key = text(entry, 'key', path, problems);
         const name = text(entry, 'name', path, problems);
+        const shortName = optionalText(entry, 'shortName', path, problems);
         const color = optionalText(entry, 'color', path, problems);
         if (problems.paths.length === before && key !== undefined && name !== undefined) {
-          factions.push(color === undefined ? { key, name } : { key, name, color });
+          factions.push({ key, name, ...(shortName === undefined ? {} : { shortName }), ...(color === undefined ? {} : { color }) });
         }
       });
     }
