@@ -9,12 +9,14 @@ const WEB_005 = {
   name: '@mbrg/web',
   version: '0.0.0',
   dependencies: { '@mbrg/build-map': '*', '@mbrg/protocol': '*', '@mbrg/shared': '*', '@mbrg/sim': '*', three: '0.186.1' },
-  devDependencies: { '@types/three': '0.186.0', vite: '8.3.4' },
+  devDependencies: { '@types/three': '0.186.0', vite: '8.3.8' },
 };
 /** Every spec 008 workspace entry and its link (A1): apps/server, packages/protocol and node_modules/@mbrg/* of those. */
 const SPEC_008_ENTRY = /^(?:apps\/server|packages\/protocol|node_modules\/@mbrg\/(?:server|protocol))$/;
-const LOCK_ENTRIES_005 = 138;
-const LOCK_FNV_005 = '9907d04f21f33617';
+// Vite 8.3.8 (security, GHSA-p4f5-76q4-ffq7) adds 7 to the 138 of spec 005: 6 optional development entries (the WebAssembly build of
+// rolldown and what it needs) and tslib, which was already there but only the bot used it.
+const LOCK_ENTRIES_005 = 145;
+const LOCK_FNV_005 = '9a82cbb48ab958bd';
 
 /** FNV-1a 64 over the UTF-8 bytes of a text. */
 function fnv1a64(text: string): string {
