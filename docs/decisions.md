@@ -160,6 +160,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Cost:** the weights age. `tools/ci/update-shard-weights.mjs` rewrites them from the log of a green run.
 - **Where:** `tools/ci/`.
 
+### 25. A documentation change runs only the tests that read documentation (December 2026)
+- **Problem:** about a quarter of the CI runs were for changes that only touch `docs/`, `specs/` or the notes at the root, and each one ran the full suite. Some tests do read those files, so skipping everything was not an option.
+- **Decision:** for those changes the shards run only the test files that mention documentation, found by searching the tests on each run. Any other file, or any doubt, runs the full suite. A new commit in a pull request also stops the run of the previous one.
+- **Rejected:** `paths-ignore` in the workflow: it skips the tests that check the documentation, and the `check` result would never appear.
+- **Cost:** a test that reads documentation without naming it in its source would not run on those changes. It would run on the next code change.
+- **Where:** `tools/ci/docs-only.ts`, `.github/workflows/ci.yml`.
+
 ## Adding a decision
 
 Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.
