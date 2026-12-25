@@ -29,7 +29,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      # Vitest leaves one core free by default; nothing else runs here.
+      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=100%
   # One result for the whole run, under the name the single job had. A skipped or cancelled job is not a pass.
   check:
     runs-on: ubuntu-latest
