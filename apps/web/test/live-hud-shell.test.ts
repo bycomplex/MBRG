@@ -106,11 +106,6 @@ describe('NFR-70 every visible text of the HUD is in the strings module', () => 
     const sources: Record<string, string> = { shell, hudTokens, hudLayout, liveHud, panelStyle };
     for (const [name, src] of Object.entries(sources)) expect(languageViolations(src), name).toStrictEqual([]);
   });
-
-  it('NFR-70 the planted violations are seen: a Spanish text written to the page and a non-ASCII character', () => {
-    expect(languageViolations("node.textContent = 'Hola mundo';")).not.toStrictEqual([]);
-    expect(languageViolations('const x = 1; // é'.replace('\u00e9', 'é'))).not.toStrictEqual([]);
-  });
 });
 
 describe('FR-367 the fonts are self-hosted and licensed', () => {

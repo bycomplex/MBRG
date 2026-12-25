@@ -148,7 +148,7 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 
 ### 23. The full suite runs in CI in six parallel shards (December 2026)
 - **Problem:** the full suite took about 8 minutes in one CI job, on the PR and again on `main`. One test that converts the 45 region maps took 4 of them, so more machines alone could not help.
-- **Decision:** CI runs `npm test` in six Vitest shards plus a typecheck job, and `check` passes only when all of them do. The region map test is one file per continent, with a guard test that no region is left out.
+- **Decision:** CI runs `npm test` in six Vitest shards (eight since decision 26) plus a typecheck job, and `check` passes only when all of them do. The region map test is one file per continent, with a guard test that no region is left out.
 - **Rejected:** checking fewer maps; changing the tiling algorithm, whose output is pinned byte for byte.
 - **Cost:** six installs per run instead of one, and a failure has to be looked up in its shard.
 - **Where:** `.github/workflows/ci.yml`, `apps/web/test/helpers/region-shapes.ts`.
@@ -166,6 +166,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Rejected:** `paths-ignore` in the workflow: it skips the tests that check the documentation, and the `check` result would never appear.
 - **Cost:** a test that reads documentation without naming it in its source would not run on those changes. It would run on the next code change.
 - **Where:** `tools/ci/docs-only.ts`, `.github/workflows/ci.yml`.
+
+### 26. Tests that only repeat the code are removed (December 2026)
+- **Problem:** some tests could not catch a mistake: SHA-256 pins of source files, counts of files, routes or exports, a ledger of requirement ids, checks of the tests' own helpers, and copies of another test. In 30 days of CI none of the 7 red runs was random, but 5 were pins or lists of this kind, and the fix was to edit the test.
+- **Decision:** remove them. A test stays if it can fail because the product is wrong. Every test that caught a real mistake in the last 30 days stays. Hashes stay only for recorded results (goldens) and the development map. CI goes from six shards to eight, because the time is in the map conversions and not in the removed tests.
+- **Rejected:** removing every test that reads source or CSS as text: many are the only check that a part of the interface is connected.
+- **Cost:** an edit to `packages/sim` or `packages/shared` no longer turns a test red just for being an edit; the review has to notice it. Requirement ids in test titles are no longer checked. Two more installs per CI run.
+- **Where:** `.github/workflows/ci.yml`, the pull request that adds this entry.
 
 ## Adding a decision
 

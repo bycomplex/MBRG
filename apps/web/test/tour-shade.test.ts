@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { getRounds, getState, ownerOf, totalRounds } from '@mbrg/sim';
 import type { Rgb } from '@mbrg/shared';
 import { cellAt, renderReference, shade } from '../src/core/borders';
@@ -63,6 +63,9 @@ describe('FR-326 dimByte: every channel c becomes floor(c (1 - d) + 0.5)', () =>
   });
 });
 
+/** Byte for byte. `toStrictEqual` on the 8 million values of a frame takes most of the time of this file. */
+const samePixels = (a: Uint8Array, b: Uint8Array): boolean => Buffer.compare(a, b) === 0;
+
 describe('FR-326 unitLit: a unit is lit when it is land owned by a lit faction', () => {
   it('FR-326 land of a lit faction only; sea, outside, unowned land and other factions are not lit', () => {
     expect(unitLit('land', 3, [3])).toBe(true);
@@ -100,8 +103,8 @@ describe('FR-326 FR-355 shadeTour over the dev map at 1920 x 1080', () => {
   }, 60_000);
 
   it('FR-355 no lit set and delta 0 is renderReference pixel for pixel; so is any lit set at delta 0', () => {
-    expect(Array.from(renderTourReference(index, owners, colors, THEME, [], 0, cam, AREA, 1))).toStrictEqual(Array.from(plain));
-    expect(Array.from(renderTourReference(index, owners, colors, THEME, [2, 3], 0, cam, AREA, 1))).toStrictEqual(Array.from(plain));
+    expect(samePixels(renderTourReference(index, owners, colors, THEME, [], 0, cam, AREA, 1), plain)).toBe(true);
+    expect(samePixels(renderTourReference(index, owners, colors, THEME, [2, 3], 0, cam, AREA, 1), plain)).toBe(true);
   }, 60_000);
 
   it('FR-326 lit land unchanged; other land, sea, outside and the border pixels of unlit units dimmed; border pixels of lit units unchanged', () => {
@@ -271,10 +274,5 @@ describe('FR-326 FR-355 setTour sets uniforms only', () => {
     scene.setTour({ lit: [1], dim: 0.2 });
     scene.setTour(undefined);
     expect(versions(scene)).toStrictEqual(base);
-  });
-
-  it('FR-353 type-level: setTour takes lit factions and a dim only, or undefined', () => {
-    expectTypeOf<MapScene['setTour']>().parameters.toEqualTypeOf<[{ lit: readonly number[]; dim: number } | undefined]>();
-    expect(true).toBe(true);
   });
 });

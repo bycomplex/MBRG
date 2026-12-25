@@ -209,28 +209,6 @@ describe('NFR-17 the committed files stay within the size limits', () => {
 });
 
 describe('NFR-21 the provenance note', () => {
-  const note = readFileSync(join(builderData, 'natural-earth', 'PROVENANCE.md'), 'utf8');
-
-  it('NFR-21 the note contains the version string of the committed source metadata record', () => {
-    const meta = JSON.parse(readFileSync(join(builderData, 'natural-earth', 'source-meta.json'), 'utf8')) as {
-      version: string;
-    };
-    expect(meta.version.length).toBeGreaterThan(0);
-    expect(note).toContain(meta.version);
-  });
-
-  it('NFR-21 the note states source, box, rounding, extraction command, Portugal approximation and licence', () => {
-    for (const text of [
-      'Natural Earth',
-      'extraction box',
-      'rounding',
-      'npm run extract',
-      'Portugal',
-      'Made with Natural Earth',
-    ]) {
-      expect(note.toLowerCase()).toContain(text.toLowerCase());
-    }
-  });
 
   it('NFR-21 the build report prints the same version as the committed metadata record', () => {
     expect(loadInputs().meta.version).toBe(
@@ -268,11 +246,5 @@ describe('FR-166 the committed dev map after spec 003c', () => {
     let background = 0;
     for (const v of pixels) if (v === 0) background++;
     expect(background).toBe(1_053_476 - 2_614);
-  });
-
-  it('FR-166 the presentation data is byte-identical to the 003b one', () => {
-    expect(createHash('sha256').update(read('presentation.json')).digest('hex')).toBe(
-      '0e883d89bb7b823c6408efdc55744a4927e90886e0fc36576639d7609f30548d',
-    );
   });
 });

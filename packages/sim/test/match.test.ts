@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import * as api from '../src/index';
 import { getRounds, getState, ownerOf, totalRounds } from '../src/index';
 import { initialState } from '../src/internal';
 import type { MatchError } from '../src/index';
@@ -138,21 +137,6 @@ describe('results', () => {
     const copy = structuredClone(m);
     getRounds(m, 1, 5);
     expect(m).toStrictEqual(copy);
-  });
-});
-
-describe('public exports', () => {
-  it('plan 6 export list is exact', () => {
-    expect(Object.keys(api).sort()).toEqual([
-      'MODE',
-      'absorptionCandidatesOf',
-      'getRounds',
-      'getState',
-      'livingFactions',
-      'ownerOf',
-      'playRoundWithSeed',
-      'totalRounds',
-    ]);
   });
 });
 

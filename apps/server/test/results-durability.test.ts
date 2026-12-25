@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openStore } from '../src/store/sqlite';
 import type { Store } from '../src/store/store';
 import { withRawDb } from './helpers/db-scan';
-import { TOTAL_STEPS, expectedRows, openScript, runScript, stepScript } from './helpers/results-script';
+import { TOTAL_STEPS, expectedRows, openScript, runScript } from './helpers/results-script';
 import type { ExpectedRow, ScriptRig } from './helpers/results-script';
 import { snapshotOf } from './helpers/results-timelines';
 import { serviceHarness, withTempDir } from './helpers/service-harness';
@@ -117,11 +117,4 @@ describe('the results survive a kill after the commit', () => {
       }
     });
   }, 180_000);
-
-  it('NFR-57 (results) the script is over after its 12 steps', () => {
-    const r = openScript();
-    runScript(r, TOTAL_STEPS);
-    expect(() => stepScript(r)).toThrow('the script is over');
-    r.h.close();
-  });
 });

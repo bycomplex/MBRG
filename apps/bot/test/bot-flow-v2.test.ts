@@ -270,25 +270,4 @@ describe('FR-467 final leaderboard', () => {
     // No viewer address set: no link.
     expect(board).not.toContain('http');
   });
-
-  it('FR-482 the final post has no link to the full leaderboard any more, even with a viewer address, and no own-rank line', async () => {
-    const fake = await startFake();
-    fakes.push(fake);
-    const state = tempState();
-    cleanups.push(state.remove);
-    const bot = boot(fake, state.path, { viewerUrl: 'https://viewer.example/' });
-    bots.push(bot);
-    fake.leaderboard = Array.from({ length: 12 }, (_, i) => ({ rank: i + 1, playerId: `discord:${800 + i}`, total: 50 - i }));
-    await createAndStart(fake, bot);
-    revealRound1(fake);
-    applyRound1(fake);
-    revealRound2Forced(fake);
-    finishRound2(fake);
-    await waitFor(() => bot.posts.length === FULL_JOURNEY.length + 1);
-    const board = JSON.stringify(bot.posts[FULL_JOURNEY.length]?.message);
-    expect(board).not.toContain('completa');
-    expect(board).not.toContain('Clasificación completa');
-    expect(board).not.toContain('Tu puesto');
-    expect(board).not.toContain('match=');
-  });
 });

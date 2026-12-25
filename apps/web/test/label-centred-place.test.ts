@@ -73,15 +73,6 @@ function conflicts(frames: readonly Drawn[]): [number, number][] {
   return found;
 }
 
-describe('FR-225 the conflict check used below sees a real overlap', () => {
-  it('FR-225 two horizontal frames that share a unit are flagged and far ones are not', () => {
-    const near: InLandFrame = { shape: 'horizontal', box: { x0: 10, y0: 10, h: 6, w: 12 } };
-    const over: InLandFrame = { shape: 'horizontal', box: { x0: 20, y0: 10, h: 6, w: 12 } };
-    const far: InLandFrame = { shape: 'horizontal', box: { x0: 60, y0: 10, h: 6, w: 12 } };
-    expect(conflicts([near, over, far])).toStrictEqual([[0, 1]]);
-  });
-});
-
 /** Compare two faction layouts of the same state ignoring what only describes the work done (`recomputed`). */
 const sameLayout = (a: CentredFactionLayout, b: CentredFactionLayout): void => {
   expect(a.boxes.index).toBe(b.boxes.index);
@@ -259,16 +250,6 @@ describe('FR-217 FR-223 FR-224 FR-225 FR-229 NFR-44 the 007 placement of the dev
 
   it('NFR-44 the 006 D11 digest of the retained placement is unchanged', () => {
     expect(layoutDigest(run.territories, run.factions)).toBe(PINNED_006_DIGEST);
-  });
-
-  it('NFR-44 the digest sees a changed frame, a changed step and a missing box (planted differences)', () => {
-    const base = centredLayoutDigest(run.centredTerritories, run.centredFactions);
-    const entry = run.centredTerritories.boxes.findIndex((b) => b !== undefined);
-    expect(entry).toBeGreaterThan(0);
-    const steps = run.centredTerritories.steps.map((s, i) => (i === entry ? 99 : s));
-    expect(centredLayoutDigest({ ...run.centredTerritories, steps }, run.centredFactions)).not.toBe(base);
-    const boxes = run.centredTerritories.boxes.map((b, i) => (i === entry ? undefined : b));
-    expect(centredLayoutDigest({ ...run.centredTerritories, boxes }, run.centredFactions)).not.toBe(base);
   });
 
   it('NFR-44 the changed-label list versus 006 (injected aspects): counts by kind are recorded', () => {

@@ -297,18 +297,6 @@ describe('store open', () => {
       }
     });
   });
-
-  it('FR-291 two in-memory stores are independent databases', () => {
-    const one = openStore(':memory:');
-    const two = openStore(':memory:');
-    try {
-      expect(one.settings().userVersion).toBe(8);
-      expect(two.settings().userVersion).toBe(8);
-    } finally {
-      one.close();
-      two.close();
-    }
-  });
 });
 
 describe('store transactions and the fault seam', () => {

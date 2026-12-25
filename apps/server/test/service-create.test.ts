@@ -326,8 +326,6 @@ describe('what stays fixed', () => {
         const second = h.service.create({ credential: OPERATOR, body: { mapId: 'live', timing: 'manual', requestId: 'b' } });
         expect(second.ok && second.reply.match.mapDigest).not.toBe(mapDigest());
         expect(h.store.getMatch(first.reply.matchId)!.match).toStrictEqual(before);
-        // The operations of the service: only the steps change a stored match, and never its fixed fields (service-steps.test.ts checks them after a whole match).
-        expect(Object.keys(h.service).sort()).toStrictEqual(['advance', 'close', 'create', 'createOnOwnMap', 'createPublic', 'eventsAfter', 'flagAtlas', 'history', 'hostTokenMatches', 'join', 'leaderboard', 'listMatches', 'mapFile', 'matchFlagAtlas', 'matchMap', 'matchMapFile', 'ownPredictions', 'ownPredictionsPage', 'phaseResults', 'phaseWinners', 'playerResults', 'playerTokenOf', 'players', 'publicConfig', 'publicMatch', 'purgeMemos', 'ranking', 'readPublicMatch', 'recordAt', 'records', 'start', 'startMatch', 'stateAt', 'submit', 'subscribe', 'tick']);
       } finally {
         h.close();
       }

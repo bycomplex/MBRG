@@ -74,17 +74,16 @@ const metaOf = (file: string): number[] => withRawDb(file, (db) => db.prepare('S
 
 describe('FR-560 schema version 5 (spec 024)', () => {
   it('FR-560 the version is 5 and the new storage is the table communities with its index on (community, match)', () => {
-    expect(SCHEMA_VERSION).toBe(8);
     expect(SCHEMA_V5_ADDITIONS).toHaveLength(2);
     expect(TABLES).toContain('communities');
     withTempDir((dir) => {
       const file = join(dir, 'new.sqlite');
       const store = openStore(file);
-      expect(store.settings().userVersion).toBe(8);
+      expect(store.settings().userVersion).toBe(SCHEMA_VERSION);
       expect(store.tables()).toContain('communities');
       store.close();
-      expect(version(file)).toBe(8);
-      expect(metaOf(file)).toStrictEqual([8]);
+      expect(version(file)).toBe(SCHEMA_VERSION);
+      expect(metaOf(file)).toStrictEqual([SCHEMA_VERSION]);
       expect(withRawDb(file, (db) => listColumns(db).communities)).toStrictEqual(['match_id', 'community']);
       const keys = withRawDb(file, (db) => db.prepare('PRAGMA table_info(communities)').all().map((c) => [String(c.name), Number(c.pk), Number(c.notnull)]));
       expect(keys).toStrictEqual([['match_id', 1, 1], ['community', 0, 1]]);
@@ -112,12 +111,12 @@ describe('FR-560 schema version 5 (spec 024)', () => {
         const metaBefore = metaOf(file);
         const store = openStore(file);
         try {
-          expect(store.settings().userVersion).toBe(8);
+          expect(store.settings().userVersion).toBe(SCHEMA_VERSION);
           expect(store.tables()).toContain('communities');
         } finally {
           store.close();
         }
-        expect(version(file)).toBe(8);
+        expect(version(file)).toBe(SCHEMA_VERSION);
         expect(metaOf(file)).toStrictEqual(metaBefore);
         const rowsAfter = JSON.parse(withRawDb(file, dumpRows)) as [string, unknown[]][];
         const old = JSON.parse(rowsBefore) as [string, unknown[]][];
@@ -149,7 +148,7 @@ describe('FR-560 schema version 5 (spec 024)', () => {
       openStore(file).close();
       const kept = withRawDb(file, dumpRows);
       openStore(file).close();
-      expect(version(file)).toBe(8);
+      expect(version(file)).toBe(SCHEMA_VERSION);
       expect(withRawDb(file, dumpRows)).toBe(kept);
     });
   });
