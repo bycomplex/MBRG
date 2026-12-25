@@ -4,6 +4,10 @@ on:
     branches: [main, rewrite]
   push:
     branches: [main, rewrite]
+# A new commit in a pull request stops the run of the previous one. Every commit of main keeps its own run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   typecheck:
     runs-on: ubuntu-latest
@@ -23,13 +27,21 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
+      # Depth 2 brings the commit this change is compared with.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      # Documentation only: the tests that read it. Anything else, or any doubt: no filter, the full suite.
+      - run: echo "files=$(node tools/ci/docs-only.ts)" >> "$GITHUB_OUTPUT"
+        id: tests
+      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} $FILES
+        env:
+          FILES: ${{ steps.tests.outputs.files }}
   # One result for the whole run, under the name the single job had. A skipped or cancelled job is not a pass.
   check:
     runs-on: ubuntu-latest
