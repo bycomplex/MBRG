@@ -28,11 +28,13 @@ import { DEV_MAP, DEV_PRESENTATION } from './helpers/dev-map';
 // NFR-36 (spec 005 adds no dependency). The set below is the 004 set (libraries.test.ts pins versions and licences) plus the
 // internal workspace @mbrg/protocol of spec 008 (M5, H4 and D30; no third-party package).
 const RUNTIME = { '@mbrg/build-map': '*', '@mbrg/protocol': '*', '@mbrg/shared': '*', '@mbrg/sim': '*', three: '0.186.1' };
-const DEV = { '@types/three': '0.186.0', vite: '8.3.4' };
+const DEV = { '@types/three': '0.186.0', vite: '8.3.8' };
 /** Every spec 008 workspace entry and its link (A1): apps/server, packages/protocol and their node_modules/@mbrg links. */
 const SPEC_008_ENTRY = /^(?:apps\/server|packages\/protocol|node_modules\/@mbrg\/(?:server|protocol))$/;
 /** Number of entries of package-lock.json at the end of spec 004 (root, workspaces and every package). */
-const LOCK_ENTRIES = 138;
+// Vite 8.3.8 (security, GHSA-p4f5-76q4-ffq7) adds 7 to the 138 of spec 005: 6 optional development entries (the WebAssembly build of
+// rolldown and what it needs) and tslib, which was already there but only the bot used it.
+const LOCK_ENTRIES = 145;
 
 import { botOwnedEntries } from './helpers/lock-owners';
 

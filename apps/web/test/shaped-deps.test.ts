@@ -7,7 +7,7 @@ const WEB_005 = {
   name: '@mbrg/web',
   version: '0.0.0',
   dependencies: { '@mbrg/build-map': '*', '@mbrg/protocol': '*', '@mbrg/shared': '*', '@mbrg/sim': '*', three: '0.186.1' },
-  devDependencies: { '@types/three': '0.186.0', vite: '8.3.4' },
+  devDependencies: { '@types/three': '0.186.0', vite: '8.3.8' },
 };
 
 describe('spec 006 dependencies', () => {
