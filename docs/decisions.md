@@ -153,6 +153,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Cost:** six installs per run instead of one, and a failure has to be looked up in its shard.
 - **Where:** `.github/workflows/ci.yml`, `apps/web/test/helpers/region-shapes.ts`.
 
+### 24. The CI shards are balanced by recorded time (December 2026)
+- **Problem:** Vitest splits the shards by a hash of the file name. One shard could get several of the slow map tests and take over twice as long as the others.
+- **Decision:** `tools/ci/shard-weights.json` records the seconds of the slow test files, and each file goes to the shard with the least work. The slowest files are split so that none dominates a shard. The numbers only affect the balance, never which tests run.
+- **Rejected:** splitting more files without the weights: it was measured and came out slower, because the hash put the heavy ones together.
+- **Cost:** the weights age. `tools/ci/update-shard-weights.mjs` rewrites them from the log of a green run.
+- **Where:** `tools/ci/`.
+
 ## Adding a decision
 
 Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.
