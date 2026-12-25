@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { WeightedSequencer } from './tools/ci/weighted-sequencer';
+import { WeightedSequencer } from './tools/ci/weighted-sequencer.ts';
 
 export default defineConfig({
   test: {
