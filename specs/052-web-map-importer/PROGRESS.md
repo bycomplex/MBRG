@@ -540,3 +540,9 @@
 - Merged `feat/052-historical-maps` (ten maps with Alemania 1850) and `feat/052-short-names`. The short label of a historical zone (`sn`) reaches `presentation.json` as `shortName`; the ten real conversions carry every one, with `source: 'cliopatria'`, and pass the server validator.
 - Parsing helpers shared by the country, region and historical readers moved to `apps/web/src/core/library-parse.ts`; error messages unchanged. Decision 22 (historical scope) renumbered 24.
 - State: branch pushed, no PR. Next: review, then PR.
+
+## 2026-12-25 - Join checks, stale scans and screenshots (`feat/052-historical-tab`)
+- Fixed stale tools scans after the new `tools/build-map/src/importer/context-slivers.ts`: non-ASCII `km²` in its comment changed to `km2`, the file added to the importer purity list, and the importer source count 32 -> 33 in `importer-language` and `importer-libraries`.
+- Tests: `npm run typecheck`; packages `shared`, `sim`, `protocol` 68 files / 1511 tests; `tools/build-map` 85 files / 1204 passed (4 skipped); affected web 35 files / 389 tests (incl. slow `map-library-historical` real conversions, 197 s); affected server/bot 7 files / 31 tests. Untested: full suite (CI), Firefox.
+- Screenshots in `.claude/review/historical-join/`: `historical-tab-1280.png` (1280x1520, all ten cards), `historical-tab-390.png`, `review-1200-europe-1280.png` and `-390.png` ("Datos: Cliopatria (CC BY 4.0)."), `viewer-1200-europe-1280.png` and `-390.png` (Europe 1200 round 10 drawn as Ronda 11, short labels such as Sacro Imperio, Súzdal, Bizancio, Noruega), `discord-round-1200-europe.png` (1600x900 via chrome-headless-shell capture page, round 10, short label "Flandes", caption "Condado de Flandes anexa Condado de Boulogne"). Local converted 1200-europe package and stub account; scratch scripts deleted.
+- State: branch `feat/052-historical-tab`, fix committed and pushed; no PR. Next: review, then PR.

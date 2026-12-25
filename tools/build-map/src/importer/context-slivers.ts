@@ -2,7 +2,7 @@
 // land peeking out around a coarser Cliopatria coastline). Small coastal context components touching or near a
 // faction go to that faction; large unowned land, inland lakes and far islands stay grey. Pure and deterministic.
 
-/** Largest context component (km²) absorbed into a faction. */
+/** Largest context component (km2) absorbed into a faction. */
 export const MAX_CONTEXT_SLIVER_AREA_KM2 = 1500;
 /** Largest gap (km) between a coastal context component and the faction that absorbs it. */
 export const MAX_CONTEXT_SLIVER_GAP_KM = 15;
