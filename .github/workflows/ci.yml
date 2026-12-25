@@ -5,7 +5,7 @@ on:
   push:
     branches: [main, rewrite]
 jobs:
-  check:
+  typecheck:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,4 +15,28 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+  # Every test file runs in exactly one shard; together they are the full suite.
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+  # One result for the whole run, under the name the single job had. A skipped or cancelled job is not a pass.
+  check:
+    runs-on: ubuntu-latest
+    needs: [typecheck, test]
+    if: always()
+    steps:
+      - run: test "$TYPECHECK" = success && test "$TESTS" = success
+        env:
+          TYPECHECK: ${{ needs.typecheck.result }}
+          TESTS: ${{ needs.test.result }}
