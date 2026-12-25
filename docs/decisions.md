@@ -146,6 +146,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Problem:** at first every change carried a spec, a plan and tasks. That protected the delicate parts and slowed down the small ones.
 - **Decision:** match the process to the risk. Full documents will be dropped once 052 is closed.
 
+### 23. The full suite runs in CI in six parallel shards (December 2026)
+- **Problem:** the full suite took about 8 minutes in one CI job, on the PR and again on `main`. One test that converts the 45 region maps took 4 of them, so more machines alone could not help.
+- **Decision:** CI runs `npm test` in six Vitest shards plus a typecheck job, and `check` passes only when all of them do. The region map test is one file per continent, with a guard test that no region is left out.
+- **Rejected:** checking fewer maps; changing the tiling algorithm, whose output is pinned byte for byte.
+- **Cost:** six installs per run instead of one, and a failure has to be looked up in its shard.
+- **Where:** `.github/workflows/ci.yml`, `apps/web/test/helpers/region-shapes.ts`.
+
 ## Adding a decision
 
 Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.
