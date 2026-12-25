@@ -174,6 +174,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Cost:** an edit to `packages/sim` or `packages/shared` no longer turns a test red just for being an edit; the review has to notice it. Requirement ids in test titles are no longer checked. Two more installs per CI run.
 - **Where:** `.github/workflows/ci.yml`, the pull request that adds this entry.
 
+### 27. Agent instructions are tested like code (December 2026)
+- **Problem:** the same agent mistakes came back for months (screenshots the user could not see, AI signatures, tasks sent to an outdated model). Nobody could tell whether a new line in `AGENTS.md` fixed them.
+- **Decision:** `evals/` replays those failures with the real Claude Code CLI against any version of the instructions. Code checks the result; no model grades it. The model table now lives only in the owner's global guide, because the project's copy went stale and, by the guide's own rule, won.
+- **Rejected:** a second copy of the table kept in step by hand.
+- **Cost:** a full pass spends subscription quota, so it is run by hand, not in CI. It covers Claude Code only.
+- **Where:** `evals/README.md`, `AGENTS.md`.
+
 ## Adding a decision
 
 Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.

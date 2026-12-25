@@ -16,3 +16,6 @@ tools/build-map/out/
 .vitest/
 
 tools/build-map/data/world-1815/source/
+evals/results/
+# T3 Code's own prompt and tool list, recorded locally (evals/README.md)
+evals/env/
