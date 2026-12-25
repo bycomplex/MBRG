@@ -1,80 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { convertMap, parseCuration, rotateContextBytes, type Curation } from '@mbrg/build-map/importer';
 import { absorptionCandidatesOf, getState } from '@mbrg/sim';
 import { rasterize } from '../../../tools/build-map/src/core/rasterize';
 import { polygonsOf } from '../../../tools/build-map/src/importer/pixels';
-import {
-  libraryRegionRequest,
-  libraryRequest,
-  readLibraryCountry,
-  readLibraryRegion,
-  regionLibraryMap,
-  type LibraryMap,
-  type LibraryRegion,
-} from '../src/core/map-library';
-
-const LIBRARY = new URL('../public/library/', import.meta.url);
-const readLibrary = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(name, LIBRARY)));
-
-function readRegion(id: string): LibraryRegion {
-  const parsed = readLibraryRegion(readLibrary(`regions/${id}.json`));
-  if (!parsed.ok) throw new Error(`${id}: ${parsed.error}`);
-  return parsed.value;
-}
-function regionWithParts(id: string): LibraryRegion[] {
-  const target = readRegion(id);
-  return target.parts.length === 0 ? [target] : [target, ...target.parts.map(readRegion)];
-}
-const contextBlob = (): Blob => {
-  const bytes = readLibrary('context.geojson');
-  const copy = new ArrayBuffer(bytes.length);
-  new Uint8Array(copy).set(bytes);
-  return new Blob([copy]);
-};
-
-type Converted = {
-  map: LibraryMap;
-  outcome: Extract<ReturnType<typeof convertMap>, { ok: true }>;
-};
-const cache = new Map<string, Converted>();
-
-async function loadConverted(spec: string, withoutCrop = false): Promise<Converted> {
-  const key = `${spec}:${withoutCrop ? 'full' : 'cropped'}`;
-  const cached = cache.get(key);
-  if (cached !== undefined) return cached;
-  const [id, mode] = spec.split(':') as [string, 'countries' | 'provinces' | 'c'];
-  let map: LibraryMap;
-  let request: ReturnType<typeof libraryRegionRequest> | ReturnType<typeof libraryRequest>;
-  if (mode === 'c') {
-    const parsed = readLibraryCountry(readLibrary(`countries/${id}.json`));
-    if (!parsed.ok) throw new Error(`${id}: ${parsed.error}`);
-    map = parsed.value;
-    request = libraryRequest(map, { name: id, grouping: 'zones', context: contextBlob() });
-  } else {
-    const parts = regionWithParts(id);
-    map = regionLibraryMap(parts, id, mode);
-    request = libraryRegionRequest(parts, id, { name: id, mode, context: contextBlob() });
-  }
-  const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
-  if (!curation.ok) throw new Error(`${spec}: ${JSON.stringify(curation.errors)}`);
-  let parsedCuration = curation.value as Curation;
-  if (withoutCrop && parsedCuration.params.crop !== undefined) {
-    const { crop: _crop, ...params } = parsedCuration.params;
-    parsedCuration = { ...parsedCuration, params };
-  }
-  const rotated = rotateContextBytes(readLibrary('context.geojson'), request.contextRotation ?? 0);
-  if (!rotated.ok) throw new Error(`${spec}: ${JSON.stringify(rotated.errors)}`);
-  const outcome = convertMap({
-    curation: parsedCuration,
-    primary: { file: parsedCuration.primary, bytes: new TextEncoder().encode(await request.file.text()) },
-    context: [{ file: 'context.geojson', bytes: rotated.value }],
-  });
-  if (!outcome.ok) throw new Error(`${spec}: conversion failed ${outcome.stage}`);
-  const value = { map, outcome };
-  cache.set(key, value);
-  return value;
-}
+import type { LibraryMap } from '../src/core/map-library';
+import { loadConverted, type Converted } from './helpers/library-converted';
 
 function insetKeys(map: LibraryMap): Set<string> {
   const keys = new Set<string>();
@@ -221,57 +151,6 @@ describe('library insets: real absorption and outer-edge placement', () => {
     300_000,
   );
 
-  it(
-    'keeps every absorption candidate before and after the final crop (all factions of the named maps and both Europe regions)',
-    async () => {
-      const specs = [
-        'ES:c',
-        'PT:c',
-        'EC:c',
-        'FR:c',
-        'africa-south:provinces',
-        'oceania-australia:countries',
-        'europe-south:provinces',
-        'europe-west:provinces',
-      ];
-      for (const spec of specs) {
-        const cropped = await loadConverted(spec);
-        const full = await loadConverted(spec, true);
-        expect(cropped.map.params.crop, `${spec} stored crop`).toBeDefined();
-        expect([full.outcome.width, full.outcome.height], `${spec} full frame`).toStrictEqual([
-          full.map.params.side,
-          full.map.params.side,
-        ]);
-        const crop = cropped.map.params.crop!;
-        expect([cropped.outcome.width, cropped.outcome.height], `${spec} cropped size`).toStrictEqual([
-          crop.width,
-          crop.height,
-        ]);
-        const landIds = new Set(full.outcome.details.numbering.land.map((entry) => entry.id));
-        let mismatches = 0;
-        for (let y = 0; y < crop.height; y++) {
-          for (let x = 0; x < crop.width; x++) {
-            const expected = full.outcome.pixels[(y + crop.y) * full.outcome.width + x + crop.x]!;
-            const got = cropped.outcome.pixels[y * crop.width + x]!;
-            if (got === expected) continue;
-            // Cropping may cut off stray sea-only pieces (removed as 0); chosen land and kept sea keep their pixels.
-            if (got === 0 && !landIds.has(expected)) continue;
-            mismatches++;
-          }
-        }
-        expect(mismatches, `${spec} cropped pixels equal the full-frame pixels (apart from stripped stray sea)`).toBe(0);
-        for (const entry of cropped.outcome.map.territories) {
-          expect(entry.neighbors.length, `${spec} entry ${entry.id} has neighbours`).toBeGreaterThan(0);
-        }
-        const before = allCandidates(full);
-        const after = allCandidates(cropped);
-        expect([...after.keys()].sort(), `${spec} faction names`).toStrictEqual([...before.keys()].sort());
-        for (const [name, list] of before) expect(after.get(name), `${spec} ${name} candidates`).toStrictEqual(list);
-      }
-    },
-    600_000,
-  );
-
   it('compacts Europe West and Europe South insets to the measured final crop heights (<= 2450 and <= 1110 px)', () => {
     const cropHeight = (id: string): number => {
       const raw = JSON.parse(
@@ -341,24 +220,6 @@ describe('library insets: real absorption and outer-edge placement', () => {
     300_000,
   );
 });
-
-/** Absorption candidates by player-facing name for every faction at round 0. */
-function allCandidates(converted: Converted): Map<string, string[]> {
-  const { outcome } = converted;
-  const nameOf = new Map(outcome.presentation.factions.map((f) => [f.id, f.name]));
-  const initial = getState(outcome.map, 1, 0);
-  if (!initial.ok) throw new Error('state failed');
-  const result = new Map<string, string[]>();
-  for (const faction of outcome.presentation.factions) {
-    const candidates = absorptionCandidatesOf(outcome.map, initial.value, faction.id);
-    if (!candidates.ok) throw new Error(JSON.stringify(candidates.errors));
-    result.set(
-      faction.name ?? `#${faction.id}`,
-      candidates.value.map((id) => nameOf.get(id) ?? `#${id}`).sort(),
-    );
-  }
-  return result;
-}
 
 function insetRectOf(converted: Converted, zoneKey: string): { x: number; y: number; w: number; h: number } {
   const index = converted.map.insets.findIndex((inset) =>
