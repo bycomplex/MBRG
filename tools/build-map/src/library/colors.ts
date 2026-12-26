@@ -243,13 +243,28 @@ export function touchingAdjacency(factions: readonly ColorFaction[], touching: C
   return adjacency;
 }
 
+/** Spec 052 map library: optional colour rules (defaults keep countries, regions and older maps byte-identical). */
+export interface LibraryColorOptions {
+  /**
+   * Historical maps: also keep colours apart across the whole map, not only between touching neighbours.
+   * Viewer-palette colours are still preferred; extra colours are chosen farthest from all assigned colours
+   * while touching neighbours keep at least MIN_TOUCH_DISTANCE.
+   */
+  readonly distinctEverywhere?: boolean;
+}
+
 /**
  * Greedy colours over touching adjacency with the viewer palette and OKLab distance. Factions are coloured
  * in descending degree order (ties by input order). Each takes the viewer palette colour farthest from its
  * already coloured touching neighbours; only when the best palette colour is below MIN_TOUCH_DISTANCE does
- * it fall back to the deterministic extra palette (farthest candidate first).
+ * it fall back to the deterministic extra palette (farthest candidate first). With `distinctEverywhere`, a
+ * candidate must also stay far from every already assigned faction (farthest-point choice).
  */
-export function assignLibraryColors(factions: readonly ColorFaction[], touching: ConvertedTouching): FactionColorResult {
+export function assignLibraryColors(
+  factions: readonly ColorFaction[],
+  touching: ConvertedTouching,
+  options: LibraryColorOptions = {},
+): FactionColorResult {
   const adjacency = touchingAdjacency(factions, touching);
   const order = factions.map((_, i) => i).sort((a, b) => adjacency[b]!.size - adjacency[a]!.size || a - b);
   const assigned = new Array<string | undefined>(factions.length);
@@ -275,17 +290,78 @@ export function assignLibraryColors(factions: readonly ColorFaction[], touching:
     }
     return { index: best, distance: bestDistance };
   };
+  const globalLabs: Lab[] = [];
+  interface Scored {
+    index: number;
+    touch: number;
+    global: number;
+  }
+  const minDistance = (lab: Lab, others: readonly Lab[]): number => {
+    let distance = Infinity;
+    for (const other of others) {
+      const d = Math.hypot(lab[0] - other[0], lab[1] - other[1], lab[2] - other[2]);
+      if (d < distance) distance = d;
+    }
+    return distance;
+  };
+  const compareNumber = (a: number, b: number): number => (a === b ? 0 : a > b ? 1 : -1);
+  const better = (candidate: Scored, current: Scored | undefined, primary: 'global' | 'touch'): boolean => {
+    if (current === undefined) return true;
+    const first = primary === 'global' ? compareNumber(candidate.global, current.global) : compareNumber(candidate.touch, current.touch);
+    if (first !== 0) return first > 0;
+    const second = primary === 'global' ? compareNumber(candidate.touch, current.touch) : compareNumber(candidate.global, current.global);
+    if (second !== 0) return second > 0;
+    return candidate.index < current.index;
+  };
+  const pickDistinct = (
+    neighbours: readonly Lab[],
+    start: number,
+    end: number,
+    requireTouch: boolean,
+    primary: 'global' | 'touch',
+  ): Scored | undefined => {
+    let best: Scored | undefined;
+    for (let c = start; c < end; c++) {
+      if (used.has(c)) continue;
+      const lab = CANDIDATE_LABS[c]!;
+      const touch = neighbours.length === 0 ? Infinity : minDistance(lab, neighbours);
+      if (requireTouch && neighbours.length > 0 && touch < MIN_TOUCH_DISTANCE) continue;
+      const global = globalLabs.length === 0 ? Infinity : minDistance(lab, globalLabs);
+      const score: Scored = { index: c, touch, global };
+      if (better(score, best, primary)) best = score;
+    }
+    return best;
+  };
   for (const index of order) {
     const neighbours = [...adjacency[index]!].filter((j) => assigned[j] !== undefined).map((j) => okLab(assigned[j]!));
-    const palette = bestOf(neighbours, 0, VIEWER_PALETTE_HEX.length);
-    let chosen = palette;
-    if (neighbours.length > 0 && (palette.index < 0 || palette.distance < MIN_TOUCH_DISTANCE)) {
-      const extra = bestOf(neighbours, VIEWER_PALETTE_HEX.length, CANDIDATE_LABS.length);
-      if (extra.index >= 0 && (palette.index < 0 || extra.distance >= palette.distance)) chosen = extra;
+    let chosenIndex: number;
+    if (options.distinctEverywhere === true) {
+      const palette = pickDistinct(neighbours, 0, VIEWER_PALETTE_HEX.length, true, 'global');
+      const extra = palette === undefined ? pickDistinct(neighbours, VIEWER_PALETTE_HEX.length, CANDIDATE_LABS.length, true, 'global') : undefined;
+      const fallback =
+        palette === undefined && extra === undefined
+          ? pickDistinct(neighbours, 0, CANDIDATE_LABS.length, false, 'touch')
+          : undefined;
+      const chosen = palette ?? extra ?? fallback;
+      if (chosen === undefined) {
+        const last = bestOf(neighbours, 0, CANDIDATE_LABS.length);
+        chosenIndex = last.index;
+      } else {
+        chosenIndex = chosen.index;
+      }
+    } else {
+      const palette = bestOf(neighbours, 0, VIEWER_PALETTE_HEX.length);
+      let chosen = palette;
+      if (neighbours.length > 0 && (palette.index < 0 || palette.distance < MIN_TOUCH_DISTANCE)) {
+        const extra = bestOf(neighbours, VIEWER_PALETTE_HEX.length, CANDIDATE_LABS.length);
+        if (extra.index >= 0 && (palette.index < 0 || extra.distance >= palette.distance)) chosen = extra;
+      }
+      if (chosen.index < 0) chosen = bestOf(neighbours, 0, CANDIDATE_LABS.length);
+      chosenIndex = chosen.index;
     }
-    if (chosen.index < 0) chosen = bestOf(neighbours, 0, CANDIDATE_LABS.length);
-    used.add(chosen.index);
-    assigned[index] = CANDIDATE_HEX[chosen.index]!;
+    used.add(chosenIndex);
+    assigned[index] = CANDIDATE_HEX[chosenIndex]!;
+    globalLabs.push(CANDIDATE_LABS[chosenIndex]!);
   }
   let minTouchDistance = Infinity;
   let closest: readonly [string, string] | 'none' = 'none';

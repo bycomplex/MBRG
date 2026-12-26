@@ -25,6 +25,23 @@ export function libraryCreditLine(id: MapSourceId): string {
   return fillTemplate(STRINGS.libCreditLine, { name: source.name, value: licence });
 }
 
+/** The review line in pieces: a source whose licence asks to be named links to its data and to the licence. */
+export function libraryCreditParts(id: MapSourceId): readonly { readonly text: string; readonly href?: string }[] {
+  const line = libraryCreditLine(id);
+  const source = MAP_SOURCES[id];
+  if (source.licenceUrl === undefined) return [{ text: line }];
+  const licence = licenceText(source);
+  const nameAt = line.indexOf(source.name);
+  const licenceAt = line.indexOf(licence, nameAt + source.name.length);
+  return [
+    { text: line.slice(0, nameAt) },
+    { text: source.name, href: source.url },
+    { text: line.slice(nameAt + source.name.length, licenceAt) },
+    { text: licence, href: source.licenceUrl },
+    { text: line.slice(licenceAt + licence.length) },
+  ];
+}
+
 /** Undefined when the presentation data names no source this version knows: then nothing is shown. */
 export function mapCreditOf(presentation: unknown): MapCredit | undefined {
   const id = mapSourceIdOf(presentation);

@@ -6,7 +6,8 @@
 import { inflateSync } from 'node:zlib';
 import { UPLOAD_PREFIX_LENGTH, mapDigestBytes, readUploadHeader } from '@mbrg/protocol';
 import type { UploadEntry } from '@mbrg/protocol';
-import { checkPackage, decodeIdPng, isMapSourceId, readPngHeader, withinPngLimits } from '@mbrg/shared';
+import type { PresentationData } from '@mbrg/shared';
+import { checkPackage, decodeIdPng, isMapSourceId, readPngHeader, shortNameProblems, withinPngLimits } from '@mbrg/shared';
 import { checkFlags, declaredFlags, flagFileItems } from './flag-package';
 import type { CheckedFlags } from './flag-package';
 import { sha256Bytes } from './ids';
@@ -22,7 +23,7 @@ export interface ValidationLimits {
 }
 
 /** Why a package is refused, besides the kinds `checkPackage` reports (all closed identifiers). */
-export const VALIDATION_ITEMS = ['invalid-json', 'invalid-png', 'image-too-large', 'too-many-territories', 'too-many-factions', 'package-too-heavy', 'invalid-source'] as const;
+export const VALIDATION_ITEMS = ['invalid-json', 'invalid-png', 'image-too-large', 'too-many-territories', 'too-many-factions', 'package-too-heavy', 'invalid-source', 'invalid-short-name', 'duplicate-short-name'] as const;
 
 /** The files of a valid package, as stored: the three core ones, and the atlas of a flagged map. */
 export interface PackageBytes {
@@ -127,6 +128,9 @@ export async function validatePackage(frame: Uint8Array, limits: ValidationLimit
 
   const errors = checkPackage(map.value, presentation.value, image.value.width, image.value.height, image.value.values);
   if (errors.length > 0) return refused(...new Set(errors.map((e) => e.kind)));
+  // FR-989: `checkPackage` leaves short names alone (a viewer must not stop over one), so an upload is judged here.
+  const shortNames = shortNameProblems((presentation.value as PresentationData).factions);
+  if (shortNames.length > 0) return refused(...new Set(shortNames.map((p) => `${p.problem}-short-name`)));
 
   // A descriptor that is not one was refused by `checkPackage`; a declared one has both its files (`flagFileItems`).
   const flags = descriptor === undefined || descriptor === null ? undefined : await checkFlags(descriptor, atlas as Uint8Array, manifest as Uint8Array, boundedInflate);
