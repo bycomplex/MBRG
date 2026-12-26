@@ -37,9 +37,6 @@ export interface LabelLayer {
 
 /** Halo width in CSS pixels: the stroke is centred on the outline, so 2 gives 1 pixel outside the glyph. */
 const HALO_WIDTH = 2;
-/** Leader line widths in CSS pixels (P12): a black line 3 wide under a white line 1 wide, 1 pixel of black on each side. */
-const LEADER_BLACK = 3;
-const LEADER_WHITE = 1;
 const LEADER_BLACK_RGB = 'rgb(0, 0, 0)';
 const LEADER_WHITE_RGB = 'rgb(255, 255, 255)';
 
@@ -294,23 +291,6 @@ export function attachLabelLayer(canvas: HTMLCanvasElement): LabelLayer {
     });
   };
 
-  const drawLeader = (d: LabelDraw, view: MapView): void => {
-    const l = d.leader;
-    if (l === undefined) return;
-    const { camera, viewport } = view;
-    const [x1, y1] = toScreen(camera, viewport, l.x1, l.y1);
-    const [x2, y2] = toScreen(camera, viewport, l.x2, l.y2);
-    ctx.globalAlpha = labelAlpha(d, camera.scale, params);
-    for (const [width, style] of [[LEADER_BLACK, LEADER_BLACK_RGB], [LEADER_WHITE, LEADER_WHITE_RGB]] as const) {
-      ctx.lineWidth = width;
-      ctx.strokeStyle = style;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-    }
-  };
-
   // Pacific-style dashed maritime borders for tiny island territories (spec 039 FR-729, FR-730).
   const drawIslandMarkers = (markers: readonly IslandMarkerDraw[]): void => {
     if (markers.length === 0) return;
@@ -423,9 +403,6 @@ export function attachLabelLayer(canvas: HTMLCanvasElement): LabelLayer {
       if (pendingIslands.length > 0) drawIslandMarkers(pendingIslands);
       ctx.lineCap = 'butt';
       const shown = labels.filter((label) => drawable(label, camera.scale, params));
-      // Pass 1: leader lines, under every text of either role (FR-207).
-      for (const label of shown) if (isBox(label)) drawLeader(label, view);
-      // Pass 2: texts in the order given.
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';

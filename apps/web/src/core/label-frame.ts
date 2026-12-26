@@ -5,7 +5,6 @@ import type { Rgb } from '@mbrg/shared';
 import type { Camera, Viewport } from './camera';
 import type { LabelBox } from './label-layout';
 import type { LabelParams } from './label-params';
-import type { LeaderLine } from './label-offland';
 import type { ShapedFrame } from './label-shape';
 import { smoothstep } from './lines';
 
@@ -29,7 +28,6 @@ export interface LabelDraw {
   ink: Rgb;
   /** Colour of the 1 pixel halo. */
   halo: Rgb;
-  leader?: LeaderLine;
 }
 
 /** What the drawing layer needs for one label drawn in a straight or arc frame (FR-212: it has no box). */
@@ -53,8 +51,6 @@ interface DrawnFields {
   /** Absent when no frame fits (FR-170, FR-206) or the faction has no land. */
   box: LabelBox | undefined;
   frame?: ShapedFrame;
-  offLand?: true;
-  leader?: LeaderLine;
 }
 
 export interface FactionLabelInput extends DrawnFields {
@@ -81,8 +77,6 @@ export interface StepLabels {
   later: RoundLabels;
   eliminated: number;
   absorber: number;
-  /** Entries of the transferred territories. */
-  transferred: ReadonlySet<number>;
 }
 
 type OpacityParams = Pick<LabelParams, 'fadeStart' | 'fadeFull'>;
@@ -160,7 +154,7 @@ const byEntry = (a: TerritoryLabelInput, b: TerritoryLabelInput): number => a.en
 function drawOf(l: DrawnFields & { text: string }, role: LabelRole, factor: number): AnyLabelDraw | undefined {
   if (l.frame !== undefined) return { text: l.text, role, frame: l.frame, factor, ink: LABEL_INK, halo: LABEL_HALO };
   if (l.box === undefined) return undefined;
-  return { text: l.text, role, box: l.box, factor, ink: LABEL_INK, halo: LABEL_HALO, ...(l.leader !== undefined ? { leader: l.leader } : {}) };
+  return { text: l.text, role, box: l.box, factor, ink: LABEL_INK, halo: LABEL_HALO };
 }
 
 function sameBox(a: LabelBox | undefined, b: LabelBox | undefined): boolean {
@@ -174,21 +168,16 @@ function sameFrame(a: ShapedFrame | undefined, b: ShapedFrame | undefined): bool
   return a.shape === 'arc' && b.shape === 'arc' ? a.bend === b.bend && a.radius === b.radius : true;
 }
 
-function sameLeader(a: LeaderLine | undefined, b: LeaderLine | undefined): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  return a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2;
-}
-
-/** Deep comparison of two drawn frames: box, frame, off-land flag and leader line (FR-211). */
+/** Deep comparison of two drawn frames: box and frame (FR-211). */
 function sameDrawn(a: DrawnFields, b: DrawnFields): boolean {
-  return sameBox(a.box, b.box) && sameFrame(a.frame, b.frame) && (a.offLand === true) === (b.offLand === true) && sameLeader(a.leader, b.leader);
+  return sameBox(a.box, b.box) && sameFrame(a.frame, b.frame);
 }
 
 const isDrawn = (l: DrawnFields | undefined): l is DrawnFields => l !== undefined && (l.frame !== undefined || l.box !== undefined);
 
-/** The shape of a drawn in-land frame, or undefined for an off-land box or no frame. */
+/** The shape of a drawn in-land frame, or undefined when no frame fits. */
 function inLandShape(l: DrawnFields | undefined): 'horizontal' | 'straight' | 'arc' | undefined {
-  if (!isDrawn(l) || l.offLand === true) return undefined;
+  if (!isDrawn(l)) return undefined;
   return l.frame !== undefined ? l.frame.shape : 'horizontal';
 }
 

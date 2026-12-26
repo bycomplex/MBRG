@@ -113,7 +113,6 @@ describe('NFR-33 the layout, front, frame, progress and playback run with the cl
         later: { factions: [{ faction: 1, text: 'A', box, aspect: 1.5 }], territories: [] },
         eliminated: 2,
         absorber: 1,
-        transferred: new Set([2]),
       },
       0.4,
     );

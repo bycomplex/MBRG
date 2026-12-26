@@ -250,7 +250,7 @@ export function createMapView(input: MapViewInput): MapView {
     return {
       earlier,
       later,
-      labels: { earlier: earlier.labels, later: later.labels, eliminated, absorber, transferred },
+      labels: { earlier: earlier.labels, later: later.labels, eliminated, absorber },
       field: frontField(pieces, transferred, earlier.table, absorber),
     };
   };

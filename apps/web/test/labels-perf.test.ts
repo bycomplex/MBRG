@@ -9,7 +9,6 @@ import { frontField } from '../src/core/front';
 import { LABEL_PARAMS } from '../src/core/label-params';
 import { factionBoxes, territoryBoxes } from '../src/core/label-layout';
 import type { FactionBoxes } from '../src/core/label-layout';
-import { labelTexts, roundLabels } from '../src/core/label-input';
 import { decodeIdPng } from '../src/core/png';
 import { buildPieceIndex } from '../src/core/regions';
 import type { PieceIndex } from '../src/core/regions';
@@ -57,8 +56,6 @@ describe('NFR-32 what a round step of the dev map recomputes, with timings logge
   });
 
   it('NFR-32 a round step recomputes only the changed factions, forward and backward (times logged)', () => {
-    const texts = labelTexts(DEV_MAP, DEV_PRESENTATION, factionIndex);
-    const territoryLayout = territoryBoxes(pieces, aspects, P);
     const tables = [0, 1, 2, 3, 4].map(tableOf);
     const full = tables.map((table) => factionBoxes(pieces, table, factionAspects, P));
     const rows: string[] = [];
@@ -78,14 +75,13 @@ describe('NFR-32 what a round step of the dev map recomputes, with timings logge
 
         const t0 = performance.now();
         const boxes: FactionBoxes = factionBoxes(pieces, tables[to]!, factionAspects, P, full[from]);
-        const labels = roundLabels(texts, tables[to]!, boxes, territoryLayout);
         const t1 = performance.now();
         const field = frontField(pieces, transferred, earlier, absorber);
         const t2 = performance.now();
         rows.push(
           `${from}->${to}: labels ${(t1 - t0).toFixed(0)} ms (recomputed ${boxes.recomputed.length}), front ${(t2 - t1).toFixed(0)} ms, total ${(t2 - t0).toFixed(0)} ms`,
         );
-        expect(labels.factions.length).toBeGreaterThan(0);
+        expect(boxes.labels.size).toBeGreaterThan(0);
         expect(field.values.length).toBeGreaterThan(0);
         // only the absorber changes (and, going back, the faction that comes back)
         expect(boxes.recomputed.length, `step ${from} -> ${to}`).toBeLessThanOrEqual(to > from ? 1 : 2);
