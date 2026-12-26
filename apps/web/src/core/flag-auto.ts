@@ -41,6 +41,10 @@ const HISTORICAL_GROUP = '1815';
 const HISTORICAL_YEAR = 1815;
 /** "That era" around 1815 (Restoration, Congress of Vienna). */
 const HISTORICAL_RADIUS = 25;
+/** Labels that are also states, provinces or departments of current countries in the real library maps. */
+const DOUBTFUL_LABELS: ReadonlySet<string> = new Set(['georgia', 'granada', 'luxemburgo', 'luxembourg', 'niger']);
+/** Bare labels that belong to two different catalogue countries at once: never a flag on their own. */
+const NEVER_MATCH_LABELS: ReadonlySet<string> = new Set(['congo']);
 
 /** Lower case, no accents and single spaces: the exact-match key. */
 export function normalizeFlagName(value: string): string {
@@ -78,10 +82,31 @@ function groupOf(options: AutoFlagOptions): string {
   return WORLD_GROUP;
 }
 
+interface ResolvedLabels {
+  readonly ids: ReadonlySet<string>;
+  /** Some matching label is also a region name of current countries. */
+  readonly doubtful: boolean;
+}
+
+function resolvedLabelsOf(labels: readonly string[], byLabel: ReadonlyMap<string, ReadonlySet<string>>): ResolvedLabels {
+  const ids = new Set<string>();
+  let doubtful = false;
+  for (const label of labels) {
+    if (NEVER_MATCH_LABELS.has(label)) continue;
+    const candidates = byLabel.get(label);
+    if (candidates === undefined) continue;
+    if (DOUBTFUL_LABELS.has(label)) doubtful = true;
+    for (const id of candidates) ids.add(id);
+  }
+  return { ids, doubtful };
+}
+
 /**
  * FR-979: chooses a catalogue flag for every faction without one (`flag`, `flagId` or `hasFlag` already set are never
  * touched). Names and aliases are compared exactly after normalization; multiple candidate flags for one faction mean no
- * flag is assigned. Current countries (`group: 'world'`) by default; the historical catalogue only for a map of that era.
+ * flag is assigned. Bare `Congo` never matches (two countries). A name that is also a region in the library maps only gets
+ * its flag when at least half of the other factions clearly match catalogue countries. Current countries (`group: 'world'`)
+ * by default; the historical catalogue only for a map of that era.
  */
 export function autoAssignFlags(
   factions: readonly AutoFlagFaction[],
@@ -92,21 +117,35 @@ export function autoAssignFlags(
   const byLabel = new Map<string, Set<string>>();
   for (const entry of catalogue) {
     if (entry.group !== group) continue;
-    const labels = new Set([...labelsOf(entry), ...(FLAG_CATALOGUE_ALIASES[entry.id] ?? []).map(normalizeFlagName).filter((label) => label !== '')]);
+    const labels = new Set(
+      [...labelsOf(entry), ...(FLAG_CATALOGUE_ALIASES[entry.id] ?? []).map(normalizeFlagName).filter((label) => label !== '')].filter(
+        (label) => !NEVER_MATCH_LABELS.has(label),
+      ),
+    );
     for (const label of labels) {
       const ids = byLabel.get(label);
       if (ids === undefined) byLabel.set(label, new Set([entry.id]));
       else ids.add(entry.id);
     }
   }
+  const resolved = factions.map((faction) => resolvedLabelsOf(labelsOf(faction), byLabel));
+  const unambiguous = resolved.map((entry) => entry.ids.size === 1 && !entry.doubtful);
   const matches: AutoFlagMatch[] = [];
-  for (const faction of factions) {
+  for (const [index, faction] of factions.entries()) {
     if (hasFlag(faction)) continue;
-    const candidates = new Set<string>();
-    for (const label of labelsOf(faction)) {
-      for (const id of byLabel.get(label) ?? []) candidates.add(id);
+    const current = resolved[index]!;
+    if (current.ids.size !== 1) continue;
+    if (current.doubtful) {
+      const others = factions.length - 1;
+      if (others === 0) continue;
+      let clear = 0;
+      for (let other = 0; other < factions.length; other++) {
+        if (other !== index && unambiguous[other]) clear++;
+      }
+      // A doubtful name (also a region) needs at least half of the other factions to be clear current countries.
+      if (clear * 2 < others) continue;
     }
-    if (candidates.size === 1) matches.push({ factionId: faction.id, flagId: [...candidates][0]! });
+    matches.push({ factionId: faction.id, flagId: [...current.ids][0]! });
   }
   return matches;
 }

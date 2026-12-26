@@ -23,7 +23,7 @@ const image = (over: Record<string, unknown> = {}) => ({
   thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Flag_of_Galicia.svg/120px-Flag_of_Galicia.svg.png',
   sha1: SHA,
   extmetadata: {
-    LicenseShortName: { value: '<span>Public domain</span>' },
+    LicenseShortName: { value: 'Public domain' },
     Artist: { value: '<a href="/wiki/User:Ana">Ana</a> &amp; <b>Luis</b>' },
   },
   ...over,
@@ -90,9 +90,12 @@ describe('spec 052 parseCommonsSearch: search reply as plain data', () => {
 });
 
 describe('spec 052 Commons text is plain text, never HTML', () => {
-  it('strips tags and decodes entities', () => {
+  it('strips tags and decodes entities, including tags exposed by decoding entities', () => {
     expect(commonsPlainText('<div><a href="https://x">Ana</a><br/>Luis &amp; <b>Co</b>&nbsp;</div>')).toBe('Ana Luis & Co');
     expect(commonsPlainText('<span class="x">CC&#48; 1.0</span>')).toBe('CC0 1.0');
+    expect(commonsPlainText('by &lt;img src=x onerror=alert(1)&gt;')).toBe('by');
+    expect(commonsPlainText('x &lt;b&gt;hidden&lt;/b&gt; y')).toBe('x hidden y');
+    expect(commonsPlainText('&amp;lt;b&amp;gt;nested&amp;lt;/b&amp;gt;')).toBe('nested');
     expect(commonsPlainText(undefined)).toBe('');
   });
 });
@@ -140,7 +143,7 @@ describe('spec 052 continuation and file-page interpretation', () => {
         imageinfo: [
           image({
             extmetadata: {
-              LicenseShortName: { value: '<b>CC0</b>' },
+              LicenseShortName: { value: '  CC0  ' },
               Artist: { value: '<span>Author</span>' },
             },
           }),
@@ -163,7 +166,7 @@ describe('spec 052 continuation and file-page interpretation', () => {
         imageinfo: [
           image({
             extmetadata: {
-              LicenseShortName: { value: '<span>CC BY 4.0</span>' },
+              LicenseShortName: { value: 'CC BY 4.0' },
               Artist: { value: 'Someone' },
             },
           }),
@@ -171,6 +174,59 @@ describe('spec 052 continuation and file-page interpretation', () => {
       }),
     ]);
     expect(ccby).toStrictEqual({ ok: false, errors: [{ kind: 'commons-unusable' }] });
+  });
+
+  it('decides the licence from the raw summary and raw tags (like the server), cleaning only for display', () => {
+    // Cleaning would turn this into "Public domain" and accept it; the raw value is refused as on the server.
+    expect(
+      interpretCommonsFile('File:Flag of Galicia.svg', [
+        payload({
+          imageinfo: [
+            image({
+              extmetadata: {
+                LicenseShortName: { value: '<span>Public domain</span>' },
+                Artist: { value: 'Ana' },
+              },
+            }),
+          ],
+        }),
+      ]),
+    ).toStrictEqual({ ok: false, errors: [{ kind: 'commons-unusable' }] });
+
+    // Raw tags with an entity that would become a forbidden CC BY-SA marker only after decoding are read raw.
+    const rawTags = interpretCommonsFile('File:Flag of Galicia.svg', [
+      payload({
+        imageinfo: [
+          image({
+            extmetadata: {
+              LicenseShortName: { value: '  Public domain  ' },
+              Artist: { value: '<a href="/wiki/User:Ana">Ana</a> &amp; <b>Luis</b>' },
+            },
+          }),
+        ],
+        categories: [{ title: 'Category:Flags of Galicia' }],
+        templates: [{ title: 'Template:CC&#45;BY-SA-4.0' }],
+      }),
+    ]);
+    expect(rawTags).toStrictEqual({
+      ok: true,
+      value: {
+        title: 'File:Flag of Galicia.svg',
+        sha1: SHA,
+        licence: 'PD',
+        licenceSummary: 'Public domain',
+        author: 'Ana & Luis',
+      },
+    });
+
+    // Raw forbidden tag without entities is still refused.
+    expect(
+      interpretCommonsFile('File:Flag of Galicia.svg', [
+        payload({
+          categories: [{ title: 'Category:CC-BY-SA-4.0' }],
+        }),
+      ]),
+    ).toStrictEqual({ ok: false, errors: [{ kind: 'commons-unusable' }] });
   });
 
   it('treats a partial or malformed reply as not valid, never as valid', () => {

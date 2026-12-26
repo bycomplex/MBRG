@@ -47,7 +47,7 @@ function pagePayload(over: Record<string, unknown> = {}, continuation?: Record<s
             {
               sha1: SVG_SHA1,
               extmetadata: {
-                LicenseShortName: { value: '<b>Public domain</b>' },
+                LicenseShortName: { value: 'Public domain' },
                 Artist: { value: '<a href="/wiki/User:Ana">Ana</a> &amp; <b>Luis</b>' },
               },
             },
@@ -315,7 +315,7 @@ describe('spec 052 Commons browser choose: licence, download, SHA-1 and provenan
             imageinfo: [
               {
                 sha1: SVG_SHA1,
-                extmetadata: { LicenseShortName: { value: '<i>CC BY 4.0</i>' }, Artist: { value: 'Ana' } },
+                extmetadata: { LicenseShortName: { value: 'CC BY 4.0' }, Artist: { value: 'Ana' } },
               },
             ],
           }),

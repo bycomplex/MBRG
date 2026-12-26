@@ -45,11 +45,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const SHA1_HEX = /^[0-9a-f]{40}$/;
 const SUPPORTED_TITLE = /\.(?:svg|png|webp)$/i;
 
-/** Wikimedia metadata can carry HTML: return plain text only (never HTML). */
-export function commonsPlainText(value: unknown): string {
-  if (typeof value !== 'string') return '';
-  let text = value.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ');
-  text = text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, entity: string) => {
+function decodeCommonsEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, entity: string) => {
     const name = entity.toLowerCase();
     if (name === 'amp') return '&';
     if (name === 'lt') return '<';
@@ -60,6 +57,18 @@ export function commonsPlainText(value: unknown): string {
     const code = name.startsWith('#x') ? Number.parseInt(name.slice(2), 16) : Number.parseInt(name.slice(1), 10);
     return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
   });
+}
+
+/** Wikimedia metadata can carry HTML: return plain text only (never HTML). */
+export function commonsPlainText(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  let text = value;
+  for (;;) {
+    // Decoding entities can expose tags (`&lt;img ...&gt;`) and nested entities, so repeat until nothing changes.
+    const next = decodeCommonsEntities(text.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' '));
+    if (next === text) break;
+    text = next;
+  }
   return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
@@ -123,12 +132,18 @@ function errorKindOf(payload: unknown): CommonsErrorKind | undefined {
   return code.includes('rate') ? 'commons-rate-limited' : 'commons-unusable';
 }
 
-function extMetadataText(info: Record<string, unknown>, key: string): string | undefined {
+function extMetadataRaw(info: Record<string, unknown>, key: string): string | undefined {
   const meta = info.extmetadata;
   if (!isRecord(meta)) return undefined;
   const entry = meta[key];
-  if (!isRecord(entry)) return undefined;
-  const text = commonsPlainText(entry.value);
+  if (!isRecord(entry) || typeof entry.value !== 'string') return undefined;
+  return entry.value;
+}
+
+function extMetadataText(info: Record<string, unknown>, key: string): string | undefined {
+  const raw = extMetadataRaw(info, key);
+  if (raw === undefined) return undefined;
+  const text = commonsPlainText(raw);
   return text === '' ? undefined : text;
 }
 
@@ -240,21 +255,22 @@ function tagsOf(page: ParsedPage, key: 'categories' | 'templates'): string[] | u
   const out: string[] = [];
   for (const item of raw) {
     if (!isRecord(item) || typeof item.title !== 'string') return undefined;
-    out.push(commonsPlainText(item.title));
+    out.push(item.title);
   }
   return out;
 }
 
 /**
- * Reads the collected file-page replies of one `File:` title. Every continuation reply must be present and whole; the
- * licence summary and all categories and templates are checked with `checkCommonsLicence`. Incomplete, redirected or
- * forbidden replies are refused (`commons-unusable`), never accepted.
+ * Reads the collected file-page replies of one `File:` title. Every continuation reply must be present and whole; the raw
+ * licence summary, categories and templates are checked with `checkCommonsLicence` (as the server does); plain text is only
+ * returned for display. Incomplete, redirected or forbidden replies are refused (`commons-unusable`), never accepted.
  */
 export function interpretCommonsFile(title: string, payloads: readonly unknown[]): CommonsResult<CommonsFileInfo> {
   if (payloads.length === 0 || !title.startsWith('File:')) return fail('commons-unusable');
   let target = title;
   let sha1: string | undefined;
-  let licenceSummary: string | undefined;
+  let rawLicenceSummary: string | undefined;
+  let displayLicenceSummary: string | undefined;
   let author: string | undefined;
   const tags: string[] = [];
   for (let index = 0; index < payloads.length; index++) {
@@ -281,9 +297,9 @@ export function interpretCommonsFile(title: string, payloads: readonly unknown[]
       if (typeof info.sha1 !== 'string') return fail('commons-unusable');
       sha1 = info.sha1.toLowerCase();
       if (!SHA1_HEX.test(sha1)) return fail('commons-unusable');
-      const summary = extMetadataText(info, 'LicenseShortName');
-      if (summary === undefined) return fail('commons-unusable');
-      licenceSummary = summary;
+      rawLicenceSummary = extMetadataRaw(info, 'LicenseShortName');
+      if (rawLicenceSummary === undefined) return fail('commons-unusable');
+      displayLicenceSummary = commonsPlainText(rawLicenceSummary);
       const artist = extMetadataText(info, 'Artist');
       author = artist === undefined ? undefined : artist.slice(0, 200).trim();
       if (author === '') author = undefined;
@@ -293,12 +309,12 @@ export function interpretCommonsFile(title: string, payloads: readonly unknown[]
     if (categories === undefined || templates === undefined) return fail('commons-unusable');
     tags.push(...categories, ...templates);
   }
-  if (sha1 === undefined || licenceSummary === undefined) return fail('commons-unusable');
-  if (checkCommonsLicence(licenceSummary, tags) !== undefined) return fail('commons-unusable');
-  const licence: FlagLicence = /^cc0(?:\s|$)/i.test(licenceSummary.trim()) ? 'CC0' : 'PD';
+  if (sha1 === undefined || rawLicenceSummary === undefined || displayLicenceSummary === undefined) return fail('commons-unusable');
+  if (checkCommonsLicence(rawLicenceSummary, tags) !== undefined) return fail('commons-unusable');
+  const licence: FlagLicence = /^cc0(?:\s|$)/i.test(rawLicenceSummary.trim()) ? 'CC0' : 'PD';
   return {
     ok: true,
-    value: { title: target, sha1, licence, licenceSummary, ...(author === undefined ? {} : { author }) },
+    value: { title: target, sha1, licence, licenceSummary: displayLicenceSummary, ...(author === undefined ? {} : { author }) },
   };
 }
 

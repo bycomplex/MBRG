@@ -53,7 +53,7 @@ export const FLAG_CATALOGUE_ALIASES: Readonly<Record<string, readonly string[]>>
   "world:civ": ["Costa de Marfil","C\u00f4te d\u2019Ivoire"],
   "world:cmr": ["Camer\u00fan"],
   "world:cod": ["Rep\u00fablica Democr\u00e1tica del Congo"],
-  "world:cog": ["Rep\u00fablica del Congo","Congo"],
+  "world:cog": ["Rep\u00fablica del Congo"],
   "world:col": ["Colombia"],
   "world:com": ["Comoras"],
   "world:cpv": ["Cabo Verde"],

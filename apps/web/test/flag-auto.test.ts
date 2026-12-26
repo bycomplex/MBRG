@@ -150,3 +150,85 @@ describe('spec 052 autoAssignFlags: current countries by default, historical onl
     expect(current.some((match) => match.flagId.startsWith('1815:'))).toBe(false);
   });
 });
+
+describe('spec 052 autoAssignFlags: doubtful region names and bare Congo', () => {
+  const byName = (
+    factions: readonly { readonly id: string; readonly name: string }[],
+    matches: readonly { readonly factionId: string; readonly flagId: string }[],
+  ): Map<string, string> => {
+    const names = new Map(factions.map((faction) => [faction.id, faction.name]));
+    return new Map(matches.map((match) => [names.get(match.factionId)!, match.flagId]));
+  };
+  const countries = (names: readonly string[]) => names.map((name, index) => ({ id: `c${index}`, name }));
+
+  it('assigns Georgia and Luxemburgo on maps of current countries (Europe, Asia, 1900 Europe)', async () => {
+    const catalogue = await loadFlagCatalogue();
+    const index = readJson<{ regions: { id: string; countries: string[] }[] }>('../public/library/index.json');
+    const europe = index.regions.find((region) => region.id === 'europe')!.countries;
+    expect(europe).toContain('Luxemburgo');
+    const europeFactions = countries(europe);
+    expect(byName(europeFactions, autoAssignFlags(europeFactions, catalogue)).get('Luxemburgo')).toBe('world:lux');
+
+    const asia = index.regions.find((region) => region.id === 'asia')!.countries;
+    expect(asia).toContain('Georgia');
+    const asiaFactions = countries(asia);
+    expect(byName(asiaFactions, autoAssignFlags(asiaFactions, catalogue)).get('Georgia')).toBe('world:geo');
+
+    const europeWithGeorgia = countries([...europe, 'Georgia']);
+    expect(byName(europeWithGeorgia, autoAssignFlags(europeWithGeorgia, catalogue)).get('Georgia')).toBe('world:geo');
+
+    const map1900 = readJson<{ zones: { n: string; sn?: string }[] }>('../public/library/historical/1900-europe.json');
+    const factions1900 = map1900.zones.map((zone, index) => ({
+      id: `h${index}`,
+      name: zone.n,
+      ...(zone.sn === undefined ? {} : { alias: zone.sn }),
+    }));
+    expect(byName(factions1900, autoAssignFlags(factions1900, catalogue, { year: 1900 })).get('Luxemburgo')).toBe('world:lux');
+  });
+
+  it('assigns Luxemburgo on a Benelux map of current countries', async () => {
+    const catalogue = await loadFlagCatalogue();
+    const factions = [
+      { id: 'be', name: 'Bélgica' },
+      { id: 'nl', name: 'Países Bajos' },
+      { id: 'lu', name: 'Luxemburgo' },
+    ];
+    expect(autoAssignFlags(factions, catalogue)).toStrictEqual([
+      { factionId: 'be', flagId: 'world:bel' },
+      { factionId: 'nl', flagId: 'world:nld' },
+      { factionId: 'lu', flagId: 'world:lux' },
+    ]);
+  });
+
+  it('leaves Georgia, Luxemburgo, Granada and Níger without flags on subnational maps', async () => {
+    const catalogue = await loadFlagCatalogue();
+    const cases = [
+      ['../public/library/countries/US.json', 'Georgia'],
+      ['../public/library/countries/BE.json', 'Luxemburgo'],
+      ['../public/library/countries/ES.json', 'Granada'],
+      ['../public/library/countries/NI.json', 'Granada'],
+      ['../public/library/countries/NG.json', 'Níger'],
+    ] as const;
+    for (const [path, doubtful] of cases) {
+      const zones = readJson<{ zones: { n: string }[] }>(path).zones;
+      expect(zones.map((zone) => zone.n), path).toContain(doubtful);
+      const factions = zones.map((zone, index) => ({ id: `z${index}`, name: zone.n }));
+      expect(autoAssignFlags(factions, catalogue), path).toStrictEqual([]);
+    }
+  });
+
+  it('leaves bare Congo without a flag and assigns both full country names', async () => {
+    const catalogue = await loadFlagCatalogue();
+    expect(autoAssignFlags([{ id: 'cg', name: 'Congo' }], catalogue)).toStrictEqual([]);
+    const crowded = [{ id: 'cg', name: 'Congo' }, ...countries(['Francia', 'España', 'Italia', 'Portugal'])];
+    expect(autoAssignFlags(crowded, catalogue).some((match) => match.factionId === 'cg')).toBe(false);
+    const named = [
+      { id: 'roc', name: 'República del Congo' },
+      { id: 'drc', name: 'República Democrática del Congo' },
+    ];
+    expect(autoAssignFlags(named, catalogue)).toStrictEqual([
+      { factionId: 'roc', flagId: 'world:cog' },
+      { factionId: 'drc', flagId: 'world:cod' },
+    ]);
+  });
+});
