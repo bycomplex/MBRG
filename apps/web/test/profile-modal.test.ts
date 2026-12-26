@@ -396,4 +396,18 @@ describe('FR-859 FR-851 Mi perfil entry points, uninterrupted stream, and M2 rev
     await tick();
     expect(anon.panel.byClass('hud-lobby-profile')).toHaveLength(0);
   });
+
+  it('releases the keydown trap when its host is detached before close()', () => {
+    const doc = new FakeDocument();
+    const host = doc.createElement('div');
+    const trigger = doc.createElement('button');
+    const net = netWithProfile(async () => ({ ok: true, value: sampleProfile() }));
+    openProfileModal({ net, host: asElement(host), trigger: asElement(trigger), loadPreview: async () => ({ url: undefined, counts: undefined }), doc: asDocument(doc) });
+    expect(doc.listenerCount('keydown')).toBe(1);
+    host.replaceChildren();
+    let prevented = false;
+    doc.dispatch('keydown', { key: 'Tab', shiftKey: false, preventDefault: () => { prevented = true; } });
+    expect(prevented).toBe(false);
+    expect(doc.listenerCount('keydown')).toBe(0);
+  });
 });

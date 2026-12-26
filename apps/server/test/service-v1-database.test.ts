@@ -19,11 +19,18 @@ import type { Harness } from './helpers/service-harness';
 const V1_FIXTURE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'v1-database.db');
 const S = 1000;
 
-/** Rewrites a closed version 2 file as a version 1 file: the v2 to v5 tables dropped and `user_version` back to 1 (`meta` is not rewritten by any upgrade since spec 018, so it is left as it is). */
+/** Rewrites a closed current-schema file as a version 1 file: all post-v1 tables dropped and `user_version` back to 1 (`meta` is not rewritten by any upgrade since spec 018, so it is left as it is). */
 const cutBackToV1 = (file: string): void => {
   const db = new DatabaseSync(file);
   try {
     db.exec('BEGIN');
+    db.exec('DROP TABLE IF EXISTS user_map_uploads');
+    db.exec('DROP TABLE IF EXISTS match_map_versions');
+    db.exec('DROP TABLE IF EXISTS user_map_versions');
+    db.exec('DROP TABLE IF EXISTS user_maps');
+    db.exec('DROP TABLE IF EXISTS pending_signins');
+    db.exec('DROP TABLE IF EXISTS sessions');
+    db.exec('DROP TABLE IF EXISTS accounts');
     db.exec('DROP TABLE communities');
     db.exec('DROP TABLE client_names');
     db.exec('DROP TABLE client_matches');

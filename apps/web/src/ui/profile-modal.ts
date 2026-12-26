@@ -97,10 +97,14 @@ export function openProfileModal(deps: ProfileModalDeps): ProfileModalHandle {
     closed = true;
     doc.removeEventListener('keydown', onKey);
     scrim.remove();
-    deps.trigger?.focus();
+    if (deps.trigger && deps.trigger.isConnected !== false) deps.trigger.focus();
   };
 
   const onKey = (event: KeyboardEvent): void => {
+    if (scrim.isConnected === false || scrim.parentElement == null) {
+      close();
+      return;
+    }
     if (event.key === 'Escape') {
       close();
       return;

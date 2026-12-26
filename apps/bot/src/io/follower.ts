@@ -301,8 +301,16 @@ export function createFollower(options: FollowerOptions): Follower {
           id = await poster.post(channelId, base);
           without = 'post-refused';
         }
-      } else {
+      } else if (i === 0) {
         id = await poster.post(channelId, base);
+      } else {
+        // The primary announcement (i === 0) is already out; a follow-up failure must not replay the event and duplicate it.
+        try {
+          id = await poster.post(channelId, base);
+        } catch {
+          log('followup-post-failed');
+          continue;
+        }
       }
       if (i === 0) {
         firstId = id;

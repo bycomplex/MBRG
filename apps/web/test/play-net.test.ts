@@ -266,6 +266,6 @@ describe('FR-406 FR-407 results, leaderboard and winners reads', () => {
 
 describe('NFR-78 tokens stay out of the transport', () => {
   it('NFR-78 the transport source never logs', () => {
-    expect(codeOnly(liveNetSource)).not.toMatch(/console/);
+    expect(codeOnly(liveNetSource)).not.toMatch(/\bconsole\b/);
   });
 });

@@ -277,14 +277,16 @@ describe('the join reply and the players list item', () => {
 
   it('FR-384 the messages name fields, never the token or the name', () => {
     for (const make of [() => encodeJoinReply({ ...joined, playerToken: 'bad token ' + token }), () => encodeJoinReply({ ...joined, name: 'bad<name' }), () => encodePlayerListItem({ ...item, name: 'bad<name' })]) {
+      let thrown: unknown;
       try {
         make();
-        throw new Error('not thrown');
       } catch (e) {
-        const message = (e as Error).message;
-        expect(message).not.toContain('bad');
-        expect(message).not.toContain(token);
+        thrown = e;
       }
+      expect(thrown).toBeInstanceOf(RangeError);
+      const message = (thrown as Error).message;
+      expect(message).not.toContain('bad');
+      expect(message).not.toContain(token);
     }
   });
 });

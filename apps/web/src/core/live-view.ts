@@ -2,7 +2,7 @@
 // reported-time estimate (the largest reported time plus the time elapsed since it arrived), never from the last reported
 // value alone (FR-302). No seed, no pointer readout, no results, and nothing about any round above N.
 import { estimateAt, type AbsorberTour, type LiveEffect, type LiveModel } from './live-model';
-import { connectionNotice, countdownText, haltText, nextAnchor, revealMismatchLine, roundLine, stageText, victimLine, winnerLine } from './live-text';
+import { connectionNotice, countdownText, haltText, nextAnchor, revealMismatchLine, roundLine, scheduleOf, stageText, victimLine, winnerLine } from './live-text';
 import { controlsState, type ControlsState } from './navigation';
 import { legendLine } from './panel-text';
 import type { TourKind } from './tour-key';
@@ -89,7 +89,7 @@ export function panelView(model: LiveModel, at: number, factions: readonly Facti
   return {
     round: displayed === undefined ? undefined : roundLine(displayed, model.totalRounds, model.stage === 'finished'),
     stage: stageText(model.stage),
-    countdown: countdownText(model.stage, model.timing, model.schedule, estimateAt(model, at)),
+    countdown: countdownText(model.stage, model.timing, scheduleOf(model.stage, model.schedule, model.victim), estimateAt(model, at)),
     victim: victimLine(model.stage, model.victim?.victim, nameOf, tour.revealing === true),
     winner: winnerLine(model.stage, model.winner, nameOf),
     halt: model.stage === 'halted' && model.haltReason !== undefined ? haltText(model.haltReason) : undefined,
@@ -103,7 +103,7 @@ export function panelView(model: LiveModel, at: number, factions: readonly Facti
 /** True while something on the panel changes with the clock alone: a countdown or the time of the next attempt. */
 export function clockDriven(model: LiveModel): boolean {
   if (model.fatal !== undefined) return false;
-  return model.wait !== undefined || (model.timing !== 'manual' && nextAnchor(model.stage, model.schedule) !== undefined);
+  return model.wait !== undefined || (model.timing !== 'manual' && nextAnchor(model.stage, scheduleOf(model.stage, model.schedule, model.victim)) !== undefined);
 }
 
 /** The report the panel keeps of the tour the map view announced; none once the whole run ended. */

@@ -228,7 +228,7 @@ describe('FR-330 (shell) the live tour requests and the panel state the shell bu
     expect(nominal && 'budget' in nominal).toBe(false);
   });
 
-  it('FR-330 (shell) a running tour keeps "revelando…" from its first report until its result shows; the end of the run clears the report', () => {
+  it('FR-330 (shell) a running tour keeps "revelandoâ€¦" from its first report until its result shows; the end of the run clears the report', () => {
     const status = { index: 0, tour: 'victim', still: false, resultShown: false, ended: false, runEnded: false } as const;
     expect(panelTourState(tourReportOf(status))).toStrictEqual({ revealing: true, absorbing: false });
     expect(panelTourState(tourReportOf({ ...status, resultShown: true }))).toStrictEqual({ revealing: false, absorbing: false });
