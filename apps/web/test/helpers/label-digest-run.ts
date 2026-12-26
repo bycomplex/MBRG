@@ -1,21 +1,17 @@
 /**
- * The dev-map layout run shared by the Node tests and the browser console (plan D11): territory placement once
- * (aspect 3) and faction placement of seed 1 at rounds 0..T (aspect 4), each state placed from scratch.
- * In a browser: `await import('/test/helpers/label-digest-run.ts')` from the Vite dev server, then `devLayoutDigest()`.
+ * Shared dev-map setup for label-centre tests: piece index and per-round faction boxes (seed 1, rounds 0..T).
  */
 import { getRounds, getState, ownerOf, totalRounds } from '@mbrg/sim';
 import { buildEntryIndex, factionIndexOf, ownerTable } from '../../src/core/entries';
 import type { EntryIndex } from '../../src/core/entries';
-import { layoutDigest } from '../../src/core/label-digest';
-import { placeFactions, placeTerritories } from '../../src/core/label-place';
-import type { FactionLayout, TerritoryLayout } from '../../src/core/label-place';
+import { factionBoxes } from '../../src/core/label-layout';
+import type { FactionBoxes } from '../../src/core/label-layout';
 import { LABEL_PARAMS } from '../../src/core/label-params';
 import { decodeIdPng } from '../../src/core/png';
 import { buildPieceIndex } from '../../src/core/regions';
 import type { PieceIndex } from '../../src/core/regions';
 import { sceneAt } from '../../src/core/scene';
 import type { SimPort } from '../../src/core/scene';
-import { SHAPE_PARAMS } from '../../src/core/shape-params';
 import { inflateStream } from '../../src/ui/load';
 import { DEV_MAP, DEV_PRESENTATION, devPngBytes } from './dev-map';
 
@@ -29,16 +25,9 @@ export interface DevRun {
   p: PieceIndex;
   factionAspects: Map<number, number>;
   territoryAspects: number[];
-  /** Number of rounds T of the dev map (rounds 0..T exist). */
   rounds: number;
-  /** Owner table (faction index per entry) of each round 0..T of seed 1. */
   tables: Uint16Array[];
-  territories: TerritoryLayout;
-  /** Each round placed from that state alone. */
-  factions: FactionLayout[];
-  /** Wall time in ms of the territory placement and of each faction placement. */
-  territoryMs: number;
-  factionMs: number[];
+  factions: { boxes: FactionBoxes }[];
 }
 
 export async function devRun(): Promise<DevRun> {
@@ -58,21 +47,6 @@ export async function devRun(): Promise<DevRun> {
     if (!scene.ok) throw new Error('scene');
     tables.push(ownerTable(index, scene.value.owners, factionIndex));
   }
-  const t0 = performance.now();
-  const territories = placeTerritories(p, territoryAspects, LABEL_PARAMS, SHAPE_PARAMS);
-  const territoryMs = performance.now() - t0;
-  const factions: FactionLayout[] = [];
-  const factionMs: number[] = [];
-  for (const owners of tables) {
-    const t1 = performance.now();
-    factions.push(placeFactions(p, owners, factionAspects, LABEL_PARAMS, SHAPE_PARAMS));
-    factionMs.push(performance.now() - t1);
-  }
-  return { index, p, factionAspects, territoryAspects, rounds: total.value, tables, territories, factions, territoryMs, factionMs };
-}
-
-/** The D11 digest of the dev-map placement. */
-export async function devLayoutDigest(): Promise<string> {
-  const run = await devRun();
-  return layoutDigest(run.territories, run.factions);
+  const factions = tables.map((owners) => ({ boxes: factionBoxes(p, owners, factionAspects, LABEL_PARAMS) }));
+  return { index, p, factionAspects, territoryAspects, rounds: total.value, tables, factions };
 }

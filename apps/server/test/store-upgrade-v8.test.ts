@@ -10,6 +10,7 @@ import { SCHEMA_V8_ADDITIONS, SCHEMA_VERSION, TABLES } from '../src/store/schema
 import { openStore } from '../src/store/sqlite';
 import { StoreError, type Store, type StoredMapVersion } from '../src/store/store';
 import { dumpRows, withRawDb } from './helpers/db-scan';
+import { codeOf, withStore } from './helpers/store-temp';
 
 // Spec 052 schema version 8 (plan "Schema v8 and rollback"): four additive tables for private user maps, their immutable
 // versions, the match bindings and the upload count. No existing table, column or row changes. Before a file of version 1 to 7
@@ -355,23 +356,6 @@ describe('rollback to version 7 (plan "Schema v8 and rollback", mitigation 3)', 
 // ---------------------------------------------------------------------------------------------------------------------
 // The store methods of maps, versions and uploads.
 
-const withStore = <T>(body: (store: Store) => T): T => {
-  const store = openStore(':memory:');
-  try {
-    return body(store);
-  } finally {
-    store.close();
-  }
-};
-const codeOf = (action: () => unknown): string => {
-  try {
-    action();
-  } catch (error) {
-    if (error instanceof StoreError) return error.code;
-    throw error;
-  }
-  return 'no error';
-};
 const MAP2 = `u-${'c'.repeat(26)}`;
 const VERSION2 = `v-${'d'.repeat(26)}`;
 const VERSION3 = `v-${'e'.repeat(26)}`;

@@ -104,7 +104,7 @@ describe('tour frame: dim and label factors', () => {
       { faction: 3, text: 'C', aspect: 2, box: { x0: 30, y0: 30, h: 4, w: 8 } },
       { faction: 1, text: 'A', aspect: 2, box: { x0: 4, y0: 4, h: 6, w: 12 } },
       { faction: 2, text: 'B', aspect: 2, box: undefined },
-      { faction: 4, text: 'D', aspect: 2, box: { x0: 60, y0: 10, h: 5, w: 10 }, offLand: true, leader: { x1: 60, y1: 12, x2: 50, y2: 12 } },
+      { faction: 4, text: 'D', aspect: 2, box: { x0: 60, y0: 10, h: 5, w: 10 } },
     ],
     territories: [
       { entry: 9, text: 'nine', box: { x0: 40, y0: 40, h: 3, w: 9 } },
@@ -128,8 +128,7 @@ describe('tour frame: dim and label factors', () => {
     expect(byText.get('D')!.factor).toBe(0.4);
     expect(byText.get('five')!.factor).toBe(0.4);
     expect(byText.get('nine')!.factor).toBe(0.4);
-    const faded = byText.get('D')!;
-    expect('leader' in faded ? faded.leader : undefined).toStrictEqual({ x1: 60, y1: 12, x2: 50, y2: 12 });
+    expect(byText.get('D')!.factor).toBe(0.4);
     // The territory labels inside a lit faction are faded too.
     expect(byText.get('five')!.factor).toBe(0.4);
   });

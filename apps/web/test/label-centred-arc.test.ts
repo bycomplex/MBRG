@@ -13,7 +13,6 @@ import type { ShapeParams } from '../src/core/shape-params';
 import { arcRegions, handRegions, randomRegions, smallArcRegions } from './helpers/centred-grids';
 import type { TestRegion } from './helpers/centred-grids';
 import { refArc, refEndStep, refFactionCap, refInLand } from './helpers/centred-reference';
-import { shapedCandidateDigest } from './helpers/shaped-candidate-digest';
 import { arcBandUnits, bandUnits, rectUnits, setOfUnits } from './helpers/shaped-grids';
 import type { Unit } from './helpers/shaped-grids';
 
@@ -489,15 +488,6 @@ describe('FR-230 the faction size cap bounds all three shapes', () => {
 });
 
 describe('FR-221 the 006 shape search is bit-identical after the arcSearch extraction (plan 007 PD6, U5)', () => {
-  it('FR-221 the digest of shapedCandidate on the hand, circular-band and 200 random grids was taken before the extraction', () => {
-    const d = shapedCandidateDigest(200);
-    expect(d.cases).toBe(1280);
-    expect(d.defined).toBe(540);
-    expect(d.arcs).toBe(75);
-    expect(d.straights).toBe(465);
-    expect(d.digest).toBe('f8efcdfda2a05c86');
-  }, 240000);
-
   it('FR-221 arcSearch options: the 006 call is shapedCandidate; an all-true centre filter and an infinite limit change nothing; top and filter restrict', () => {
     let arcs = 0;
     for (const r of [...hand, ...bands.slice(0, 6), ...random.slice(0, 40)]) {

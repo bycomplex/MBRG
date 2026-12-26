@@ -5,6 +5,7 @@ import type { CoreMatch } from '../src/core/view';
 import { withFaults } from '../src/store/faults';
 import { READ_SQL, openStore } from '../src/store/sqlite';
 import type { NamespacePrediction, Store, StoredRecord } from '../src/store/store';
+import { withStore } from './helpers/store-temp';
 
 // The store reads of M3a (plan 18.1, T4). FR-279 (keyset): the match list ordered by (creation instant, match id), the
 // records by round and the own predictions by (local player id, round with the winner as 0, kind), each read strictly
@@ -43,14 +44,6 @@ const put = (store: Store, match: CoreMatch, hostTokenDigest = DIGEST('b')): voi
   });
 };
 
-const withStore = <T>(body: (store: Store) => T): T => {
-  const store = openStore(':memory:');
-  try {
-    return body(store);
-  } finally {
-    store.close();
-  }
-};
 
 const summaryOf = (m: CoreMatch) => ({ matchId: m.matchId, mapId: m.mapId, stage: m.stage, appliedRounds: m.appliedRounds, totalRounds: m.totalRounds, createdAt: m.createdAt });
 

@@ -8,6 +8,7 @@ import { InjectedFault, withFaults } from '../src/store/faults';
 import { StoreError, type Store } from '../src/store/store';
 import { SCHEMA_VERSION, TABLES } from '../src/store/schema';
 import { openStore } from '../src/store/sqlite';
+import { codeOf } from './helpers/store-temp';
 
 // FR-291: one SQLite file with a schema version, a second process refused through an exclusive lock.
 // FR-292 (durability settings): write-ahead log, full synchronous mode, foreign keys, exclusive locking
@@ -23,15 +24,6 @@ const withTempDir = (body: (dir: string) => void): void => {
   }
 };
 
-const codeOf = (action: () => unknown): string => {
-  try {
-    action();
-  } catch (error) {
-    if (error instanceof StoreError) return error.code;
-    throw error;
-  }
-  return 'no error';
-};
 
 const sorted = (names: readonly string[]): string[] => [...names].sort();
 

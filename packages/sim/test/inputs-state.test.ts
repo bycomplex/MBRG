@@ -4,26 +4,8 @@ import { getState, totalRounds } from '../src/index';
 import { checkFaction, checkState } from '../src/inputs';
 import { initialState } from '../src/internal';
 import type { MatchState } from '../src/types';
-import { gridMap, mapFrom, pairMap } from './helpers/maps';
+import { gridMap, handMap, pairMap } from './helpers/maps';
 import { denmarkMap, isleMap, japanMap, oceanMap } from './helpers/sea-maps';
-
-/** The 8-territory hand map of golden.test.ts (chord 1-5, hub 4). */
-const handMap = (): MapData =>
-  mapFrom(
-    [1, 2, 3, 4, 5, 6, 7, 8],
-    [
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [4, 5],
-      [4, 6],
-      [5, 6],
-      [6, 7],
-      [7, 8],
-      [1, 5],
-      [4, 8],
-    ],
-  );
 
 const GOLDEN_MAPS: [string, () => MapData][] = [
   ['pair', pairMap],

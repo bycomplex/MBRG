@@ -2,16 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { MapData } from '@mbrg/shared';
 import { getRounds, getState, playRoundWithSeed, totalRounds } from '../src/index';
 import type { MatchState, RoundRecord } from '../src/types';
-import { gridMap, mapFrom, pairMap } from './helpers/maps';
+import { gridMap, handMap, pairMap } from './helpers/maps';
 import { denmarkMap, isleMap, japanMap, oceanMap } from './helpers/sea-maps';
 
 const devText = Object.values(
   import.meta.glob('../../../maps/dev/map.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>,
 )[0];
 const devMap = (): MapData => JSON.parse(devText ?? '') as MapData;
-
-const handMap = (): MapData =>
-  mapFrom([1, 2, 3, 4, 5, 6, 7, 8], [[1, 2], [2, 3], [3, 4], [4, 5], [4, 6], [5, 6], [6, 7], [7, 8], [1, 5], [4, 8]]);
 
 const GOLDEN_MAPS: [string, () => MapData][] = [
   ['pair', pairMap],

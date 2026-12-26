@@ -5,6 +5,7 @@ import { layoutFor } from '../core/hud-layout';
 import { cssVariables } from '../core/hud-tokens';
 import { atlasCaption, nextVisitIndex, selectAtlasPlate } from '../core/landing-atlas';
 import { matchAddress } from '../core/start-screen';
+import type { StorageLike } from '../core/play-token';
 import { STRINGS } from '../core/strings';
 import { ACCOUNT_CSS } from './account-style';
 import { mountAccount } from './account-control';
@@ -38,6 +39,12 @@ function el(tag: string, className: string, parent?: HTMLElement): HTMLElement {
   parent?.append(node);
   return node;
 }
+
+const NOOP_STORAGE: StorageLike = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+};
 
 function safeLocalStorage(): Storage | undefined {
   try {
@@ -267,7 +274,7 @@ export function showCreate(): void {
 
   mountCreate(page, {
     net: playNets().net,
-    storage: window.localStorage,
+    storage: safeLocalStorage() ?? NOOP_STORAGE,
     makeId: requestId,
     onCreated: enterCreated,
     onSelectMap: updateBackground,

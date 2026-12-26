@@ -2,12 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { thinCoastFactions } from '../src/importer/coast-check';
 
 /** A raster from rows of text: . other land (0), digits land territories (1..9), a/b sea zone pixels (100, 101). */
-function grid(rows: string[]): { width: number; pixels: Uint32Array } {
-  const width = rows.length;
-  const pixels = new Uint32Array(width * width);
-  rows.forEach((row, y) => [...row].forEach((ch, x) => (pixels[y * width + x] = ch === '.' ? 0 : /\d/.test(ch) ? Number(ch) : 100 + ch.charCodeAt(0) - 97)));
-  return { width, pixels };
-}
+import { grid as rawGrid } from './helpers/grid';
+
+const grid = (rows: string[]) => rawGrid(rows, 100);
 
 describe('FR-609 the faction whose only sea contact is thin water', () => {
   // territory 1 (faction 10) touches a one-pixel channel of zone a that runs between it and other land; territory 2 (faction 20)

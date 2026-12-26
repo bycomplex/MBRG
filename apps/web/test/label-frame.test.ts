@@ -152,7 +152,6 @@ function stepOf(over: {
     later: { factions: [F2(a1), F3], territories: [T(1), T(2), T(3), T(4)] },
     eliminated: 1,
     absorber: 2,
-    transferred: new Set([1, 2]),
   };
 }
 
@@ -290,9 +289,9 @@ describe('FR-189 instant labels and purity of the frame data', () => {
 
   it('FR-189 the same inputs give the same labels and the inputs are not changed', () => {
     const input = stepOf({});
-    const snapshot = JSON.stringify([input.earlier, input.later, [...input.transferred]]);
+    const snapshot = JSON.stringify([input.earlier, input.later]);
     expect(labelsAt(input, 0.37)).toStrictEqual(labelsAt(input, 0.37));
-    expect(JSON.stringify([input.earlier, input.later, [...input.transferred]])).toBe(snapshot);
+    expect(JSON.stringify([input.earlier, input.later])).toBe(snapshot);
     expect(instantLabels(round)).toStrictEqual(instantLabels(round));
   });
 });

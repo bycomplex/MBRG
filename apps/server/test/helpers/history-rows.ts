@@ -25,7 +25,7 @@ export interface Spec {
 export const put = (store: Store, spec: Spec): void => {
   const stage = spec.stage ?? 'finished';
   const finished = stage === 'finished';
-  const applied = finished ? 5 : stage === 'halted' || stage === 'phase-1' || stage === 'locked' ? 2 : 0;
+  const applied = finished ? 5 : stage === 'halted' || stage === 'phase-1' || stage === 'phase-2' || stage === 'locked' ? 2 : 0;
   const at = spec.at ?? T0 + 1000;
   const match: CoreMatch = {
     matchId: spec.id,

@@ -10,6 +10,7 @@ import { InjectedFault, withFaults } from '../src/store/faults';
 import { openStore } from '../src/store/sqlite';
 import { LOBBY_RETENTION_MS, StoreError, type Store } from '../src/store/store';
 import { withRawDb } from './helpers/db-scan';
+import { codeOf, withStore } from './helpers/store-temp';
 
 // Spec 022 storage: the display name of a client player is one row of `client_names`, replaced by the latest accepted name, read
 // only for a player that has a result row, joined to the winners, and purged with its match.
@@ -60,23 +61,6 @@ const putRunning = (store: Store, matchId: string): void => {
   });
 };
 
-const withStore = <T>(body: (store: Store) => T): T => {
-  const store = openStore(':memory:');
-  try {
-    return body(store);
-  } finally {
-    store.close();
-  }
-};
-const codeOf = (action: () => unknown): string => {
-  try {
-    action();
-  } catch (error) {
-    if (error instanceof StoreError) return error.code;
-    throw error;
-  }
-  return 'no error';
-};
 const row = (playerId: string, correct: boolean, round = 1): ResultRow => ({ playerId, kind: 'absorber', round, choice: 1, correct, points: correct ? 3 : 0 });
 const nameRows = (store: Store, matchId: string): [string, string][] => [...store.clientNames(matchId, ['discord:1', 'discord:2', 'discord:3']).entries()];
 

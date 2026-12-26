@@ -1055,7 +1055,6 @@ export function stepReadableLabels(
           later: { factions: [{ faction: id, text: a.text, box: a.box, ...(a.frame !== undefined ? { frame: a.frame } : {}), aspect }], territories: [] },
           eliminated: meta.eliminated,
           absorber: meta.absorber,
-          transferred: new Set(),
         },
         forward,
       );

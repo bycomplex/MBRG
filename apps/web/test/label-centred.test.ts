@@ -376,7 +376,7 @@ describe('FR-219 FR-220 NFR-43 NFR-46 the dev map (seed 1, measured aspects)', (
     const main = mainPieces(run.p);
     let labels = 0;
     for (let e = 1; e < run.p.entries; e++) {
-      if (run.territories.eligible[e] !== 1) continue;
+      if (run.territoryAspects[e]! <= 0 || main[e] === undefined) continue;
       const aspect = run.territoryAspects[e]!;
       const cache = centredCache(run.p, [main[e]!], aspect, M, true);
       const plain = centredCandidate(run.p, [main[e]!], aspect, M, CENTRE_PARAMS, 1, cache, undefined, { prune: false });

@@ -9,6 +9,7 @@ import { InjectedFault, withFaults } from '../src/store/faults';
 import { openStore } from '../src/store/sqlite';
 import { LOBBY_RETENTION_MS, StoreError, type Store } from '../src/store/store';
 import { withRawDb } from './helpers/db-scan';
+import { codeOf } from './helpers/store-temp';
 
 // Spec 024 storage: the community key of a match is one row of `communities`, written in the creation transaction with the
 // match, never changed, and removed only with the match by the purge of an expired lobby. Key values are planted literals.
@@ -77,15 +78,6 @@ const failureOf = (action: () => unknown): StoreError | undefined => {
     throw error;
   }
   return undefined;
-};
-const codeOf = (action: () => unknown): string => {
-  try {
-    action();
-  } catch (error) {
-    if (error instanceof StoreError) return error.code;
-    throw error;
-  }
-  return 'no error';
 };
 
 describe('community storage (spec 024)', () => {

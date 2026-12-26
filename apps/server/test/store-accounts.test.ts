@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { openStore } from '../src/store/sqlite';
 import { StoreError } from '../src/store/store';
 import type { Store } from '../src/store/store';
+import { withStore } from './helpers/store-temp';
 
 // Spec 048 M1 T3: the account storage. FR-827 (deletion removes the account and every session in one transaction), FR-820
 // and FR-822 (sessions), FR-819 and FR-821 (single-use pending sign-ins), NFR-232 (one indexed read), NFR-233 (purge). Every
@@ -14,14 +15,6 @@ const MINUTE = 60_000;
 const digest = (c: string): string => c.repeat(64);
 const AVATAR = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 
-const withStore = <T>(body: (store: Store) => T): T => {
-  const store = openStore(':memory:');
-  try {
-    return body(store);
-  } finally {
-    store.close();
-  }
-};
 
 const write = <T>(store: Store, fn: () => T): T => store.transaction(fn);
 const refused = (fn: () => unknown): void => {

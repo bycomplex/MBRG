@@ -57,7 +57,10 @@ describe('NFR-33 the label and transition core sources are pure', () => {
 
   it('FR-174 NFR-33 no source chooses an ink by contrast: no contrast module and no contrast, luminance or labelInk identifier', () => {
     expect(sources.map(([p]) => p).filter((p) => /contrast/.test(p))).toStrictEqual([]);
-    const hits = sources.filter(([, src]) => /(?:contrastw*|w*[Ll]uminancew*|labelInk)/.test(stripComments(src))).map(([p]) => p);
+    // core/hud-tokens.ts exports HUD contrastRatio for UI token checks, never for map label ink.
+    const hits = sources
+      .filter(([p, src]) => p !== 'core/hud-tokens.ts' && /\b(?:contrast\w*|\w*[Ll]uminance\w*|labelInk)\b/.test(codeOnly(src)))
+      .map(([p]) => p);
     expect(hits).toStrictEqual([]);
   });
 
@@ -110,7 +113,6 @@ describe('NFR-33 the layout, front, frame, progress and playback run with the cl
         later: { factions: [{ faction: 1, text: 'A', box, aspect: 1.5 }], territories: [] },
         eliminated: 2,
         absorber: 1,
-        transferred: new Set([2]),
       },
       0.4,
     );

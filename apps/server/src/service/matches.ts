@@ -1425,7 +1425,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
       // A join with a session is another join from the same source (spec 048): the account is part of the scope.
       const scope: MemoScope = { credentialDigest: credentialDigest(session === undefined ? `join:${request.source}` : `join:${request.source}:${session.discordId}`), match: matchId };
       const content = sha256Ascii(canonicalBody('POST', joinPath(matchId), request.body));
-      const done: { committed?: Committed; reported: number; memoAt?: number } = { reported: 0 };
+      const done: { committed?: Committed; rejoined?: boolean; reported: number; memoAt?: number } = { reported: 0 };
       const unavailable = { ok: false as const, error: errorReply('unavailable') };
       let outcome: JoinOutcome;
       try {
@@ -1466,6 +1466,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
                 const rejoined: JoinOutcome = { ok: true, reply: again };
                 store.memoPut(scope, requestId, { contentDigest: content, reply: rejoined, createdMs: now });
                 done.memoAt = now;
+                done.rejoined = true;
                 return rejoined;
               }
               const decision = joinDecision(stored.match, count, settings.maxPlayers);
@@ -1498,7 +1499,7 @@ export function createMatchService(options: ServiceOptions): MatchService {
       }
       if (outcome === unavailable) return outcome;
       memoStored(done.memoAt);
-      if (done.committed !== undefined) settle(matchId, done.reported, done.committed);
+      if (done.committed !== undefined || done.rejoined) settle(matchId, done.reported, done.committed);
       return outcome;
     },
 

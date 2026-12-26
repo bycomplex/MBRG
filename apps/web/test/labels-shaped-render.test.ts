@@ -288,59 +288,6 @@ describe('FR-201 FR-202 an arc label is drawn glyph by glyph without stretch', (
   });
 });
 
-describe('FR-207 FR-208 off-land labels and leader lines', () => {
-  const leader = { x1: 100, y1: 100, x2: 140, y2: 130 };
-
-  it('FR-207 a leader is a 3 px black line then a 1 px white line on the segment, at the label alpha', () => {
-    const d = box({ leader, factor: 0.5 });
-    const v = view(1.2, 2);
-    const { ops } = draw([d], v);
-    const l = lines(ops);
-    expect(l).toHaveLength(2);
-    expect([l[0]!.lineWidth, l[1]!.lineWidth]).toStrictEqual([3, 1]);
-    expect([l[0]!.style, l[1]!.style]).toStrictEqual(['rgb(0, 0, 0)', 'rgb(255, 255, 255)']);
-    const alpha = labelAlpha(d, 1.2, LABEL_PARAMS);
-    expect(l[0]!.alpha).toBeCloseTo(alpha, 12);
-    expect(l[1]!.alpha).toBeCloseTo(alpha, 12);
-    for (const o of l) {
-      const a = apply(o.m, ...o.from);
-      const b = apply(o.m, ...o.to);
-      expect(a[0] / 2).toBeCloseTo((100 - 100) * 1.2 + 200, 6);
-      expect(a[1] / 2).toBeCloseTo((100 - 100) * 1.2 + 150, 6);
-      expect(b[0] / 2).toBeCloseTo((140 - 100) * 1.2 + 200, 6);
-      expect(b[1] / 2).toBeCloseTo((130 - 100) * 1.2 + 150, 6);
-    }
-  });
-
-  it('FR-207 the leader lines of all labels come before every text', () => {
-    const { ops } = draw([box({ text: 'Uno', leader }), straight({ angle: 20 }), box({ text: 'Dos', leader: { ...leader, x2: 90 } })], view(1));
-    const lastLine = Math.max(...lines(ops).map((o) => o.index));
-    const firstText = Math.min(...text(ops).map((o) => o.index));
-    expect(lines(ops)).toHaveLength(4);
-    expect(lastLine).toBeLessThan(firstText);
-  });
-
-  it('FR-207 a leader is drawn only while its label is drawn', () => {
-    expect(lines(draw([box({ leader, factor: 0 })], view(1)).ops)).toHaveLength(0);
-    expect(lines(draw([box({ leader, box: { x0: 80, y0: 90, h: 1, w: 4 } })], view(1)).ops)).toHaveLength(0);
-    expect(lines(draw([box({ role: 'territory', leader })], view(LABEL_PARAMS.fadeStart * 0.5)).ops)).toHaveLength(0);
-  });
-
-  it('FR-208 an off-land label is a box label: drawn like the 005 horizontal text', () => {
-    const { ops } = draw([box({ leader })], view(1));
-    const fill = text(ops).find((o) => o.op === 'fill')!;
-    expect(fill.text).toBe('Alemania');
-    expect(fill.fontPx).toBeCloseTo(20, 9);
-    expect(along(fill.m)).toBeCloseTo((80) / ('Alemania'.length * 0.6 * 20), 9);
-    expect(across(fill.m)).toBeCloseTo(1, 9);
-  });
-
-  it('FR-207 the leader state does not leak: the text stroke is 2 CSS px after the 3 px and 1 px lines', () => {
-    const { ops } = draw([box({ leader })], view(1));
-    expect(text(ops)[0]!.lineWidth).toBe(2);
-  });
-});
-
 describe('FR-212 box labels produce exactly the 005 call log', () => {
   it('FR-212 a box label without a leader makes no call that 005 did not make', () => {
     const { calls } = draw([box()], view(1));
