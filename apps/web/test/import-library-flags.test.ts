@@ -11,7 +11,7 @@ import { inventedMap } from '../src/core/invented-map';
 import { runJob } from '../src/core/import-engine';
 import type { ConvertedPackage } from '../src/core/import-messages';
 import { createImportSession, type ImportSession, type JobPort } from '../src/core/import-session';
-import { libraryFactions, readLibraryCountry, readLibraryIndex, regionLibraryMap } from '../src/core/map-library';
+import { libraryFactions, readLibraryCountry, readLibraryIndex, regionLibraryMap, type LibraryMap } from '../src/core/map-library';
 import { STRINGS, fillTemplate } from '../src/core/strings';
 import { packFlagAtlas, runFlagAtlasJob } from '../src/ui/flag-atlas-pack';
 import { mountImportLibrary } from '../src/ui/import-library';
@@ -118,6 +118,75 @@ describe('spec 052 FR-990 library flag matching (real library data)', () => {
         entry.id,
       ).toStrictEqual([]);
     }
+  });
+
+  it('gives country flags only to whole countries using zone data; both Congos match by ISO code in Africa', () => {
+    // Country maps by provinces or regions: never a country flag, even for a zone named after its country.
+    for (const id of ['MX', 'GT', 'PA', 'BZ']) {
+      const parsed = readLibraryCountry(publicFile(`/library/countries/${id}.json`));
+      if (!parsed.ok) throw new Error(`${id}: ${parsed.error}`);
+      expect(libraryFlagMatches(parsed.value, { source: 'country', grouping: 'zones' }, catalogue), id).toStrictEqual([]);
+      if (parsed.value.regions.length > 0) {
+        expect(libraryFlagMatches(parsed.value, { source: 'country', grouping: 'regions' }, catalogue), id).toStrictEqual([]);
+      }
+    }
+    // Region maps by provinces: Mexico state in North America and Guatemala/Panama/Belize in Central America have no flag.
+    const north = regionLibraryMap(regionWithParts('america-north'), 'america-north', 'provinces');
+    expect(libraryFlagMatches(north, { source: 'region', grouping: 'zones' }, catalogue)).toStrictEqual([]);
+    const central = regionLibraryMap(regionWithParts('america-central'), 'america-central', 'provinces');
+    expect(libraryFlagMatches(central, { source: 'region', grouping: 'zones' }, catalogue)).toStrictEqual([]);
+    // A single-zone country in provinces mode is the whole country: Singapore is the only match in Southeast Asia by provinces.
+    const seAsia = regionLibraryMap(regionWithParts('asia-south-east'), 'asia-south-east', 'provinces');
+    const seFactions = libraryFactions(seAsia, 'zones');
+    const seNames = new Map(seFactions.map((f) => [f.key, f.name]));
+    const seZonesOfCountry = new Map<string, number>();
+    for (const zone of seAsia.zones) {
+      if (zone.country !== undefined) seZonesOfCountry.set(zone.country, (seZonesOfCountry.get(zone.country) ?? 0) + 1);
+    }
+    expect(seFactions.filter((f) => f.name === 'Singapur')).toHaveLength(1);
+    expect(seZonesOfCountry.get('SG')).toBe(1);
+    const seMatches = libraryFlagMatches(seAsia, { source: 'region', grouping: 'zones' }, catalogue);
+    expect(seMatches.map((m) => [seNames.get(m.factionId), m.flagId])).toStrictEqual([['Singapur', 'world:sgp']]);
+    // Africa by countries: both Congos resolve by their ISO alpha-3 zone code.
+    const africa = regionLibraryMap(regionWithParts('africa'), 'africa', 'countries');
+    const afFactions = libraryFactions(africa, 'zones');
+    const afNames = new Map(afFactions.map((f) => [f.key, f.name]));
+    const afMatches = libraryFlagMatches(africa, { source: 'region', grouping: 'zones' }, catalogue);
+    const byName = new Map(afMatches.map((m) => [afNames.get(m.factionId), m.flagId]));
+    expect(byName.get('Congo')).toBe('world:cog');
+    expect(byName.get('República Democrática del Congo')).toBe('world:cod');
+    expect(afMatches).toHaveLength(53);
+    expect(afFactions.filter((f) => !afMatches.some((m) => m.factionId === f.key)).map((f) => f.name)).toStrictEqual([
+      'Sahara Occidental',
+    ]);
+  });
+
+  it('matches a whole country by its ISO zone code before its name', () => {
+    const map: LibraryMap = {
+      id: 'zt',
+      name: 'Prueba',
+      zones: [{ key: 'CG', name: 'Congo', country: 'CG', iso3: 'COG', polygons: [] }],
+      exclude: [],
+      regions: [],
+      params: { side: 64, margin: 0.02, minPieceSize: 1, projection: 'laea', tiling: false },
+      insets: [],
+    };
+    const fake = [
+      { id: 'world:cog', group: 'world' as const, name: 'Otro nombre' },
+      { id: 'world:cod', group: 'world' as const, name: 'Congo' },
+    ];
+    expect(libraryFlagMatches(map, { source: 'region', grouping: 'zones' }, fake)).toStrictEqual([
+      { factionId: 'CG', flagId: 'world:cog' },
+    ]);
+    // Without a catalogue entry for the ISO code, the name fallback still applies to the whole country.
+    const fallback: LibraryMap = {
+      ...map,
+      zones: [{ key: 'ZZ', name: 'Narnia', country: 'ZZ', iso3: 'ZZZ', polygons: [] }],
+    };
+    const narnia = [{ id: 'world:nar', group: 'world' as const, name: 'Narnia' }];
+    expect(libraryFlagMatches(fallback, { source: 'region', grouping: 'zones' }, narnia)).toStrictEqual([
+      { factionId: 'ZZ', flagId: 'world:nar' },
+    ]);
   });
 
   it('never assigns flags to an invented map or to Spanish provinces', () => {
@@ -497,6 +566,31 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     await waitFor(() => h.uploads.length === 1);
     expect(h.runCalls.map((r) => r.job)).toStrictEqual(['convert']);
     expect(h.uploads[0]!.files.map((f) => f.name)).toStrictEqual(['map.json', 'ids.png', 'presentation.json']);
+  });
+
+  it('shows no checkbox for Mexico, Guatemala, Panama and Belize provinces, and shows Singapore only in Southeast Asia by provinces', async () => {
+    const loader = vi.fn(() => Promise.resolve(catalogue));
+    const h = mount({ catalogueLoader: loader });
+    await openRegionReview(h.parent, 'América', 'america-central', 'provinces');
+    await waitFor(() => loader.mock.calls.length > 0, 'catalogue request');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(flagsCheckbox(h.parent)).toBeUndefined();
+    // Back to the picker and choose North America by provinces (Mexico state has no flag).
+    click(h.parent, (el) => el.textContent === STRINGS.libBackChooseBtn);
+    await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-tab-regions') !== undefined, 'back at pick');
+    click(h.parent, (el) => el.className === 'reg-cont-btn' && el.dataset.continent === 'América');
+    click(h.parent, (el) => el.dataset.regionId === 'america-north');
+    click(h.parent, (el) => el.id === 'lib-reg-mode-provinces');
+    click(h.parent, (el) => el.id === 'lib-reg-continue');
+    await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-map-name') !== undefined, 'review');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(flagsCheckbox(h.parent)).toBeUndefined();
+
+    // Southeast Asia by provinces: only Singapore (a single-zone country) gets a flag.
+    const h2 = mount({ catalogueLoader: () => Promise.resolve(catalogue) });
+    await openRegionReview(h2.parent, 'Asia', 'asia-south-east', 'provinces');
+    await waitFor(() => flagsCheckbox(h2.parent) !== undefined, 'Singapore checkbox');
+    expect(allText(flagsCheckbox(h2.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 1, total: 274 }));
   });
 
   it('shows no checkbox and asks no catalogue for an invented map', async () => {

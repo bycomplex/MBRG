@@ -47,6 +47,10 @@ export interface LibraryZone {
   readonly region?: string;
   /** Preferred #rrggbb colour stored by the generator (absent in older files). */
   readonly color?: string;
+  /** Data country code (ISO 3166-1 alpha-2) of a region-map zone, from the stored country data. */
+  readonly country?: string;
+  /** Data country code (ISO 3166-1 alpha-3) of a region-map zone, from the stored zone key. */
+  readonly iso3?: string;
   readonly polygons: LibraryPolygon[];
 }
 
@@ -567,6 +571,12 @@ export function parseLibraryRegion(raw: unknown): LibraryRead<LibraryRegion> {
   return { ok: true, value: region };
 }
 
+/** The ISO 3166-1 alpha-3 country code stored at the start of a region zone key (`ES:ESP-1234`). */
+function iso3OfRegionKey(key: string): string | undefined {
+  const match = /^[A-Z]{2}:([A-Z]{3})(?:[-+]|$)/.exec(key);
+  return match === null ? undefined : match[1];
+}
+
 /**
  * Composes the LibraryMap of one region mode from its parsed files. Countries mode merges every country's
  * provinces into one zone (internal borders disappear in the id image: one territory per country); provinces mode
@@ -596,7 +606,17 @@ export function regionLibraryMap(regions: readonly LibraryRegion[], regionId: st
   };
   if (mode === 'provinces') {
     const all = sources.flatMap((source) =>
-      source.zones.map((zone) => ({ key: zone.key, name: zone.name, ...(zone.shortName === undefined ? {} : { shortName: zone.shortName }), polygons: zone.polygons })),
+      source.zones.map((zone) => {
+        const iso3 = iso3OfRegionKey(zone.key);
+        return {
+          key: zone.key,
+          name: zone.name,
+          ...(zone.shortName === undefined ? {} : { shortName: zone.shortName }),
+          country: zone.country,
+          ...(iso3 === undefined ? {} : { iso3 }),
+          polygons: zone.polygons,
+        };
+      }),
     );
     const zones = attachZoneColors(all, new Set(plan.exclude));
     return {
@@ -617,7 +637,14 @@ export function regionLibraryMap(regions: readonly LibraryRegion[], regionId: st
   for (const country of target.countries) {
     const own = allZones.filter((zone) => zone.country === country.id && !omit.has(zone.key));
     if (own.length === 0) continue;
-    rawZones.push({ key: country.id, name: country.name, polygons: own.flatMap((zone) => zone.polygons) });
+    const iso3 = own.map((zone) => iso3OfRegionKey(zone.key)).find((code) => code !== undefined);
+    rawZones.push({
+      key: country.id,
+      name: country.name,
+      polygons: own.flatMap((zone) => zone.polygons),
+      country: country.id,
+      ...(iso3 === undefined ? {} : { iso3 }),
+    });
   }
   const zones = attachZoneColors(rawZones, new Set(plan.exclude));
   return {
