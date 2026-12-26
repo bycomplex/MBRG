@@ -440,8 +440,16 @@ button.import-step:hover { background: var(--hud-wood); }
   color: var(--hud-muted);
 }
 .prep-rail {
+  position: relative;
   border-left: 1px solid var(--hud-gilt-dim);
   background: var(--hud-wood);
+  min-height: 0;
+  min-width: 0;
+}
+/* The rail takes the height of the map column; its content is out of flow so a long list never grows the page. */
+.prep-rail-inner {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -476,6 +484,7 @@ button.import-step:hover { background: var(--hud-wood); }
   gap: 10px;
   padding: 12px 14px;
   min-height: 0;
+  min-width: 0;
 }
 .prep-search-row { display: flex; gap: 6px; align-items: center; }
 .prep-search-row .hud-input { min-height: 36px; font-size: 13px; }
@@ -510,7 +519,7 @@ button.import-step:hover { background: var(--hud-wood); }
   border-top: 1px solid var(--hud-wood2);
 }
 .prep-window-scroll { position: relative; }
-.prep-window-spacer { position: relative; width: 100%; }
+.prep-window-spacer { position: relative; width: 100%; flex: none; }
 .prep-window-rows { position: absolute; top: 0; left: 0; right: 0; }
 .prep-t-row {
   display: flex;
@@ -629,6 +638,7 @@ button.import-step:hover { background: var(--hud-wood); }
 @media (max-width: 900px) {
   .prep-layout { grid-template-columns: 1fr; }
   .prep-rail { border-left: 0; border-top: 1px solid var(--hud-gilt-dim); }
+  .prep-rail-inner { position: static; }
   .prep-pane { max-height: none; padding: 12px; }
   .prep-list { max-height: 300px; }
   .prep-f-row, .prep-sea-row { min-height: 44px; }
@@ -1209,6 +1219,7 @@ button.import-step:hover { background: var(--hud-wood); }
   display: flex;
   align-items: center;
   gap: 9px;
+  margin-bottom: 8px;
   font-size: 13.5px;
   color: var(--hud-text);
   cursor: pointer;

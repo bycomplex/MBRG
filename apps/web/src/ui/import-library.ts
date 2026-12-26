@@ -6,6 +6,7 @@ import type { OwnMap } from '@mbrg/protocol';
 import { isValidName, type MapSourceId } from '@mbrg/shared';
 import { signInHref } from '../core/account';
 import { distinctFactionColors } from '../core/colors';
+import { loadFlagCatalogue, type CatalogueFlag } from '../core/flag-catalogue';
 import { suggestImportState } from '../core/import-form-model';
 import type { ImportState } from '../core/import-curation';
 import { STAGE_PROGRESS, jobFailureItems, stageInfoOf, uploadFailureItems, type ImportErrorItem } from '../core/import-errors';
@@ -17,6 +18,7 @@ import {
   LIBRARY_INDEX_URL,
   excludedZones,
   libraryCountryUrl,
+  libraryFactions,
   libraryRegionRequest,
   libraryRegionThumbUrl,
   libraryRegionUrl,
@@ -44,9 +46,13 @@ import {
   readHistoricalMap,
   type HistoricalIndexEntry,
 } from '../core/historical-library';
+import { libraryFlagMatches, libraryFlagsAllowed, type LibraryFlagSource } from '../core/library-flags';
 import { libraryCreditParts } from '../core/map-credit';
 import { STRINGS, fillTemplate } from '../core/strings';
 import { dropCurrentScreenFromTrail } from './back-nav';
+import { catalogueFlagCell, catalogueFlagProvenance } from './flag-source';
+import { packageFlags, type FlagPackageFiles } from './flag-package';
+import { displayCatalogueName, type PreparedFlagEntry } from './import-flags';
 import { loadLibraryBytes, type PlayNet } from './live-net';
 import { after, type Cancel } from './live-timer';
 import { button, h } from './play-dom';
@@ -140,6 +146,8 @@ export interface ImportLibraryDeps {
   readonly onOpenAdvanced: (handoff?: LibraryAdvancedHandoff, resume?: () => void) => void;
   /** What the page "Volver" link does on the current screen; undefined keeps it going to the previous page. */
   readonly setBackAction?: (action: (() => void) | undefined) => void;
+  /** Spec 052 FR-990: loads the built-in flag catalogue lazily, only when the review asks for it. */
+  readonly catalogueLoader?: () => Promise<readonly CatalogueFlag[]>;
 }
 
 interface ProjectedBox {
@@ -716,10 +724,38 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   let loadingHistorical = false;
   let historicalErrorId: string | undefined;
   let selectedHistoricalId = '';
+  let selectedHistoricalYear: number | undefined;
 
   const countryCache = new Map<string, LibraryMap>();
   const regionCache = new Map<string, LibraryRegion>();
   const historicalCache = new Map<string, LibraryMap>();
+
+  // FR-990: "Con banderas" choice kept across steps and errors; the catalogue loads lazily at review only.
+  let flagsChoice = true;
+  let flagsCatalogue: readonly CatalogueFlag[] | undefined;
+  let flagsCataloguePromise: Promise<readonly CatalogueFlag[] | undefined> | undefined;
+  let flagsCatalogueFailed = false;
+  let flagsViewId = 0;
+  const loadCatalogue = deps.catalogueLoader ?? loadFlagCatalogue;
+  const ensureCatalogue = (): Promise<readonly CatalogueFlag[] | undefined> => {
+    if (flagsCatalogue !== undefined) return Promise.resolve(flagsCatalogue);
+    if (flagsCataloguePromise !== undefined) return flagsCataloguePromise;
+    const pending = loadCatalogue().then(
+      (items) => {
+        flagsCatalogue = items;
+        return items;
+      },
+      () => {
+        flagsCatalogueFailed = true;
+        return undefined as readonly CatalogueFlag[] | undefined;
+      },
+    );
+    flagsCataloguePromise = pending;
+    void pending.then(() => {
+      if (flagsCataloguePromise === pending) flagsCataloguePromise = undefined;
+    });
+    return pending;
+  };
 
   let invCount: InventedCount = 36;
   let invSeed = nextSeed();
@@ -1090,6 +1126,9 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     selectedRegionParts = [];
     mapName = map.name;
     grouping = 'zones';
+    const indexed = historicalEntries?.find((entry) => entry.id === map.id);
+    const parsedYear = /^(\d{3,4})-/.exec(map.id);
+    selectedHistoricalYear = indexed?.year ?? (parsedYear === null ? undefined : Number(parsedYear[1]));
     historicalErrorId = undefined;
     step = 2;
     render();
@@ -1122,7 +1161,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     });
   };
 
-  const renderProgress = (name: string, startSlow = false): { isSlow: () => boolean; update: (stage: JobStage) => void; setUploading: () => void; cancelBtn: HTMLButtonElement } => {
+  const renderProgress = (name: string, startSlow = false): { isSlow: () => boolean; update: (stage: JobStage) => void; setStageText: (text: string) => void; setUploading: () => void; cancelBtn: HTMLButtonElement } => {
     parent.replaceChildren();
     deps.setBackAction?.(undefined);
     setOwnFileButton(false);
@@ -1215,9 +1254,13 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       cancelBtn.disabled = true;
     };
 
+    const setStageText = (text: string): void => {
+      stageText.textContent = text;
+    };
+
     update('reading');
     if (slow) showSlow();
-    return { isSlow: () => slow, update, setUploading, cancelBtn };
+    return { isSlow: () => slow, update, setStageText, setUploading, cancelBtn };
   };
 
   const renderErrors = (
@@ -1267,16 +1310,64 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     }
   };
 
-  const uploadPackage = (pkg: ConvertedPackage, trimmed: string, nameErrorEl: HTMLElement, slow = false): void => {
+  const renderFlagsFailure = (
+    pkg: ConvertedPackage,
+    trimmed: string,
+    nameErrorEl: HTMLElement,
+    slow: boolean,
+    items: readonly ImportErrorItem[],
+  ): void => {
+    if (disposed) return;
+    parent.replaceChildren();
+    const backToReview = (): void => {
+      step = 2;
+      render();
+    };
+    deps.setBackAction?.(backToReview);
+    setOwnFileButton(false);
+    renderStepper(2);
+    const card = h('section', 'conv-err-card', parent);
+    card.setAttribute('role', 'alert');
+    h('h2', 'conv-err-title', card).textContent = STRINGS.libFlagsFailTitle;
+    const ul = h('ul', 'conv-err-list', card);
+    for (const item of items) {
+      const li = h('li', '', ul);
+      h('strong', '', li).textContent = item.title;
+      if (item.detail !== '') h('span', '', li).textContent = item.detail;
+    }
+    h('p', 'import-field-hint', card).textContent = STRINGS.libFlagsFailNote;
+    const actions = h('div', 'conv-card-actions', card);
+    button(
+      actions,
+      STRINGS.libFlagsContinueNoFlags,
+      () => {
+        uploadPackage(pkg, trimmed, nameErrorEl, slow);
+      },
+      'hud-btn primary',
+    );
+    button(actions, STRINGS.libBackReviewBtn, backToReview);
+  };
+
+  const uploadPackage = (
+    pkg: ConvertedPackage,
+    trimmed: string,
+    nameErrorEl: HTMLElement,
+    slow = false,
+    flagFiles?: FlagPackageFiles,
+  ): void => {
     if (disposed || creating) return;
     creating = true;
     const progress = renderProgress(trimmed, slow);
     progress.setUploading();
-    const files = [
+    const files: { name: string; bytes: Uint8Array }[] = [
       { name: 'map.json', bytes: pkg.files['map.json'] },
       { name: 'ids.png', bytes: pkg.files['ids.png'] },
-      { name: 'presentation.json', bytes: pkg.files['presentation.json'] },
+      { name: 'presentation.json', bytes: flagFiles?.presentation ?? pkg.files['presentation.json'] },
     ];
+    if (flagFiles !== undefined) {
+      files.push({ name: 'flags.png', bytes: flagFiles.atlas });
+      files.push({ name: 'provenance.json', bytes: flagFiles.provenance });
+    }
     void deps.net.uploadOwnMap(trimmed, files).then((uploaded) => {
       creating = false;
       if (disposed) return;
@@ -1285,7 +1376,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         renderErrors(STRINGS.convUploadErrTitle, uploadFailureItems(uploaded.outcome, uploaded.items, uploaded.retryAfter), {
           uncertain: isUncertainUploadOutcome(uploaded.outcome),
           signIn: auth,
-          retry: auth ? undefined : () => uploadPackage(pkg, trimmed, nameErrorEl),
+          retry: auth ? undefined : () => uploadPackage(pkg, trimmed, nameErrorEl, false, flagFiles),
         });
         return;
       }
@@ -1310,6 +1401,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     regionReqId++;
     loadingCountry = false;
     loadingRegion = false;
+    flagsViewId++;
 
     const chosenMap = selectedMap;
     const chosenSource = selectedSource;
@@ -1319,6 +1411,15 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       chosenRegion !== undefined && selectedRegionMode === 'provinces' && !isWholeContinentRegion(chosenRegion) ? 'provinces' : 'countries';
     const chosenGrouping: 'zones' | 'regions' =
       grouping === 'regions' && chosenMap.regions.length > 0 ? 'regions' : 'zones';
+    const chosenFlagsSource: LibraryFlagSource =
+      chosenSource === 'invented' ? 'invented' : chosenSource === 'historical' ? 'historical' : chosenSource === 'region' ? 'region' : 'country';
+    const chosenYear = chosenSource === 'historical' ? selectedHistoricalYear : undefined;
+    const flagsWanted =
+      flagsChoice &&
+      libraryFlagsAllowed({
+        source: chosenFlagsSource,
+        ...(chosenYear === undefined ? {} : { year: chosenYear }),
+      });
 
     let cancelled = false;
     const progress = renderProgress(trimmed);
@@ -1335,53 +1436,152 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     const retry = (): void => {
       if (!creating) startCreate(nameErrorEl);
     };
-    const convert = (context: Blob | undefined): void => {
-      const withContext = context === undefined ? {} : { context };
-      const shared = { ...withContext, ...(chosenSource === 'invented' ? {} : { source: LIBRARY_SOURCE }) };
-      const request =
-        chosenSource === 'region' && chosenRegion !== undefined
-          ? libraryRegionRequest(chosenRegionParts, chosenRegion.id, { name: trimmed, mode: chosenRegionMode, ...shared })
-          : chosenSource === 'historical'
-            ? historicalLibraryRequest(chosenMap, { name: trimmed, ...withContext })
-            : libraryRequest(chosenMap, { name: trimmed, grouping: chosenGrouping, ...shared });
-      void deps.session
-        .run(request, (stage) => {
-          if (!cancelled && !disposed) progress.update(stage);
-        })
-        .then((res) => {
-          if (cancelled || disposed) return;
-          clearSlowTimer();
-          if (!res.ok) {
-            creating = false;
-            if (res.problem === 'cancelled') {
-              step = 2;
-              render();
-              return;
-            }
-            renderErrors(STRINGS.convErrTitle, jobFailureItems(res), { retry });
-            return;
-          }
-          const pkg = res.package;
-          creating = false;
-          uploadPackage(pkg, trimmed, nameErrorEl, progress.isSlow());
-        });
-    };
 
-    // Maps with sea were placed expecting their grey neighbours: never convert them without the shared file.
-    if ((chosenMap.seas ?? []).length === 0) {
-      convert(undefined);
-      return;
-    }
-    void loadContext(loadBytes).then((context) => {
-      if (cancelled || disposed) return;
-      if (context === null) {
-        clearSlowTimer();
+    const packageAndUpload = async (
+      pkg: ConvertedPackage,
+      catalogue: readonly CatalogueFlag[],
+      slow: boolean,
+    ): Promise<void> => {
+      const matches = flagsWanted
+        ? libraryFlagMatches(
+            chosenMap,
+            {
+              source: chosenFlagsSource,
+              grouping: chosenGrouping,
+              ...(chosenYear === undefined ? {} : { year: chosenYear }),
+            },
+            catalogue,
+          )
+        : [];
+      if (matches.length === 0) {
         creating = false;
-        renderErrors(STRINGS.convErrTitle, [{ title: STRINGS.libLoadError, detail: '' }], { retry });
+        uploadPackage(pkg, trimmed, nameErrorEl, slow);
         return;
       }
-      convert(context);
-    });
+      let items: ImportErrorItem[] = [];
+      let files: FlagPackageFiles | undefined;
+      try {
+        const catById = new Map(catalogue.map((entry) => [entry.id, entry]));
+        const entries = new Map<string, PreparedFlagEntry>();
+        for (const match of matches) {
+          if (cancelled || disposed) return;
+          const item = catById.get(match.flagId);
+          if (item === undefined) {
+            items = [{ title: STRINGS.flagErrAtlasEncodeTitle, detail: STRINGS.flagErrAtlasEncodeDetail }];
+            break;
+          }
+          const cell = await catalogueFlagCell(item);
+          if (cancelled || disposed) return;
+          if (!cell.ok) {
+            items = [{ title: STRINGS.flagErrDecodeTitle, detail: STRINGS.flagErrDecodeDetail }];
+            break;
+          }
+          entries.set(match.factionId, {
+            id: item.id,
+            label: displayCatalogueName(item),
+            cell: cell.value,
+            provenance: catalogueFlagProvenance(item),
+            status: 'ok',
+          });
+        }
+        if (items.length === 0) {
+          const packaged = await packageFlags({
+            session: deps.session,
+            pkg,
+            flags: entries,
+            factions: libraryFactions(chosenMap, chosenGrouping),
+          });
+          if (cancelled || disposed) return;
+          if (!packaged.ok) items = [...packaged.items];
+          else files = packaged.files;
+        }
+      } catch {
+        if (cancelled || disposed) return;
+        items = [{ title: STRINGS.flagErrAtlasEncodeTitle, detail: STRINGS.flagErrAtlasEncodeDetail }];
+      }
+      if (cancelled || disposed) return;
+      if (items.length > 0) {
+        creating = false;
+        renderFlagsFailure(pkg, trimmed, nameErrorEl, slow, items);
+        return;
+      }
+      creating = false;
+      uploadPackage(pkg, trimmed, nameErrorEl, slow, files);
+    };
+
+    const begin = (catalogue: readonly CatalogueFlag[] | undefined): void => {
+      if (cancelled || disposed) return;
+      const convert = (context: Blob | undefined): void => {
+        const withContext = context === undefined ? {} : { context };
+        const shared = { ...withContext, ...(chosenSource === 'invented' ? {} : { source: LIBRARY_SOURCE }) };
+        const request =
+          chosenSource === 'region' && chosenRegion !== undefined
+            ? libraryRegionRequest(chosenRegionParts, chosenRegion.id, { name: trimmed, mode: chosenRegionMode, ...shared })
+            : chosenSource === 'historical'
+              ? historicalLibraryRequest(chosenMap, { name: trimmed, ...withContext })
+              : libraryRequest(chosenMap, { name: trimmed, grouping: chosenGrouping, ...shared });
+        void deps.session
+          .run(request, (stage) => {
+            if (!cancelled && !disposed) progress.update(stage);
+          })
+          .then((res) => {
+            if (cancelled || disposed) return;
+            clearSlowTimer();
+            if (!res.ok) {
+              creating = false;
+              if (res.problem === 'cancelled') {
+                step = 2;
+                render();
+                return;
+              }
+              renderErrors(STRINGS.convErrTitle, jobFailureItems(res), { retry });
+              return;
+            }
+            const pkg = res.package;
+            if (catalogue === undefined) {
+              creating = false;
+              uploadPackage(pkg, trimmed, nameErrorEl, progress.isSlow());
+              return;
+            }
+            void packageAndUpload(pkg, catalogue, progress.isSlow());
+          });
+      };
+
+      // Maps with sea were placed expecting their grey neighbours: never convert them without the shared file.
+      if ((chosenMap.seas ?? []).length === 0) {
+        convert(undefined);
+        return;
+      }
+      void loadContext(loadBytes).then((context) => {
+        if (cancelled || disposed) return;
+        if (context === null) {
+          clearSlowTimer();
+          creating = false;
+          renderErrors(STRINGS.convErrTitle, [{ title: STRINGS.libLoadError, detail: '' }], { retry });
+          return;
+        }
+        convert(context);
+      });
+    };
+
+    if (flagsWanted && flagsCatalogue === undefined && !flagsCatalogueFailed) {
+      // FR-990: Create waits for the catalogue; a failed load returns to the review with a clear notice.
+      progress.setStageText(STRINGS.libFlagsLoading);
+      void ensureCatalogue().then((items) => {
+        if (cancelled || disposed) return;
+        if (items === undefined) {
+          creating = false;
+          clearSlowTimer();
+          step = 2;
+          render();
+          return;
+        }
+        progress.update('reading');
+        begin(items);
+      });
+      return;
+    }
+    begin(flagsWanted ? flagsCatalogue : undefined);
   };
 
   const renderGuide = (): void => {
@@ -2138,8 +2338,10 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     const isRegion = selectedSource === 'region' && selectedRegion !== undefined;
     const currentRegion = selectedRegion;
     const isHistorical = selectedSource === 'historical';
-    const activeGrouping: 'zones' | 'regions' =
+    let activeGrouping: 'zones' | 'regions' =
       !isRegion && grouping === 'regions' && currentMap.regions.length > 0 ? 'regions' : 'zones';
+    const flagsView = ++flagsViewId;
+    let refreshFlags: () => void = () => {};
 
     parent.replaceChildren();
     deps.setBackAction?.(backToChoose);
@@ -2246,6 +2448,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         drawn = drawLibraryMapPreview(canvas, nextMap, 'zones', 20);
         updateStats(nextMap, 'zones');
         updateExcluded(nextMap);
+        refreshFlags();
       };
 
       const grpCountries = button(grpStack, '', () => setRegionMode('countries'), 'lib-radio-card');
@@ -2296,14 +2499,70 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       const setGrouping = (next: 'zones' | 'regions'): void => {
         if (next === 'regions' && currentMap.regions.length === 0) return;
         grouping = next;
+        activeGrouping = next;
         grpZones.setAttribute('aria-pressed', String(next === 'zones'));
         if (grpRegions !== undefined) grpRegions.setAttribute('aria-pressed', String(next === 'regions'));
         drawn = drawLibraryMapPreview(canvas, currentMap, next, 20);
         updateStats(currentMap, next);
+        refreshFlags();
       };
     }
 
     updateExcluded(currentMap);
+
+    const flagsSource: LibraryFlagSource =
+      selectedSource === 'invented'
+        ? 'invented'
+        : selectedSource === 'historical'
+          ? 'historical'
+          : selectedSource === 'region'
+            ? 'region'
+            : 'country';
+    const flagsBox = h('div', 'lib-flags-box', side);
+    refreshFlags = (): void => {
+      if (disposed || step !== 2 || flagsView !== flagsViewId) return;
+      flagsBox.replaceChildren();
+      const year = flagsSource === 'historical' ? selectedHistoricalYear : undefined;
+      if (!libraryFlagsAllowed({ source: flagsSource, ...(year === undefined ? {} : { year }) })) return;
+      if (flagsCatalogueFailed) {
+        const note = h('div', 'lib-flags-note', flagsBox);
+        note.setAttribute('role', 'alert');
+        h('span', '', note).textContent = STRINGS.libFlagsLoadFail;
+        button(
+          note,
+          STRINGS.createRetry,
+          () => {
+            flagsCatalogueFailed = false;
+            refreshFlags();
+          },
+          'hud-btn sm',
+        );
+        return;
+      }
+      if (flagsCatalogue === undefined) {
+        void ensureCatalogue().then(() => {
+          if (disposed || step !== 2 || flagsView !== flagsViewId) return;
+          refreshFlags();
+        });
+        return;
+      }
+      const matches = libraryFlagMatches(
+        currentMap,
+        { source: flagsSource, grouping: activeGrouping, ...(year === undefined ? {} : { year }) },
+        flagsCatalogue,
+      );
+      if (matches.length === 0) return;
+      const total = libraryFactions(currentMap, activeGrouping).length;
+      const row = h('label', 'lib-flags-check', flagsBox);
+      const checkbox = h('input', '', row) as HTMLInputElement;
+      checkbox.type = 'checkbox';
+      checkbox.checked = flagsChoice;
+      checkbox.addEventListener('change', () => {
+        flagsChoice = checkbox.checked;
+      });
+      h('span', '', row).textContent = fillTemplate(STRINGS.libFlagsOption, { count: matches.length, total });
+    };
+    refreshFlags();
 
     const credit = sourceId();
     if (credit !== undefined) {

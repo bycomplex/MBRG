@@ -108,7 +108,8 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
 
   // --- Right: 3-tab rail ---
   const rail = h('aside', 'prep-rail', layout);
-  const tabBar = h('div', 'prep-tabs', rail);
+  const railInner = h('div', 'prep-rail-inner', rail);
+  const tabBar = h('div', 'prep-tabs', railInner);
   tabBar.setAttribute('role', 'tablist');
 
   const tabOrder: RailTab[] = ['territories', 'factions', 'seas'];
@@ -153,7 +154,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
   }
 
   // --- Pane 1: Territories (windowed list + search + bulk assign) ---
-  const terrPane = h('div', 'prep-pane', rail);
+  const terrPane = h('div', 'prep-pane', railInner);
   terrPane.setAttribute('role', 'tabpanel');
   panes.set('territories', terrPane);
 
@@ -260,7 +261,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
   });
 
   // --- Pane 2: Factions ---
-  const facPane = h('div', 'prep-pane', rail);
+  const facPane = h('div', 'prep-pane', railInner);
   facPane.setAttribute('role', 'tabpanel');
   facPane.hidden = true;
   panes.set('factions', facPane);
@@ -609,7 +610,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
   };
 
   // --- Pane 3: Seas (matching sea-zones.html) ---
-  const seaPane = h('div', 'prep-pane', rail);
+  const seaPane = h('div', 'prep-pane', railInner);
   seaPane.setAttribute('role', 'tabpanel');
   seaPane.hidden = true;
   panes.set('seas', seaPane);

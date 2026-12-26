@@ -41,6 +41,14 @@ const HISTORICAL_GROUP = '1815';
 const HISTORICAL_YEAR = 1815;
 /** "That era" around 1815 (Restoration, Congress of Vienna). */
 const HISTORICAL_RADIUS = 25;
+
+/**
+ * Spec 052 FR-979, FR-990: whether a map of this year is close enough to 1815 for the historical catalogue.
+ * Exported as the one era rule: library historical maps outside it receive no flags at all (never modern ones).
+ */
+export function isHistoricalFlagYear(year: number | undefined): boolean {
+  return year !== undefined && Number.isFinite(year) && Math.abs(year - HISTORICAL_YEAR) <= HISTORICAL_RADIUS;
+}
 /** Labels that are also states, provinces or departments of current countries in the real library maps. */
 const DOUBTFUL_LABELS: ReadonlySet<string> = new Set(['georgia', 'granada', 'luxemburgo', 'luxembourg', 'niger']);
 /** Bare labels that belong to two different catalogue countries at once: never a flag on their own. */
@@ -76,9 +84,7 @@ function hasFlag(faction: AutoFlagFaction): boolean {
 
 function groupOf(options: AutoFlagOptions): string {
   if (options.historical === true) return HISTORICAL_GROUP;
-  if (options.year !== undefined && Number.isFinite(options.year) && Math.abs(options.year - HISTORICAL_YEAR) <= HISTORICAL_RADIUS) {
-    return HISTORICAL_GROUP;
-  }
+  if (isHistoricalFlagYear(options.year)) return HISTORICAL_GROUP;
   return WORLD_GROUP;
 }
 

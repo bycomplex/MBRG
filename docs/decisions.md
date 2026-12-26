@@ -200,6 +200,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Cost:** the viewer now has a narrow network exception for those two domains during flag search, and automatic assignment can only match names/aliases that already exist (unmatched or ambiguous factions stay without a flag).
 - **Where:** 052 (FR-979, FR-980, NFR-280), `apps/web/src/core/flag-auto.ts`, `apps/web/src/core/commons-search.ts`, `apps/web/src/core/own-file-provenance.ts`, `apps/web/src/ui/commons-flags.ts`.
 
+### 32. Library maps get catalogue flags by default (December 2026)
+- **Problem:** library maps had no flags although the built-in catalogue and automatic matching already existed; only the own-file wizard could attach them.
+- **Decision:** "Revisar y nombrar" offers a "Con banderas" checkbox, checked by default and shown only when the map and mode have catalogue matches, with the matched count. Regions and countries use current-country flags; historical maps only near 1815 with the historical catalogue and never modern flags outside that era; invented maps never; no per-faction picker there. The catalogue loads lazily at review and the built-in packaging is shared with the wizard; uncovered or unchecked uploads keep the three core files byte for byte, and catalogue or packing failures let the user create the map without flags (without re-converting).
+- **Rejected:** a per-faction picker in the library review (user: "Sin selector individual aquí"); applying the current-country catalogue to every historical map; loading the catalogue with the initial page load.
+- **Cost:** the catalogue chunk downloads at review; countries without a catalogue flag (e.g. Feroe, Man, Western Sahara) stay flagless; provinces wait for subnational catalogue flags.
+- **Where:** 052 (FR-990), `apps/web/src/core/library-flags.ts`, `apps/web/src/core/flag-auto.ts`, `apps/web/src/ui/flag-package.ts`, `apps/web/src/ui/import-library.ts`.
+
 ## Adding a decision
 
 Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.

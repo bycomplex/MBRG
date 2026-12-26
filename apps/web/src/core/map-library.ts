@@ -739,6 +739,40 @@ function geoJsonOf(map: LibraryMap): Record<string, unknown> {
 
 const IMAGE_NAME = /\.(?:png|jpe?g|gif|webp|bmp|tiff?|svg|heic|avif)$/i;
 
+export interface LibraryFaction {
+  readonly key: string;
+  readonly name: string;
+  readonly shortName?: string;
+  readonly color: string;
+}
+
+/**
+ * The factions a library conversion request builds for the chosen grouping: one per playable zone (zones mode)
+ * or one per region (regions grouping). Pure; shared with the review's automatic flag matches so keys and names
+ * are exactly those of the generated package.
+ */
+export function libraryFactions(map: LibraryMap, grouping: 'zones' | 'regions'): LibraryFaction[] {
+  if (grouping !== 'zones' && grouping !== 'regions') throw new RangeError('invalid grouping');
+  if (grouping === 'regions' && map.regions.length === 0) throw new RangeError('map has no regions');
+  const excluded = new Set(map.exclude);
+  const playable = map.zones.filter((zone) => !excluded.has(zone.key));
+  if (grouping === 'regions') {
+    const colors = distinctFactionColors(map.regions.length);
+    const stored = map.regionColors !== undefined && map.regionColors.length === map.regions.length ? map.regionColors : undefined;
+    return map.regions.map((region, i) => ({ key: region, name: region, color: stored?.[i] ?? colors[i]! }));
+  }
+  const names = uniqueFactionNames(playable.map((zone) => zone.name));
+  const colors = distinctFactionColors(playable.length);
+  return withDrawableShortNames(
+    playable.map((zone, i) => ({
+      key: zone.key,
+      name: names[i]!,
+      ...(zone.shortName === undefined ? {} : { shortName: zone.shortName }),
+      color: zone.color ?? colors[i]!,
+    })),
+  );
+}
+
 /**
  * The convert job request of one library map: a synthetic GeoJSON blob (decoded zones) plus the curation
  * JSON (fixed params, insets and exclusions; factions and colours derived from the grouping).
@@ -746,28 +780,8 @@ const IMAGE_NAME = /\.(?:png|jpe?g|gif|webp|bmp|tiff?|svg|heic|avif)$/i;
 export function libraryRequest(map: LibraryMap, options: LibraryRequestOptions): ConvertRequest {
   if (options.grouping !== 'zones' && options.grouping !== 'regions') throw new RangeError('invalid grouping');
   if (options.grouping === 'regions' && map.regions.length === 0) throw new RangeError('map has no regions');
-  const excluded = new Set(map.exclude);
-  const playable = map.zones.filter((zone) => !excluded.has(zone.key));
-  let factions: { key: string; name: string; shortName?: string; color: string }[];
-  let factionBy: { property: string };
-  if (options.grouping === 'regions') {
-    const colors = distinctFactionColors(map.regions.length);
-    const stored = map.regionColors !== undefined && map.regionColors.length === map.regions.length ? map.regionColors : undefined;
-    factions = map.regions.map((region, i) => ({ key: region, name: region, color: stored?.[i] ?? colors[i]! }));
-    factionBy = { property: 'region' };
-  } else {
-    const names = uniqueFactionNames(playable.map((zone) => zone.name));
-    const colors = distinctFactionColors(playable.length);
-    factions = withDrawableShortNames(
-      playable.map((zone, i) => ({
-        key: zone.key,
-        name: names[i]!,
-        ...(zone.shortName === undefined ? {} : { shortName: zone.shortName }),
-        color: zone.color ?? colors[i]!,
-      })),
-    );
-    factionBy = { property: 'key' };
-  }
+  const factions = libraryFactions(map, options.grouping);
+  const factionBy = options.grouping === 'regions' ? { property: 'region' } : { property: 'key' };
   const seas = (map.seas ?? []).map((sea) => ({ name: sea.name, lon: sea.lon, lat: sea.lat }));
   const useContext = options.context !== undefined && seas.length > 0;
   const curation = {
