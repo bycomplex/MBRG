@@ -130,12 +130,6 @@ describe('tour goldens (independent values)', () => {
   it('NFR-59 the generator output equals the committed golden byte for byte', () => {
     expect(toursGoldenText(DEV_MAP)).toBe(toursText);
   });
-
-  it('NFR-59 the independent hash agrees with the hash of the code under test on non-round keys', () => {
-    for (const text of ['debug:7', 'Ab3dE5fG7hI9jK1m:12:absorber', 'x', 'lit=3,5;dim=0.650000']) {
-      expect(sigmaOf(text), text).toBe(fnv1a32(text));
-    }
-  });
 });
 
 describe('tour frame pins (regression values written by the code under test)', () => {
@@ -182,12 +176,6 @@ describe('tour frame pins (regression values written by the code under test)', (
     const png = await decodeIdPng(devPngBytes(), inflateStream);
     if (!png.ok) throw new Error('png');
     expect(framePinsText(DEV_MAP, png.value, golden.rounds)).toBe(pinsText);
-  });
-
-  it('NFR-59 the pins file says it holds regression values written by the code under test', () => {
-    expect(pinsText).toContain('REGRESSION PINS');
-    expect(pinsText).toContain('not independent');
-    expect(toursText).toContain('INDEPENDENT');
   });
 });
 

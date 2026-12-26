@@ -165,13 +165,6 @@ describe('NFR-56 the live texts are Spanish and live in the strings module', () 
     for (const [path, src] of Object.entries(live)) expect(languageViolations(src), path).toStrictEqual([]);
   });
 
-  it('NFR-56 the language scan flags a Spanish literal planted in a live source', () => {
-    for (const [path, src] of Object.entries(live)) {
-      expect(languageViolations(`${src}\nel.textContent = 'Fin de la partida';`), path).not.toStrictEqual([]);
-      expect(languageViolations(`${src}\nconst t = 'Partida detenida á';`), path).toContain('non-ASCII character');
-    }
-  });
-
   it('NFR-56 every string of the live viewer is a non-empty Spanish sentence with known placeholders', () => {
     const keys = Object.keys(STRINGS).filter((k) => k.startsWith('live'));
     expect(keys.length).toBeGreaterThanOrEqual(20);

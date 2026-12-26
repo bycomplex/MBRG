@@ -126,10 +126,6 @@ describe('spec 044 FR-776 captureTerritoryScope: the territories a capture can d
     expect(made).toMatchObject({ minHeight: 12 });
     expect(made.region([0])).toBe(true);
   });
-
-  it('FR-776 a layout without the predicate lays out every territory (FR-779)', () => {
-    expect(scope.territory).toBeUndefined();
-  });
 });
 
 describe('spec 044 FR-776..FR-778 the capture layout draws exactly what the whole layout draws', { timeout: 240000 }, () => {

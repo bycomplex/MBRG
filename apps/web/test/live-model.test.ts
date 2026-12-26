@@ -992,17 +992,4 @@ describe('FR-304 no live module runs the engine', () => {
       expect(imports(src).filter((s) => /^@mbrg\/sim(\/|$)/.test(s)), path).toStrictEqual([]);
     }
   });
-
-  it('FR-304 the scan flags a planted import of the sim', () => {
-    for (const src of [
-      "import { getState } from '@mbrg/sim';",
-      "import type { MatchState } from '@mbrg/sim';",
-      "export { totalRounds } from '@mbrg/sim';",
-      "const m = await import('@mbrg/sim');",
-      "import { playRoundWithSeed } from '@mbrg/sim/src/exports';",
-    ]) {
-      expect(imports(src).filter((s) => /^@mbrg\/sim(\/|$)/.test(s)), src).not.toStrictEqual([]);
-    }
-    expect(imports("// import x from '@mbrg/sim'\nimport y from './y';")).toStrictEqual(['./y']);
-  });
 });

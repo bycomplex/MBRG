@@ -36,6 +36,8 @@ export interface ThumbInput {
   factions: readonly ThumbFaction[];
   outWidth?: number;
   outHeight?: number;
+  /** Optional source-pixel rectangle (continuous coordinates) to frame instead of cropping around selected land. */
+  crop?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 }
 
 export interface ThumbResult {
@@ -88,44 +90,70 @@ export function renderRegionThumb(input: ThumbInput): ThumbResult {
   }
   const classAt = (value: number): number => (value >= 0 && value < classOf.length ? classOf[value]! : 0);
 
-  // Crop to the selected countries' land plus a small margin, in a 16:10 frame.
-  let minX = width;
-  let maxX = -1;
-  let minY = width;
-  let maxY = -1;
-  for (let p = 0; p < pixels.length; p++) {
-    if (classAt(pixels[p]!) < 2) continue;
-    const x = p % width;
-    const y = (p - x) / width;
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-  }
-  if (maxX < minX) {
-    minX = 0;
-    minY = 0;
-    maxX = width - 1;
-    maxY = width - 1;
-  }
-  const boxW = maxX - minX + 1;
-  const boxH = maxY - minY + 1;
-  const margin = 0.04 * Math.max(boxW, boxH);
-  let cropW = boxW + 2 * margin;
-  let cropH = boxH + 2 * margin;
-  const aspect = outW / outH;
-  if (cropW / cropH < aspect) {
-    const next = cropH * aspect;
-    cropW = next;
-  } else {
-    const next = cropW / aspect;
-    cropH = next;
-  }
-  const centerX = (minX + maxX + 1) / 2;
-  const centerY = (minY + maxY + 1) / 2;
-  const cropX = centerX - cropW / 2;
-  const cropY = centerY - cropH / 2;
   const height = pixels.length / width;
+  let cropX: number;
+  let cropY: number;
+  let cropW: number;
+  let cropH: number;
+  if (input.crop !== undefined) {
+    const crop = input.crop;
+    if (
+      !Number.isFinite(crop.x) ||
+      !Number.isFinite(crop.y) ||
+      !Number.isFinite(crop.width) ||
+      !Number.isFinite(crop.height) ||
+      crop.width <= 0 ||
+      crop.height <= 0 ||
+      crop.x < 0 ||
+      crop.y < 0 ||
+      crop.x + crop.width > width + 1e-9 ||
+      crop.y + crop.height > height + 1e-9
+    ) {
+      throw new Error('thumb:crop');
+    }
+    cropX = crop.x;
+    cropY = crop.y;
+    cropW = crop.width;
+    cropH = crop.height;
+  } else {
+    // Crop to the selected countries' land plus a small margin, in a 16:10 frame.
+    let minX = width;
+    let maxX = -1;
+    let minY = width;
+    let maxY = -1;
+    for (let p = 0; p < pixels.length; p++) {
+      if (classAt(pixels[p]!) < 2) continue;
+      const x = p % width;
+      const y = (p - x) / width;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    if (maxX < minX) {
+      minX = 0;
+      minY = 0;
+      maxX = width - 1;
+      maxY = width - 1;
+    }
+    const boxW = maxX - minX + 1;
+    const boxH = maxY - minY + 1;
+    const margin = 0.04 * Math.max(boxW, boxH);
+    cropW = boxW + 2 * margin;
+    cropH = boxH + 2 * margin;
+    const aspect = outW / outH;
+    if (cropW / cropH < aspect) {
+      const next = cropH * aspect;
+      cropW = next;
+    } else {
+      const next = cropW / aspect;
+      cropH = next;
+    }
+    const centerX = (minX + maxX + 1) / 2;
+    const centerY = (minY + maxY + 1) / 2;
+    cropX = centerX - cropW / 2;
+    cropY = centerY - cropH / 2;
+  }
 
   const classes = new Uint32Array(outW * outH);
   const classVotes = new Map<number, number>();

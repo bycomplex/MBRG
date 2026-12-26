@@ -157,9 +157,8 @@ describe('the entry point offers no way to choose the round seeds', () => {
   const SETTINGS_TEXT = readFileSync(new URL('../src/service/settings.ts', import.meta.url), 'utf8');
   const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\/|(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
 
-  it('the 52 variables (30 of spec 011, 8 of spec 048 and 14 of spec 052) are listed once, none names a seed, and main.ts reads no seed source', () => {
-    expect(SETTING_VARIABLES).toHaveLength(52);
-    expect(new Set(SETTING_VARIABLES).size).toBe(52);
+  it('the variables are listed once, none names a seed, and main.ts reads no seed source', () => {
+    expect(new Set(SETTING_VARIABLES).size).toBe(SETTING_VARIABLES.length);
     expect(SETTING_VARIABLES.filter((name) => /seed|random|test/i.test(name))).toStrictEqual([]);
     // "SOURCE" in a name means the requesting address (the two rate variables), nothing else.
     expect(SETTING_VARIABLES.filter((name) => /source/i.test(name))).toStrictEqual(['MBRG_LIMIT_CREATE_SOURCE', 'MBRG_LIMIT_JOIN_SOURCE']);

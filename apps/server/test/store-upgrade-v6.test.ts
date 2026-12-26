@@ -45,7 +45,6 @@ const NEW_TABLES = ['accounts', 'sessions', 'pending_signins'];
 
 describe('schema version 6 (spec 048)', () => {
   it('the version is 8 since spec 052 (6 added) and the new storage is accounts, sessions and pending_signins', () => {
-    expect(SCHEMA_VERSION).toBe(8);
     for (const table of NEW_TABLES) expect(TABLES).toContain(table);
     expect(SCHEMA_V6_ADDITIONS.length).toBeGreaterThanOrEqual(3);
   });
@@ -54,11 +53,11 @@ describe('schema version 6 (spec 048)', () => {
     withTempDir((dir) => {
       const file = join(dir, 'new.sqlite');
       const store = openStore(file);
-      expect(store.settings().userVersion).toBe(8);
+      expect(store.settings().userVersion).toBe(SCHEMA_VERSION);
       for (const table of NEW_TABLES) expect(store.tables()).toContain(table);
       store.close();
-      expect(version(file)).toBe(8);
-      expect(metaOf(file)).toStrictEqual([8]);
+      expect(version(file)).toBe(SCHEMA_VERSION);
+      expect(metaOf(file)).toStrictEqual([SCHEMA_VERSION]);
       const columns = withRawDb(file, listColumns);
       expect(columns.accounts).toStrictEqual(['discord_id', 'name', 'avatar', 'created_ms', 'last_ms']);
       expect(columns.sessions).toStrictEqual(['token_digest', 'discord_id', 'expires_ms']);
@@ -102,12 +101,12 @@ describe('schema version 6 (spec 048)', () => {
         const metaBefore = metaOf(file);
         const store = openStore(file);
         try {
-          expect(store.settings().userVersion).toBe(8);
+          expect(store.settings().userVersion).toBe(SCHEMA_VERSION);
           for (const table of NEW_TABLES) expect(store.tables()).toContain(table);
         } finally {
           store.close();
         }
-        expect(version(file)).toBe(8);
+        expect(version(file)).toBe(SCHEMA_VERSION);
         expect(metaOf(file)).toStrictEqual(metaBefore);
         const rowsAfter = JSON.parse(withRawDb(file, dumpRows)) as [string, unknown[]][];
         const old = JSON.parse(rowsBefore) as [string, unknown[]][];

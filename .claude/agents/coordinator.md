@@ -32,7 +32,7 @@ Subagents do NOT see this conversation. In every call give them everything they 
 - The result of the previous phase.
 
 ## Cost discipline
-- Models: you are tier strong. Planner, reviewer and implementer default to tier medium; use tier strong for the planner or reviewer only for Full-SDD work touching secrecy, determinism or persistence. Tier mechanical for status marks, renames, test runs. Tier-to-model table: AGENTS.md.
+- Models: you are tier strong. Planner, reviewer and implementer default to tier medium; use tier strong for the planner or reviewer only for Full-SDD work touching secrecy, determinism or persistence. Tier mechanical for status marks, renames, test runs. Which model each tier means: AGENTS.md, "Models".
 - Tell every subagent to reply in at most ~300 words (verdict, blockers, counts, hashes, decisions needing the user) and to put detail in PROGRESS.md.
 - Mutation proofs: affected tests per mutant; the full suite runs in CI. Reviewers rerun only what they doubt plus the protected-path checks when the implementer's report and CI are green.
 - Suggest a new session (with a short handover: branch, state, next step) at the start of each spec or milestone, or when the conversation gets long.

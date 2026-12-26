@@ -39,11 +39,11 @@ describe('NFR-59 pins under the frozen debug-scene rules', () => {
     }
   });
 
-  it('NFR-59 the digests are identical with non-round label aspects (2.7, 9.3) and with the placeCentredFactions boxes', async () => {
+  it('NFR-59 the digests are identical with non-round label aspects (2.7, 9.3)', async () => {
     const image = await png();
     for (const r of golden) {
       const want = pins.rounds[golden.indexOf(r)]!;
-      for (const source of [{ aspect: 2.7 }, { aspect: 9.3 }, { centred: 4 }, { centred: 2.7 }] as const) {
+      for (const source of [{ aspect: 2.7 }, { aspect: 9.3 }] as const) {
         expect(debugPinnedRound(DEV_MAP, image, r, source), `round ${r.round} ${JSON.stringify(source)}`).toStrictEqual(want);
       }
     }

@@ -39,6 +39,14 @@ export const IMPORT_CSS = `
   text-align: center;
 }
 .import-step:last-child { border-right: 0; }
+button.import-step {
+  border-top: 0;
+  border-left: 0;
+  background: transparent;
+  cursor: pointer;
+}
+button.import-step:hover { background: var(--hud-wood); }
+.import-page button.import-step:focus-visible { outline-offset: -3px; }
 .import-step.is-active {
   color: var(--hud-gilt);
   background: var(--hud-wood);

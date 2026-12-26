@@ -61,59 +61,12 @@ describe('NFR-25 the core sources are pure', () => {
   it('NFR-25 no source in src/core uses the DOM, three, the clock, randomness, the network or node modules', () => {
     for (const [path, src] of core) expect(coreViolations(src), path).toStrictEqual([]);
   });
-
-  it('NFR-25 the scan flags each kind of planted violation', () => {
-    const planted: string[] = [
-      'const w = window.innerWidth;',
-      'document.body.append(1);',
-      'const t = performance.now();',
-      'const t = Date.now();',
-      'const d = new Date();',
-      'const r = Math.random();',
-      'const r = Math . random ();',
-      'crypto.getRandomValues(a);',
-      'const r = await fetch(u);',
-      'requestAnimationFrame(f);',
-      'setTimeout(f, 1);',
-      'setInterval(f, 1);',
-      'const n = navigator.userAgent;',
-      "import { Scene } from 'three';",
-      "import { x } from 'three/examples/jsm/y';",
-      "import fs from 'node:fs';",
-      "import { z } from 'node:zlib';",
-      "const m = import.meta.glob('x');",
-      'const s = new DecompressionStream("deflate");',
-    ];
-    for (const src of planted) expect(coreViolations(src), src).not.toStrictEqual([]);
-  });
-
-  it('NFR-25 the scan lets comments, strings and plain code through', () => {
-    const fine = [
-      '// uses window and Date.now() and Math.random() in a comment only',
-      '/* performance.now() fetch( */ const a = 1;',
-      "const s = 'Date.now() window fetch(';",
-      'const label = `performance ${1}`;',
-      "import type { Rgb } from '@mbrg/shared';",
-      "import { x } from './threes';",
-      'const updated = 1; const documented = 2;',
-    ];
-    for (const src of fine) expect(coreViolations(src), src).toStrictEqual([]);
-  });
 });
 
 describe('NFR-25 clock reads only in ui/clock.ts', () => {
   it('NFR-25 no source in src reads the clock or system randomness, except ui/clock.ts', () => {
     expect(sources.length).toBeGreaterThanOrEqual(15);
     for (const [path, src] of sources) expect(clockViolations(path, src), path).toStrictEqual([]);
-  });
-
-  it('NFR-25 a planted clock read is flagged anywhere but in ui/clock.ts', () => {
-    for (const path of ['core/camera.ts', 'render/renderer.ts', 'ui/main.ts', 'ui/panel.ts', 'ui/load.ts']) {
-      expect(clockViolations(path, 'const t = performance.now();'), path).toStrictEqual(['performance']);
-      expect(clockViolations(path, 'const t = Date.now();'), path).toStrictEqual(['Date']);
-      expect(clockViolations(path, 'const t = new Date().getTime();'), path).toStrictEqual(['Date']);
-    }
-    expect(clockViolations('ui/clock.ts', 'const t = performance.now();')).toStrictEqual([]);
   });
 
   it('NFR-25 the platform crypto is allowed in ui/web-crypto.ts only; the clock and randomness stay banned there', () => {

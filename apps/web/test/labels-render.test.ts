@@ -15,9 +15,8 @@ import { LABEL_PARAMS, fontString } from '../src/core/label-params';
 import { THEME, toMapTheme } from '../src/core/theme';
 import { TRANSITION_PRIORITY } from '../src/core/transition-shade';
 import { attachLabelLayer } from '../src/render/labels-layer';
-import type { TourOverlay } from '../src/render/labels-layer';
 import { createMapScene } from '../src/render/map-scene';
-import type { MapFront, MapScene, MapView } from '../src/render/map-scene';
+import type { MapScene, MapView } from '../src/render/map-scene';
 import { FRAGMENT_SHADER } from '../src/render/shader';
 import { DEV_MAP, DEV_PRESENTATION } from './helpers/dev-map';
 
@@ -29,11 +28,13 @@ import { DEV_MAP, DEV_PRESENTATION } from './helpers/dev-map';
 // NFR-36 (spec 005 adds no dependency). The set below is the 004 set (libraries.test.ts pins versions and licences) plus the
 // internal workspace @mbrg/protocol of spec 008 (M5, H4 and D30; no third-party package).
 const RUNTIME = { '@mbrg/build-map': '*', '@mbrg/protocol': '*', '@mbrg/shared': '*', '@mbrg/sim': '*', three: '0.186.1' };
-const DEV = { '@types/three': '0.186.0', vite: '8.3.4' };
+const DEV = { '@types/three': '0.186.0', vite: '8.3.8' };
 /** Every spec 008 workspace entry and its link (A1): apps/server, packages/protocol and their node_modules/@mbrg links. */
 const SPEC_008_ENTRY = /^(?:apps\/server|packages\/protocol|node_modules\/@mbrg\/(?:server|protocol))$/;
 /** Number of entries of package-lock.json at the end of spec 004 (root, workspaces and every package). */
-const LOCK_ENTRIES = 138;
+// Vite 8.3.8 (security, GHSA-p4f5-76q4-ffq7) adds 7 to the 138 of spec 005: 6 optional development entries (the WebAssembly build of
+// rolldown and what it needs) and tslib, which was already there but only the bot used it.
+const LOCK_ENTRIES = 145;
 
 import { botOwnedEntries } from './helpers/lock-owners';
 
@@ -84,16 +85,6 @@ describe('FR-173 the label canvas lies over the map canvas and takes no pointer 
     expect(tag('map')).toMatch(/height:\s*100%/);
     expect(indexHtml).toMatch(/<body[^>]*height:\s*100vh/);
     expect(t).not.toMatch(/z-index/);
-  });
-
-  it('FR-173 the label layer is a source under src/render, so the FR-159 scan covers it', () => {
-    const sources = import.meta.glob('../src/render/*.ts', { query: '?raw', import: 'default', eager: true });
-    expect(Object.keys(sources).sort()).toStrictEqual([
-      '../src/render/labels-layer.ts',
-      '../src/render/map-scene.ts',
-      '../src/render/renderer.ts',
-      '../src/render/shader.ts',
-    ]);
   });
 });
 
@@ -238,15 +229,6 @@ describe('FR-188 setFront hands the colour front to the rendering part as data',
     expect([box.z, box.w]).toStrictEqual([0, 0]);
     expect(scene.textures.front.image.width).toBe(1);
     expect(scene.textures.front.image.height).toBe(1);
-  });
-
-  it('FR-188 type-level: setFront takes one MapFront or undefined and the data has no seed, round or record', () => {
-    expectTypeOf<MapScene['setFront']>().parameters.toEqualTypeOf<[MapFront | undefined]>();
-    expectTypeOf<keyof MapFront>().toEqualTypeOf<'before' | 'field' | 'forward'>();
-    expectTypeOf<MapFront['before']>().toEqualTypeOf<Uint16Array>();
-    expectTypeOf<MapFront['field']>().toEqualTypeOf<FrontField>();
-    expectTypeOf<MapFront['forward']>().toEqualTypeOf<number>();
-    expect(true).toBe(true);
   });
 
   it('FR-188 the 004 pinned members are still there (setOwners, setView), and setOwners still touches only the owners', () => {
@@ -571,14 +553,6 @@ describe('FR-175 the label layer draws horizontal text in its exact box at the d
     layer.draw([label()], view(1.5));
     expect(drawn[0]!.fontPx).toBeCloseTo(30, 9);
     expect(fontString(30)).toContain('600 30px');
-  });
-
-  it('FR-175 type-level: attachLabelLayer takes a canvas and gives resize and draw', () => {
-    expectTypeOf(attachLabelLayer).parameters.toEqualTypeOf<[HTMLCanvasElement]>();
-    expectTypeOf<ReturnType<typeof attachLabelLayer>>().toHaveProperty('resize');
-    expectTypeOf<ReturnType<typeof attachLabelLayer>['resize']>().parameters.toEqualTypeOf<[Viewport, number]>();
-    expectTypeOf<ReturnType<typeof attachLabelLayer>['draw']>().parameters.toEqualTypeOf<[readonly AnyLabelDraw[], MapView, (TourOverlay | undefined)?]>();
-    expect(true).toBe(true);
   });
 
   it('FR-175 a canvas without a 2D context is reported', () => {

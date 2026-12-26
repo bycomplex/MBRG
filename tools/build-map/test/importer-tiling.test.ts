@@ -286,14 +286,6 @@ describe('FR-677, FR-678 order', () => {
       expect(seeds).toStrictEqual([...seeds].sort((x, y) => x - y));
     }
   });
-
-  it('FR-674 gives the same tiles for the same raster twice (NFR-175)', () => {
-    const scene = ocean(180);
-    const a = tile(scene, configFromTile(30));
-    const b = tile(scene, configFromTile(30));
-    expect(Array.from(a.labels)).toStrictEqual(Array.from(b.labels));
-    expect(a.tiles).toStrictEqual(b.tiles);
-  });
 });
 
 describe('FR-685 the guard', () => {

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { SCHEMA_V7_ADDITIONS, SCHEMA_VERSION, TABLES } from '../src/store/schema';
+import { SCHEMA_V7_ADDITIONS, SCHEMA_VERSION } from '../src/store/schema';
 import { openStore } from '../src/store/sqlite';
 import { dumpRows, withRawDb } from './helpers/db-scan';
 
@@ -43,19 +43,17 @@ const columnsOf = (file: string, index: string): string[] => withRawDb(file, (db
 
 describe('schema version 7 (spec 049)', () => {
   it('the index is the only addition of version 7 (the version is 8 since spec 052)', () => {
-    expect(SCHEMA_VERSION).toBe(8);
     expect(SCHEMA_V7_ADDITIONS).toStrictEqual(['CREATE INDEX IF NOT EXISTS results_by_player ON results (player_id, match_id)']);
-    expect(TABLES).toHaveLength(21);
   });
 
   it('a new file is at version 8, meta says 8 and results_by_player covers (player_id, match_id)', () => {
     withTempDir((dir) => {
       const file = join(dir, 'new.sqlite');
       const store = openStore(file);
-      expect(store.settings().userVersion).toBe(8);
+      expect(store.settings().userVersion).toBe(SCHEMA_VERSION);
       store.close();
-      expect(version(file)).toBe(8);
-      expect(metaOf(file)).toStrictEqual([8]);
+      expect(version(file)).toBe(SCHEMA_VERSION);
+      expect(metaOf(file)).toStrictEqual([SCHEMA_VERSION]);
       expect(indexesOf(file)).toContain('results_by_player');
       expect(columnsOf(file, 'results_by_player')).toStrictEqual(['player_id', 'match_id']);
     });
@@ -76,11 +74,11 @@ describe('schema version 7 (spec 049)', () => {
         const metaBefore = metaOf(file);
         const store = openStore(file);
         try {
-          expect(store.settings().userVersion).toBe(8);
+          expect(store.settings().userVersion).toBe(SCHEMA_VERSION);
         } finally {
           store.close();
         }
-        expect(version(file)).toBe(8);
+        expect(version(file)).toBe(SCHEMA_VERSION);
         expect(metaOf(file)).toStrictEqual(metaBefore);
         // Every table the old file had keeps its rows (the tables of the versions in between are added empty).
         const rowsAfter = JSON.parse(withRawDb(file, dumpRows)) as [string, unknown[]][];

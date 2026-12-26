@@ -13,24 +13,10 @@ function views(width: number, insets: InsetView[] = []): ViewSet {
 }
 
 /** A raster from rows of text: W water, . other land (value 0), digits land, letters sea-unit pixels (a = 100, b = 101). */
-function grid(rows: string[]): { width: number; pixels: Uint32Array } {
-  const width = rows.length;
-  const pixels = new Uint32Array(width * width);
-  rows.forEach((row, y) => {
-    if (row.length !== width) throw new Error('the fixture must be square');
-    [...row].forEach((ch, x) => {
-      pixels[y * width + x] = ch === 'W' ? WATER : ch === '.' ? 0 : /\d/.test(ch) ? Number(ch) : 100 + ch.charCodeAt(0) - 97;
-    });
-  });
-  return { width, pixels };
-}
-function show(pixels: Uint32Array, width: number): string[] {
-  const rows: string[] = [];
-  for (let y = 0; y < width; y++) {
-    rows.push([...pixels.subarray(y * width, (y + 1) * width)].map((v) => (v === WATER ? 'W' : v === 0 ? '.' : v >= 100 ? String.fromCharCode(97 + v - 100) : String(v))).join(''));
-  }
-  return rows;
-}
+import { grid as rawGrid, show as rawShow } from './helpers/grid';
+
+const grid = (rows: string[]) => rawGrid(rows, 100);
+const show = (pixels: Uint32Array, width: number) => rawShow(pixels, width, 100);
 const isLand = (v: number): boolean => v >= 1 && v <= 9;
 
 describe('FR-602 the gap between a land territory and other land', () => {

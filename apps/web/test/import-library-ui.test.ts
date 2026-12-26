@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { MAP_SOURCES } from '@mbrg/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OwnMap } from '@mbrg/protocol';
 import type { ImportSession } from '../src/core/import-session';
@@ -10,6 +12,8 @@ import {
   type LibraryIndex,
   type LibraryMap,
 } from '../src/core/map-library';
+import { libraryCreditLine } from '../src/core/map-credit';
+import { readHistoricalMap } from '../src/core/historical-library';
 import { STRINGS, fillTemplate } from '../src/core/strings';
 import {
   FEATURED_COUNTRY_IDS,
@@ -130,6 +134,8 @@ class FakeEl {
       closePath: () => {},
       fill: () => {},
       stroke: () => {},
+      rect: (...args: number[]) => canvasLog.push({ kind: 'clip', args: args.map(Math.round) }),
+      clip: () => {},
       save: () => {},
       restore: () => {},
       setLineDash: () => {},
@@ -156,6 +162,8 @@ function allText(root: FakeEl): string {
   for (const child of root.children) parts.push(allText(child));
   return parts.join(' ');
 }
+
+const click = (parent: FakeEl, pred: (el: FakeEl) => boolean): void => findOne(parent, pred)!.click();
 
 const flush = async (ticks = 6): Promise<void> => {
   for (let i = 0; i < ticks; i++) await Promise.resolve();
@@ -302,6 +310,161 @@ function fakeOwnMap(name: string): OwnMap {
   };
 }
 
+describe('map library UI: Históricos tab', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = (globalThis as unknown as { window?: unknown }).window;
+  const realFile = (url: string): Promise<Uint8Array> =>
+    Promise.resolve(new Uint8Array(readFileSync(new URL(`../public${url}`, import.meta.url))));
+
+  function setup(loadBytes: (url: string) => Promise<Uint8Array | null> = realFile) {
+    const parent = new FakeEl('div');
+    const runCalls: unknown[] = [];
+    const session: ImportSession = {
+      run: vi.fn((req) => {
+        runCalls.push(req);
+        return Promise.resolve({ ok: true, package: fakePkg() } as never);
+      }) as ImportSession['run'],
+      cancel: vi.fn(),
+      running: () => false,
+    };
+    const load = vi.fn(loadBytes);
+    let volver: (() => void) | undefined;
+    mountImportLibrary(parent as unknown as HTMLElement, {
+      session,
+      net: { uploadOwnMap: vi.fn((name: string) => Promise.resolve({ ok: true as const, value: fakeOwnMap(name) })) } as unknown as PlayNet,
+      loadBytes: load,
+      onOpenAdvanced: vi.fn(),
+      setBackAction: (action) => {
+        volver = action;
+      },
+    });
+    const byId = (id: string): FakeEl | undefined => findOne(parent, (el) => el.id === id);
+    const cards = (): FakeEl[] => findAll(parent, (el) => el.dataset.historicalId !== undefined);
+    const openTab = async (): Promise<void> => {
+      await flush();
+      byId('lib-tab-historical')!.click();
+      await flush(10);
+    };
+    return { parent, load, runCalls, byId, cards, openTab, volver: () => volver };
+  }
+
+  beforeEach(() => {
+    (globalThis as unknown as { document: unknown }).document = { createElement: (tag: string) => new FakeEl(tag) };
+    (globalThis as unknown as { window: unknown }).window = { innerWidth: 1280, matchMedia: () => ({ matches: false }) };
+  });
+
+  afterEach(() => {
+    if (prevDoc === undefined) delete (globalThis as unknown as { document?: unknown }).document;
+    else (globalThis as unknown as { document: unknown }).document = prevDoc;
+    if (prevWin === undefined) delete (globalThis as unknown as { window?: unknown }).window;
+    else (globalThis as unknown as { window: unknown }).window = prevWin;
+  });
+
+  it('sits between Regiones and Inventados and shows ten cards by year, the time only in the panel', async () => {
+    const s = setup();
+    await s.openTab();
+    expect(findAll(s.parent, (el) => el.className === 'lib-tab').map((tab) => tab.textContent)).toStrictEqual([
+      STRINGS.libTabCountries,
+      STRINGS.libTabRegions,
+      STRINGS.libTabHistorical,
+      STRINGS.libTabInvented,
+    ]);
+    const cards = s.cards();
+    expect(cards).toHaveLength(10);
+    const years = cards.map((card) => Number.parseInt(card.dataset.historicalId!, 10));
+    expect(years).toStrictEqual([...years].sort((a, b) => a - b));
+    const europe = cards.find((card) => card.dataset.historicalId === '1200-europe')!;
+    expect(allText(europe).trim()).toBe('Europa 1200 78 facciones');
+    expect(findOne(europe, (el) => el.tagName === 'IMG')!.getAttribute('src')).toBe('/library/historical/thumbs/1200-europe.png');
+    expect(findOne(s.parent, (el) => el.tagName === 'INPUT')).toBeUndefined();
+    expect(allText(s.byId('lib-hist-panel')!)).toContain('16 facciones · aprox. 15 min');
+
+    europe.click();
+    expect(europe.getAttribute('aria-pressed')).toBe('true');
+    expect(cards.filter((card) => card.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
+    expect(allText(s.byId('lib-hist-panel')!)).toContain('Europa 1200 78 facciones · aprox. 1 h 17 min');
+  });
+
+  it('shows the index and map errors with a retry', async () => {
+    const failing = new Set(['/library/historical/index.json', '/library/historical/700-mediterranean.json']);
+    const s = setup((url) => (failing.delete(url) ? Promise.resolve(null) : realFile(url)));
+    const retry = async (): Promise<void> => {
+      expect(allText(s.parent)).toContain(STRINGS.libLoadError);
+      click(s.parent, (el) => el.textContent === STRINGS.createRetry);
+      await flush(10);
+    };
+    await s.openTab();
+    expect(s.cards()).toHaveLength(0);
+    await retry();
+    expect(s.cards()).toHaveLength(10);
+
+    s.byId('lib-hist-continue')!.click();
+    await flush(10);
+    expect(s.byId('lib-map-name')).toBeUndefined();
+    await retry();
+    expect(s.byId('lib-map-name')!.value).toBe('Mediterráneo 700');
+  });
+
+  it('reviews with the linked CC BY credit, keeps tab and map on "Volver" and converts naming cliopatria', async () => {
+    const s = setup();
+    await s.openTab();
+    s.cards().find((card) => card.dataset.historicalId === '1200-europe')!.click();
+    s.byId('lib-hist-continue')!.click();
+    await flush(10);
+    expect(s.byId('lib-map-name')!.value).toBe('Europa 1200');
+    expect(findOne(s.parent, (el) => el.className === 'lib-group-stack')).toBeUndefined();
+    const credit = findOne(s.parent, (el) => el.className === 'lib-credit-line')!;
+    expect(credit.children.map((part) => part.textContent).join('')).toBe(libraryCreditLine('cliopatria'));
+    expect(findAll(credit, (el) => el.tagName === 'A').map((a) => [a.textContent, a.getAttribute('href')])).toStrictEqual([
+      ['Cliopatria', MAP_SOURCES.cliopatria.url],
+      ['CC BY 4.0', MAP_SOURCES.cliopatria.licenceUrl],
+    ]);
+
+    s.volver()!();
+    expect(s.byId('lib-tab-historical')!.getAttribute('aria-selected')).toBe('true');
+    expect(s.cards().find((card) => card.getAttribute('aria-pressed') === 'true')!.dataset.historicalId).toBe('1200-europe');
+
+    s.byId('lib-hist-continue')!.click();
+    await flush(10);
+    click(s.parent, (el) => el.textContent === STRINGS.libCreateBtn);
+    await flush(20);
+    expect((s.runCalls[0] as { source?: string }).source).toBe('cliopatria');
+    expect((s.runCalls[0] as { context?: unknown }).context).toBeInstanceOf(Blob);
+  });
+
+  it('cuts the review preview at the crop of the converted map', async () => {
+    const s = setup();
+    await s.openTab();
+    canvasLog.length = 0;
+    s.byId('lib-hist-continue')!.click();
+    await flush(10);
+    const parsed = readHistoricalMap(await realFile('/library/historical/700-mediterranean.json'));
+    if (!parsed.ok) throw new Error(parsed.error);
+    const crop = parsed.value.params.crop!;
+    const [x, y, w, h] = canvasLog.find((entry) => entry.kind === 'clip')!.args as [number, number, number, number];
+    expect(w / h).toBeCloseTo(crop.width / crop.height, 1);
+    // 800x520 canvas with 20 px of padding: the crop fills one side of the free area, centred.
+    expect(Math.min(x, y)).toBeCloseTo(20, -0.5);
+    expect([2 * x + w, 2 * y + h]).toStrictEqual([800, 520]);
+  });
+
+  it('does not open a map whose download ends after leaving the tab', async () => {
+    let release: (() => void) | undefined;
+    const s = setup((url) =>
+      url.endsWith('/700-mediterranean.json')
+        ? new Promise((resolve) => (release = () => void realFile(url).then(resolve)))
+        : realFile(url),
+    );
+    await s.openTab();
+    s.byId('lib-hist-continue')!.click();
+    s.byId('lib-tab-invented')!.click();
+    release!();
+    await flush(10);
+    expect(s.byId('lib-map-name')).toBeUndefined();
+    expect(s.byId('lib-tab-invented')!.getAttribute('aria-selected')).toBe('true');
+  });
+});
+
 describe('map library UI', () => {
   const prevDoc = globalThis.document;
 
@@ -370,7 +533,7 @@ describe('map library UI', () => {
     return { parent, ownFileSlot, onOpenAdvanced, session, runCalls, cancel, uploadOwnMap, loadBytes, dispose };
   }
 
-  it('shows three tabs, featured cards without duplicates, and accent-insensitive search', async () => {
+  it('shows the tabs, featured cards without duplicates, and accent-insensitive search', async () => {
     const { parent } = setup();
     await flush();
 
@@ -378,6 +541,7 @@ describe('map library UI', () => {
     expect(tabs.map((t) => t.textContent)).toStrictEqual([
       STRINGS.libTabCountries,
       STRINGS.libTabRegions,
+      STRINGS.libTabHistorical,
       STRINGS.libTabInvented,
     ]);
 
@@ -590,13 +754,17 @@ describe('map library UI', () => {
     const { parent } = setup({ seeds: [11, 22] });
     await flush();
 
-    // Arrow key from Países moves to Regiones, then to Inventados, focusing each new tab.
+    // Arrow keys walk the four tabs from Países to Inventados, focusing each new tab.
     const oldTabCountries = findOne(parent, (el) => el.id === 'lib-tab-countries')!;
     oldTabCountries.dispatch('keydown', { key: 'ArrowRight' });
     await flush();
     const newTabRegions = findOne(parent, (el) => el.id === 'lib-tab-regions')!;
     expect(focusedEls.at(-1)).toBe(newTabRegions);
     newTabRegions.dispatch('keydown', { key: 'ArrowRight' });
+    await flush();
+    const newTabHistorical = findOne(parent, (el) => el.id === 'lib-tab-historical')!;
+    expect(focusedEls.at(-1)).toBe(newTabHistorical);
+    newTabHistorical.dispatch('keydown', { key: 'ArrowRight' });
     await flush();
     const newTabInvented = findOne(parent, (el) => el.id === 'lib-tab-invented')!;
     expect(focusedEls.at(-1)).toBe(newTabInvented);
@@ -766,6 +934,41 @@ describe('map library UI', () => {
 
     findOne(parent, (el) => el.textContent === STRINGS.libGuideOpenBtn)!.click();
     expect(onOpenAdvanced).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes "Volver" out of the own-file guide, and brings it back from the advanced importer', async () => {
+    let volver: (() => void) | undefined;
+    let resume: (() => void) | undefined;
+    const parent = new FakeEl('div');
+    const ownFileSlot = new FakeEl('div');
+    mountImportLibrary(parent as unknown as HTMLElement, {
+      session: { run: vi.fn(), cancel: vi.fn(), running: () => false } as unknown as ImportSession,
+      net: {} as PlayNet,
+      loadBytes: () => Promise.resolve(null),
+      ownFileSlot: ownFileSlot as unknown as HTMLElement,
+      onOpenAdvanced: (_handoff, back) => {
+        resume = back;
+      },
+      setBackAction: (action) => {
+        volver = action;
+      },
+    });
+    await flush();
+    const openGuide = (): void => findOne(ownFileSlot, (el) => el.textContent === STRINGS.libOwnFileBtn)!.click();
+
+    openGuide();
+    volver!();
+    expect(allText(parent)).not.toContain(STRINGS.libGuideHeading);
+    expect(findOne(parent, (el) => el.id === 'lib-tab-countries')).toBeDefined();
+    expect(volver).toBeUndefined();
+
+    openGuide();
+    findOne(parent, (el) => el.textContent === STRINGS.libGuideOpenBtn)!.click();
+    parent.replaceChildren();
+    resume!();
+    expect(allText(parent)).toContain(STRINGS.libGuideHeading);
+    volver!();
+    expect(findOne(parent, (el) => el.id === 'lib-tab-countries')).toBeDefined();
   });
 
   it('bypasses the library when reimporting an existing map', () => {
@@ -961,6 +1164,7 @@ describe('map library UI: Regiones tab', () => {
     const loadBytes = vi.fn(
       overrides?.loadBytes ?? ((url: string) => Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null)),
     );
+    let volver: (() => void) | undefined;
     (globalThis as unknown as { window: unknown }).window = {
       innerWidth: overrides?.phone ? 390 : 1280,
       matchMedia: (q: string) => ({
@@ -978,8 +1182,11 @@ describe('map library UI: Regiones tab', () => {
       loadBytes,
       ownFileSlot: ownFileSlot as unknown as HTMLElement,
       onOpenAdvanced: vi.fn(),
+      setBackAction: (action) => {
+        volver = action;
+      },
     });
-    return { parent, ownFileSlot, session, runCalls, cancel, uploadOwnMap, loadBytes, dispose };
+    return { parent, ownFileSlot, session, runCalls, cancel, uploadOwnMap, loadBytes, dispose, volver: () => volver };
   }
 
   beforeEach(() => {
@@ -1024,6 +1231,126 @@ describe('map library UI: Regiones tab', () => {
     expect(findOne(parent, (el) => el.id === 'lib-reg-mode-provinces')).toBeDefined();
     expect(allText(parent)).toContain('2 facciones · aprox. 1 min');
     expect(allText(parent)).toContain('3 facciones · aprox. 2 min');
+  });
+
+  it('takes "Volver" and step I back from the review to the choice, keeping tab, continent, mode and search', async () => {
+    const s = setupRegions();
+    await flush();
+    findOne(s.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    expect(s.volver()).toBeUndefined();
+
+    const toReview = async (): Promise<void> => {
+      click(s.parent, (el) => el.id === 'lib-reg-continue');
+      await flush(10);
+      expect(findOne(s.parent, (el) => el.id === 'lib-map-name')).toBeDefined();
+    };
+    const expectChoiceKept = (): void => {
+      expect(s.volver()).toBeUndefined();
+      expect(findOne(s.parent, (el) => el.id === 'lib-tab-regions')!.getAttribute('aria-selected')).toBe('true');
+      expect(findOne(s.parent, (el) => el.id === 'lib-search-regions')!.value).toBe('oeste');
+      expect(findOne(s.parent, (el) => el.dataset.regionId === 'eu-west')!.getAttribute('aria-pressed')).toBe('true');
+      expect(findOne(s.parent, (el) => el.id === 'lib-reg-mode-provinces')!.getAttribute('aria-pressed')).toBe('true');
+    };
+    findAll(s.parent, (el) => el.className === 'reg-cont-btn').find((b) => b.dataset.continent === 'Europa')!.click();
+    const search = findOne(s.parent, (el) => el.id === 'lib-search-regions')!;
+    search.value = 'oeste';
+    search.dispatch('input');
+    click(s.parent, (el) => el.id === 'lib-reg-mode-provinces');
+
+    await toReview();
+    s.volver()!();
+    expectChoiceKept();
+
+    await toReview();
+    const stepOne = findOne(s.parent, (el) => el.className === 'import-step is-done')!;
+    expect(stepOne.tagName).toBe('BUTTON');
+    stepOne.click();
+    expectChoiceKept();
+    // On the choice itself step I is plain text again.
+    expect(findAll(s.parent, (el) => el.className.startsWith('import-step ') && el.tagName === 'BUTTON')).toHaveLength(0);
+  });
+
+  it('leaves "Volver" alone while creating and on the saved step, and returns to the review from errors', async () => {
+    let resolveRun!: (res: never) => void;
+    const s = setupRegions({ sessionRun: () => new Promise((resolve) => (resolveRun = resolve)) });
+    await flush();
+    findOne(s.parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findAll(s.parent, (el) => el.className === 'reg-cont-btn').find((b) => b.dataset.continent === 'Europa')!.click();
+    click(s.parent, (el) => el.dataset.regionId === 'eu-east');
+    click(s.parent, (el) => el.id === 'lib-reg-continue');
+    await flush(10);
+    const create = async (): Promise<void> => {
+      click(s.parent, (el) => el.textContent === STRINGS.libCreateBtn);
+      await flush(10);
+    };
+    await create();
+    expect(s.volver()).toBeUndefined();
+    expect(findAll(s.parent, (el) => el.className.startsWith('import-step ') && el.tagName === 'BUTTON')).toHaveLength(0);
+
+    resolveRun({ ok: false, problem: 'worker-failed' } as never);
+    await flush(10);
+    expect(findOne(s.parent, (el) => el.textContent === STRINGS.libBackReviewBtn)).toBeDefined();
+    s.volver()!();
+    expect(findOne(s.parent, (el) => el.id === 'lib-map-name')).toBeDefined();
+
+    await create();
+    resolveRun({ ok: true, package: fakePkg() } as never);
+    await flush(10);
+    expect(allText(s.parent)).toContain(STRINGS.libSavedHeading);
+    expect(s.volver()).toBeUndefined();
+  });
+
+  it('shows no play time on the region cards, but keeps it in the panel for whole continents', async () => {
+    const { parent } = setupRegions();
+    await flush();
+    findOne(parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findAll(parent, (el) => el.className === 'reg-cont-btn').find((b) => b.dataset.continent === 'Europa')!.click();
+    const meta = (id: string): string =>
+      findOne(findOne(parent, (el) => el.dataset.regionId === id)!, (el) => el.className.startsWith('lib-card-meta'))!.textContent;
+    expect(meta('eu')).toBe('4 países');
+    expect(meta('eu-east')).toBe('2 países · 3 provincias');
+    click(parent, (el) => el.dataset.regionId === 'eu');
+    expect(allText(findOne(parent, (el) => el.id === 'lib-reg-mode-countries')!)).toContain('aprox. 3 min');
+  });
+
+  it('shows the provinces picture only on the chosen card, and only once it has loaded', async () => {
+    const probes: FakeEl[] = [];
+    (globalThis as unknown as { document: { createElement: (tag: string) => FakeEl } }).document = {
+      createElement: (tag: string) => {
+        const el = new FakeEl(tag);
+        if (tag === 'img') probes.push(el);
+        return el;
+      },
+    };
+    const { parent } = setupRegions();
+    await flush();
+    findOne(parent, (el) => el.id === 'lib-tab-regions')!.click();
+    await flush();
+    findAll(parent, (el) => el.className === 'reg-cont-btn').find((b) => b.dataset.continent === 'Europa')!.click();
+    const src = (id: string): string =>
+      findOne(findOne(parent, (el) => el.dataset.regionId === id)!, (el) => el.tagName === 'IMG')!.getAttribute('src')!;
+    const lastProbe = (): FakeEl => probes[probes.length - 1]!;
+
+    click(parent, (el) => el.dataset.regionId === 'eu-east');
+    click(parent, (el) => el.id === 'lib-reg-mode-provinces');
+    // A missing picture never loads: the countries one stays.
+    expect(src('eu-east')).toBe(libraryRegionThumbUrl('eu-east', 'countries'));
+    expect(lastProbe().getAttribute('src')).toBe(libraryRegionThumbUrl('eu-east', 'provinces'));
+    lastProbe().dispatch('load');
+    expect(src('eu-east')).toBe(libraryRegionThumbUrl('eu-east', 'provinces'));
+    expect(src('eu-west')).toBe(libraryRegionThumbUrl('eu-west', 'countries'));
+
+    click(parent, (el) => el.id === 'lib-reg-mode-countries');
+    expect(src('eu-east')).toBe(libraryRegionThumbUrl('eu-east', 'countries'));
+
+    click(parent, (el) => el.id === 'lib-reg-mode-provinces');
+    const late = lastProbe();
+    click(parent, (el) => el.dataset.regionId === 'eu-west');
+    late.dispatch('load');
+    expect(src('eu-east')).toBe(libraryRegionThumbUrl('eu-east', 'countries'));
   });
 
   it('searches regions without accents across all continents and hides continent strip', async () => {
@@ -1333,7 +1660,6 @@ describe('map library UI: Regiones tab', () => {
     return Promise.resolve(FILES[url] !== undefined ? FILES[url]!() : null);
   };
 
-  const click = (parent: FakeEl, pred: (el: FakeEl) => boolean): void => findOne(parent, pred)!.click();
   const create = (parent: FakeEl): void => click(parent, (el) => el.textContent === STRINGS.libCreateBtn);
 
   async function openSeaMap(parent: FakeEl, which: 'country' | 'region'): Promise<void> {

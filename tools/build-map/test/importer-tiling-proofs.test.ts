@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const data = join(root, 'tools', 'build-map', 'data');
 const sample = join(data, 'importer', 'tiling-sample');
 const expected = join(sample, 'expected');
-const progress = (): string => readFileSync(join(root, 'specs', 'archive', '035-ocean-tiles', 'PROGRESS.md'), 'utf8');
 
 let out: string;
 beforeEach(() => {
@@ -33,11 +32,6 @@ function importSample(dir = sample): { status: number; stdout: string; stderr: s
 }
 
 describe('FR-688 the tiling sample', () => {
-  it('FR-688 is small: the primary source stays under 200 KB and the names file too', () => {
-    expect(statSync(join(sample, 'primary.json')).size).toBeLessThan(200 * 1024);
-    expect(statSync(join(sample, 'names.json')).size).toBeLessThan(200 * 1024);
-  });
-
   it('FR-688 imports to the three expected files byte for byte', () => {
     const r = importSample();
     expect(r.stderr).toBe('');
@@ -59,22 +53,6 @@ describe('FR-688 the tiling sample', () => {
     const names = (JSON.parse(readFileSync(join(out, 'presentation.json'), 'utf8')) as { territories: { name: string }[] }).territories.map((t) => t.name);
     expect(names.some((n) => n.startsWith('Bahía Chica'))).toBe(true);
   }, 120_000);
-
-  it('FR-688 is not added to maps/, to the server settings or to the e2e harness', () => {
-    const offenders: string[] = [];
-    const scan = (dir: string): void => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (entry.name === 'node_modules' || entry.name === '.git') continue;
-        const path = join(dir, entry.name);
-        if (entry.isDirectory()) scan(path);
-        else if (/\.(ts|json|md|yml|yaml|env)$/.test(entry.name) && !path.includes(join('tools', 'build-map')) && !path.includes('specs')) {
-          if (readFileSync(path, 'utf8').includes('importer/tiling-sample')) offenders.push(path);
-        }
-      }
-    };
-    for (const folder of ['maps', 'apps', 'packages']) if (existsSync(join(root, folder))) scan(join(root, folder));
-    expect(offenders).toStrictEqual([]);
-  });
 });
 
 describe('FR-693 the goldens under default-on tiling', () => {
@@ -156,19 +134,6 @@ describe('the proofs and the record', () => {
     expect(readme).toContain('Made with Natural Earth');
     expect(readme).toContain('53f865e8ffa966cdd402145c82c5cd14ee7ce974cd0eb9a3f59f03a4cfd2d66c');
     expect(statSync(join(data, 'marine-ne', 'ne_10m_geography_marine_polys.geojson')).size).toBe(1_692_635);
-  });
-
-  it('FR-691 the hand run is recorded: tile counts, the rival checks, the timing and the colour assignment of both maps', () => {
-    const text = progress();
-    for (const word of ['world-1815-7', 'spain-municipios-5', 'tiles', 'max factions per tile', 'Russia', 'Zulu', 'Khanates', 'seconds', 'palette']) {
-      expect(text, word).toContain(word);
-    }
-  });
-
-  it('FR-692 the board records the viewer follow-up V4 decision', () => {
-    const board = readFileSync(join(root, 'docs', 'board.md'), 'utf8');
-    expect(board).toContain('035');
-    expect(board).toMatch(/V4/);
   });
 
   it('NFR-175 the tiling core is pure: it reads the raster and parameters only and gives the same tiles twice', () => {

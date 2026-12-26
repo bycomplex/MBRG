@@ -26,6 +26,8 @@ export interface ImportConvertDeps {
   readonly file: File;
   readonly state: ImportState;
   readonly reimportMapId?: string;
+  /** What the page "Volver" link does: back to the review on the error screen, the previous page otherwise. */
+  readonly setBackAction?: (action: (() => void) | undefined) => void;
   readonly onBackForm: () => void;
   readonly onBackPrepare: () => void;
   readonly onUploaded: (map: OwnMap) => void;
@@ -68,6 +70,7 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
     options?: { canRetryUpload?: () => void; uncertain?: boolean },
   ): void => {
     host.replaceChildren();
+    deps.setBackAction?.(deps.onBackPrepare);
     const card = h('section', 'conv-err-card', host);
     card.setAttribute('role', 'alert');
     h('h2', 'conv-err-title', card).textContent = title;
@@ -99,6 +102,7 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
 
   const renderProgress = (): { update: (stage: JobStage) => void } => {
     host.replaceChildren();
+    deps.setBackAction?.(undefined);
     const card = h('section', 'conv-center-card', host);
     h('h2', 'conv-card-h2', card).textContent = fillTemplate(STRINGS.convHeading, { name: deps.state.mapName });
     const head = h('div', 'conv-prog-head', card);
@@ -161,6 +165,7 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
 
   const renderPreview = (pkg: ConvertedPackage): void => {
     host.replaceChildren();
+    deps.setBackAction?.(undefined);
     const decoder = new TextDecoder();
     const mapData = JSON.parse(decoder.decode(pkg.files['map.json'])) as MapData;
     const pres = JSON.parse(decoder.decode(pkg.files['presentation.json'])) as BuiltPresentation;

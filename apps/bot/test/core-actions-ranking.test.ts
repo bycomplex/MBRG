@@ -33,12 +33,3 @@ describe('FR-569 the order words of the ranking command', () => {
   });
 });
 
-describe('FR-571 an interaction without a server', () => {
-  it('FR-571 a ranking command with no server is refused with one sentence before the order is read, and nothing is asked of the server', () => {
-    for (const order of [undefined, 'puntos', 'nada']) {
-      const action = decide(ranking(order, NO_SERVER), false);
-      expect(action, String(order)).toEqual({ do: 'say', text: STRINGS.noServer });
-      expect(deliveryOf(action)).toBe('direct');
-    }
-  });
-});

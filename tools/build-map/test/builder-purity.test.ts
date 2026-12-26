@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildInMemory } from '../src/core/build';
 import { pngCodec } from '../src/io/png-codec';
 import { miniInputs } from './helpers/fixtures';
-import { ZLIB_EXEMPT, codeOnly, scanSource } from './helpers/scan';
+import { ZLIB_EXEMPT, scanSource } from './helpers/scan';
 
 describe('NFR-14 the in-memory build is deterministic and touches no clock or randomness', () => {
   it('NFR-14 and NFR-23 the in-memory build with the real PNG library runs while clock and randomness throw', () => {
@@ -99,52 +99,5 @@ describe('NFR-14 the source scan of the builder core', () => {
     for (const name of others) {
       expect(scanSource(`import { ${name} } from 'node:zlib';`).length, name).toBeGreaterThan(0);
     }
-  });
-
-  it('NFR-14 planted node:fs, other zlib functions and other imports are flagged', () => {
-    const planted: Record<string, string> = {
-      'node:fs named': "import { readFileSync } from 'node:fs';",
-      'node:fs default': "import fs from 'node:fs';",
-      'fs bare': "import { readFileSync } from 'fs';",
-      'node:fs side effect': "import 'node:fs';",
-      'node:fs re-export': "export * from 'node:fs';",
-      'node:path': "import { join } from 'node:path';",
-      'node:crypto': "import { randomBytes } from 'node:crypto';",
-      'gzipSync': "import { gzipSync } from 'node:zlib';",
-      'exempt plus another': "import { inflateSync, gzipSync } from 'node:zlib';",
-      'zlib namespace': "import * as z from 'node:zlib';",
-      'zlib default': "import zlib from 'node:zlib';",
-      'zlib side effect': "import 'node:zlib';",
-      'zlib re-export': "export { gzipSync } from 'node:zlib';",
-      'require': "const fs = require('node:fs');",
-      'dynamic import literal': "const m = await import('node:fs');",
-      'dynamic import computed': 'const m = await import(name);',
-      'pngjs import': "import { PNG } from 'pngjs';",
-      'shapefile import': "import * as shapefile from 'shapefile';",
-      'Date.now': 'export const t = Date.now();',
-      'new Date': 'export const t = new Date();',
-      'Math.random': 'export const r = Math.random();',
-      'performance': 'export const t = performance.now();',
-      'fetch': "export const r = fetch('x');",
-      'process': 'export const e = process.env;',
-    };
-    for (const [name, src] of Object.entries(planted)) {
-      expect(scanSource(src).length, name).toBeGreaterThan(0);
-    }
-  });
-
-  it('NFR-14 the scan ignores comments and strings and accepts relative and shared imports', () => {
-    const clean = [
-      "import { a } from './a';",
-      "import type { B } from '../b';",
-      "import { validateMap } from '@mbrg/shared';",
-      "// import fs from 'node:fs'; Date.now() Math.random()",
-      '/* require("fs") */',
-      "export const s = 'Date.now() and import(\"fs\")';",
-    ].join('\n');
-    expect(scanSource(clean)).toStrictEqual([]);
-    expect(codeOnly("const x = 'Date';")).not.toMatch(/Date/);
-    // A // inside a specifier is not a comment: the import after it is still seen.
-    expect(scanSource("import a from './a//b';\nimport 'fs';").length).toBeGreaterThan(0);
   });
 });

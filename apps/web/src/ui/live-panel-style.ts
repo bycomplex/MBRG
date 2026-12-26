@@ -106,6 +106,16 @@ export const PANEL_CSS = `${pageCss()}
 
 /* minimap (spec 031: Direction 2 headerless bottom-corner dock; spec 046 FR-804 on-demand toggle on phone) */
 .hud-mini-toggle { display: none; }
+.hud-credit { position: absolute; right: 262px; bottom: 12px; z-index: 3; pointer-events: auto; font: 12px/1.4 var(--hud-body, Spectral, Georgia, serif); }
+.hud-credit-line { display: block; margin-left: auto; padding: 4px 8px; border: 0; border-radius: 0; background: var(--hud-panel); color: var(--hud-text); font: inherit; cursor: pointer; }
+.hud-credit-pop { position: absolute; right: 0; bottom: calc(100% + 6px); box-sizing: border-box; width: 250px; padding: 12px; background: var(--hud-dock); box-shadow: inset 0 0 0 1px var(--hud-gilt-dim), 0 10px 28px rgba(0, 0, 0, 0.5); font-size: 14px; }
+.hud-credit-pop[hidden] { display: none; }
+.hud-credit-pop dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; overflow-wrap: anywhere; }
+.hud-credit-pop dt { color: var(--hud-muted); }
+.hud-credit-pop dd { margin: 0; }
+.hud-credit-pop a { color: var(--hud-gilt); }
+.hud[data-layout="phone"] .hud-credit { right: 8px; bottom: calc(var(--hud-dock-h) + 6px); }
+.hud[data-layout="phone"] .hud-credit-line { min-height: 32px; background: var(--hud-dock); }
 .hud-mini { position: absolute; right: 12px; bottom: 12px; width: 238px; box-sizing: border-box; padding: 6px; border-radius: 0; }
 .hud-minibox { position: relative; overflow: hidden; touch-action: none; cursor: crosshair; line-height: 0; border-radius: 0; }
 .hud-minicanvas { width: 100%; height: auto; display: block; box-shadow: 0 0 0 1px var(--hud-gilt-dim); }

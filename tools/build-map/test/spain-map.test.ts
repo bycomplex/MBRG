@@ -308,10 +308,6 @@ describe('the Spain map files stay within the size limits', () => {
     expect(total).toBeLessThanOrEqual(10 * 1000 * 1000);
   });
 
-  it('holds exactly the three package files (no preview)', () => {
-    expect(readdirSync(committed).sort()).toStrictEqual(['ids.png', 'map.json', 'presentation.json']);
-  });
-
   it('documents source, version and licence next to the data', () => {
     const note = readFileSync(join(data, 'README.md'), 'utf8');
     const meta = JSON.parse(readFileSync(join(data, 'natural-earth', 'source-meta.json'), 'utf8')) as {

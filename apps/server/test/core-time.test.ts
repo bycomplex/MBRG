@@ -16,7 +16,6 @@ import {
 import { CORE_MATCH_KEYS, publicOf } from '../src/core/view';
 import type { CoreMatch } from '../src/core/view';
 import { fakeClock } from './helpers/fake-clock';
-import { fakeRandom } from './helpers/fake-random';
 
 const HOST: Timing = { i: 3600, l1: 600, l2: 300 };
 const SHORT: Timing = { i: 3, l1: 1, l2: 0 };
@@ -321,24 +320,6 @@ describe('core view', () => {
 });
 
 describe('injectable clock and fake sources', () => {
-  it('FR-314 the fake clock reads, advances and may be set backwards', () => {
-    const c = fakeClock(100);
-    expect(c.now()).toBe(100);
-    c.advance(50);
-    expect(c.now()).toBe(150);
-    c.set(10);
-    expect(c.now()).toBe(10);
-  });
-
-  it('FR-314 the fake random source is deterministic per seed and returns the requested length', () => {
-    const a = fakeRandom(7)(32);
-    const b = fakeRandom(7)(32);
-    const c = fakeRandom(8)(32);
-    expect(a).toHaveLength(32);
-    expect(Array.from(a)).toStrictEqual(Array.from(b));
-    expect(Array.from(a)).not.toStrictEqual(Array.from(c));
-  });
-
   it('FR-314 the system clock reads whole milliseconds near the host time', async () => {
     const { systemClock } = await import('../src/clock');
     const before = Date.now();

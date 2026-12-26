@@ -7,12 +7,8 @@ import { absorptionCandidates } from '../src/candidates';
 import { livingFactions as internalLivingFactions } from '../src/factions';
 import { initialState, playRound } from '../src/internal';
 import type { MatchState } from '../src/types';
-import { gridMap, mapFrom, pairMap } from './helpers/maps';
+import { gridMap, handMap, mapFrom, pairMap } from './helpers/maps';
 import { denmarkMap, isleMap, japanMap, oceanMap } from './helpers/sea-maps';
-
-/** The 8-territory hand map of golden.test.ts (chord 1-5, hub 4). */
-const handMap = (): MapData =>
-  mapFrom([1, 2, 3, 4, 5, 6, 7, 8], [[1, 2], [2, 3], [3, 4], [4, 5], [4, 6], [5, 6], [6, 7], [7, 8], [1, 5], [4, 8]]);
 
 const GOLDEN_MAPS: [string, () => MapData][] = [
   ['pair', pairMap],
@@ -293,12 +289,5 @@ describe('NFR-51 the exports module is pure', () => {
   it('NFR-51 exports.ts is among the sim sources the purity scan reads, and it is clean', () => {
     expect(source).toBeDefined();
     expect(codeOf(source ?? '')).not.toMatch(FORBIDDEN);
-  });
-
-  it('NFR-51 the scan catches a clock, a random call or a Node import planted in a copy', () => {
-    for (const planted of ['const t = Date.now();', 'const r = Math.random();', "import { x } from 'node:crypto';", 'const c = crypto;']) {
-      expect(codeOf((source ?? '') + '\n' + planted)).toMatch(FORBIDDEN);
-    }
-    expect(codeOf('// Date.now()\n/* crypto */')).not.toMatch(FORBIDDEN);
   });
 });

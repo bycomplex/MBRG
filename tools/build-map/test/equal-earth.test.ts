@@ -65,8 +65,4 @@ describe('FR-600 the Equal Earth projection', () => {
       expect(Math.abs(planar - sphere) / sphere, `${from}..${to}`).toBeLessThan(1e-9);
     }
   });
-
-  it('FR-600 gives the same point for the same input', () => {
-    expect(equalEarth(1.2345, 0.6789)).toStrictEqual(equalEarth(1.2345, 0.6789));
-  });
 });

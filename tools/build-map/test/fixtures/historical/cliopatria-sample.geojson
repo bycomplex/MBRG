@@ -1,0 +1,111 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "Name": "Alfa",
+        "FromYear": 900,
+        "ToYear": 1100,
+        "Area": 6,
+        "Type": "POLITY",
+        "MemberOf": "(Reino de Prueba)"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0, 0], [3, 0], [3, 2], [0, 2], [0, 0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "Name": "Beta",
+        "FromYear": 900,
+        "ToYear": 1100,
+        "Area": 6,
+        "Type": "POLITY",
+        "MemberOf": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[3, 0], [6, 0], [6, 2], [3, 2], [3, 0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "Name": "Gamma",
+        "FromYear": 900,
+        "ToYear": 1100,
+        "Area": 8,
+        "Type": "POLITY",
+        "MemberOf": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0, 2], [4, 2], [4, 4], [0, 4], [0, 2]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "Name": "Tiny",
+        "FromYear": 900,
+        "ToYear": 1100,
+        "Area": 0.0025,
+        "Type": "POLITY",
+        "MemberOf": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[5.5, 3.5], [5.55, 3.5], [5.55, 3.55], [5.5, 3.55], [5.5, 3.5]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "Name": "Far",
+        "FromYear": 900,
+        "ToYear": 1100,
+        "Area": 4,
+        "Type": "POLITY",
+        "MemberOf": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[20, 20], [22, 20], [22, 22], [20, 22], [20, 20]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "Name": "(Reino de Prueba)",
+        "FromYear": 900,
+        "ToYear": 1100,
+        "Area": 6,
+        "Type": "POLITY",
+        "MemberOf": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0, 0], [3, 0], [3, 2], [0, 2], [0, 0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "Name": "(Relación de prueba)",
+        "FromYear": 1000,
+        "ToYear": 1000,
+        "Area": 12,
+        "Type": "RELATION",
+        "Components": "Alfa;Beta",
+        "MemberOf": ""
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0, 0], [6, 0], [6, 2], [0, 2], [0, 0]]]
+      }
+    }
+  ]
+}

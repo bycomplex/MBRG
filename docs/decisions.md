@@ -128,6 +128,20 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Cost:** inset maps still convert the full widened square before cropping, so generation and conversion are slower; delivered maps are rectangular.
 - **Where:** 052, `tools/build-map/src/importer/{curation,import,async-package}.ts`, `tools/build-map/src/library/{country,region,crop}.ts`, `apps/web/test/library-inset-placement.test.ts`.
 
+### 22. A map names its data source with a closed code (December 2026)
+- **Problem:** licences that require attribution (CC BY) oblige the game to show where map data comes from, and maps are uploaded by users.
+- **Decision:** a map package may carry only a code from a closed list; the name, licence, links and changes shown in the viewer and in Discord come from one table in `packages/shared`.
+- **Rejected:** free attribution text in the package, where anyone could write an invented source.
+- **Cost:** every new source needs a code change, and a viewer built before the field rejects maps that carry it until it is reloaded.
+- **Where:** 052 (FR-987, FR-988), `packages/shared/src/map-sources.ts`.
+
+### 28. Long faction names get a short one, written by hand (December 2026)
+- **Problem:** historical names such as "Sacro Imperio Romano Germánico" are too long to draw on the map.
+- **Decision:** a faction may carry an optional short name, written by hand, drawn on the map only; lists, texts and Discord keep the full name.
+- **Rejected:** removing titles automatically, because "Rus de Kiev" and "Principado de Kiev" would both read "Kiev".
+- **Cost:** someone writes each short name; a one-word short name has no initials form, so some small factions lose their label until the map is zoomed.
+- **Where:** 052 (FR-989), `packages/shared/src/presentation.ts`, `apps/web/src/core/label-input.ts`.
+
 ## Way of working
 
 ### 20. Development with AI agents, under human control
@@ -139,7 +153,47 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Problem:** at first every change carried a spec, a plan and tasks. That protected the delicate parts and slowed down the small ones.
 - **Decision:** match the process to the risk. Full documents will be dropped once 052 is closed.
 
-### 22. Tiny territories grow instead of disappearing
+### 23. The full suite runs in CI in six parallel shards (December 2026)
+- **Problem:** the full suite took about 8 minutes in one CI job, on the PR and again on `main`. One test that converts the 45 region maps took 4 of them, so more machines alone could not help.
+- **Decision:** CI runs `npm test` in six Vitest shards (eight since decision 26) plus a typecheck job, and `check` passes only when all of them do. The region map test is one file per continent, with a guard test that no region is left out.
+- **Rejected:** checking fewer maps; changing the tiling algorithm, whose output is pinned byte for byte.
+- **Cost:** six installs per run instead of one, and a failure has to be looked up in its shard.
+- **Where:** `.github/workflows/ci.yml`, `apps/web/test/helpers/region-shapes.ts`.
+
+### 24. The CI shards are balanced by recorded time (December 2026)
+- **Problem:** Vitest splits the shards by a hash of the file name. One shard could get several of the slow map tests and take over twice as long as the others.
+- **Decision:** `tools/ci/shard-weights.json` records the seconds of the slow test files, and each file goes to the shard with the least work. The slowest files are split so that none dominates a shard. The numbers only affect the balance, never which tests run.
+- **Rejected:** splitting more files without the weights: it was measured and came out slower, because the hash put the heavy ones together.
+- **Cost:** the weights age. `tools/ci/update-shard-weights.mjs` rewrites them from the log of a green run.
+- **Where:** `tools/ci/`.
+
+### 25. A documentation change runs only the tests that read documentation (December 2026)
+- **Problem:** about a quarter of the CI runs were for changes that only touch `docs/`, `specs/` or the notes at the root, and each one ran the full suite. Some tests do read those files, so skipping everything was not an option.
+- **Decision:** for those changes the shards run only the test files that mention documentation, found by searching the tests on each run. Any other file, or any doubt, runs the full suite. A new commit in a pull request also stops the run of the previous one.
+- **Rejected:** `paths-ignore` in the workflow: it skips the tests that check the documentation, and the `check` result would never appear.
+- **Cost:** a test that reads documentation without naming it in its source would not run on those changes. It would run on the next code change.
+- **Where:** `tools/ci/docs-only.ts`, `.github/workflows/ci.yml`.
+
+### 26. Tests that only repeat the code are removed (December 2026)
+- **Problem:** some tests could not catch a mistake: SHA-256 pins of source files, counts of files, routes or exports, a ledger of requirement ids, checks of the tests' own helpers, and copies of another test. In 30 days of CI none of the 7 red runs was random, but 5 were pins or lists of this kind, and the fix was to edit the test.
+- **Decision:** remove them. A test stays if it can fail because the product is wrong. Every test that caught a real mistake in the last 30 days stays. Hashes stay only for recorded results (goldens) and the development map. CI goes from six shards to eight, because the time is in the map conversions and not in the removed tests.
+- **Rejected:** removing every test that reads source or CSS as text: many are the only check that a part of the interface is connected.
+- **Cost:** an edit to `packages/sim` or `packages/shared` no longer turns a test red just for being an edit; the review has to notice it. Requirement ids in test titles are no longer checked. Two more installs per CI run.
+- **Where:** `.github/workflows/ci.yml`, the pull request that adds this entry.
+
+### 27. Agent instructions are tested like code (December 2026)
+- **Problem:** the same agent mistakes came back for months (screenshots the user could not see, AI signatures, tasks sent to an outdated model). Nobody could tell whether a new line in `AGENTS.md` fixed them.
+- **Decision:** `evals/` replays those failures with the real Claude Code CLI against any version of the instructions. Code checks the result; no model grades it. The model table now lives only in the owner's global guide, because the project's copy went stale and, by the guide's own rule, won.
+- **Rejected:** a second copy of the table kept in step by hand.
+- **Cost:** a full pass spends subscription quota, so it is run by hand, not in CI. It covers Claude Code only.
+- **Where:** `evals/README.md`, `AGENTS.md`.
+
+### 29. Countries, regions and a few historical maps are enough (December 2026)
+- **Problem:** the library delivery also planned municipality maps (Spain by provinces, Brazil by states, whole countries by municipality-level units from geoBoundaries); their huge sources, mixed licences and >1,220-faction maps were costly.
+- **Decision:** drop municipalities entirely; the library keeps countries, regions and ten historical maps from Cliopatria (the original nine regional maps plus Alemania 1850), and users who want municipalities import their own maps. The user's reason: *"municipios yo no lo haría sincremente, ahi que cada uno cree sus mapas, con paises y regiones vamos sobrados y meter algunso historicos estará bien también"*.
+- **Where:** spec 052, `specs/052-web-map-importer/plan-municipios-historicos.md` (section 1 marked discarded).
+
+### 30. Tiny territories grow instead of disappearing
 - **Problem:** the library generator excluded every zone whose largest piece was below the minimum pixel count, so countries such as San Marino, Vatican, Monaco, Gibraltar or Pacific islands were reported as "No caben en el mapa" or silently missing.
 - **Decision:** grow the stored geometry instead, with one minimum of 40 pixels for every map and mode. Landlocked zones scale their main cluster and cut the grown outline out of their neighbours (San Marino stays surrounded by Italy); islands grow as an open-sea blob without touching other land (Maldives, Malta). Map format and browser converter params are unchanged. European dependencies (Gibraltar, Jersey, Guernsey, Åland) belong to their sovereign when it plays in that map and stay out silently otherwise; inhabited dependent islands elsewhere play on their own; uninhabited ones (UM, TF, IO, Bouvet) stay out silently.
 - **Rejected:** changing the converter's minimum footprint or per-map parameters; keeping exclusions with a different warning.

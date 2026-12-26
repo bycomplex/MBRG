@@ -7,6 +7,7 @@ import type { CoreMatch } from '../src/core/view';
 import { InjectedFault, withFaults } from '../src/store/faults';
 import { openStore } from '../src/store/sqlite';
 import { LOBBY_RETENTION_MS, StoreError, type Store } from '../src/store/store';
+import { codeOf, withStore } from './helpers/store-temp';
 
 // Spec 018 storage: the owning namespace of a client-only match is one row of `client_matches`, written in the creation
 // transaction with the match and read only by the policy checks. The policy lives and dies with its match.
@@ -47,23 +48,6 @@ const put = (store: Store, matchId: string, namespace?: string, createdAt = T0):
   });
 };
 
-const withStore = <T>(body: (store: Store) => T): T => {
-  const store = openStore(':memory:');
-  try {
-    return body(store);
-  } finally {
-    store.close();
-  }
-};
-const codeOf = (action: () => unknown): string => {
-  try {
-    action();
-  } catch (error) {
-    if (error instanceof StoreError) return error.code;
-    throw error;
-  }
-  return 'no error';
-};
 
 describe('client matches in the store', () => {
   it('FR-491 inserting then reading gives the namespace; a match without a row reads undefined', () => {

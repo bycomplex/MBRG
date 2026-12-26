@@ -51,3 +51,21 @@ export function gridMap(w: number, h: number): MapData {
   }
   return mapFrom(owners, edges);
 }
+
+/** 8 territories, one faction each, irregular adjacency with a chord (1-5) and a hub (4). */
+export const handMap = (): MapData =>
+  mapFrom(
+    [1, 2, 3, 4, 5, 6, 7, 8],
+    [
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [4, 6],
+      [5, 6],
+      [6, 7],
+      [7, 8],
+      [1, 5],
+      [4, 8],
+    ],
+  );

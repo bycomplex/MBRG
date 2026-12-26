@@ -9,12 +9,11 @@ Read before touching the server, the protocol, scoring or the store.
 - A relative `MBRG_MAPS` path resolves from `apps/server` (npm workspace cwd): use an absolute path or the server answers `map-validation`/`invalid-map`.
 - `startServer` of the test helpers builds TWO fake schedulers on the same fake clock: the hub's (exposed as `harness.scheduler`, heartbeats only) and the service's (`harness.base.scheduler`, where the match steps are armed). Driving the clock through the wrong one moves nothing; the e2e harness (spec 023) uses `base.scheduler`.
 
-## Lessons: tests and traceability
+## Lessons: tests
 - Twins keep ONE secret (the commitment is public) and differ by round seeds, so they run in process.
 - Fake-random secrets force round 1 (d = 1): old fixtures that predict an absorber or rely on L1 need a secret in 00-1f.
 - A test file must not declare a function named like an import (`join`). The event encoder refuses extra members, so a secret cannot ride in an event.
 - A write-order bug is caught only by pinning the order of writes per transaction. A fault test needs a failure INSIDE the transaction (`failWrite`) to see a publication moved before the commit.
-- A self-tracing test file is excluded from `tracedIds`: closing ids named only there need `TRACED_HERE`. A test that closes an id only the ledger file names needs that id in the self-traced list. Partial ids need part-named titles.
 - Use a box object for values assigned in `store.transaction` callbacks. Tests must not depend on the SQLite warning.
 - `withTempDir` is sync only (use `withTempDirAsync`, and close servers/readers INSIDE its body before it removes a database file on Windows). Child-process tests kill by PID in `finally`.
 - A claimed "(HTTP)" part needs a wire test. A mutation pattern can match the wrong statement: check the failing files name the intended one. A mutation test of a refusal path needs an assertion on the OTHER key too.
@@ -53,14 +52,13 @@ Read before touching the server, the protocol, scoring or the store.
 - The daily quota is charged ONLY inside the commit transaction (`insertUpload`), which re-checks every quota with the real size; folder moves first (rename into `maps/<mapId>/<versionId>`), the row second; a failure removes the folder. A kill between the two leaves a folder with no row: the start sweep removes it (it skips the versions being committed).
 - Another account's map, a deleted one, an unknown or malformed id, and `flags.png` all answer the same `unknown-map` bytes (no oracle). Files are served `private, no-store`, read through ids only; the map's name is never part of a path.
 - Account deletion sets `owner` NULL (`ON DELETE SET NULL`); the sweep (start + hourly) removes such maps, their unreferenced versions and the folders without rows. A version a match is bound to is never deleted (`deleteMapVersion` refuses).
-- Source scans over all of `src/**` (`service-seam`, `service-steps`, `config-secrecy`, `store-purity`, `core-purity`, `http-purity`) and the pins (`config-unchanged` hashes `protected-files.json`) must be run when a source file or a pinned file changes; the task lists do not name them. Timers only through `startTimer` in `scheduler.ts`; nothing but `main.ts` writes to the process output.
+- Source scans over all of `src/**` (`service-seam`, `service-steps`, `config-secrecy`, `store-purity`, `core-purity`, `http-purity`) must be run when a source file changes; the task lists do not name them. Timers only through `startTimer` in `scheduler.ts`; nothing but `main.ts` writes to the process output.
 - Tests: `inProcessValidator()` runs the child's own `runJob` in the test process (fast, with hooks to stall, refuse or fill the queue); the real child is covered by `validator-child.test.ts` and one end-to-end test. `apps/server/scripts/validator-perf.ts` is the by-hand measurement (not in CI).
-- Adding a file under `packages/shared/src` or `packages/sim/src` (or editing one) needs the pins updated: `protected-files.json` (count and hashes; `index.ts` changes its hash with every export) and the hash of that JSON pinned in `server/{config-unchanged,client-only-compat,client-name-compat}`. Run `server/{protected-files,lobby-secrecy,client-name-compat,client-only-compat,config-unchanged,config-secrecy}` and `packages/{sim,shared}` `purity`/`language`/`no-regression` in the task that adds the file; the task lists do not name them (M1 found them in CI). First confirm the only pinned files that changed are the intended ones.
 - Races of the upload commit: the account can be deleted while the child validates (check it inside the transaction, answer `unauthorized`); a sweep can run between the `mkdir` of a new map folder and the `rename` (the map id is held in `committingMaps`).
 
 ## Lessons: private matches (spec 052 M2)
 - A match on a user map is bound to one version (`match_map_versions`); load it through `BoundMaps` by that binding, never by the map's active pointer. Every public read (`listMatches`, history, ranking) excludes bound matches by the binding.
 - Pending edits promote in `settleUserMap` when the last lobby/running match ends (finish, halt, expiry, and at start); a map with no owner is never promoted.
 - With the switch off but the user-maps folder present, private matches still load and the sweeps still run.
-- Every new route or service method (M3, M4 too) breaks pins that the task lists do not name. Route table: `server/{config-unchanged,client-name-compat,client-only-compat}` (also read by `http-{accounts,history,ranking}`, `server-shutdown`). Service method list: `server/{service-create,service-seam,service-no-recovery}`. Run them all.
+- A new service method must be added to the list in `server/service-seam` (it proves the service offers no way to read a seed source).
 - A map name is NFC everywhere past `readUploadHeader`; its readers refuse any other form, so never store an unnormalized one.

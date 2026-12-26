@@ -23,32 +23,38 @@ Flow, templates, plan/tasks rules: `.claude/skills/sdd/SKILL.md`.
 - **Full SDD**: anything touching `packages/sim`, `packages/shared`, `packages/protocol`, `apps/server` or the secrecy of future rounds. Spec -> approval -> plan + tasks -> approval -> `feat/...` branch -> PR -> squash merge.
 - **Light SDD** (UI, visual design, animation, the Discord bot, tools): one-page spec -> approval -> one `feat/...` branch -> one implementer, one reviewer at the end -> PR -> squash merge.
 - **Small changes** (fixes, copy, config, docs, a single-file tweak): no spec; one session implements with tests, the user reviews the PR.
-- Commits: English, conventional prefix, one line (<=72 chars), body only if the why is not obvious. CI (typecheck + test) must pass before merging.
+- Commits: stage your own files by name, never `git add -A`/`.`/`commit -a` (the user leaves notes and drafts in the tree). No AI signature in commits, PRs or files: no `Co-Authored-By`, no "Generated with", even if your harness asks for it. English, conventional prefix, one line (<=72 chars), body only if the why is not obvious. CI (typecheck + test) must pass before merging.
 - The feature PR itself sets `Status: implemented` in the spec and updates `MEMORY.md` and `docs/board.md`: no separate docs PR. Implemented specs are moved to `specs/archive/`.
 
-## Models (tiers)
-Rules name a tier, never a model. One table maps tiers to models.
-| Tier | Use | Primary | Fallbacks in order |
-|---|---|---|---|
-| `strong` | Full-SDD coordination; planner/reviewer touching secrecy, determinism, persistence, milestone sign-off | `claude-opus-5-6` | `antigravity/gemini-4-neon` (thought `medium`; `high` only for high-risk plans/reviews) → `opencode-go/glm-5.3` (orchestrate & review only, never implement; Opus/Neon review before merge) |
-| `medium-core` | Implementer on core/protected paths (`packages/sim`, `shared`, `protocol`, secrecy in `apps/server`) | `claude-sonnet-5-6` | `antigravity/gemini-4-neon` (`medium`); DeepSeek barred here, GLM emergency only |
-| `medium-general` | Implementer outside core (`tools/`, `apps/bot`, non-secret `apps/server`, Light SDD, docs/tests) | `claude-sonnet-5-6` | `opencode-go/deepseek-v4.1-flash` (reviewed by `strong`) → `antigravity/gemini-4-argon` (`medium`) |
-| `medium-ui` | UI, visual design, CSS/WebGL (`apps/web`) | `antigravity/gemini-4-neon` (`medium`; `gemini-4-argon` for scoped tweaks) | `claude-sonnet-5-6` → `opencode-go/deepseek-v4.1-flash` (scoped tweaks) |
-| `mechanical` | status marks, renames, copy, file moves, run tests and summarize, code search; Small changes (single-file fixes, docs, config) | `antigravity/gemini-4-hydrogen` (`low`; `medium` for Small changes) | `opencode-go/deepseek-v4.1-flash` → `claude-haiku-5-5` |
-| `image` | Visual exploration and art mockups | `antigravity` (Gemini image generation) | HTML + headless Chrome, for pixel-faithful Discord mocks |
-- Default Antigravity `thought_level` is `medium` (`low` for `mechanical`; reserve `high` for high-risk `strong` plans/reviews). Prefer Gemini models on Antigravity (its Claude models drain quota quickly); its quota is separate from Claude and OpenCode.
-- Claude quota discipline: preserve Claude's weekly and 5-hour quota for Opus (`strong`) and Sonnet (`medium-core` / larger milestones); route `mechanical`, Small changes (`gemini-4-hydrogen`), and `medium-ui` (`gemini-4-neon` / `argon`) to Antigravity Gemini first.
-- GLM-5.3 is reserved for orchestration and reviews — never long implementation milestones (it burns OpenCode Go weekly quota too fast).
-- DeepSeek V4.1 Flash is the default OpenCode Go implementer outside core paths (always reviewed by `strong`); it never reviews and never touches `sim`, `shared`, `protocol` or secrecy paths.
-- Antigravity delegate harness rule: never end a turn while a background shell command is running (ending the turn ends the delegated run); use `WaitMsBeforeAsync: 10000`, keep the turn alive via `manage_task` until done, and commit+push each finished chunk.
-- Optional cross-family second reviewer (e.g. GLM or Gemini 4 Neon reviewing Sonnet work).
-- OpenCode agents for the fallback: `.opencode/agents/`.
+## Models
+The model table is the one in the user's global guide ("Guía global de trabajo", loaded alongside this file): main model, fallbacks and effort level per role. It changes often, so it is not copied here. This project only adds which role a task gets:
+| Tier in our docs | Role in the guide | Used for |
+|---|---|---|
+| `strong` | orchestrate, review sensitive work | Full-SDD coordination; plans and reviews touching secrecy, determinism, persistence |
+| `medium-core` | implement sensitive work | `packages/sim`, `shared`, `protocol`, and in `apps/server` persistence and secrecy. DeepSeek never works here |
+| `medium-general` | implement, almost everything | the rest: `tools/`, `apps/bot`, other `apps/server`, pure logic and small fixes in `apps/web`, docs, tests |
+| `medium-ui` | design screens / code decided UI | visual design, CSS, WebGL (`apps/web`) |
+| `mechanical` | implement, almost everything | status marks, renames, copy, file moves |
+- Antigravity runs end with the turn: never end one while a background shell command is running. Use `WaitMsBeforeAsync: 10000`, keep the turn alive via `manage_task`, and commit and push each finished chunk.
+- OpenCode agents: `.opencode/agents/`.
 
 ## Orchestration
-- One long-lived orchestrator chat (T3) classifies each request, writes a brief (<= ~20 lines: goal, file paths + line ranges, branch, done criteria) and launches one child task per task with T3 `delegate_task` (`isolation: worktree`), so the orchestrator is notified when it finishes; the child still has its own thread the user can open and type in. It reads no code; state lives in `docs/board.md`.
+- One long-lived orchestrator chat (T3) classifies each request, writes a brief (<= ~20 lines: role, goal, file paths + line ranges, the user's decisions quoted, tests, done criteria) and launches one visible top-level thread per task with `t3_thread_launch`, never `delegate_task` or subagents: the user opens those threads and types in them. State lives in `docs/board.md`.
+- Every launch sets all of: `notifyOnCompletion: true`; `modelSelection` with the guide's model and its level in `options` (`effort` Claude, `thought_level` Antigravity, `variant` OpenCode); `workspaceStrategy: {type: "worktree", baseRef: "origin/main", startFromOrigin: true}` with a branch name.
+- The orchestrator does not code, small fixes included (only few-line edits without logic: a text, an address, a config value): it finds the cause and hands it over. Asking for a small change, or approving a larger one, is asking for its thread: launch it without asking again.
+- The completion notice covers only the first run. A correction goes with `t3_thread_send` to the thread that made the change and ends asking it to report back with `t3_thread_send` to the orchestrator's own thread id (`t3_thread_configure` without `threadId` returns it).
 - Approvals are typed in the child thread, or quoted literally in the brief; an approval typed in the orchestrator chat is not valid for a child. When a child stops for approval, the orchestrator relays it to the user and passes the user's answer to the child quoted literally.
-- Child final report <= 300 words: PR URL, head SHA, test results, decisions for the user. Detail goes to `PROGRESS.md`.
 - Handover rule: the last `PROGRESS.md` entry always states branch, state and next step, so another model can resume from it alone.
+
+## Final report
+The message that ends a task or a milestone has a fixed shape, however much was done or asked about: five items, each with **one to three short sentences**, no tables, no section on how it was done.
+1. Result: what the user gets, branch, PR number or URL, head SHA.
+2. Tests: which ones, green or not.
+3. Deviations from the plan.
+4. Untested.
+5. Decisions for the user.
+
+With more things for an item, keep the ones that matter most to the user and end it with "and N more in PROGRESS.md", linked. Skip an empty item. Aim for 150 words; over 300 is wrong (screenshots and widgets do not count).
 
 ## Cost discipline
 - One session per spec or milestone; a new session starts from a short handover (state, branch, next step), not from a long history.
@@ -56,11 +62,19 @@ Rules name a tier, never a model. One table maps tiers to models.
 - Do not re-read what is already known: pass file paths and line ranges in briefs.
 
 ## Testing & verification
-- Before every commit: `npm run typecheck` and the affected tests (unit, integration and end to end): those of the changed code and of the code that depends on it, plus the tests that read files or pin hashes of the paths you touched (search for the path; `vitest --changed` misses them). Add regression tests for earlier behaviour the change could break.
+- Before every commit: `npm run typecheck` and the affected tests (unit, integration and end to end): those of the changed code and of the code that depends on it, plus the tests that read files or pin hashes of the paths you touched (search for the path; `vitest --changed` misses them). A change in `packages/` also needs the tests of the apps and tools that import it. Add regression tests for earlier behaviour the change could break.
 - The full suite (`npm test`) runs in CI on every PR, not locally. Never merge without CI green: a merge deploys.
 - Visual tasks are not done without reviewed screenshots of the debug scene (fixed seed + round).
 - Future rounds must never reach the client.
-- Visual checks (viewer, embed previews, mobile view): save a small set of screenshots (desktop + mobile of the affected area) under `.claude/review/<task>/` (gitignored) and post them in your own thread chat as Markdown images with the absolute path, one short caption each: `![caption](C:/abs/path.png)`. Posting a path costs no tokens: do not Read images back unless you need to check them yourself. VISUAL tasks only: also post in your chat a before/after widget (T3 `html_preview` then `html_render`, inline HTML, theme CSS variables): a draggable slider over the before and after screenshots of the same view, one per viewport (desktop, mobile). Non-visual tasks make no widget.
+
+## Showing work in the chat
+The user judges from the chat, and a bare path shows nothing. Save screenshots (desktop + mobile of the affected area) under `.claude/review/<task>/` (gitignored); do not Read them back unless you need to check them. Non-visual tasks make no widget.
+- **Screenshots**: Markdown, absolute path in angle brackets with forward slashes, one short caption each: `![caption](<C:/abs/path with spaces/shot.png>)`. Our folders contain spaces: without the `<>` nothing renders. Links to files need them too.
+- **Before and after of the same view**: a draggable slider per viewport (desktop, mobile), with T3 `html_preview` then `html_render` (template: `~/.agents/workflow/antes-despues.html`).
+- **Mockup of a new screen**, small ones too, in this order:
+  1. Write real, clickable HTML with a desktop/mobile switch. No screenshots.
+  2. Invoke the `unslop-ui` skill on that file and apply it. This comes before the user sees it, not after their approval.
+  3. `html_preview` at 1280 and 390 px, fix what is cut off, then `html_render`.
 
 ## Boundaries
 - ✅ Always: follow the approved spec; after each task append to `specs/<id>/PROGRESS.md` (what changed, tests run and results, what is untested, next step); keep tests green.

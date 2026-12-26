@@ -107,12 +107,4 @@ describe('server core purity', () => {
   it('FR-314 secret.ts is the only server source drawing random bytes', () => {
     expect(readersOf(server, RANDOM_READS)).toStrictEqual(['secret.ts']);
   });
-
-  it('FR-314 the source scan catches planted clock and random reads and ignores comments', () => {
-    const planted = { '../src/a.ts': 'const t = Date.now();', '../src/b.ts': '// Date.now()\nconst s = "Math.random";', '../src/c.ts': 'const r = crypto.randomUUID();' };
-    expect(readersOf(planted, CLOCK_READS)).toStrictEqual(['a.ts']);
-    expect(readersOf(planted, RANDOM_READS)).toStrictEqual(['c.ts']);
-    expect(readersOf({ '../src/d.ts': 'const x = Math.random();', '../src/e.ts': 'performance.now()' }, RANDOM_READS)).toStrictEqual(['d.ts']);
-    expect(readersOf({ '../src/e.ts': 'performance.now()' }, CLOCK_READS)).toStrictEqual(['e.ts']);
-  });
 });

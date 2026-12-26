@@ -148,7 +148,9 @@ async function convert(request: JobRequest & { job: 'convert' }, post: Post): Pr
   });
   if (!converted.ok) return failed(converted.stage, converted.errors);
   post({ type: 'stage', stage: 'encoding' });
-  const encoded = await encodePackage(converted);
+  // Spec 052 FR-987: the code of a library source goes into the presentation data; without one the bytes are as before.
+  const named = request.source === undefined ? converted : { ...converted, presentation: { ...converted.presentation, source: request.source } };
+  const encoded = await encodePackage(named);
   if (!encoded.ok) return failed(encoded.stage, encoded.errors);
   const { map, presentation, width, height, details } = converted;
   const entries = details.numbering.land.length + details.numbering.sea.length;

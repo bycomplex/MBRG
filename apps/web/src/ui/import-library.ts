@@ -3,7 +3,7 @@
 // Also hosts the 3-step guide that hands off a user's own GeoJSON file to the existing importer wizard.
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import type { OwnMap } from '@mbrg/protocol';
-import { isValidName } from '@mbrg/shared';
+import { isValidName, type MapSourceId } from '@mbrg/shared';
 import { signInHref } from '../core/account';
 import { distinctFactionColors } from '../core/colors';
 import { suggestImportState } from '../core/import-form-model';
@@ -35,6 +35,16 @@ import {
   type LibraryRegionMode,
   type LibraryZone,
 } from '../core/map-library';
+import {
+  HISTORICAL_INDEX_URL,
+  historicalLibraryRequest,
+  libraryHistoricalThumbUrl,
+  libraryHistoricalUrl,
+  readHistoricalIndex,
+  readHistoricalMap,
+  type HistoricalIndexEntry,
+} from '../core/historical-library';
+import { libraryCreditParts } from '../core/map-credit';
 import { STRINGS, fillTemplate } from '../core/strings';
 import { dropCurrentScreenFromTrail } from './back-nav';
 import { loadLibraryBytes, type PlayNet } from './live-net';
@@ -43,6 +53,13 @@ import { button, h } from './play-dom';
 import { randomUint32 } from './web-crypto';
 
 export const FEATURED_COUNTRY_IDS: readonly string[] = ['ES', 'IT', 'MX'];
+
+/** Spec 052 FR-987: the data of the country and region maps; invented maps name no source. */
+const LIBRARY_SOURCE: MapSourceId = 'natural-earth';
+const HISTORICAL_SOURCE: MapSourceId = 'cliopatria';
+
+type LibraryTab = 'countries' | 'regions' | 'historical' | 'invented';
+const TAB_ORDER: readonly LibraryTab[] = ['countries', 'regions', 'historical', 'invented'];
 
 const GUIDE_GEOBOUNDARIES_URL = 'https://www.geoboundaries.org';
 const GUIDE_AZGAAR_URL = 'https://azgaar.github.io/Fantasy-Map-Generator/';
@@ -119,7 +136,10 @@ export interface ImportLibraryDeps {
   readonly loadBytes?: (url: string) => Promise<Uint8Array | null>;
   readonly randomUint32?: () => number;
   readonly ownFileSlot?: HTMLElement;
-  readonly onOpenAdvanced: (handoff?: LibraryAdvancedHandoff) => void;
+  /** `resume` puts the library back on the screen it handed off from, with its choices kept. */
+  readonly onOpenAdvanced: (handoff?: LibraryAdvancedHandoff, resume?: () => void) => void;
+  /** What the page "Volver" link does on the current screen; undefined keeps it going to the previous page. */
+  readonly setBackAction?: (action: (() => void) | undefined) => void;
 }
 
 interface ProjectedBox {
@@ -146,6 +166,8 @@ interface InsetFrameRect {
 export interface DrawnPreview {
   readonly polygons: readonly ScreenPolygon[];
   readonly insetRects: readonly InsetFrameRect[];
+  /** The part of the canvas the converted map keeps, when the preview is cropped. */
+  readonly clip?: InsetFrameRect;
 }
 
 const DEG_RAD = Math.PI / 180;
@@ -375,6 +397,7 @@ export function layoutLibraryPreview(
   height: number,
   grouping: 'zones' | 'regions',
   padding = 18,
+  cropped = false,
 ): DrawnPreview {
   const placed = placeLibraryMap(map);
   if (placed === null) return { polygons: [], insetRects: [] };
@@ -383,8 +406,11 @@ export function layoutLibraryPreview(
   const placedPolys = placed.polygons;
   const rawInsetRects = placed.insetRects;
 
-  const contentRings: [number, number][][] = placedPolys.map((p) => p.outer);
-  for (const rect of rawInsetRects) {
+  // Historical maps carry land far beyond their frame: the converter cuts it at `params.crop`, and so does the preview.
+  const crop = cropped ? map.params.crop : undefined;
+  const contentRings: [number, number][][] =
+    crop === undefined ? placedPolys.map((p) => p.outer) : [[[crop.x, crop.y], [crop.x + crop.width, crop.y + crop.height]]];
+  for (const rect of crop === undefined ? rawInsetRects : []) {
     contentRings.push([
       [rect.x, rect.y],
       [rect.x + rect.w, rect.y + rect.h],
@@ -411,7 +437,8 @@ export function layoutLibraryPreview(
     w: rect.w * scale,
     h: rect.h * scale,
   }));
-  return { polygons, insetRects };
+  if (crop === undefined) return { polygons, insetRects };
+  return { polygons, insetRects, clip: { x: crop.x * scale + ox, y: crop.y * scale + oy, w: crop.width * scale, h: crop.height * scale } };
 }
 
 function pointInRing2d(px: number, py: number, ring: readonly [number, number][]): boolean {
@@ -431,11 +458,12 @@ export function drawLibraryMapPreview(
   map: LibraryMap,
   grouping: 'zones' | 'regions' = 'zones',
   padding = 18,
+  cropped = false,
 ): DrawnPreview {
   const ctx = canvas.getContext('2d');
   const w = canvas.width || 800;
   const h = canvas.height || 520;
-  const layout = layoutLibraryPreview(map, w, h, grouping, padding);
+  const layout = layoutLibraryPreview(map, w, h, grouping, padding, cropped);
   if (ctx === null) return layout;
 
   ctx.clearRect(0, 0, w, h);
@@ -455,6 +483,13 @@ export function drawLibraryMapPreview(
     }
   }
 
+  const clip = layout.clip;
+  if (clip !== undefined) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(clip.x, clip.y, clip.w, clip.h);
+    ctx.clip();
+  }
   for (const poly of layout.polygons) {
     ctx.beginPath();
     poly.outer.forEach(([x, y], i) => {
@@ -475,10 +510,13 @@ export function drawLibraryMapPreview(
     ctx.lineWidth = 0.85;
     ctx.stroke();
   }
+  if (clip !== undefined) ctx.restore();
   return layout;
 }
 
 function zoneNameAt(preview: DrawnPreview, x: number, y: number): string {
+  const c = preview.clip;
+  if (c !== undefined && (x < c.x || x > c.x + c.w || y < c.y || y > c.y + c.h)) return '';
   for (let i = preview.polygons.length - 1; i >= 0; i--) {
     const p = preview.polygons[i]!;
     if (!pointInRing2d(x, y, p.outer)) continue;
@@ -543,10 +581,7 @@ function isWholeContinentRegion(region: LibraryRegion): boolean {
 
 function formatRegionCardMeta(entry: LibraryRegionIndexEntry): string {
   if (entry.modes.provinces === undefined) {
-    return fillTemplate(STRINGS.libRegionCountriesMeta, {
-      count: entry.modes.countries,
-      time: formatApproxDuration(entry.modes.countries),
-    });
+    return fillTemplate(STRINGS.libRegionCountriesMeta, { count: entry.modes.countries });
   }
   return fillTemplate(STRINGS.libRegionSubMeta, {
     count: entry.modes.countries,
@@ -567,6 +602,66 @@ function isPhoneViewport(): boolean {
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** On a phone the panel of the chosen card sits below the grid: bring it into view. */
+function revealPanel(panel: HTMLElement): void {
+  panel.focus?.({ preventScroll: true });
+  panel.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+function loadingBox(pane: HTMLElement, text: string): HTMLElement {
+  const box = h('div', 'lib-loading-box', pane);
+  box.setAttribute('role', 'status');
+  box.setAttribute('aria-live', 'polite');
+  h('div', '', box).textContent = text;
+  h('i', '', h('div', 'lib-bar', box));
+  return box;
+}
+
+function errorRow(pane: HTMLElement, text: string, action: string, onAction: () => void): HTMLElement {
+  const alert = h('div', 'import-alert lib-error-row', pane);
+  alert.setAttribute('role', 'alert');
+  h('span', '', alert).textContent = text;
+  button(alert, action, onAction, 'hud-btn');
+  return alert;
+}
+
+/** A card with its picture, as in the region and historical grids. */
+function pictureCard(
+  wrap: HTMLElement,
+  options: { thumbUrl: string; name: string; meta: string; pressed: boolean; onPick: () => void },
+): { card: HTMLButtonElement; thumb: HTMLImageElement } {
+  const card = button(wrap, '', options.onPick, 'lib-card');
+  card.setAttribute('aria-pressed', String(options.pressed));
+  const thumb = h('img', 'lib-card-thumb', card) as HTMLImageElement;
+  thumb.setAttribute('src', options.thumbUrl);
+  thumb.alt = '';
+  thumb.setAttribute('aria-hidden', 'true');
+  thumb.loading = 'lazy';
+  thumb.decoding = 'async';
+  const body = h('div', 'lib-card-body', card);
+  h('span', 'lib-card-name', body).textContent = options.name;
+  h('span', 'lib-card-meta hud-num', body).textContent = options.meta;
+  return { card, thumb };
+}
+
+/** The panel under a card grid: heading and a note beside it. The caller adds its choices and `panelContinue`. */
+function pickPanel(pane: HTMLElement, id: string): { panel: HTMLElement; heading: HTMLElement; note: HTMLElement } {
+  const panel = h('div', 'reg-mode-panel', pane);
+  panel.id = `${id}-panel`;
+  panel.tabIndex = -1;
+  panel.setAttribute('role', 'region');
+  panel.setAttribute('aria-labelledby', `${id}-title`);
+  const head = h('div', 'reg-mode-head', panel);
+  const heading = h('h2', 'reg-mode-title', head);
+  heading.id = `${id}-title`;
+  return { panel, heading, note: h('p', 'reg-mode-note', head) };
+}
+
+function panelContinue(panel: HTMLElement, id: string, onClick: () => void): void {
+  const foot = h('div', 'reg-mode-foot', panel);
+  button(foot, STRINGS.libRegionContinueBtn, onClick, 'hud-btn primary').id = id;
 }
 
 function isUncertainUploadOutcome(outcome: string): boolean {
@@ -597,7 +692,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   let inspectReqId = 0;
   let cancelSlowTimer: Cancel | undefined;
   let step: 1 | 2 | 3 = 1;
-  let activeTab: 'countries' | 'regions' | 'invented' = 'countries';
+  let activeTab: LibraryTab = 'countries';
   let showingGuide = false;
   let countries: LibraryIndexEntry[] | undefined;
   let regions: LibraryRegionIndexEntry[] | undefined;
@@ -614,15 +709,24 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   let selectedRegionId = '';
   let selectedRegionMode: LibraryRegionMode = 'countries';
 
+  let historicalEntries: HistoricalIndexEntry[] | undefined;
+  let historicalIndexError = false;
+  let loadingHistoricalIndex = false;
+  let historicalReqId = 0;
+  let loadingHistorical = false;
+  let historicalErrorId: string | undefined;
+  let selectedHistoricalId = '';
+
   const countryCache = new Map<string, LibraryMap>();
   const regionCache = new Map<string, LibraryRegion>();
+  const historicalCache = new Map<string, LibraryMap>();
 
   let invCount: InventedCount = 36;
   let invSeed = nextSeed();
   let invMap: LibraryMap = inventedMap(invSeed, invCount);
 
   let selectedMap: LibraryMap | undefined;
-  let selectedSource: 'country' | 'region' | 'invented' = 'country';
+  let selectedSource: 'country' | 'region' | 'historical' | 'invented' = 'country';
   let selectedRegion: LibraryRegion | undefined;
   let selectedRegionParts: LibraryRegion[] = [];
   let mapName = '';
@@ -634,6 +738,15 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   let guideFile: File | undefined;
   let guideError = '';
   let guideOpening = false;
+
+  const sourceId = (): MapSourceId | undefined =>
+    selectedSource === 'invented' ? undefined : selectedSource === 'historical' ? HISTORICAL_SOURCE : LIBRARY_SOURCE;
+
+  /** A historical download still on its way no longer opens the review. */
+  const dropHistoricalPick = (): void => {
+    historicalReqId++;
+    loadingHistorical = false;
+  };
 
   const clearSlowTimer = (): void => {
     if (cancelSlowTimer !== undefined) {
@@ -655,6 +768,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         regionReqId++;
         loadingCountry = false;
         loadingRegion = false;
+        dropHistoricalPick();
         showingGuide = true;
         guideError = '';
         render();
@@ -664,7 +778,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     btn.setAttribute('aria-pressed', String(showingGuide));
   };
 
-  const renderStepper = (active: 1 | 2 | 3): HTMLElement => {
+  const renderStepper = (active: 1 | 2 | 3, onChoose?: () => void): HTMLElement => {
     const nav = h('nav', 'import-steps', parent);
     nav.setAttribute('aria-label', STRINGS.importStepsLabel);
     const items: [1 | 2 | 3, string, string][] = [
@@ -674,7 +788,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     ];
     for (const [num, roman, label] of items) {
       const cls = num < active ? 'import-step is-done' : num === active ? 'import-step is-active' : 'import-step';
-      const item = h('div', cls, nav);
+      const item = num === 1 && active > 1 && onChoose !== undefined ? button(nav, '', onChoose, cls) : h('div', cls, nav);
       if (num === active) item.setAttribute('aria-current', 'step');
       h('span', 'import-step-num', item).textContent = roman;
       h('span', '', item).textContent = label;
@@ -682,11 +796,29 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     return nav;
   };
 
+  const backToChoose = (): void => {
+    step = 1;
+    render();
+  };
+
+  /** Hands off to the advanced importer; `resume` brings the guide back as it was left. */
+  const handOff = (handoff?: LibraryAdvancedHandoff): void => {
+    disposed = true;
+    deps.onOpenAdvanced(handoff, () => {
+      disposed = false;
+      guideOpening = false;
+      render();
+    });
+  };
+
   const canPaintStep1Countries = (): boolean =>
     !disposed && !creating && step === 1 && !showingGuide && activeTab === 'countries';
 
   const canPaintStep1Regions = (): boolean =>
     !disposed && !creating && step === 1 && !showingGuide && activeTab === 'regions';
+
+  const canPaintStep1Historical = (): boolean =>
+    !disposed && !creating && step === 1 && !showingGuide && activeTab === 'historical';
 
   const canPaintStep1Index = (): boolean =>
     canPaintStep1Countries() || canPaintStep1Regions();
@@ -934,8 +1066,65 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     });
   };
 
+  /** Only marks the load and asks: the caller paints the loading box. */
+  const loadHistoricalIndex = (): void => {
+    if (loadingHistoricalIndex || disposed || creating) return;
+    loadingHistoricalIndex = true;
+    historicalIndexError = false;
+    void loadBytes(HISTORICAL_INDEX_URL).then((bytes) => {
+      loadingHistoricalIndex = false;
+      const parsed = bytes === null ? undefined : readHistoricalIndex(bytes);
+      if (parsed?.ok && parsed.value.maps.length > 0) {
+        historicalEntries = [...parsed.value.maps].sort((a, b) => a.year - b.year);
+      } else {
+        historicalIndexError = true;
+      }
+      if (canPaintStep1Historical()) render();
+    });
+  };
+
+  const enterHistoricalReview = (map: LibraryMap): void => {
+    selectedMap = map;
+    selectedSource = 'historical';
+    selectedRegion = undefined;
+    selectedRegionParts = [];
+    mapName = map.name;
+    grouping = 'zones';
+    historicalErrorId = undefined;
+    step = 2;
+    render();
+  };
+
+  const openHistorical = (id: string): void => {
+    if (disposed || creating) return;
+    const cached = historicalCache.get(id);
+    if (cached !== undefined) {
+      dropHistoricalPick();
+      enterHistoricalReview(cached);
+      return;
+    }
+    const myReq = ++historicalReqId;
+    loadingHistorical = true;
+    historicalErrorId = undefined;
+    render();
+    void loadBytes(libraryHistoricalUrl(id)).then((bytes) => {
+      const parsed = bytes === null ? undefined : readHistoricalMap(bytes);
+      if (parsed?.ok) historicalCache.set(id, parsed.value);
+      if (myReq !== historicalReqId) return;
+      loadingHistorical = false;
+      if (!canPaintStep1Historical()) return;
+      if (parsed?.ok) {
+        enterHistoricalReview(parsed.value);
+        return;
+      }
+      historicalErrorId = id;
+      render();
+    });
+  };
+
   const renderProgress = (name: string, startSlow = false): { isSlow: () => boolean; update: (stage: JobStage) => void; setUploading: () => void; cancelBtn: HTMLButtonElement } => {
     parent.replaceChildren();
+    deps.setBackAction?.(undefined);
     setOwnFileButton(false);
     renderStepper(2);
     const card = h('section', 'conv-center-card', parent);
@@ -1038,6 +1227,11 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   ): void => {
     if (disposed) return;
     parent.replaceChildren();
+    const backToReview = (): void => {
+      step = 2;
+      render();
+    };
+    deps.setBackAction?.(backToReview);
     setOwnFileButton(false);
     renderStepper(2);
     const card = h('section', 'conv-err-card', parent);
@@ -1060,10 +1254,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     button(
       actions,
       STRINGS.libBackReviewBtn,
-      () => {
-        step = 2;
-        render();
-      },
+      backToReview,
       options?.retry === undefined && options?.signIn !== true ? 'hud-btn primary' : 'hud-btn',
     );
     if (options?.signIn === true) {
@@ -1145,11 +1336,14 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       if (!creating) startCreate(nameErrorEl);
     };
     const convert = (context: Blob | undefined): void => {
-      const shared = context === undefined ? {} : { context };
+      const withContext = context === undefined ? {} : { context };
+      const shared = { ...withContext, ...(chosenSource === 'invented' ? {} : { source: LIBRARY_SOURCE }) };
       const request =
         chosenSource === 'region' && chosenRegion !== undefined
           ? libraryRegionRequest(chosenRegionParts, chosenRegion.id, { name: trimmed, mode: chosenRegionMode, ...shared })
-          : libraryRequest(chosenMap, { name: trimmed, grouping: chosenGrouping, ...shared });
+          : chosenSource === 'historical'
+            ? historicalLibraryRequest(chosenMap, { name: trimmed, ...withContext })
+            : libraryRequest(chosenMap, { name: trimmed, grouping: chosenGrouping, ...shared });
       void deps.session
         .run(request, (stage) => {
           if (!cancelled && !disposed) progress.update(stage);
@@ -1192,6 +1386,17 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
   const renderGuide = (): void => {
     parent.replaceChildren();
+    const leaveGuide = (): void => {
+      inspectReqId++;
+      if (guideOpening) {
+        guideOpening = false;
+        deps.session.cancel();
+      }
+      showingGuide = false;
+      guideError = '';
+      render();
+    };
+    deps.setBackAction?.(leaveGuide);
     setOwnFileButton(true);
     const panel = h('main', 'import-panel', parent);
     const body = h('div', 'lib-body', panel);
@@ -1260,24 +1465,14 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     button(drop, STRINGS.libGuidePickBtn, () => input.click(), 'hud-btn primary');
 
     const footer = h('div', 'lib-panel-footer', panel);
-    button(footer, STRINGS.libGuideBackBtn, () => {
-      inspectReqId++;
-      if (guideOpening) {
-        guideOpening = false;
-        deps.session.cancel();
-      }
-      showingGuide = false;
-      guideError = '';
-      render();
-    });
+    button(footer, STRINGS.libGuideBackBtn, leaveGuide);
     const openBtn = button(
       footer,
       guideOpening ? STRINGS.libGuideOpening : STRINGS.libGuideOpenBtn,
       () => {
         if (disposed || guideOpening) return;
         if (guideFile === undefined) {
-          disposed = true;
-          deps.onOpenAdvanced();
+          handOff();
           return;
         }
         const myInspect = ++inspectReqId;
@@ -1298,8 +1493,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
             return;
           }
           const suggested = suggestImportState(picked.name, res.summary);
-          disposed = true;
-          deps.onOpenAdvanced({ file: picked, summary: res.summary, state: suggested });
+          handOff({ file: picked, summary: res.summary, state: suggested });
         });
       },
       'hud-btn primary',
@@ -1310,6 +1504,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   const renderStep1 = (focusTarget?: string): void => {
     if (disposed) return;
     parent.replaceChildren();
+    deps.setBackAction?.(undefined);
     setOwnFileButton(true);
     renderStepper(1);
 
@@ -1318,62 +1513,51 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', STRINGS.libTabsLabel);
 
-    const switchTab = (next: 'countries' | 'regions' | 'invented', refocus = false): void => {
+    const switchTab = (next: LibraryTab, refocus = false): void => {
       if (activeTab === next) return;
       countryReqId++;
       regionReqId++;
       loadingCountry = false;
       loadingRegion = false;
       regionError = undefined;
+      dropHistoricalPick();
+      historicalErrorId = undefined;
       activeTab = next;
       renderStep1(refocus ? `tab-${next}` : undefined);
     };
 
-    const tabOrder: readonly ('countries' | 'regions' | 'invented')[] = ['countries', 'regions', 'invented'];
-
-    const tabCountries = button(tabs, STRINGS.libTabCountries, () => switchTab('countries'), 'lib-tab');
-    tabCountries.id = 'lib-tab-countries';
-    tabCountries.setAttribute('role', 'tab');
-    tabCountries.setAttribute('aria-selected', String(activeTab === 'countries'));
-    tabCountries.setAttribute('aria-controls', 'lib-pane-countries');
-    tabCountries.tabIndex = activeTab === 'countries' ? 0 : -1;
-
-    const tabRegions = button(tabs, STRINGS.libTabRegions, () => switchTab('regions'), 'lib-tab');
-    tabRegions.id = 'lib-tab-regions';
-    tabRegions.setAttribute('role', 'tab');
-    tabRegions.setAttribute('aria-selected', String(activeTab === 'regions'));
-    tabRegions.setAttribute('aria-controls', 'lib-pane-regions');
-    tabRegions.tabIndex = activeTab === 'regions' ? 0 : -1;
-
-    const tabInvented = button(tabs, STRINGS.libTabInvented, () => switchTab('invented'), 'lib-tab');
-    tabInvented.id = 'lib-tab-invented';
-    tabInvented.setAttribute('role', 'tab');
-    tabInvented.setAttribute('aria-selected', String(activeTab === 'invented'));
-    tabInvented.setAttribute('aria-controls', 'lib-pane-invented');
-    tabInvented.tabIndex = activeTab === 'invented' ? 0 : -1;
-
+    const tabLabels: Record<LibraryTab, string> = {
+      countries: STRINGS.libTabCountries,
+      regions: STRINGS.libTabRegions,
+      historical: STRINGS.libTabHistorical,
+      invented: STRINGS.libTabInvented,
+    };
     const onTabKey = (ev: KeyboardEvent): void => {
       if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft' || ev.key === 'Home' || ev.key === 'End') {
         ev.preventDefault();
-        const idx = tabOrder.indexOf(activeTab);
-        const next: 'countries' | 'regions' | 'invented' =
+        const idx = TAB_ORDER.indexOf(activeTab);
+        const next =
           ev.key === 'Home'
-            ? tabOrder[0]!
+            ? TAB_ORDER[0]!
             : ev.key === 'End'
-              ? tabOrder[tabOrder.length - 1]!
+              ? TAB_ORDER[TAB_ORDER.length - 1]!
               : ev.key === 'ArrowRight'
-                ? tabOrder[(idx + 1) % tabOrder.length]!
-                : tabOrder[(idx - 1 + tabOrder.length) % tabOrder.length]!;
+                ? TAB_ORDER[(idx + 1) % TAB_ORDER.length]!
+                : TAB_ORDER[(idx - 1 + TAB_ORDER.length) % TAB_ORDER.length]!;
         switchTab(next, true);
       }
     };
-    tabCountries.addEventListener('keydown', onTabKey);
-    tabRegions.addEventListener('keydown', onTabKey);
-    tabInvented.addEventListener('keydown', onTabKey);
 
-    if (focusTarget === 'tab-countries') tabCountries.focus?.();
-    if (focusTarget === 'tab-regions') tabRegions.focus?.();
-    if (focusTarget === 'tab-invented') tabInvented.focus?.();
+    for (const id of TAB_ORDER) {
+      const tab = button(tabs, tabLabels[id], () => switchTab(id), 'lib-tab');
+      tab.id = `lib-tab-${id}`;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(activeTab === id));
+      tab.setAttribute('aria-controls', `lib-pane-${id}`);
+      tab.tabIndex = activeTab === id ? 0 : -1;
+      tab.addEventListener('keydown', onTabKey);
+      if (focusTarget === `tab-${id}`) tab.focus?.();
+    }
 
     if (activeTab === 'countries') {
       const pane = h('section', 'lib-body', panel);
@@ -1382,12 +1566,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       pane.setAttribute('aria-labelledby', 'lib-tab-countries');
 
       if (loadingIndex) {
-        const box = h('div', 'lib-loading-box', pane);
-        box.setAttribute('role', 'status');
-        box.setAttribute('aria-live', 'polite');
-        h('div', '', box).textContent = STRINGS.libLoading;
-        const bar = h('div', 'lib-bar', box);
-        h('i', '', bar);
+        loadingBox(pane, STRINGS.libLoading);
         return;
       }
 
@@ -1400,12 +1579,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       }
 
       if (loadingCountry) {
-        const box = h('div', 'lib-loading-box', pane);
-        box.setAttribute('role', 'status');
-        box.setAttribute('aria-live', 'polite');
-        h('div', '', box).textContent = STRINGS.libLoadingCountry;
-        const bar = h('div', 'lib-bar', box);
-        h('i', '', bar);
+        loadingBox(pane, STRINGS.libLoadingCountry);
         return;
       }
 
@@ -1505,20 +1679,12 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       pane.setAttribute('aria-labelledby', 'lib-tab-regions');
 
       if (loadingIndex) {
-        const box = h('div', 'lib-loading-box', pane);
-        box.setAttribute('role', 'status');
-        box.setAttribute('aria-live', 'polite');
-        h('div', '', box).textContent = STRINGS.libLoading;
-        const bar = h('div', 'lib-bar', box);
-        h('i', '', bar);
+        loadingBox(pane, STRINGS.libLoading);
         return;
       }
 
       if (indexError) {
-        const alert = h('div', 'import-alert lib-error-row', pane);
-        alert.setAttribute('role', 'alert');
-        h('span', '', alert).textContent = STRINGS.libLoadError;
-        button(alert, STRINGS.createRetry, loadIndex, 'hud-btn');
+        errorRow(pane, STRINGS.libLoadError, STRINGS.createRetry, loadIndex);
         return;
       }
 
@@ -1567,12 +1733,12 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
       if (regionError !== undefined) {
         const retry = regionError;
-        regionErrorAlert = h('div', 'import-alert lib-error-row', pane);
-        regionErrorAlert.setAttribute('role', 'alert');
-        h('span', '', regionErrorAlert).textContent = fillTemplate(STRINGS.libRegionLoadError, {
-          name: retry.name,
-        });
-        button(regionErrorAlert, STRINGS.createRetry, () => openRegion(retry.id, retry.mode), 'hud-btn');
+        regionErrorAlert = errorRow(
+          pane,
+          fillTemplate(STRINGS.libRegionLoadError, { name: retry.name }),
+          STRINGS.createRetry,
+          () => openRegion(retry.id, retry.mode),
+        );
       }
 
       const conts = continentsOf(allRegions);
@@ -1603,33 +1769,40 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       announcer.setAttribute('role', 'status');
       announcer.setAttribute('aria-live', 'polite');
 
-      const modePanel = h('div', 'reg-mode-panel', pane);
-      modePanel.id = 'lib-reg-mode-panel';
-      modePanel.tabIndex = -1;
-      modePanel.setAttribute('role', 'region');
-      modePanel.setAttribute('aria-labelledby', 'lib-reg-mode-title');
-
-      const modeHead = h('div', 'reg-mode-head', modePanel);
-      const modeTitle = h('h2', 'reg-mode-title', modeHead);
-      modeTitle.id = 'lib-reg-mode-title';
-      const modeNote = h('p', 'reg-mode-note', modeHead);
+      const { panel: modePanel, heading: modeTitle, note: modeNote } = pickPanel(pane, 'lib-reg-mode');
       modeNote.textContent = STRINGS.libRegionWholeNote;
 
       const modeGrid = h('div', 'reg-mode-grid', modePanel);
       modeGrid.setAttribute('role', 'group');
       modeGrid.setAttribute('aria-label', STRINGS.libRegionModeLabel);
 
-      const modeFoot = h('div', 'reg-mode-foot', modePanel);
-      const continueBtn = button(
-        modeFoot,
-        STRINGS.libRegionContinueBtn,
-        () => {
-          if (selectedRegionId === '') return;
-          openRegion(selectedRegionId, selectedRegionMode);
-        },
-        'hud-btn primary',
-      );
-      continueBtn.id = 'lib-reg-continue';
+      panelContinue(modePanel, 'lib-reg-continue', () => {
+        if (selectedRegionId === '') return;
+        openRegion(selectedRegionId, selectedRegionMode);
+      });
+
+      const cardThumbs = new Map<string, { img: HTMLImageElement; hasProvinces: boolean }>();
+      const thumbMode = (id: string): LibraryRegionMode =>
+        id === selectedRegionId && selectedRegionMode === 'provinces' && cardThumbs.get(id)?.hasProvinces === true
+          ? 'provinces'
+          : 'countries';
+      /** The chosen card shows its mode; the provinces picture is swapped in only once it has loaded. */
+      const paintThumbs = (): void => {
+        for (const [id, { img }] of cardThumbs) {
+          const mode = thumbMode(id);
+          const url = libraryRegionThumbUrl(id, mode);
+          if (img.getAttribute('src') === url) continue;
+          if (mode === 'countries') {
+            img.setAttribute('src', url);
+            continue;
+          }
+          const probe = document.createElement('img');
+          probe.addEventListener('load', () => {
+            if (thumbMode(id) === 'provinces') img.setAttribute('src', url);
+          });
+          probe.setAttribute('src', url);
+        }
+      };
 
       const renderModePanel = (visible: readonly LibraryRegionIndexEntry[]): void => {
         const entry = visible.find((r) => r.id === selectedRegionId);
@@ -1652,6 +1825,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
             selectedRegionMode = 'countries';
             btnCountries.setAttribute('aria-pressed', 'true');
             btnProvinces?.setAttribute('aria-pressed', 'false');
+            paintThumbs();
           },
           'lib-radio-card',
         );
@@ -1673,6 +1847,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
               selectedRegionMode = 'provinces';
               btnCountries.setAttribute('aria-pressed', 'false');
               btnProvinces?.setAttribute('aria-pressed', 'true');
+              paintThumbs();
             },
             'lib-radio-card',
           );
@@ -1720,6 +1895,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
             : searchLibraryRegions(allRegions, q);
 
         cardsWrap.replaceChildren();
+        cardThumbs.clear();
         if (visible.length === 0) {
           cardsWrap.hidden = true;
           emptyBox.hidden = false;
@@ -1736,10 +1912,12 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
         const cardButtons = new Map<string, HTMLButtonElement>();
         for (const entry of visible) {
-          const card = button(
-            cardsWrap,
-            '',
-            () => {
+          const { card, thumb } = pictureCard(cardsWrap, {
+            thumbUrl: libraryRegionThumbUrl(entry.id, 'countries'),
+            name: entry.name,
+            meta: formatRegionCardMeta(entry),
+            pressed: entry.id === selectedRegionId,
+            onPick: () => {
               clearRegionError();
               selectedRegionId = entry.id;
               if (isWholeContinentEntry(entry)) selectedRegionMode = 'countries';
@@ -1747,6 +1925,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
                 cbtn.setAttribute('aria-pressed', String(cid === selectedRegionId));
               }
               renderModePanel(visible);
+              paintThumbs();
               if (isPhoneViewport()) {
                 const modeNames = isWholeContinentEntry(entry)
                   ? STRINGS.libRegionModeCountriesTitle
@@ -1755,39 +1934,18 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
                   name: entry.name,
                   text: modeNames,
                 });
-                modePanel.focus?.({ preventScroll: true });
-                modePanel.scrollIntoView?.({
-                  behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-                  block: 'nearest',
-                });
+                revealPanel(modePanel);
               }
             },
-            'lib-card',
-          );
+          });
           card.dataset.regionId = entry.id;
-          card.setAttribute('aria-pressed', String(entry.id === selectedRegionId));
           cardButtons.set(entry.id, card);
-
-          const thumb = h('img', 'lib-card-thumb', card) as HTMLImageElement;
-          thumb.setAttribute('src', libraryRegionThumbUrl(entry.id, 'countries'));
-          thumb.alt = '';
-          thumb.setAttribute('aria-hidden', 'true');
-          thumb.loading = 'lazy';
-          thumb.decoding = 'async';
-
-          const body = h('div', 'lib-card-body', card);
-          h('span', 'lib-card-name', body).textContent = entry.name;
-          h('span', 'lib-card-meta hud-num', body).textContent = formatRegionCardMeta(entry);
+          cardThumbs.set(entry.id, { img: thumb, hasProvinces: !isWholeContinentEntry(entry) });
         }
 
         renderModePanel(visible);
-        if (scrollModeOnPick && isPhoneViewport()) {
-          modePanel.focus?.({ preventScroll: true });
-          modePanel.scrollIntoView?.({
-            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-            block: 'nearest',
-          });
-        }
+        paintThumbs();
+        if (scrollModeOnPick && isPhoneViewport()) revealPanel(modePanel);
       };
 
       searchInput.addEventListener('input', () => {
@@ -1802,7 +1960,12 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       return;
     }
 
-    // Tab 3: Invented maps (no seed label or field!)
+    if (activeTab === 'historical') {
+      renderHistoricalPane(panel);
+      return;
+    }
+
+    // Tab 4: Invented maps (no seed label or field!)
     const pane = h('section', 'lib-body', panel);
     pane.id = 'lib-pane-invented';
     pane.setAttribute('role', 'tabpanel');
@@ -1888,6 +2051,83 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     );
   };
 
+  const renderHistoricalPane = (panel: HTMLElement): void => {
+    const pane = h('section', 'lib-body', panel);
+    pane.id = 'lib-pane-historical';
+    pane.setAttribute('role', 'tabpanel');
+    pane.setAttribute('aria-labelledby', 'lib-tab-historical');
+
+    if (historicalIndexError) {
+      errorRow(pane, STRINGS.libLoadError, STRINGS.createRetry, () => {
+        loadHistoricalIndex();
+        renderStep1();
+      });
+      return;
+    }
+
+    if (historicalEntries === undefined) {
+      loadingBox(pane, STRINGS.libLoading);
+      return;
+    }
+
+    if (loadingHistorical) {
+      const box = loadingBox(pane, STRINGS.libLoadingCountry);
+      button(
+        box,
+        STRINGS.libCancelBtn,
+        () => {
+          dropHistoricalPick();
+          renderStep1();
+        },
+        'hud-btn',
+      );
+      return;
+    }
+
+    let errorAlert: HTMLElement | undefined;
+    if (historicalErrorId !== undefined) {
+      const retryId = historicalErrorId;
+      errorAlert = errorRow(pane, STRINGS.libLoadError, STRINGS.createRetry, () => openHistorical(retryId));
+    }
+
+    const entries = historicalEntries;
+    if (!entries.some((entry) => entry.id === selectedHistoricalId)) selectedHistoricalId = entries[0]!.id;
+
+    const grid = h('div', 'lib-card-grid reg-cards-grid', pane);
+    const { panel: chosen, heading, note } = pickPanel(pane, 'lib-hist');
+    chosen.setAttribute('aria-describedby', 'lib-hist-note');
+    note.id = 'lib-hist-note';
+    note.className = 'reg-mode-note hud-num';
+    const paintChosen = (): void => {
+      const entry = entries.find((item) => item.id === selectedHistoricalId)!;
+      heading.textContent = entry.name;
+      note.textContent = fillTemplate(STRINGS.libRegionStats, { count: entry.zones, time: formatApproxDuration(entry.zones) });
+    };
+
+    const cards = new Map<string, HTMLButtonElement>();
+    for (const entry of entries) {
+      const { card } = pictureCard(grid, {
+        thumbUrl: libraryHistoricalThumbUrl(entry.id),
+        name: entry.name,
+        meta: fillTemplate(STRINGS.libGroupZonesSub, { count: entry.zones }),
+        pressed: entry.id === selectedHistoricalId,
+        onPick: () => {
+          historicalErrorId = undefined;
+          if (errorAlert !== undefined) errorAlert.hidden = true;
+          selectedHistoricalId = entry.id;
+          for (const [id, other] of cards) other.setAttribute('aria-pressed', String(id === entry.id));
+          paintChosen();
+          if (isPhoneViewport()) revealPanel(chosen);
+        },
+      });
+      card.dataset.historicalId = entry.id;
+      cards.set(entry.id, card);
+    }
+
+    paintChosen();
+    panelContinue(chosen, 'lib-hist-continue', () => openHistorical(selectedHistoricalId));
+  };
+
   const renderStep2 = (): void => {
     if (selectedMap === undefined) {
       step = 1;
@@ -1897,12 +2137,14 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     let currentMap = selectedMap;
     const isRegion = selectedSource === 'region' && selectedRegion !== undefined;
     const currentRegion = selectedRegion;
+    const isHistorical = selectedSource === 'historical';
     const activeGrouping: 'zones' | 'regions' =
       !isRegion && grouping === 'regions' && currentMap.regions.length > 0 ? 'regions' : 'zones';
 
     parent.replaceChildren();
+    deps.setBackAction?.(backToChoose);
     setOwnFileButton(false);
-    renderStepper(2);
+    renderStepper(2, backToChoose);
 
     const panel = h('main', 'import-panel', parent);
     const split = h('div', 'lib-split', panel);
@@ -1913,7 +2155,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     canvas.width = 800;
     canvas.height = 520;
     canvas.setAttribute('aria-label', STRINGS.libPreviewLabel);
-    let drawn = drawLibraryMapPreview(canvas, currentMap, activeGrouping, 20);
+    let drawn = drawLibraryMapPreview(canvas, currentMap, activeGrouping, 20, isHistorical);
 
     const foot = h('div', 'lib-canvas-foot', canvasCol);
     const hoverEl = h('span', '', foot);
@@ -1924,7 +2166,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     const statsEl = h('span', 'hud-num', foot);
     const updateStats = (map: LibraryMap, g: 'zones' | 'regions'): void => {
       const playable = countPlayable(map);
-      if (isRegion) {
+      if (isRegion || isHistorical) {
         statsEl.textContent = fillTemplate(STRINGS.libRegionStats, {
           count: playable,
           time: formatApproxDuration(playable),
@@ -1949,7 +2191,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
     const side = h('aside', 'lib-side', split);
     h('h2', 'lib-side-heading', side).textContent =
-      selectedSource === 'country' || isRegion ? currentMap.name : STRINGS.libReviewHeading;
+      selectedSource === 'invented' ? STRINGS.libReviewHeading : currentMap.name;
 
     const nameField = h('div', 'import-field', side);
     const nameLbl = h('label', '', nameField) as HTMLLabelElement;
@@ -2028,7 +2270,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
           time: formatApproxDuration(provincesCount),
         });
       }
-    } else {
+    } else if (!isHistorical) {
       const playableCount = countPlayable(currentMap);
       const grpField = h('div', 'import-field', side);
       h('span', 'import-field-lbl', grpField).textContent = STRINGS.libGroupingLabel;
@@ -2063,20 +2305,30 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
     updateExcluded(currentMap);
 
-    if (selectedSource === 'country' || isRegion) {
-      h('p', 'lib-credit-line', side).textContent = STRINGS.libCreditLine;
+    const credit = sourceId();
+    if (credit !== undefined) {
+      const line = h('p', 'lib-credit-line', side);
+      for (const part of libraryCreditParts(credit)) {
+        if (part.href === undefined) {
+          line.append(part.text);
+          continue;
+        }
+        const link = h('a', '', line) as HTMLAnchorElement;
+        link.setAttribute('href', part.href);
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener noreferrer');
+        link.textContent = part.text;
+      }
     }
 
     const sideActions = h('div', 'lib-side-actions', side);
     button(sideActions, STRINGS.libCreateBtn, () => startCreate(nameErr), 'hud-btn primary');
-    button(sideActions, STRINGS.libBackChooseBtn, () => {
-      step = 1;
-      render();
-    });
+    button(sideActions, STRINGS.libBackChooseBtn, backToChoose);
   };
 
   const renderStep3 = (): void => {
     parent.replaceChildren();
+    deps.setBackAction?.(undefined);
     setOwnFileButton(false);
     renderStepper(3);
 
@@ -2086,7 +2338,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     thumb.height = 500;
     thumb.setAttribute('aria-label', STRINGS.libSavedThumbLabel);
     if (selectedMap !== undefined) {
-      drawLibraryMapPreview(thumb, selectedMap, grouping, 18);
+      drawLibraryMapPreview(thumb, selectedMap, grouping, 18, selectedSource === 'historical');
     }
 
     h('h2', 'lib-result-title', card).textContent = STRINGS.libSavedHeading;
@@ -2130,6 +2382,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   };
 
   loadIndex();
+  loadHistoricalIndex();
   return (): void => {
     disposed = true;
     clearSlowTimer();
@@ -2137,6 +2390,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     regionReqId++;
     loadingCountry = false;
     loadingRegion = false;
+    dropHistoricalPick();
     inspectReqId++;
     if (guideOpening) {
       guideOpening = false;

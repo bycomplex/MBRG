@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@mbrg/protocol": "*",
+    "@mbrg/shared": "*",
     "discord.js": "14.28.1",
     "puppeteer-core": "25.19.0"
   },

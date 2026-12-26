@@ -3,25 +3,7 @@ import type { MapData } from '@mbrg/shared';
 import { getRounds, getState, totalRounds } from '../src/index';
 import { initialState } from '../src/internal';
 import type { MatchState, RoundRecord } from '../src/types';
-import { gridMap, mapFrom, pairMap } from './helpers/maps';
-
-/** 8 territories, one faction each, irregular adjacency with a chord (1-5) and a hub (4). */
-const handMap = (): MapData =>
-  mapFrom(
-    [1, 2, 3, 4, 5, 6, 7, 8],
-    [
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [4, 5],
-      [4, 6],
-      [5, 6],
-      [6, 7],
-      [7, 8],
-      [1, 5],
-      [4, 8],
-    ],
-  );
+import { gridMap, handMap, pairMap } from './helpers/maps';
 
 const REFERENCE_SEED = 42;
 

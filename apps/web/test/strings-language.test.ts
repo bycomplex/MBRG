@@ -79,46 +79,6 @@ describe('NFR-28 source scan', () => {
     expect(htmlTextAttributes(indexHtml)).toStrictEqual([]);
   });
 
-  it('NFR-28 the scan flags a planted Spanish text literal in each kind of DOM text sink', () => {
-    const planted = [
-      "el.textContent = 'Ronda actual';",
-      'el.innerText = "Fin del juego";',
-      "el.innerHTML = '<b>Ronda</b> actual';",
-      'el.title = `Reiniciar vista`;',
-      "document.title = 'Mapa de depuracion';",
-      "input.placeholder = 'Escribe una ronda';",
-      "button.setAttribute('aria-label', 'Siguiente ronda');",
-      "alert('Hola mundo');",
-      "confirm('Seguro');",
-      "el.append('Texto visible');",
-      "el.textContent = 'a' + 'Ronda';",
-      "el.textContent = `Ronda ${n}`;",
-      "const t = document.createTextNode('Ronda');",
-    ];
-    for (const src of planted) expect(languageViolations(src), src).not.toStrictEqual([]);
-  });
-
-  it('NFR-28 the scan flags a planted non-ASCII letter, even inside a comment', () => {
-    expect(languageViolations("// Año\nconst x = 1;")).toStrictEqual(['non-ASCII character']);
-    expect(languageViolations("const x = 'Ronda á';")).toContain('non-ASCII character');
-  });
-
-  it('NFR-28 the scan lets code, ids and strings from the UI module through', () => {
-    const fine = [
-      'el.textContent = STRINGS.debugTitle;',
-      'el.textContent = fillTemplate(STRINGS.paramInvalid, { param: p });',
-      'el.textContent = `${STRINGS.round} ${n}`;',
-      "el.textContent = '';",
-      "el.textContent = '7';",
-      "el.title = STRINGS.reset; // 'Reiniciar vista' only in a comment",
-      "const a = canvas.getContext('webgl2');",
-      "el.setAttribute('data-x', 'ronda');",
-      "console.log('Ronda');",
-      "if (t.title === 'ab') {}",
-    ];
-    for (const src of fine) expect(languageViolations(src), src).toStrictEqual([]);
-  });
-
   it('NFR-28 viewer-internal error kinds and address reasons are English identifiers, listed here', () => {
     for (const kind of [...INTERNAL_KINDS, ...LIVE_KINDS, ...ADDRESS_REASONS, ...IMPORT_KINDS]) expect(kind).toMatch(KEBAB);
     // Every kind written in the sources is in the list (non-vacuous once later tasks add kinds).

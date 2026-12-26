@@ -3,22 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { bridgeExclaves, type ExclaveInput } from '../src/importer/exclave';
 
 /** A raster from rows of text: . other land (0), digits land territories (1..9), letters sea zones (a = 100, b = 101). */
-function grid(rows: string[]): { width: number; pixels: Uint32Array } {
-  const width = rows.length;
-  const pixels = new Uint32Array(width * width);
-  rows.forEach((row, y) => {
-    if (row.length !== width) throw new Error(`the fixture must be square: row ${y} has ${row.length} of ${width}`);
-    [...row].forEach((ch, x) => (pixels[y * width + x] = ch === '.' ? 0 : /\d/.test(ch) ? Number(ch) : 100 + ch.charCodeAt(0) - 97));
-  });
-  return { width, pixels };
-}
-function show(pixels: Uint32Array, width: number): string[] {
-  const rows: string[] = [];
-  for (let y = 0; y < width; y++) {
-    rows.push([...pixels.subarray(y * width, (y + 1) * width)].map((v) => (v === 0 ? '.' : v >= 100 ? String.fromCharCode(97 + v - 100) : String(v))).join(''));
-  }
-  return rows;
-}
+import { grid as rawGrid, show as rawShow } from './helpers/grid';
+
+const grid = (rows: string[]) => rawGrid(rows, 100);
+const show = (pixels: Uint32Array, width: number) => rawShow(pixels, width, 100);
 const blank = (n: number): string[] => Array(n).fill('.'.repeat(n)) as string[];
 /** A square of `.` with the given rectangles written over it: [x0, y0, x1, y1 (inclusive), char]. */
 function paint(n: number, ...rects: [number, number, number, number, string][]): string[] {

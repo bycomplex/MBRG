@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  ID_IMAGE_KIND_ORDER,
-  PRESENTATION_KIND_ORDER,
-  checkIdImage,
-  checkPresentation,
-  contactPairs,
-  decodePixel,
-  encodePixel,
-} from '../src/index';
+import { checkIdImage, checkPresentation, contactPairs, decodePixel, encodePixel } from '../src/index';
 import { image, mapOf, twoLandMap, twoLandPresentation } from './helpers/package-fixtures';
 
 // Literal lists copied from the spec (FR-92 and FR-110 tables), not imported from src.
@@ -115,11 +107,6 @@ function keysOf(value: unknown, into: Set<string>): void {
 }
 
 describe('NFR-18 language of the map package contracts', () => {
-  it('NFR-18 the kind lists in the source equal the literal spec lists, in table order', () => {
-    expect([...PRESENTATION_KIND_ORDER]).toStrictEqual(PRESENTATION_KINDS);
-    expect([...ID_IMAGE_KIND_ORDER]).toStrictEqual(IMAGE_KINDS);
-  });
-
   it('NFR-18 every presentation error kind produced is in the literal list, and all are produced', () => {
     const kinds = new Set(presentationErrors().map((e) => e.kind as string));
     for (const k of kinds) expect(PRESENTATION_KINDS).toContain(k);

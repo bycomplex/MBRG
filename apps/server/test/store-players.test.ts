@@ -9,6 +9,7 @@ import { InjectedFault, withFaults } from '../src/store/faults';
 import { READ_SQL, openStore } from '../src/store/sqlite';
 import { LOBBY_RETENTION_MS, NameTakenError, StoreError, type Store, type StoredPlayer } from '../src/store/store';
 import { credentialTextColumns, dumpRows, listColumns, scanValues, withRawDb } from './helpers/db-scan';
+import { codeOf, withStore } from './helpers/store-temp';
 
 // Player storage (spec 011 plan section 3): a player row holds the digest of the token, the name as shown and its key; the
 // plain token is never an argument of the store. Rows are written in the caller's transaction, with the join event.
@@ -22,14 +23,6 @@ const withTempDir = <T>(body: (dir: string) => T): T => {
   }
 };
 
-const withStore = <T>(body: (store: Store) => T): T => {
-  const store = openStore(':memory:');
-  try {
-    return body(store);
-  } finally {
-    store.close();
-  }
-};
 
 const DIGEST = (c: string): string => c.repeat(64);
 const SECRET = Uint8Array.from({ length: 32 }, (_, i) => (i * 5 + 1) % 256);
@@ -91,15 +84,6 @@ const addPlayer = (store: Store, d: Draft): void => {
   store.transaction(() => store.insertPlayer(d));
 };
 
-const codeOf = (action: () => unknown): string => {
-  try {
-    action();
-  } catch (error) {
-    if (error instanceof StoreError) return error.code;
-    throw error;
-  }
-  return 'no error';
-};
 
 describe('players: insert', () => {
   it('a stored player reads back as id, name, join order and join instant, with no digest and no name key', () => {

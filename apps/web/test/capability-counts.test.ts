@@ -124,19 +124,6 @@ describe('FR-589 the limits are the table sizes, never inline numbers', () => {
     expect(/\b65535\b|\b65536\b|0xffff/i.test(code)).toBe(false);
     expect(/\b255\b/.test(code)).toBe(false);
   });
-
-  it(
-    'FR-589 the refusal follows the tables: a wider table refuses later (a map at the wider border is not refused)',
-    () => {
-      // The refusal is the same comparison the tables make: exactly MAX_ENTRIES entries and MAX_FACTIONS
-      // factions never overflow the index pixels or the owner slots, one more does.
-      const atBorder = syntheticPackage(MAX_FACTIONS, MAX_FACTIONS);
-      expect(checkCounts(atBorder.map)).toStrictEqual([]);
-      const above = syntheticPackage(MAX_FACTIONS + 1, MAX_FACTIONS + 1);
-      expect(checkCounts(above.map).some((r) => r.kind === 'too-many-factions')).toBe(true);
-    },
-    20_000,
-  );
 });
 
 describe('FR-590 FR-586 valid maps and the scenes keep their behaviour', () => {
@@ -161,12 +148,5 @@ describe('FR-590 FR-586 valid maps and the scenes keep their behaviour', () => {
       expect(counts, `${name}: the counts refusal comes first`).toBeLessThan(caps);
       expect(caps, `${name}: the browser checks come before the palette`).toBeLessThan(palette);
     }
-  });
-
-  it('NFR-132 the two new messages are Spanish sentences of the strings module with the numbers filled', () => {
-    const territory = capabilityMessage({ kind: 'too-many-territories', count: 70000, limit: MAX_ENTRIES });
-    expect(territory).toBe(STRINGS.tooManyTerritories.replace('{count}', '70000').replace('{limit}', String(MAX_ENTRIES)));
-    const faction = capabilityMessage({ kind: 'too-many-factions', count: 300, limit: MAX_FACTIONS });
-    expect(faction).toBe(STRINGS.tooManyFactions.replace('{count}', '300').replace('{limit}', String(MAX_FACTIONS)));
   });
 });

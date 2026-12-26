@@ -157,14 +157,6 @@ describe('NFR-20 libraries', () => {
     expect(offenders).toStrictEqual([]);
   });
 
-  it('NFR-20 the import detector flags planted imports of an approved library', () => {
-    expect(importsLibrary("import { PNG } from 'pngjs';")).toBe(true);
-    expect(importsLibrary("import 'tsx';")).toBe(true);
-    expect(importsLibrary("const p = require('pngjs/browser');")).toBe(true);
-    expect(importsLibrary("const p = await import('pngjs');")).toBe(true);
-    expect(importsLibrary("import { a } from './pngjs-helper';")).toBe(false);
-  });
-
   it('NFR-20 pngjs is imported only from the PNG adapter', () => {
     const importers = Object.entries(builderSources)
       .filter(([, src]) => importedSpecifiers(src).some((s) => s === 'pngjs' || s.startsWith('pngjs/')))

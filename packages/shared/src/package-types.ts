@@ -1,3 +1,4 @@
+import type { MapSourceId } from './map-sources';
 import type { FactionId, TerritoryId } from './types';
 
 /** FR-92: the two lists of the presentation data. */
@@ -7,6 +8,11 @@ export type PresentationList = 'factions' | 'territories';
 export interface FactionPresentation {
   id: FactionId;
   name: string;
+  /**
+   * Spec 052 FR-989: a shorter name drawn on the map instead of `name`; everything else keeps `name`. Read it with
+   * `shortNameLabels` (a package may carry a value that cannot be drawn).
+   */
+  shortName?: string;
   color?: string;
   /** Spec 050 FR-902: slot of the faction's flag in the flag atlas, `0 <= flag < flags.count`. */
   flag?: number;
@@ -38,6 +44,8 @@ export interface PresentationData {
   territories: TerritoryPresentation[];
   /** Spec 050 FR-901: absent on a flagless map. */
   flags?: FlagsDescriptor;
+  /** Spec 052 FR-987: where the map data comes from; read it with `mapSourceIdOf` (a package may carry an unknown value). */
+  source?: MapSourceId;
 }
 
 /** FR-106: the three 8-bit channels of a pixel value. */
