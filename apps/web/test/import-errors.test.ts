@@ -50,6 +50,12 @@ const PIPELINE_KINDS = [
   'flag-invalid-png',
   'flag-too-large',
   'flag-too-many',
+  'flag-svg-no-size',
+  'flag-decode-failed',
+  'flag-tainted-canvas',
+  'invalid-flag-cell',
+  'invalid-stripe-flag',
+  'flag-atlas-encode-failed',
 ] as const;
 
 const BROWSER_PREPARE_KINDS = ['duplicate-faction-name', 'duplicate-color', 'too-few-factions'] as const;

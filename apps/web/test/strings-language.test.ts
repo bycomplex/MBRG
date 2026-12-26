@@ -25,6 +25,17 @@ const IMPORT_KINDS = [
   'faction-without-territory',
   'too-few-factions',
   'too-many-factions',
+  'flag-too-large',
+  'flag-bad-format',
+  'flag-svg-no-size',
+  'flag-decode-failed',
+  'flag-tainted-canvas',
+  'invalid-flag-cell',
+  'invalid-stripe-flag',
+  'empty-flag-atlas',
+  'flag-too-many',
+  'flag-atlas-too-large',
+  'flag-atlas-encode-failed',
 ];
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 

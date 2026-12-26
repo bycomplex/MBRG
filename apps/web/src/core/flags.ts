@@ -1,9 +1,32 @@
 // Faction flags in the viewer (spec 050 FR-918, FR-921, FR-922, NFR-261). Pure: the presentation data comes in, slot arithmetic and the
 // icon mode come out. The atlas bytes, the Blob URL and the DOM live in `ui/`.
-import type { FlagsDescriptor, PresentationData } from '@mbrg/shared';
+import { FLAG_CELL, type FlagsDescriptor, type PresentationData } from '@mbrg/shared';
 
 /** The atlas cells are 64 x 42 (about 3:2); the icon frame keeps this aspect. */
 export const FLAG_CELL_ASPECT = 64 / 42;
+
+/** Spec 052 FR-979: contain-fit of a source image of `width` x `height` into the 64 x 42 cell, centred with transparent padding. */
+export interface FlagFitBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export function flagFitBox(width: number, height: number): FlagFitBox {
+  if (!(width > 0) || !(height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) {
+    return { x: 0, y: 0, width: FLAG_CELL.width, height: FLAG_CELL.height };
+  }
+  const scale = Math.min(FLAG_CELL.width / width, FLAG_CELL.height / height);
+  const fitWidth = Math.max(1, Math.min(FLAG_CELL.width, Math.round(width * scale)));
+  const fitHeight = Math.max(1, Math.min(FLAG_CELL.height, Math.round(height * scale)));
+  return {
+    x: Math.floor((FLAG_CELL.width - fitWidth) / 2),
+    y: Math.floor((FLAG_CELL.height - fitHeight) / 2),
+    width: fitWidth,
+    height: fitHeight,
+  };
+}
 
 /** FR-922: whether the package declares a flag atlas at all (a flagless map makes no flag request and keeps its swatches). */
 export const hasFlags = (presentation: PresentationData): boolean => presentation.flags !== undefined;

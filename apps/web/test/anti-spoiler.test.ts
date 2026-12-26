@@ -179,6 +179,19 @@ describe('FR-161 the seed of the debug scene goes nowhere', () => {
     expect(/seed|round/i.test(source)).toBe(false);
   });
 
+  it('spec 052 T4.5 flag sources load a detached blob image only, and image loading stays banned by the scan', () => {
+    const source = sources.find(([path]) => path === 'ui/flag-source.ts')?.[1];
+    expect(source).toBeDefined();
+    const text = stripComments(source!);
+    expect(text).toContain("createElement('img')");
+    expect(text).toContain("setAttribute('src', url)");
+    expect(/DOMParser/i.test(codeOnly(source!))).toBe(false);
+    expect(networkViolations('ui/flag-source.ts', source!)).toStrictEqual([]);
+    for (const planted of ["const i = new Image(); i.src = url;", 'img.src = url;', "document.createElement('img').src = url;"]) {
+      expect(networkViolations('ui/flag-source.ts', planted), planted).not.toStrictEqual([]);
+    }
+  });
+
   it('FR-161 the scan lets plain code through', () => {
     const fine = [
       "// fetch( and WebSocket in a comment",
