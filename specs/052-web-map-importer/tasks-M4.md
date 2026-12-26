@@ -27,10 +27,10 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - SVG, PNG and WebP to a cell, SHA-1 first, root-tag scan, stripe tool, atlas packing in the worker.
   - Done when: unit tests cover size scan and packing, and the hostile SVG check passes in real Chrome and Firefox.
   - Run: `web/{flag-image,flags}`, `map/flag-atlas`, **[hand]** `web/{anti-spoiler,live-scans}`, `map/flags-build`. Regression: `world-countries` atlas byte-identical; the scans still ban image loading outside this file.
-- [ ] **T4.6 Flags in the prepare step.** `medium-ui`. FR-978, FR-980, FR-981
-  - Picker, metadata, red and amber badges apart, "Quitar banderas no válidas".
-  - Done when: the button removes only red flags, and drops the atlas when none is left.
-  - Run: M3 prepare tests, **[hand]** `web/strings-language`. Regression: a flagless import sends no atlas and no manifest (FR-984).
+- [ ] **T4.6 Flags in the prepare step.** `medium-ui`. FR-978, FR-979, FR-980, FR-981
+  - Picker, automatic assignment from the catalogue, metadata, one upload tab (own work / from a website, with Wikimedia links routed to the search), Wikimedia Commons search and closed Spanish errors, red and amber badges apart, "Quitar banderas no válidas".
+  - Done when: auto-assign uses exact normalized names/aliases and never overwrites a placed flag; the Commons search checks licences with shared rules, incomplete answers are never valid, downloads are capped at 2 MiB before and during reading, SHA-1 matches and provenance passes `checkFlagProvenance`; the button removes only red flags, and drops the atlas when none is left.
+  - Run: M3 prepare tests, new flag prepare tests, `web/{flag-auto,commons-search,commons-flags,flag-source}`, **[hand]** `web/{strings-language,anti-spoiler,live-scans}`. Regression: a flagless import sends no atlas and no manifest (FR-984).
 - [ ] **T4.9 Subnational flags in the catalogue.** `medium-general`. FR-978, FR-982. After T4.6 (added 2026-12-23, approved).
   - Spain's provinces and communities, US states and the regions of large countries, each checked file by file (source, licence, digest) as in spec 051. `PD` or `CC0` only; a region whose flag is anything else gets none.
   - Done when: each new entry has its provenance, the digests and data are regenerated, and the picker shows them.

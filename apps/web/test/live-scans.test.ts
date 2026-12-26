@@ -72,8 +72,8 @@ describe('FR-161 (live modules) the live viewer and the debug scene stay apart',
     for (const [path, src] of live) expect(seedIdentifiers(src), path).toStrictEqual([]);
   });
 
-  it('NFR-55 (viewer scans) fetch( is called in ui/load.ts and ui/live-net.ts only, and the platform crypto is named in ui/web-crypto.ts only', () => {
-    expect(files(/\bfetch\s*\(/)).toStrictEqual(['ui/live-net.ts', 'ui/load.ts']);
+  it('NFR-55 (viewer scans) fetch( is called in ui/load.ts, ui/live-net.ts and ui/commons-flags.ts only, and the platform crypto is named in ui/web-crypto.ts only', () => {
+    expect(files(/\bfetch\s*\(/)).toStrictEqual(['ui/commons-flags.ts', 'ui/live-net.ts', 'ui/load.ts']);
     expect(files(/\bcrypto\b/)).toStrictEqual(['ui/web-crypto.ts']);
   });
 

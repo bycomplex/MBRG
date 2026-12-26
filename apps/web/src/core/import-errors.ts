@@ -267,6 +267,24 @@ export function importErrorItem(kind: string, data?: Readonly<Record<string, unk
     }
     case 'flag-atlas-encode-failed':
       return { title: STRINGS.flagErrAtlasEncodeTitle, detail: STRINGS.flagErrAtlasEncodeDetail };
+    case 'commons-no-response':
+      return { title: STRINGS.commonsErrNoResponseTitle, detail: STRINGS.commonsErrNoResponseDetail };
+    case 'commons-rate-limited':
+      return { title: STRINGS.commonsErrRateTitle, detail: STRINGS.commonsErrRateDetail };
+    case 'commons-empty':
+      return { title: STRINGS.commonsErrEmptyTitle, detail: STRINGS.commonsErrEmptyDetail };
+    case 'commons-too-large':
+      return { title: STRINGS.commonsErrTooLargeTitle, detail: STRINGS.commonsErrTooLargeDetail };
+    case 'commons-unusable':
+      return { title: STRINGS.commonsErrUnusableTitle, detail: STRINGS.commonsErrUnusableDetail };
+    case 'own-flag-invalid-author':
+      return { title: STRINGS.ownFlagInvalidAuthorTitle, detail: STRINGS.ownFlagInvalidAuthorDetail };
+    case 'own-flag-invalid-url':
+      return { title: STRINGS.ownFlagInvalidUrlTitle, detail: STRINGS.ownFlagInvalidUrlDetail };
+    case 'own-flag-not-free':
+      return { title: STRINGS.ownFlagNotFreeTitle, detail: STRINGS.ownFlagNotFreeDetail };
+    case 'own-flag-commons-link':
+      return { title: STRINGS.ownFlagCommonsLinkTitle, detail: STRINGS.ownFlagCommonsLinkDetail };
     case 'flags-not-supported':
     case 'flag-invalid-png':
     case 'invalid-flags':

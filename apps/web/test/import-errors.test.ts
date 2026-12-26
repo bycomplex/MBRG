@@ -56,6 +56,15 @@ const PIPELINE_KINDS = [
   'invalid-flag-cell',
   'invalid-stripe-flag',
   'flag-atlas-encode-failed',
+  'commons-no-response',
+  'commons-rate-limited',
+  'commons-empty',
+  'commons-too-large',
+  'commons-unusable',
+  'own-flag-invalid-author',
+  'own-flag-invalid-url',
+  'own-flag-not-free',
+  'own-flag-commons-link',
 ] as const;
 
 const BROWSER_PREPARE_KINDS = ['duplicate-faction-name', 'duplicate-color', 'too-few-factions'] as const;

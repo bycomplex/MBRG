@@ -99,8 +99,8 @@ describe('FR-159 the rendering part takes no seed, round or sim', () => {
 const NETWORK_NAMES = /\b(XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|serviceWorker|SharedWorker|Worker|WebTransport|RTCPeerConnection)\b/;
 const NAVIGATION = /\b(?:location|window\s*\.\s*location)\s*\.\s*(?:assign|replace|reload|href\s*=(?!=)|search\s*=(?!=)|hash\s*=(?!=))|\bwindow\s*\.\s*open\b|\bnew\s+Image\b|\.\s*src\s*=(?!=)|\.\s*href\s*=(?!=)/;
 
-/** The only modules that may call `fetch(`: the debug loader and, by D30 of spec 008, the live transport. */
-const FETCH_FILES = ['ui/load.ts', 'ui/live-net.ts'];
+/** The only modules that may call `fetch(`: the debug loader, the live transport and the Commons flag client (spec 052). */
+const FETCH_FILES = ['ui/load.ts', 'ui/live-net.ts', 'ui/commons-flags.ts'];
 
 /** Spec 052 FR-961: the one module that may start a worker (the importer's, which sends nothing and holds no match). */
 const WORKER_FILE = 'ui/import-worker.ts';

@@ -193,6 +193,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Decision:** drop municipalities entirely; the library keeps countries, regions and ten historical maps from Cliopatria (the original nine regional maps plus Alemania 1850), and users who want municipalities import their own maps. The user's reason: *"municipios yo no lo haría sincremente, ahi que cada uno cree sus mapas, con paises y regiones vamos sobrados y meter algunso historicos estará bien también"*.
 - **Where:** spec 052, `specs/052-web-map-importer/plan-municipios-historicos.md` (section 1 marked discarded).
 
+### 31. Easier flag assignment, a Commons search inside the app and one upload tab (December 2026)
+- **Problem:** the user found the flag licence process heavy: matching flags to factions by hand, leaving the app to look flags up on Wikimedia Commons and choosing among several upload sources slowed the prepare step down.
+- **Decision:** the prepare step has a button that assigns catalogue flags automatically to factions without one (exact normalized names/aliases, current countries by default, historical flags only for a map of that era, doubts left blank); a built-in Wikimedia Commons search and original download that checks licences with the same shared rules as the server (incomplete answers are never valid) and accepts only `commons.wikimedia.org` and `upload.wikimedia.org`, only when the user searches or chooses, with no cookies/referrer, 5 s per request and cancellation; and one upload tab where the user chooses "I made it" (`own-work`, CC0, author = account) or "from a website" (`external-url`, PD, https link plus free-use declaration), with Wikimedia/Wikipedia links routed to the search.
+- **Rejected:** more than one upload tab; copying the licence marker rules into the browser instead of calling `checkCommonsLicence`; fetching arbitrary external links from the browser.
+- **Cost:** the viewer now has a narrow network exception for those two domains during flag search, and automatic assignment can only match names/aliases that already exist (unmatched or ambiguous factions stay without a flag).
+- **Where:** 052 (FR-979, FR-980, NFR-280), `apps/web/src/core/flag-auto.ts`, `apps/web/src/core/commons-search.ts`, `apps/web/src/core/own-file-provenance.ts`, `apps/web/src/ui/commons-flags.ts`.
+
 ## Adding a decision
 
 Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.

@@ -36,6 +36,17 @@ const IMPORT_KINDS = [
   'flag-too-many',
   'flag-atlas-too-large',
   'flag-atlas-encode-failed',
+  'commons-no-response',
+  'commons-rate-limited',
+  'commons-empty',
+  'commons-too-large',
+  'commons-unusable',
+  'own-flag-invalid-author',
+  'own-flag-invalid-url',
+  'own-flag-not-free',
+  'own-flag-commons-link',
+  'own-work',
+  'web',
 ];
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
