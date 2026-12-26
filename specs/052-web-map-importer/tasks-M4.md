@@ -23,7 +23,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - Validator decodes the atlas and checks cells; provenance stored; atlas served by match link.
   - Done when: `flags.webp`, SVG, a wrong cell and `CC BY` are refused by kind; no quota is used when Commons is down.
   - Run: M1 validator and upload tests, **[hand]** `server/{maps-flags,maps-flags-read,http-maps}`. Regression: flagless user maps still upload; predefined atlases keep their cache rules.
-- [ ] **T4.5 Sources in the browser.** `medium-general`. FR-978, FR-979, NFR-280
+- [x] **T4.5 Sources in the browser.** `medium-general`. FR-978, FR-979, NFR-280
   - SVG, PNG and WebP to a cell, SHA-1 first, root-tag scan, stripe tool, atlas packing in the worker.
   - Done when: unit tests cover size scan and packing, and the hostile SVG check passes in real Chrome and Firefox.
   - Run: `web/{flag-image,flags}`, `map/flag-atlas`, **[hand]** `web/{anti-spoiler,live-scans}`, `map/flags-build`. Regression: `world-countries` atlas byte-identical; the scans still ban image loading outside this file.
