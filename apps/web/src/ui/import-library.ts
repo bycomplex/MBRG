@@ -743,7 +743,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   let flagsChoice = true;
   let flagsCatalogue: readonly CatalogueFlag[] | undefined;
   let flagsRegionalCatalogue: readonly RegionalCatalogueFlag[] | undefined;
-  let flagsCataloguePromise: Promise<readonly CatalogueFlag[] | undefined> | undefined;
+  let flagsPending: { readonly needsRegional: boolean; readonly promise: Promise<readonly CatalogueFlag[] | undefined> } | undefined;
+  let flagsAttempt = 0;
   let flagsCatalogueFailed = false;
   let flagsViewId = 0;
   const loadCatalogue = deps.catalogueLoader ?? loadFlagCatalogue;
@@ -753,20 +754,38 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     if (flagsCatalogue !== undefined && (!needsRegional || flagsRegionalCatalogue !== undefined)) {
       return Promise.resolve(combinedCatalogue());
     }
-    if (flagsCataloguePromise !== undefined) return flagsCataloguePromise;
+    if (flagsPending !== undefined && (!needsRegional || flagsPending.needsRegional)) return flagsPending.promise;
+    // A caller that needs regional flags cannot reuse a world-only load in flight: it must wait for that load,
+    // load again if it fails, and then load the regional chunk. Only the latest attempt owns the failure notice.
+    const token = ++flagsAttempt;
+    const prior = flagsPending;
     const pending = (async (): Promise<readonly CatalogueFlag[] | undefined> => {
-      try {
-        if (flagsCatalogue === undefined) flagsCatalogue = await loadCatalogue();
-        if (needsRegional && flagsRegionalCatalogue === undefined) flagsRegionalCatalogue = await loadRegionalCatalogue();
-        return combinedCatalogue();
-      } catch {
-        flagsCatalogueFailed = true;
-        return undefined;
+      if (flagsCatalogue === undefined) {
+        if (prior !== undefined) await prior.promise;
+        if (flagsCatalogue === undefined) {
+          try {
+            flagsCatalogue = await loadCatalogue();
+          } catch {
+            if (flagsAttempt === token) flagsCatalogueFailed = true;
+            return undefined;
+          }
+        }
       }
+      if (needsRegional && flagsRegionalCatalogue === undefined) {
+        try {
+          flagsRegionalCatalogue = await loadRegionalCatalogue();
+        } catch {
+          if (flagsAttempt === token) flagsCatalogueFailed = true;
+          return undefined;
+        }
+      }
+      if (flagsAttempt === token) flagsCatalogueFailed = false;
+      return combinedCatalogue();
     })();
-    flagsCataloguePromise = pending;
+    const entry = { needsRegional, promise: pending };
+    flagsPending = entry;
     void pending.then(() => {
-      if (flagsCataloguePromise === pending) flagsCataloguePromise = undefined;
+      if (flagsPending === entry) flagsPending = undefined;
     });
     return pending;
   };

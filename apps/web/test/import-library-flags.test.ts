@@ -621,6 +621,14 @@ async function openHistoricalReview(parent: FakeEl, id: string): Promise<void> {
   await waitFor(() => findOne(parent, (el) => el.id === 'lib-map-name') !== undefined, 'review');
 }
 
+async function openCountryReview(parent: FakeEl, id: string): Promise<void> {
+  await waitFor(() => findOne(parent, (el) => el.id === 'lib-tab-countries') !== undefined, 'tabs');
+  click(parent, (el) => el.id === 'lib-tab-countries');
+  await waitFor(() => findOne(parent, (el) => el.dataset.countryId === id) !== undefined, `country ${id}`);
+  click(parent, (el) => el.dataset.countryId === id);
+  await waitFor(() => findOne(parent, (el) => el.id === 'lib-map-name') !== undefined, 'review');
+}
+
 const flagsCheckbox = (root: FakeEl): FakeEl | undefined => byClass(root, 'lib-flags-check')[0];
 const checkboxInput = (root: FakeEl): FakeEl | undefined => {
   const row = flagsCheckbox(root);
@@ -1127,5 +1135,68 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     expect(provenance.flags).toHaveLength(69);
     expect(provenance.flags.every((f) => f.origin === 'catalogue')).toBe(true);
   }, 120_000);
+
+  it('T4.9 gives regional flags when a world-only load is in flight and Create is clicked on Spain', async () => {
+    let resolveWorld!: (items: readonly CatalogueFlag[]) => void;
+    const worldPromise = new Promise<readonly CatalogueFlag[]>((resolve) => {
+      resolveWorld = resolve;
+    });
+    const worldLoader = vi.fn(() => worldPromise);
+    const regionalLoader = vi.fn(() => Promise.resolve(regionalCatalogue));
+    const h = mount({ catalogueLoader: worldLoader, regionalCatalogueLoader: regionalLoader });
+    await openCountryReview(h.parent, 'NI');
+    await waitFor(() => worldLoader.mock.calls.length === 1, 'world load started');
+    // Back to choose and open Spain before the world catalogue answers.
+    click(h.parent, (el) => el.id === 'lib-back-choose' || el.textContent === STRINGS.libBackChooseBtn);
+    await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-tab-countries') !== undefined, 'picker');
+    click(h.parent, (el) => el.dataset.countryId === 'ES');
+    await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-map-name') !== undefined, 'Spain review');
+    expect(flagsCheckbox(h.parent)).toBeUndefined();
+    // Create immediately, while the request for regional flags is waiting on the first (world-only) load.
+    click(h.parent, (el) => el.textContent === STRINGS.libCreateBtn);
+    expect(worldLoader).toHaveBeenCalledTimes(1);
+    expect(regionalLoader).not.toHaveBeenCalled();
+    resolveWorld(catalogue);
+    await waitFor(() => h.uploads.length === 1, 'upload with regional flags', 15_000);
+    expect(worldLoader).toHaveBeenCalledTimes(1);
+    expect(regionalLoader).toHaveBeenCalledTimes(1);
+    expect(h.runCalls.map((r) => r.job)).toStrictEqual(['convert', 'flag-atlas']);
+    const atlasReq = h.runCalls[1] as { flags: { key: string }[] };
+    expect(atlasReq.flags).toHaveLength(16);
+    expect(atlasReq.flags.every((f) => f.key.startsWith('region:esp:'))).toBe(true);
+    const pres = JSON.parse(new TextDecoder().decode(h.uploads[0]!.files.find((f) => f.name === 'presentation.json')!.bytes)) as {
+      flags: { count: number };
+      factions: { name: string; flag?: number }[];
+    };
+    expect(pres.flags.count).toBe(16);
+    expect(pres.factions.filter((f) => f.flag !== undefined)).toHaveLength(16);
+  });
+
+  it('T4.9 a late failure of the first world-only load does not mark the second load as failed', async () => {
+    let rejectFirst!: (err: Error) => void;
+    const firstWorld = new Promise<readonly CatalogueFlag[]>((_, reject) => {
+      rejectFirst = reject;
+    });
+    let worldCalls = 0;
+    const worldLoader = vi.fn(() => {
+      worldCalls++;
+      return worldCalls === 1 ? firstWorld : Promise.resolve(catalogue);
+    });
+    const regionalLoader = vi.fn(() => Promise.resolve(regionalCatalogue));
+    const h = mount({ catalogueLoader: worldLoader, regionalCatalogueLoader: regionalLoader });
+    await openCountryReview(h.parent, 'NI');
+    await waitFor(() => worldLoader.mock.calls.length === 1, 'first world load');
+    click(h.parent, (el) => el.id === 'lib-back-choose' || el.textContent === STRINGS.libBackChooseBtn);
+    await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-tab-countries') !== undefined, 'picker');
+    click(h.parent, (el) => el.dataset.countryId === 'ES');
+    await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-map-name') !== undefined, 'Spain review');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    rejectFirst(new Error('offline'));
+    await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'flags checkbox after recovery', 15_000);
+    expect(worldLoader).toHaveBeenCalledTimes(2);
+    expect(regionalLoader).toHaveBeenCalledTimes(1);
+    expect(byClass(h.parent, 'lib-flags-note')).toStrictEqual([]);
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 16, total: 19 }));
+  });
 });
 export {};
