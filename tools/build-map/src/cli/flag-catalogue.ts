@@ -7,6 +7,7 @@ import {
   CATALOGUE_FOLDERS,
   DATA_PATH,
   DIGESTS_PATH,
+  REGIONS_COUNTRIES_PATH,
   REGIONS_DATA_PATH,
   REGIONS_FOLDER,
   generateFlagCatalogue,
@@ -31,4 +32,5 @@ const regions = generateRegionalFlagCatalogue({
 writeFileSync(join(root, DIGESTS_PATH), withRegionalDigests(legacy.digests, regions));
 writeFileSync(join(root, DATA_PATH), legacy.data);
 writeFileSync(join(root, REGIONS_DATA_PATH), regions.data);
-console.log(`written ${DIGESTS_PATH}, ${DATA_PATH} and ${REGIONS_DATA_PATH}`);
+writeFileSync(join(root, REGIONS_COUNTRIES_PATH), regions.countriesData);
+console.log(`written ${DIGESTS_PATH}, ${DATA_PATH}, ${REGIONS_DATA_PATH} and ${REGIONS_COUNTRIES_PATH}`);

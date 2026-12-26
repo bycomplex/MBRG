@@ -28,7 +28,9 @@ const BATCH = 50;
 const NOT_FREE = /cc[- ]?by|cc[- ]?sa|gfdl|\bgpl\b|ogl|attribution|share ?alike|free art|copyrighted|fair use|non-?free/i;
 const cacheDir = join(tmpdir(), 'flag-regions-data', 'commons');
 const rasterDir = join(cacheDir, 'rasters');
+const metaDir = join(cacheDir, 'meta');
 mkdirSync(rasterDir, { recursive: true });
+mkdirSync(metaDir, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const sources = JSON.parse(readFileSync(join(here, 'sources.json'), 'utf8'));
@@ -58,49 +60,88 @@ async function fetchWithRetry(url) {
 }
 
 async function apiBatch(titleList) {
-  const key = createHash('sha1').update(JSON.stringify(['thumb640', titleList])).digest('hex');
-  const cacheFile = join(cacheDir, `api-${key}.json`);
-  if (existsSync(cacheFile)) return JSON.parse(readFileSync(cacheFile, 'utf8'));
-  const pages = new Map();
-  const redirects = new Map();
-  let cont = {};
-  for (let page = 0; page < 20; page++) {
-    const params = new URLSearchParams({
-      action: 'query',
-      format: 'json',
-      formatversion: '2',
-      prop: 'imageinfo|categories|templates',
-      iiprop: 'url|size|sha1|timestamp|extmetadata',
-      iiurlwidth: '640',
-      cllimit: 'max',
-      tllimit: 'max',
-      redirects: '1',
-      titles: titleList.join('|'),
-      ...cont,
-    });
-    const res = await fetchWithRetry('https://commons.wikimedia.org/w/api.php?' + params);
-    if (res.status !== 200) throw new Error(`Commons API ${res.status}`);
-    const json = await res.json();
-    for (const n of json.query?.normalized ?? []) redirects.set(n.from, n.to);
-    for (const r of json.query?.redirects ?? []) redirects.set(r.from, r.to);
-    for (const p of json.query?.pages ?? []) {
-      const prev = pages.get(p.title) ?? {};
-      pages.set(p.title, {
-        ...prev,
-        ...p,
-        categories: [...(prev.categories ?? []), ...(p.categories ?? [])],
-        templates: [...(prev.templates ?? []), ...(p.templates ?? [])],
+  const cached = new Map();
+  const missing = [];
+  for (const requested of titleList) {
+    const file = join(metaDir, createHash('sha1').update(requested).digest('hex') + '.json');
+    if (existsSync(file)) cached.set(requested, JSON.parse(readFileSync(file, 'utf8')));
+    else missing.push(requested);
+  }
+  for (let start = 0; start < missing.length; start += BATCH) {
+    const chunk = missing.slice(start, start + BATCH);
+    const pages = new Map();
+    const redirects = new Map();
+    let cont = {};
+    for (let page = 0; page < 20; page++) {
+      const params = new URLSearchParams({
+        action: 'query',
+        format: 'json',
+        formatversion: '2',
+        prop: 'imageinfo|categories|templates',
+        iiprop: 'url|size|sha1|timestamp|extmetadata',
+        iiurlwidth: '640',
+        cllimit: 'max',
+        tllimit: 'max',
+        redirects: '1',
+        titles: chunk.join('|'),
+        ...cont,
       });
+      const res = await fetchWithRetry('https://commons.wikimedia.org/w/api.php?' + params);
+      if (res.status !== 200) throw new Error(`Commons API ${res.status}`);
+      const json = await res.json();
+      for (const n of json.query?.normalized ?? []) redirects.set(n.from, n.to);
+      for (const r of json.query?.redirects ?? []) redirects.set(r.from, r.to);
+      for (const p of json.query?.pages ?? []) {
+        const prev = pages.get(p.title) ?? {};
+        pages.set(p.title, {
+          ...prev,
+          ...p,
+          categories: [...(prev.categories ?? []), ...(p.categories ?? [])],
+          templates: [...(prev.templates ?? []), ...(p.templates ?? [])],
+        });
+      }
+      cont = {};
+      for (const [k, v] of Object.entries(json.continue ?? {})) if (k !== 'continue') cont[k] = v;
+      if (Object.keys(cont).length === 0) break;
+      await sleep(300);
     }
-    cont = {};
-    for (const [k, v] of Object.entries(json.continue ?? {})) if (k !== 'continue') cont[k] = v;
-    if (Object.keys(cont).length === 0) break;
+    const resolve = (title) => {
+      let current = title;
+      for (let i = 0; i < 5; i++) {
+        const next = redirects.get(current);
+        if (next === undefined) break;
+        current = next;
+      }
+      return current;
+    };
+    for (const requested of chunk) {
+      const canonical = resolve(requested);
+      const page = pages.get(canonical) ?? null;
+      const entry = { canonical, page };
+      const file = join(metaDir, createHash('sha1').update(requested).digest('hex') + '.json');
+      writeFileSync(file, JSON.stringify(entry));
+      cached.set(requested, entry);
+    }
     await sleep(300);
   }
-  const out = { pages: [...pages.values()], redirects: [...redirects] };
-  writeFileSync(cacheFile, JSON.stringify(out));
-  await sleep(300);
-  return out;
+  const pages = [];
+  const redirects = [];
+  const seen = new Set();
+  for (const requested of titleList) {
+    const entry = cached.get(requested);
+    if (entry === undefined) continue;
+    if (entry.canonical !== requested) redirects.push([requested, entry.canonical]);
+    if (entry.page !== null) {
+      if (!seen.has(entry.canonical)) {
+        seen.add(entry.canonical);
+        pages.push({ ...entry.page, title: entry.canonical });
+      }
+    } else if (!seen.has('missing:' + entry.canonical)) {
+      seen.add('missing:' + entry.canonical);
+      pages.push({ title: entry.canonical, missing: true });
+    }
+  }
+  return { pages, redirects };
 }
 
 function resolveTitle(title, redirects) {
@@ -320,6 +361,7 @@ for (let i = 0; i < selected.length; i += BATCH) {
       ...(entry.zoneCode === undefined ? {} : { zoneCode: entry.zoneCode }),
       name: entry.name,
       nameLocal: entry.nameLocal,
+      ...(entry.countryName === undefined ? {} : { countryName: entry.countryName }),
       file: entry.key + '.png',
       qid: entry.qid,
       evidence: entry.evidence,

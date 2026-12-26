@@ -35,6 +35,7 @@ export const DIGESTS_PATH = 'packages/shared/src/flag-catalogue-digests.ts';
 export const DATA_PATH = 'apps/web/src/core/flag-catalogue-data.ts';
 export const REGIONS_FOLDER = 'flags-regions';
 export const REGIONS_DATA_PATH = 'apps/web/src/core/flag-catalogue-regions-data.ts';
+export const REGIONS_COUNTRIES_PATH = 'apps/web/src/core/flag-catalogue-regions-countries.ts';
 
 const HEADER = '// GENERATED from tools/build-map/data/flags and flags-1815 by `npm run flag-catalogue -w @mbrg/build-map`. Do not edit.\n';
 const REGIONS_HEADER = '// GENERATED from tools/build-map/data/flags-regions by `npm run flag-catalogue -w @mbrg/build-map`. Do not edit.\n';
@@ -95,6 +96,7 @@ export interface RegionalCatalogueInput {
 interface RegionalManifestFlag extends ManifestFlag {
   readonly id: string;
   readonly country: string;
+  readonly countryName?: string;
   readonly nameLocal: string;
   readonly sourceFile: string;
   readonly zoneCode?: string;
@@ -103,6 +105,8 @@ interface RegionalManifestFlag extends ManifestFlag {
 export interface GeneratedRegionalCatalogue {
   /** `apps/web/src/core/flag-catalogue-regions-data.ts`: the regional cells of the flag picker, a separate lazy chunk. */
   readonly data: string;
+  /** `apps/web/src/core/flag-catalogue-regions-countries.ts`: the small list of countries with regional flags. */
+  readonly countriesData: string;
   /** The SHA-256 of the raw RGBA bytes of every regional catalogue cell, by licence. */
   readonly cells: Readonly<Record<'PD' | 'CC0', readonly string[]>>;
 }
@@ -177,6 +181,7 @@ function encodeIndexedPng(width: number, height: number, rgba: Uint8Array): Uint
 export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): GeneratedRegionalCatalogue {
   const manifest = JSON.parse(input.manifest) as { flags: RegionalManifestFlag[] };
   const cells: Record<'PD' | 'CC0', Set<string>> = { PD: new Set(), CC0: new Set() };
+  const countryNames: Record<string, string> = {};
   const rows: (readonly [string, string | null, string, string, 0 | 1, string, string, string])[] = [];
   for (const flag of manifest.flags) {
     const licence = LICENCES[flag.licence];
@@ -188,6 +193,7 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
       throw new Error(`${flag.key}: key must start with the ISO3 country code and a hyphen`);
     }
     if (flag.id !== `region:${flag.key.slice(0, 3)}:${flag.key.slice(4)}`) throw new Error(`${flag.key}: id must be region:<iso3>:<slug>`);
+    if (flag.countryName !== undefined && countryNames[flag.country] === undefined) countryNames[flag.country] = flag.countryName;
     cells[licence].add(sha256Hex(decoded.value.rgba));
     rows.push([
       flag.key,
@@ -200,6 +206,12 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
       Buffer.from(encodeIndexedPng(decoded.value.width, decoded.value.height, decoded.value.rgba)).toString('base64'),
     ]);
   }
+  for (const flag of manifest.flags) if (countryNames[flag.country] === undefined) countryNames[flag.country] = flag.country;
+  const sortedCountries = Object.fromEntries(Object.entries(countryNames).sort(([a], [b]) => a.localeCompare(b)));
+  const countriesData =
+    `${REGIONS_HEADER}// ISO 3166-1 alpha-3 codes and Spanish names of the countries/territories with regional flags: lets the app\n` +
+    `// skip downloading the regional chunk for maps whose countries have none (spec 052 T4.9).\n` +
+    `export const REGIONAL_FLAG_COUNTRIES: Readonly<Record<string, string>> = ${literal(sortedCountries)};\n`;
   const data =
     `${REGIONS_HEADER}// The regional catalogue cells for the flag picker: each one is its committed PNG in base64, decoded with the shared decoder\n` +
     `// so that the pixels, and so the digest the server checks, are exactly the catalogue's. Rows are compact to keep this lazy\n` +
@@ -223,6 +235,7 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
     `  author,\n  png,\n}));\n`;
   return {
     data,
+    countriesData,
     cells: { PD: [...cells.PD].sort(), CC0: [...cells.CC0].sort() },
   };
 }
