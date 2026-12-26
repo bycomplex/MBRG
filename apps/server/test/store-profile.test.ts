@@ -7,6 +7,7 @@ import type { ResultRow } from '../src/core/scoring';
 import { READ_SQL, accountAvatarsSql, accountNamesSql, openStore } from '../src/store/sqlite';
 import type { Store } from '../src/store/store';
 import { id, put, T0 } from './helpers/history-rows';
+import { withStore } from './helpers/store-temp';
 
 // Spec 049 T2: the two reads of the store behind the avatars and the profile. `accountAvatars` resolves a page of Discord ids in
 // one statement (FR-844..FR-846, NFR-239); `playerProfileData` reads the owner's counted matches and the totals of their players
@@ -19,14 +20,6 @@ const AVATAR_A = 'a1'.repeat(16);
 const AVATAR_B = `a_${'b2'.repeat(16)}`;
 const player = (discordId: string): string => `discord:${discordId}`;
 
-const withStore = <T>(body: (store: Store) => T): T => {
-  const store = openStore(':memory:');
-  try {
-    return body(store);
-  } finally {
-    store.close();
-  }
-};
 
 /** Counts the statements the adapter really prepares (a store wrapper would only count its own calls). */
 const countPrepares = (run: () => void): number => {

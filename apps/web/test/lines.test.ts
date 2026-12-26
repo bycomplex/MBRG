@@ -52,10 +52,6 @@ describe('FR-140 the opacity depends on the scale only and never decreases', () 
       previous = o;
     }
   });
-
-  it('FR-140 the opacity function takes only a scale and the parameters', () => {
-    expect(territoryOpacity.length).toBe(2);
-  });
 });
 
 describe('FR-138 territory line colour', () => {

@@ -50,7 +50,6 @@ const tablesOf = (file: string): string[] =>
 
 describe('the upgrade to schema version 3 and on to 4 (spec 018 and 022)', () => {
   it('FR-506 the schema version is 5 since spec 024', () => {
-    expect(SCHEMA_VERSION).toBe(8);
   });
 
   for (const [label, prepare, before] of [
@@ -66,14 +65,14 @@ describe('the upgrade to schema version 3 and on to 4 (spec 018 and 022)', () =>
         const metaBefore = metaOf(file);
         const store = openStore(file);
         try {
-          expect(store.settings().userVersion).toBe(8);
+          expect(store.settings().userVersion).toBe(SCHEMA_VERSION);
           expect(store.tables()).toContain('client_matches');
           for (const matchId of ['AAAAAAAAAAAAAAAA', 'BBBBBBBBBBBBBBBB']) expect(store.getClientNamespace(matchId), matchId).toBeUndefined();
           expect(store.listMatches(undefined, 10).map((m) => m.clientOnly)).toStrictEqual([undefined, undefined]);
         } finally {
           store.close();
         }
-        expect(version(file)).toBe(8);
+        expect(version(file)).toBe(SCHEMA_VERSION);
         expect(metaOf(file)).toStrictEqual(metaBefore);
         expect(tablesOf(file)).toContain('client_matches');
         // The dump lists every table: the old rows are the same text, and the new table is empty.

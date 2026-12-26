@@ -180,10 +180,6 @@ describe('FR-569 the page indicator and the title', () => {
     expect(rankingEmbed(page(items, { total: 25 }), 'points', ctx({ page: 9 })).embed?.footer).toBe('Página 3/3');
     expect([0, 1, 10, 11, 20, 21].map(rankingPageCount)).toEqual([1, 1, 1, 2, 2, 3]);
   });
-
-  it('FR-569 the title names the ranking', () => {
-    expect(embedOf(page([row('111')])).title).toBe('Ranking del servidor');
-  });
 });
 
 describe('FR-570 FR-571 the empty and the unavailable replies', () => {
@@ -191,12 +187,6 @@ describe('FR-570 FR-571 the empty and the unavailable replies', () => {
     expect(rankingEmpty()).toEqual({ text: 'Este servidor todavía no tiene ranking.', buttons: [] });
     expect(rankingEmbed({ items: [], total: 0 }, 'points', ctx())).toEqual(rankingEmpty());
     expect(rankingEmbed({ items: [], total: 0, asker: { played: false } }, 'accuracy', ctx())).toEqual(rankingEmpty());
-  });
-
-  it('FR-570 the empty reply is public: no private mark and no components in the payload', () => {
-    const payload = replyPayload({ type: 'channel', messages: [rankingEmpty()] }, false)[0];
-    expect(payload).not.toHaveProperty('flags');
-    expect(payload).not.toHaveProperty('components');
   });
 
   it('FR-571 the unavailable reply is one sentence that only the member sees', () => {

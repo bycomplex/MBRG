@@ -103,7 +103,7 @@ function insidePackage(file: string, outDir: string): boolean {
 /** FR-126: writes the preview image (outside the package); false (after a `preview-write-failed` JSON line) when it could not be written. */
 function writePreview(file: string, source: PreviewSource, deps: BuildDeps): boolean {
   try {
-    const png = deps.codec.encode(source.width, source.width, previewRgb(source));
+    const png = deps.codec.encode(source.width, source.height ?? source.width, previewRgb(source));
     deps.fs.mkdir(dirname(file));
     deps.fs.writeFile(file, png);
     return true;

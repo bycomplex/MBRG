@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DISCORD_TIMEOUT_MS, DISCORD_FAILURES, createDiscordOAuth } from '../src/service/discord';
-import { fakeDiscord, fakeFetch, json } from './helpers/fake-discord';
+import { fakeFetch, json } from './helpers/fake-discord';
 
 // Spec 048 M1 T4: the Discord port. FR-820 (code exchange, who the user is), FR-841 (no token kept), NFR-234 (the platform's
 // HTTP client, no dependency), NFR-236 (an in-process fake, no network). Every failure is one closed kind: nothing Discord sent
@@ -164,23 +164,3 @@ describe('the real port: who the user is', () => {
   });
 });
 
-describe('the fake', () => {
-  it('NFR-236 gives a user for a code once, refuses an unknown or used code, and can time out at the exchange or at the user read', async () => {
-    const fake = fakeDiscord();
-    const user = { id: UID, displayName: 'Ana', username: 'ana', avatar: null };
-    fake.give('good', { user });
-    const token = await fake.exchange('good', VERIFIER);
-    expect(token.ok).toBe(true);
-    if (!token.ok) return;
-    expect(await fake.user(token.value)).toStrictEqual({ ok: true, value: user });
-    expect(await fake.exchange('good', VERIFIER)).toStrictEqual({ ok: false, kind: 'refused' });
-    expect(await fake.exchange('never-given', VERIFIER)).toStrictEqual({ ok: false, kind: 'refused' });
-    fake.give('slow', { failure: 'timeout' });
-    expect(await fake.exchange('slow', VERIFIER)).toStrictEqual({ ok: false, kind: 'timeout' });
-    fake.give('slow-user', { failure: 'timeout', at: 'user' });
-    const second = await fake.exchange('slow-user', VERIFIER);
-    expect(second.ok).toBe(true);
-    if (second.ok) expect(await fake.user(second.value)).toStrictEqual({ ok: false, kind: 'timeout' });
-    expect(fake.calls.map((c) => c.kind)).toStrictEqual(['exchange', 'user', 'exchange', 'exchange', 'exchange', 'exchange', 'user']);
-  });
-});

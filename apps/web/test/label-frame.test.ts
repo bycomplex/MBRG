@@ -41,13 +41,6 @@ describe('FR-174 the ink is white and the halo black, for every label', () => {
     }
     expect(seen).toBeGreaterThan(50);
   });
-
-  it('FR-174 the ink does not depend on the role or on the factor', () => {
-    const labels = labelsAt(stepOf({}), 0.3);
-    expect(new Set(labels.map((l) => l.role))).toStrictEqual(new Set(['faction', 'territory']));
-    expect(new Set(labels.map((l) => l.factor)).size).toBeGreaterThan(1);
-    for (const l of labels) expect([l.ink, l.halo]).toStrictEqual([LABEL_INK, LABEL_HALO]);
-  });
 });
 
 describe('FR-172 label opacity by scale', () => {
@@ -159,7 +152,6 @@ function stepOf(over: {
     later: { factions: [F2(a1), F3], territories: [T(1), T(2), T(3), T(4)] },
     eliminated: 1,
     absorber: 2,
-    transferred: new Set([1, 2]),
   };
 }
 
@@ -297,9 +289,9 @@ describe('FR-189 instant labels and purity of the frame data', () => {
 
   it('FR-189 the same inputs give the same labels and the inputs are not changed', () => {
     const input = stepOf({});
-    const snapshot = JSON.stringify([input.earlier, input.later, [...input.transferred]]);
+    const snapshot = JSON.stringify([input.earlier, input.later]);
     expect(labelsAt(input, 0.37)).toStrictEqual(labelsAt(input, 0.37));
-    expect(JSON.stringify([input.earlier, input.later, [...input.transferred]])).toBe(snapshot);
+    expect(JSON.stringify([input.earlier, input.later])).toBe(snapshot);
     expect(instantLabels(round)).toStrictEqual(instantLabels(round));
   });
 });

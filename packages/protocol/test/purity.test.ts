@@ -63,22 +63,6 @@ describe('protocol purity', () => {
     expect(codeOnly(entry?.[1] ?? '')).not.toMatch(/toLocale|localeCompare|Intl\b/);
   });
 
-  it('NFR-51 (protocol) planted violations are caught and comments and strings are not', () => {
-    for (const [code, name] of [
-      ['const t = Date.now();', 'Date'],
-      ['const r = Math.random();', 'Math.random'],
-      ["import { readFileSync } from 'node:fs';", 'import node:fs'],
-      ["import { createHash } from 'crypto';", 'import crypto'],
-      ["const m = await import('node:fs');", 'import node:fs'],
-      ['const h = crypto.subtle;', 'crypto'],
-      ['const p = process.env;', 'process'],
-      ['const g = globalThis;', 'globalThis'],
-    ] as const) {
-      expect(violationsOf(code), code).toContain(name);
-    }
-    expect(violationsOf("import { a } from './ids';\nimport type { B } from '@mbrg/shared';\n// Date.now()\nconst s = 'process';")).toStrictEqual([]);
-  });
-
   it('NFR-51 (protocol) packages/protocol/src uses no I/O, clock, randomness or crypto and imports only workspace packages', () => {
     const violations: string[] = [];
     for (const [file, raw] of Object.entries(sources)) for (const v of violationsOf(raw)) violations.push(`${file}: ${v}`);

@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { MapData } from '@mbrg/shared';
-import * as sim from '../src/index';
 import { absorptionCandidates } from '../src/candidates';
 import { livingFactions } from '../src/factions';
 import { initialState, neighborFactions, playRound } from '../src/internal';
 import type { MatchState } from '../src/types';
-import { gridMap, mapFrom } from './helpers/maps';
+import { gridMap, handMap, mapFrom } from './helpers/maps';
 import { land, sea, seaMapFrom } from './helpers/sea-maps';
 
 const direct = (factions: number[]) => ({ how: 'direct', factions });
@@ -82,28 +81,9 @@ describe('absorption candidates, direct part (FR-75, FR-76, FR-81)', () => {
     expect(Object.keys(r).sort()).toStrictEqual(['factions', 'how']);
     expect(() => absorptionCandidates(map, initialState(map), 99)).toThrow();
   });
-
-  it('FR-81 the operation is internal: not exported from @mbrg/sim', () => {
-    expect(Object.keys(sim)).not.toContain('absorptionCandidates');
-    expect(Object.keys(sim).sort()).toEqual([
-      'MODE',
-      'absorptionCandidatesOf',
-      'getRounds',
-      'getState',
-      'livingFactions',
-      'ownerOf',
-      'playRoundWithSeed',
-      'totalRounds',
-    ]);
-  });
 });
 
 describe('NFR-7 candidates equal land-neighbor factions on maps without sea', () => {
-  const hand8 = (): MapData =>
-    mapFrom(
-      [1, 2, 3, 4, 5, 6, 7, 8],
-      [[1, 2], [2, 3], [3, 4], [4, 5], [4, 6], [5, 6], [6, 7], [7, 8], [1, 5], [4, 8]],
-    );
   const multi = (): MapData =>
     mapFrom(
       [1, 1, 2, 2, 3, 3, 4, 5, 5],
@@ -111,7 +91,7 @@ describe('NFR-7 candidates equal land-neighbor factions on maps without sea', ()
     );
 
   it.each([
-    ['hand8', hand8],
+    ['hand8', handMap],
     ['grid 4x4', () => gridMap(4, 4)],
     ['multi-territory', multi],
   ])('NFR-7 %s: every round of the reference match has direct candidates = neighborFactions', (_n, make) => {

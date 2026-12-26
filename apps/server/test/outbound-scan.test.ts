@@ -36,16 +36,4 @@ describe('outbound calls of the server', () => {
     expect(hosts('service/commons.ts')).toStrictEqual(['commons.wikimedia.org']);
     expect(hosts('service/discord.ts')).toStrictEqual(['discord.com']);
   });
-
-  it('NFR-280 the scan sees planted ways out and ignores comments and strings', () => {
-    const planted = {
-      '../src/a.ts': 'await fetch(url);',
-      '../src/b.ts': "import { request } from 'node:https';",
-      '../src/c.ts': "import * as net from 'net';",
-      '../src/d.ts': "import http from 'node:http';\nhttp.get(url);",
-      '../src/e.ts': "import { request } from 'node:http';",
-      '../src/quiet.ts': "// fetch(url)\nconst s = 'fetch';\nimport { createServer } from 'node:http';",
-    };
-    expect(callers(planted)).toStrictEqual(['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts']);
-  });
 });

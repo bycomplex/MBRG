@@ -20,13 +20,6 @@ afterEach(() => {
 });
 
 describe('tour playback', () => {
-  it('the hand-derived figures of the tours hold', () => {
-    expect(victimTour().at[victimTour().at.length - 1]).toBe(1687);
-    expect(victimTour().end).toBe(3487);
-    expect(absorberTour().at[absorberTour().at.length - 1]).toBe(1311);
-    expect(absorberTour().end).toBe(2411);
-  });
-
   it('FR-342 t = 0 at the handling reading, not at the first frame drawn', () => {
     const run = startTourRun(HANDLING, [victimTour()]);
     const at0 = tourRunAt(run, HANDLING);

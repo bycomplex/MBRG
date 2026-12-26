@@ -166,6 +166,9 @@ export function loadMapPreview(source: MapSource, net: PlayNet, priority = false
     pumpQueue();
   });
   cache.set(key, promise);
+  void promise.then((result) => {
+    if (result.url === undefined && cache.get(key) === promise) cache.delete(key);
+  });
   return promise;
 }
 
@@ -193,5 +196,8 @@ export function loadOwnMapPreview(mapId: string, version: number, net: PlayNet):
     return { url, counts: parsed.counts };
   })().catch((): MapPreviewResult => ({ url: undefined, counts: undefined }));
   ownCache.set(key, promise);
+  void promise.then((result) => {
+    if (result.url === undefined && ownCache.get(key) === promise) ownCache.delete(key);
+  });
   return promise;
 }

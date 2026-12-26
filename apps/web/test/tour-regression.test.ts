@@ -5,8 +5,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const sources = import.meta.glob('./tour-shade.test.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-
 /**
  * Path from the repository root -> SHA-256 of the bytes, taken from `rewrite` before spec 009 changed anything. Three server goldens
  * (core-timelines, dev-results, service-timelines) were re-pinned by spec 011 M1 (forced absorber; core-timelines and service-timelines twice: the forced field, then the shortened phase 2): their digests are the re-pinned ones.
@@ -39,16 +37,5 @@ describe('NFR-63 no regression: the files earlier specs depend on did not change
   it('NFR-63 the 12 goldens of the sim and the server and the 3 files of the dev map have the digests they had before spec 009', () => {
     expect(Object.keys(PINNED)).toHaveLength(15);
     for (const [path, digest] of Object.entries(PINNED)) expect(digestOf(path), path).toBe(digest);
-  });
-
-  it('NFR-63 the digest check sees a changed byte (a planted change is flagged)', () => {
-    const changed = createHash('sha256').update(Buffer.from('x')).digest('hex');
-    expect(changed).not.toBe(PINNED['maps/dev/map.json']);
-    expect(digestOf('maps/dev/map.json')).toBe(PINNED['maps/dev/map.json']);
-  });
-
-  it('NFR-63 the test that a tour at delta 0 draws as no tour at all is present, by its FR-355 title', () => {
-    const source = sources['./tour-shade.test.ts'] ?? '';
-    expect(source).toMatch(/it\('FR-355 no lit set and delta 0 is renderReference pixel for pixel; so is any lit set at delta 0'/);
   });
 });

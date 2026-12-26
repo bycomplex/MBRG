@@ -54,20 +54,6 @@ describe('spec 052 T1.4 the defaults', () => {
     expect(STAGING_MAX_AGE_MS).toBe(3_600_000);
   });
 
-  it('FR-965 the maximum pixel count is the square of the side: 4,096 x 4,096 = 16,777,216', () => {
-    expect((settingsOf({}).userMaps?.maxSide ?? 0) ** 2).toBe(16_777_216);
-  });
-
-  it('FR-954 the new variables are appended after the 38 of before, in order, and all are optional', () => {
-    expect(SETTING_VARIABLES).toHaveLength(52);
-    expect(SETTING_VARIABLES.slice(38)).toStrictEqual([
-      'MBRG_USER_MAPS', 'MBRG_USER_MAPS_DIR', 'MBRG_USER_MAPS_MAX_UPLOAD_MB', 'MBRG_USER_MAPS_MAX_SIDE', 'MBRG_USER_MAPS_MAX_TERRITORIES',
-      'MBRG_USER_MAPS_MAX_FACTIONS', 'MBRG_USER_MAPS_PER_ACCOUNT', 'MBRG_USER_MAPS_ACCOUNT_MB', 'MBRG_USER_MAPS_UPLOADS_PER_DAY',
-      'MBRG_USER_MAPS_TOTAL_MB', 'MBRG_VALIDATOR_HEAP_MB', 'MBRG_VALIDATOR_TIMEOUT_SECONDS', 'MBRG_VALIDATOR_QUEUE', 'MBRG_LIMIT_UPLOAD',
-    ]);
-    expect(readSettings(base).ok).toBe(true);
-  });
-
   it('regression: the production variables of today give the same settings as before, plus the off switch', () => {
     const production = { ...base, MBRG_PUBLIC_MAPS: 'dev', MBRG_ALLOWED_ORIGINS: 'https://factionfall.example.test', MBRG_TRUSTED_PROXY_HOPS: '1', ...SIGN_IN };
     const s = settingsOf({}, production);

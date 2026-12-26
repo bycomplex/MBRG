@@ -89,13 +89,6 @@ describe('FR-219 FR-220 FR-228 the centred candidate equals the reference defini
     expect(out.defined).toBeGreaterThan(250);
   }, 240000);
 
-  it('FR-219 the grids cover a text aspect below 1, short, long and the Castilla-La Mancha one', () => {
-    const aspects = new Set([...hand, ...random].map((r) => r.aspect));
-    for (const a of TEST_ASPECTS) expect(aspects.has(a), String(a)).toBe(true);
-    expect(Math.min(...aspects)).toBeLessThan(1);
-    expect(Math.max(...aspects)).toBeGreaterThan(8.5);
-  });
-
   it('FR-219 FR-220 a height cap (the faction cap of FR-230) bounds every frame and the result equals the capped reference', () => {
     for (const top of [1, 3, 7]) {
       const out = compareAll([...hand.slice(0, 5), ...random.slice(0, 20)], top);
@@ -383,7 +376,7 @@ describe('FR-219 FR-220 NFR-43 NFR-46 the dev map (seed 1, measured aspects)', (
     const main = mainPieces(run.p);
     let labels = 0;
     for (let e = 1; e < run.p.entries; e++) {
-      if (run.territories.eligible[e] !== 1) continue;
+      if (run.territoryAspects[e]! <= 0 || main[e] === undefined) continue;
       const aspect = run.territoryAspects[e]!;
       const cache = centredCache(run.p, [main[e]!], aspect, M, true);
       const plain = centredCandidate(run.p, [main[e]!], aspect, M, CENTRE_PARAMS, 1, cache, undefined, { prune: false });

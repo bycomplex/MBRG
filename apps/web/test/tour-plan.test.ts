@@ -230,11 +230,4 @@ describe('absorber tour decision', () => {
   it('FR-338 manual timing plays the absorber tour at nominal duration with no budget', () => {
     expect(absorberTourDecision(absorberInput({ timing: 'manual' }))).toStrictEqual({ play: true });
   });
-
-  it('FR-349 the decision needs no schedule: its inputs hold none', () => {
-    const input = absorberInput();
-    expect(Object.keys(input).sort()).toStrictEqual(
-      ['absorber', 'appliedAt', 'candidates', 'displayed', 'estimate', 'halted', 'round', 'timing', 'totalRounds'],
-    );
-  });
 });

@@ -10,53 +10,15 @@ import type { CoreMatch } from '../src/core/view';
 import { withFaults } from '../src/store/faults';
 import { READ_SQL, openStore } from '../src/store/sqlite';
 import type { Store } from '../src/store/store';
+import { T0, id, put as putRow, type Spec } from './helpers/history-rows';
 
 // Spec 027 (M1, store part): the floor, the lower instant of a period, as an optional LAST parameter of the two ranking reads of
 // spec 025. A counted match finished at or after the floor is in; one finished 1 ms before is out; with no floor the reads are
 // 025's. Key and ids are planted literals no other text of the repository holds.
 
-const DIGEST = (c: string): string => c.repeat(64);
-const SECRET = Uint8Array.from({ length: 32 }, (_, i) => (i * 5 + 11) % 256);
-const T0 = 1_700_000_000_000;
 const KEY_P = '27c3f10123456789abcdef0123456789abcdef0123456789abcdef0123456789';
-const state = (round: number): PublicState => ({ mode: 'classic', round, owners: [[1, 10], [2, 10], [3, 10]] });
-const id = (c: string, n = 1): string => `${c.repeat(15)}${String(n)}`;
-
-interface Spec {
-  readonly id: string;
-  readonly stage?: CoreMatch['stage'];
-  readonly at: number;
-  readonly community?: string;
-  readonly namespace?: string;
-}
-
-/** One stored match as the creation (client row, community row) and the steps leave it, in any stage. */
-const put = (store: Store, spec: Spec): void => {
-  const stage = spec.stage ?? 'finished';
-  const finished = stage === 'finished';
-  const match: CoreMatch = {
-    matchId: spec.id,
-    mapId: 'dev',
-    mapDigest: DIGEST('a'),
-    totalRounds: 5,
-    timing: { i: 120, l1: 30, l2: 10 },
-    commitment: DIGEST('c'),
-    stage,
-    appliedRounds: finished ? 5 : 2,
-    state: state(finished ? 5 : 2),
-    stateDigest: DIGEST('d'),
-    lastSeq: 1,
-    createdAt: T0,
-    lastStepMs: spec.at,
-    anchors: null,
-    ...(finished ? { winner: 10 } : {}),
-  };
-  store.transaction(() => {
-    store.insertMatch({ match, secret: SECRET, hostTokenDigest: DIGEST('b') });
-    store.insertClientMatch(spec.id, spec.namespace ?? 'discord');
-    store.insertCommunity(spec.id, spec.community ?? KEY_P);
-  });
-};
+const put = (store: Store, spec: Spec & { readonly at: number }): void =>
+  putRow(store, { namespace: 'discord', community: KEY_P, ...spec });
 
 const victim = (playerId: string, round: number, correct: boolean, points: number): ResultRow => ({ playerId, kind: 'victim', round, choice: 3, correct, points });
 const scoreOne = (store: Store, matchId: string, playerId: string, points = 3): void => {

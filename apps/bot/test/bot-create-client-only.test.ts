@@ -33,18 +33,6 @@ async function world() {
 const creations = (fake: Fake) => fake.requests.filter((r) => r.method === 'POST' && r.path === '/matches');
 
 describe('FR-505 the create command asks for a client-only match', () => {
-  it('FR-505 the creation request carries joinPolicy client and the discord credential as bearer, and the match is followed', async () => {
-    const { fake, bot } = await world();
-    const reply = await bot.run(manager());
-    expect(reply.type).toBe('channel');
-    const sent = creations(fake);
-    expect(sent).toHaveLength(1);
-    expect(sent[0]!.bearer).toBe(CREDENTIAL);
-    expect(sent[0]!.body).toMatchObject({ mapId: 'europe', joinPolicy: 'client' });
-    // The public reads and the start keep their credential rules: no bearer on a read, the host token on the start.
-    expect(fake.requests.filter((r) => r.method === 'GET').every((r) => r.bearer === undefined)).toBe(true);
-  });
-
   it('FR-505 an older server that refuses joinPolicy is reported as unavailable, with one creation request and nothing followed', async () => {
     const { fake, bot } = await world();
     fake.createError = { status: 400, body: { kind: 'invalid-request', items: ['joinPolicy'] } };

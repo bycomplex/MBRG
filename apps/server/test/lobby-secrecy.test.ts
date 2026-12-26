@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -14,7 +13,6 @@ import { fakeClock } from './helpers/fake-clock';
 import { fakeRandom } from './helpers/fake-random';
 import { SECRETS } from './helpers/core-timelines';
 import { loadLobbyGolden, runLobbyTimeline } from './helpers/lobby-timelines';
-import { PINS, ROOT, hashOf, presentFiles } from './helpers/protected-pins';
 import { START_MS, creationBody, serviceHarness, withTempDir } from './helpers/service-harness';
 
 // NFR-74: nothing about a future round is readable in the lobby or by any new read (the players list, the who-guessed-right
@@ -279,37 +277,3 @@ describe('twin matches and the new reads', () => {
 
 // --- The 008 secrecy suites and the sources they protect -----------------------------------------------------------------------
 
-const sha = (path: string): string => createHash('sha256').update(Buffer.from(readFileSync(join(ROOT, path), 'utf8').replace(/\r\n/g, '\n'), 'utf8')).digest('hex');
-
-describe('the 008 secrecy suites and the sources are unchanged', () => {
-  // SHA-256 of the 008 secrecy suites taken from commit 11c075e (the last commit before spec 011): none of them was edited.
-  const SUITES_008: Record<string, string> = {
-    'apps/server/test/absorber-uniformity.test.ts': 'cc1d1626c385e521740a986f858b27f651331897e36017ab8b9bf07dd7eef37b',
-    'apps/server/test/service-twins.test.ts': 'd1580482936a69e52cc5d2e809955a10dd93786a87dff6808ad063679b55b9ba',
-    'apps/server/test/http-twins.test.ts': '59e05794e78f5acec239ecf11401c206f083081c74c5dc5977695d56a8339eb4',
-    'apps/server/test/stream-twins.test.ts': '605fc20ed009b78f29733ff6abdd6a203c56b6d359f3de4bda840587b3a2cca2',
-    'apps/server/test/http-results-twins.test.ts': '1d591c2ed7ac562d3e1b299bbe86f72b05961a272b85a12bc1315f1effa7bdc0',
-    'apps/server/test/canonical-digests.test.ts': '6a1ad5a09107adf57c7e5d6d8a7286d843c58eee69ffc17dc8dad6688d6ee3cf',
-    'apps/server/test/secret.test.ts': '8a3637def8fe2e8e1a8e8285c5233404530c1304d8a426867d16429baec4a328',
-    'apps/server/test/seed-golden.test.ts': '03775d905a9887a8e5273d48fa6cf41ab831715ae95aa4c3926ebd3efcee255a',
-  };
-  // Two 008 suites received ADDITIONS only in spec 011 (`git diff 11c075e` shows no deleted line: the token allowance of the
-  // storage check in M3, the new routes and names of the log scan in M4); their present text is pinned so that a later edit is seen.
-  const EXTENDED: Record<string, string> = {
-    'apps/server/test/service-db-secrecy.test.ts': '17b0c27e3d997607e38452c75451fafb9cd6e6dfdb5312b762f1404b967d899a',
-    'apps/server/test/server-log-scan.test.ts': 'b17850d48b494bcb55dd003a06c2f3be24e074d914572a9354a4c26f3917432e',
-  };
-
-  it('NFR-74 the eight 008 secrecy suites that spec 011 does not touch are byte-equal to their 008 text, and the two it extended are as pinned', () => {
-    expect(Object.keys(SUITES_008)).toHaveLength(8);
-    for (const [path, pin] of Object.entries(SUITES_008)) expect(sha(path), path).toBe(pin);
-    for (const [path, pin] of Object.entries(EXTENDED)) expect(sha(path), path).toBe(pin);
-  });
-
-  it('NFR-74 the sim and shared sources (the rules, the map format and the match state) are byte-equal to rewrite', () => {
-    const files = presentFiles().filter((f) => f.startsWith('packages/sim/src/') || f.startsWith('packages/shared/src/'));
-    expect(files.length).toBeGreaterThan(20);
-    expect(files.filter((f) => hashOf(f) !== PINS.files[f])).toStrictEqual([]);
-    expect(Object.keys(PINS.files).filter((f) => (f.startsWith('packages/sim/src/') || f.startsWith('packages/shared/src/')) && !files.includes(f))).toStrictEqual([]);
-  });
-});

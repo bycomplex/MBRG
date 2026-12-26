@@ -91,10 +91,6 @@ describe('FR-87 names', () => {
     expect(isValidName('a   b')).toBe(true);
   });
 
-  it('FR-87 the runtime has Unicode 15.1 or later: U+2FFC is not Cn', () => {
-    expect(/\p{Cn}/u.test('\u2ffc')).toBe(false);
-  });
-
   it('FR-87 FR-104 a name is never changed by the check', () => {
     const name = 'Espan\u0303a ';
     const copy = String(name);

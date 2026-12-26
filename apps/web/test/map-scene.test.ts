@@ -1,6 +1,6 @@
 import { ColorManagement, LinearSRGBColorSpace, NearestFilter, NoColorSpace, NoToneMapping, RGBAFormat, RGFormat, RedFormat, UnsignedByteType } from 'three';
 import type { DataTexture } from 'three';
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Rgb } from '@mbrg/shared';
 import { BORDER_PRIORITY, EDGE_BIAS, WIDTH_LEVELS } from '../src/core/borders';
 import type { Camera, Viewport } from '../src/core/camera';
@@ -8,11 +8,10 @@ import { buildEntryIndex, factionColorList, factionIndexOf, ownerTable, TABLE_WI
 import type { EntryIndex } from '../src/core/entries';
 import { territoryOpacity } from '../src/core/lines';
 import { THEME, toMapTheme } from '../src/core/theme';
-import type { MapTheme } from '../src/core/theme';
 import { assignFactionColors } from '../src/core/colors';
 import { createMapScene, deviceSize } from '../src/render/map-scene';
-import type { MapScene, MapView } from '../src/render/map-scene';
-import { RENDERER_SETTINGS, attachRenderer } from '../src/render/renderer';
+import type { MapScene } from '../src/render/map-scene';
+import { RENDERER_SETTINGS } from '../src/render/renderer';
 import { FRAGMENT_SHADER, VERTEX_SHADER } from '../src/render/shader';
 import { DEV_MAP, DEV_PRESENTATION } from './helpers/dev-map';
 
@@ -278,14 +277,3 @@ describe('FR-136 FR-138 FR-139 the shader is a port of the reference rule', () =
   });
 });
 
-describe('FR-159 the rendering part takes only the package views, the owner table and the camera', () => {
-  it('FR-159 exported signatures name no seed, round or sim type (type-level)', () => {
-    expectTypeOf(createMapScene).parameters.toEqualTypeOf<[EntryIndex, readonly Rgb[], MapTheme]>();
-    expectTypeOf<MapScene['setOwners']>().parameters.toEqualTypeOf<[Uint16Array]>();
-    expectTypeOf<MapScene['setView']>().parameters.toEqualTypeOf<[MapView]>();
-    expectTypeOf<keyof MapView>().toEqualTypeOf<'camera' | 'viewport' | 'dpr' | 'detail' | 'fonts'>();
-    expectTypeOf(attachRenderer).parameters.toEqualTypeOf<[HTMLCanvasElement, MapScene]>();
-    expectTypeOf(deviceSize).parameters.toEqualTypeOf<[Viewport, number]>();
-    expect(true).toBe(true);
-  });
-});

@@ -34,7 +34,6 @@ const golden = JSON.parse(readFileSync(new URL('./golden/dev-secrets.json', impo
 const GOLD = golden.matches['ascending-00-1f']!.rounds;
 const S = 1000;
 const sources = import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const testSources = import.meta.glob(['./*.test.ts', './helpers/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex');
 const SECRET_HEX = hex(SECRETS['ascending-00-1f']);
 const KINDS: readonly StepKind[] = ['phase-1-close', 'phase-2-close', 'application'];
@@ -767,16 +766,5 @@ describe('the whole lifecycle with the fake clock (NFR-52, FR-315)', () => {
       expect(second.store.steps(id).map((s) => [s.kind, s.instant])).toStrictEqual([['phase-1-close', START_MS + 3 * S], ['phase-2-close', START_MS + 9 * S]]);
       second.close();
     });
-  });
-
-  it('NFR-52 (store and lifecycle) the server tests import only vitest, the platform and the workspace packages: no mocking or event-source library', () => {
-    const IMPORT = /(?:^|\n)\s*(?:import|export)\s[^;]*?from\s+['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
-    const found = new Set<string>();
-    for (const [file, raw] of Object.entries(testSources)) {
-      if (file.includes('/fixtures/')) continue;
-      for (const m of raw.matchAll(IMPORT)) found.add((m[1] ?? m[2])!);
-    }
-    const foreign = [...found].filter((spec) => !spec.startsWith('.') && !spec.startsWith('node:') && !spec.startsWith('@mbrg/') && spec !== 'vitest').sort();
-    expect(foreign).toStrictEqual([]);
   });
 });

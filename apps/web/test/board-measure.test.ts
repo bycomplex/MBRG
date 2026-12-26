@@ -39,26 +39,4 @@ describe.skipIf(process.env.MBRG_MEASURE !== '1')('measurement: the windowed boa
     }
     console.table(table);
   });
-});describe.skipIf(process.env.MBRG_MEASURE !== '1')('measurement: the windowed board', () => {
-  it('prints the table', async () => {
-    const table: Record<string, unknown>[] = [];
-    for (const n of [1000, 10000]) {
-      const server = boardServer(synthetic(n));
-      let state = boardRefresh(emptyBoard(''));
-      const read = nextFetch(state);
-      if (read === undefined) throw new Error('no read');
-      const response = await server.fetch(`http://fake/matches/m/leaderboard?limit=500`);
-      const page = (await response.json()) as { items: never[]; next?: string };
-      const bytes = server.requests[0]!.bytes;
-      const mergeMs = time(() => boardAfterPage(boardBegin(boardRefresh(emptyBoard(''))), read, page));
-      state = boardAfterPage(boardBegin(state), read, page);
-      const view = boardView(state);
-      const paintMs = time(() => {
-        const w = windowOf(view.count, 3000, 440);
-        for (let i = w.first; i < w.last; i++) view.at(i);
-      });
-      table.push({ n, requestsOnOpen: server.requests.length, kbOnOpen: Math.round(bytes / 1024), mergePageMs: mergeMs, windowMs: paintMs, rowsHeld: view.count });
-    }
-    console.table(table);
-  });
 });

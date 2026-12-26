@@ -7,7 +7,7 @@ import lockRaw from '../../../package-lock.json?raw';
 
 // Exact versions confirmed by the user (plan section 1, decisions U1, U2, Q6).
 const RUNTIME = { three: '0.186.1' };
-const DEV = { vite: '8.3.4', '@types/three': '0.186.0' };
+const DEV = { vite: '8.3.8', '@types/three': '0.186.0' };
 const APPROVED = [...Object.keys(RUNTIME), ...Object.keys(DEV)];
 const BUILDER_LIBRARIES = ['pngjs', '@types/pngjs', 'shapefile', 'tsx', '@types/node', '@types/shapefile'];
 const ALLOWED_LICENCES = ['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'Unlicense', 'CC0-1.0'];

@@ -9,57 +9,14 @@ import type { CoreMatch } from '../src/core/view';
 import type { ResultRow } from '../src/core/scoring';
 import { READ_SQL, openStore } from '../src/store/sqlite';
 import type { Store } from '../src/store/store';
+import { T0, id, put } from './helpers/history-rows';
 
 // Spec 025 store reads of the ranking: the per (match, player) aggregates of the counted matches of a community key and a
 // namespace (points, correct, scored), and the names those matches stored, bounded by the snapshot head. Key and ids are
 // planted literals no other text of the repository holds.
 
-const DIGEST = (c: string): string => c.repeat(64);
-const SECRET = Uint8Array.from({ length: 32 }, (_, i) => (i * 7 + 3) % 256);
-const T0 = 1_700_000_000_000;
 const KEY_R = '3a51ed0123456789abcdef0123456789abcdef0123456789abcdef0123456789';
 const KEY_S = '6b0e5ca1ab1e6b0e5ca1ab1e6b0e5ca1ab1e6b0e5ca1ab1e6b0e5ca1ab1e6b0e';
-const state = (round: number): PublicState => ({ mode: 'classic', round, owners: [[1, 10], [2, 10], [3, 10]] });
-const id = (c: string, n = 1): string => `${c.repeat(15)}${String(n)}`;
-
-interface Spec {
-  readonly id: string;
-  readonly stage?: CoreMatch['stage'];
-  readonly at?: number;
-  readonly community?: string;
-  readonly namespace?: string;
-}
-
-/** One stored match as the creation (client row, community row) and the steps leave it, in any stage. */
-const put = (store: Store, spec: Spec): void => {
-  const stage = spec.stage ?? 'finished';
-  const finished = stage === 'finished';
-  const applied = finished ? 5 : stage === 'halted' || stage === 'phase-1' || stage === 'phase-2' || stage === 'locked' ? 2 : 0;
-  const at = spec.at ?? T0 + 1000;
-  const match: CoreMatch = {
-    matchId: spec.id,
-    mapId: 'dev',
-    mapDigest: DIGEST('a'),
-    totalRounds: 5,
-    timing: { i: 120, l1: 30, l2: 10 },
-    commitment: DIGEST('c'),
-    stage,
-    appliedRounds: applied,
-    state: state(applied),
-    stateDigest: DIGEST('d'),
-    lastSeq: 1,
-    createdAt: T0,
-    lastStepMs: at,
-    anchors: null,
-    ...(finished ? { winner: 10 } : {}),
-    ...(stage === 'halted' ? { haltReason: 'map-changed' as const } : {}),
-  };
-  store.transaction(() => {
-    store.insertMatch({ match, secret: SECRET, hostTokenDigest: DIGEST('b') });
-    if (spec.namespace !== undefined) store.insertClientMatch(spec.id, spec.namespace);
-    if (spec.community !== undefined) store.insertCommunity(spec.id, spec.community);
-  });
-};
 
 /** The scored results of one match, in one transaction. */
 const putResults = (store: Store, matchId: string, rows: readonly ResultRow[]): void => {

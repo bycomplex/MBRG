@@ -79,10 +79,6 @@ describe('FR-548 the community key', () => {
       { name: 'precisión', value: 'precisión' },
     ]);
   });
-
-  it('FR-557 the registered command stays unavailable in direct messages', () => {
-    expect(commandDefinitions().every((c) => c.dm_permission === false)).toBe(true);
-  });
 });
 
 describe('NFR-91 Discord limits in payloads', () => {

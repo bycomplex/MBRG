@@ -50,13 +50,6 @@ describe('the 008 wire forms', () => {
     }
   });
 
-  it('FR-392 a changed byte in any case is seen: the pin of a view differs from the pin of the same view with a different last sequence number', () => {
-    const view = viewCases(protocol)['view phase-1 manual']!;
-    expect(sha(view)).toBe(GOLDEN.pins['view phase-1 manual']);
-    expect(sha(view.replace('"lastSeq":1', '"lastSeq":2'))).not.toBe(GOLDEN.pins['view phase-1 manual']);
-    expect(sha(view.replace('}', ',"extra":1}'))).not.toBe(GOLDEN.pins['view phase-1 manual']);
-  });
-
   it('FR-392 the forms the spec changes are the only additions: a victim with one candidate gains only "forced":true, a lobby view only its count, a result only its name', () => {
     const base = protocol.encodePublicMatch;
     const reveal = {

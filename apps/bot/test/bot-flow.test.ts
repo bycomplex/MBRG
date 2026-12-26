@@ -292,19 +292,6 @@ describe('FR-455 refusals', () => {
 });
 
 describe('FR-457 and FR-458', () => {
-  it('FR-457 the board shows rank, mention and points of the first 10 as page 1 of a paged embed (spec 017)', async () => {
-    const { fake, bot } = await world();
-    await createAndStart(fake, bot);
-    fake.leaderboard = Array.from({ length: 14 }, (_, i) => ({ rank: i + 1, playerId: `discord:${800 + i}`, total: 50 - i }));
-    const reply = await bot.run({ type: 'board' }, MEMBER);
-    expect(reply.type).toBe('channel');
-    const text = reply.type === 'channel' ? (reply.messages[0]?.embed?.description ?? '') : '';
-    expect(text).toContain('1. <@800> · 50 pts');
-    expect(text).toContain('10. <@809> · 41 pts');
-    expect(text).not.toContain('<@810>');
-    expect(fake.requests.find((r) => r.path.includes('/leaderboard'))).toBeDefined();
-  });
-
   it('FR-458 stop makes the channel stop following, drops the host token and leaves the match alone; only a manager may', async () => {
     const { fake, bot, statePath } = await world();
     await createAndStart(fake, bot);

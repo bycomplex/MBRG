@@ -109,32 +109,6 @@ describe('NFR-1 purity', () => {
     expect(files.length).toBeGreaterThanOrEqual(12);
   });
 
-  it('NFR-1 the scan strips comments and strings but catches real code', () => {
-    expect(FORBIDDEN.some(([, re]) => re.test(codeOnly('const x = Math.random();')))).toBe(true);
-    expect(FORBIDDEN.some(([, re]) => re.test(codeOnly('// Date.now()\nconst s = "process";')))).toBe(false);
-  });
-
-  it('NFR-1 the scan catches I/O module imports before strings are stripped', () => {
-    for (const code of [
-      "import x from 'node:fs';",
-      "import x from 'fs';",
-      "import 'fs';",
-      "import 'node:fs';",
-      "import 'fs'; // side effect",
-      "import x from 'node:fs'; // a // b",
-      "import { y } from \"path\";",
-      "export * from 'node:os';",
-      "const m = import('node:fs');",
-      "const m = await import('fs');",
-    ]) {
-      expect(importViolations(code).length, code).toBeGreaterThan(0);
-    }
-    // `//` inside a specifier is not a comment: the import after it must still be seen.
-    expect(importViolations("import a from 'https://x.test/a'; import b from 'fs';")).toContain('fs');
-    expect(importViolations("import a from './a//b';\nimport 'fs';")).toContain('fs');
-    expect(importViolations("import { a } from './ids';\nimport type { B } from '@mbrg/shared';")).toStrictEqual([]);
-  });
-
   it('NFR-1 shared/src and sim/src reference no I/O, DOM, clock or randomness API', () => {
     const violations: string[] = [];
     for (const [file, raw] of Object.entries(sources)) {

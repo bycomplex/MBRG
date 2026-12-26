@@ -9,6 +9,7 @@ import { InjectedFault, withFaults } from '../src/store/faults';
 import { openStore } from '../src/store/sqlite';
 import { LOBBY_RETENTION_MS, StoreError, type Store } from '../src/store/store';
 import { credentialTextColumns, listColumns, scanValues, storedFutureViolations, withRawDb } from './helpers/db-scan';
+import { codeOf, withStore } from './helpers/store-temp';
 
 // Lobby storage: a lobby row is written in the caller's transaction, with its match and its event, and rolls back with it.
 // FR-391 (open) is traced in store-open; here the schema-version-2 operations: the lobby rows, the counts, the expiry query, the marks and the purge.
@@ -23,14 +24,6 @@ const withTempDir = <T>(body: (dir: string) => T): T => {
   }
 };
 
-const withStore = <T>(body: (store: Store) => T): T => {
-  const store = openStore(':memory:');
-  try {
-    return body(store);
-  } finally {
-    store.close();
-  }
-};
 
 const DIGEST = (c: string): string => c.repeat(64);
 const SECRET = Uint8Array.from({ length: 32 }, (_, i) => (i * 5 + 1) % 256);
@@ -70,15 +63,6 @@ const putMatch = (store: Store, match: CoreMatch, lobby?: { public: boolean; exp
   });
 };
 
-const codeOf = (action: () => unknown): string => {
-  try {
-    action();
-  } catch (error) {
-    if (error instanceof StoreError) return error.code;
-    throw error;
-  }
-  return 'no error';
-};
 
 const phase1 = (matchId: string, startMs: number): CoreMatch =>
   lobbyMatch(matchId, { stage: 'phase-1', lastSeq: 2, lastStepMs: startMs, anchors: { t0: startMs, c1: startMs + 80_000, c2: startMs + 110_000, a: startMs + 120_000 } });

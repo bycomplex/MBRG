@@ -4,7 +4,7 @@ import type { FactionId, MapData } from '@mbrg/shared';
 import { getRounds, getState, totalRounds } from '../src/index';
 import { absorptionCandidates } from '../src/candidates';
 import type { MatchState, RoundRecord } from '../src/types';
-import { gridMap, mapFrom, pairMap } from './helpers/maps';
+import { gridMap, handMap, pairMap } from './helpers/maps';
 import { denmarkMap, isleMap, japanMap, oceanMap } from './helpers/sea-maps';
 
 // The 001 goldens are read as raw text (never through toMatchFileSnapshot), so a snapshot
@@ -13,12 +13,6 @@ const raw = import.meta.glob('./golden/*.json', { query: '?raw', import: 'defaul
   string,
   string
 >;
-
-const handMap = (): MapData =>
-  mapFrom(
-    [1, 2, 3, 4, 5, 6, 7, 8],
-    [[1, 2], [2, 3], [3, 4], [4, 5], [4, 6], [5, 6], [6, 7], [7, 8], [1, 5], [4, 8]],
-  );
 
 /** Adds `kind: 'land'` to every `every`-th entry (1 = all entries, 2 = every other entry). */
 const withKind = (map: MapData, every: number): MapData => ({

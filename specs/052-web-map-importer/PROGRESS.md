@@ -546,3 +546,11 @@
 - Tests: `npm run typecheck`; packages `shared`, `sim`, `protocol` 68 files / 1511 tests; `tools/build-map` 85 files / 1204 passed (4 skipped); affected web 35 files / 389 tests (incl. slow `map-library-historical` real conversions, 197 s); affected server/bot 7 files / 31 tests. Untested: full suite (CI), Firefox.
 - Screenshots in `.claude/review/historical-join/`: `historical-tab-1280.png` (1280x1520, all ten cards), `historical-tab-390.png`, `review-1200-europe-1280.png` and `-390.png` ("Datos: Cliopatria (CC BY 4.0)."), `viewer-1200-europe-1280.png` and `-390.png` (Europe 1200 round 10 drawn as Ronda 11, short labels such as Sacro Imperio, Súzdal, Bizancio, Noruega), `discord-round-1200-europe.png` (1600x900 via chrome-headless-shell capture page, round 10, short label "Flandes", caption "Condado de Flandes anexa Condado de Boulogne"). Local converted 1200-europe package and stub account; scratch scripts deleted.
 - State: branch `feat/052-historical-tab`, fix committed and pushed; no PR. Next: review, then PR.
+
+## Historical tab: `origin/main` merged (#149-#156)
+
+- Branch `feat/052-historical-tab`; merge of `origin/main` at 0ffdb334, no rebase.
+- Resolved: `label-input.ts` (main's header without the removed 006/007 pipeline, our `shortNameLabels`); the four server and importer scan tests take main's version (our edits there were pins and a file list that #154 removed); `client-only-compat.test.ts`, `golden/protected-files.json` and `shared/test/no-regression.test.ts` stay deleted (our edits were pins only; short names stay covered by `short-names.test.ts`).
+- Decisions renumbered to avoid main's 23-27: short names 23 -> 28, municipalities 24 -> 29.
+- Tests: `npm run typecheck`, `npm run build`, affected tests (156 non-web files, 106 web files). One failure in the parallel run, `package-validator.test.ts` FR-965 timeout (300 ms), passes alone.
+- Untested: full suite (CI), browser check. Next: review of the merge, then CI and squash merge of #148.

@@ -3,7 +3,7 @@ import { encodeEvent } from '@mbrg/protocol';
 import type { LiveModel } from '../src/core/live-model';
 import { createPlayNet } from '../src/ui/live-net';
 import { createPlaySession } from '../src/ui/play-session';
-import { boardServer, idFor, synthetic, type BoardServer } from './helpers/board-server';
+import { boardServer, synthetic, type BoardServer } from './helpers/board-server';
 import { Driver, MATCH_ID, eventsOfRound, scripted } from './helpers/scripted-match';
 
 const factions = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, name: `F${i + 1}` }));
@@ -186,9 +186,5 @@ describe('FR-513 search through the session', () => {
     for (let i = 0; i < view.count; i++) expect(view.at(i).name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()).toContain('alvaro garcia 1');
     session.handlers.onBoardQuery('');
     expect(session.view(m, 0, idle).board!.count).toBe(2000);
-  });
-
-  it('the synthetic ids are valid player ids', () => {
-    expect(idFor(7)).toBe('player:p00007');
   });
 });

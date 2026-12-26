@@ -85,4 +85,14 @@ describe('FR-305 (shell) the panel view', () => {
     expect(clockDriven({ ...base, stage: 'finished' })).toBe(false);
     expect(clockDriven({ ...base, fatal: 'unknown-match' })).toBe(false);
   });
+
+  it('panelView uses the forced-round victim schedule when computing phase-2 countdown', async () => {
+    const forced = await modelAt(1, {
+      stage: 'phase-2',
+      schedule: { c1: 60_000, c2: 120_000, a: 180_000 },
+      victim: { round: 2, victim: 3, candidates: [1], living: [1, 2, 3], revealedAt: 5_000, c2: 20_000, a: 25_000, seq: 9 },
+      reportedTime: 10_000,
+    });
+    expect(panelView(forced, 1000, factions).countdown).toContain('0:10');
+  });
 });

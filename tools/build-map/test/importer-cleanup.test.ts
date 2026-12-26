@@ -6,26 +6,7 @@ import { belowMinSize, cleanPieces, type TerritoryInfo } from '../src/importer/m
 import { assignSea } from '../src/importer/sea-sources';
 import type { View, ViewSet } from '../src/importer/views';
 import { cleanupDirect } from './helpers/cleanup-direct';
-
-/** A raster from rows of text: W water, . other land, digits entries (1..9), letters sea zones a=11, b=12, ... */
-function grid(rows: string[]): { width: number; pixels: Uint32Array } {
-  const width = rows.length;
-  const pixels = new Uint32Array(width * width);
-  rows.forEach((row, y) => {
-    if (row.length !== width) throw new Error('the fixture must be square');
-    [...row].forEach((ch, x) => {
-      pixels[y * width + x] = ch === 'W' ? WATER : ch === '.' ? 0 : /\d/.test(ch) ? Number(ch) : 11 + ch.charCodeAt(0) - 97;
-    });
-  });
-  return { width, pixels };
-}
-function show(pixels: Uint32Array, width: number): string[] {
-  const rows: string[] = [];
-  for (let y = 0; y < width; y++) {
-    rows.push([...pixels.subarray(y * width, (y + 1) * width)].map((v) => (v === WATER ? 'W' : v === 0 ? '.' : v >= 11 ? String.fromCharCode(97 + v - 11) : String(v))).join(''));
-  }
-  return rows;
-}
+import { grid, show } from './helpers/grid';
 
 const identity = (width: number): ViewSet => {
   const main: View = { kind: 'main', projection: 'equal-earth', lon0: 0, lat0: 0, frame: { west: 0, north: 0, side: width }, side: width, plane: () => [0, 0], toUV: (lon, lat) => [lon, lat] };
