@@ -10,6 +10,7 @@ import { StoreError, type Store, type StoredMatch, type StoredStep } from '../sr
 import { withFaults } from '../src/store/faults';
 import { openStore } from '../src/store/sqlite';
 import { TABLES } from '../src/store/schema';
+import { codeOf, withStore } from './helpers/store-temp';
 import {
   absorberColumnsOutsideRecords,
   credentialTextColumns,
@@ -35,14 +36,6 @@ const withTempDir = <T>(body: (dir: string) => T): T => {
   }
 };
 
-const withStore = <T>(body: (store: Store) => T): T => {
-  const store = openStore(':memory:');
-  try {
-    return body(store);
-  } finally {
-    store.close();
-  }
-};
 
 const state = (round: number, owners: [number, number][] = [[1, 10], [2, 20], [3, 30]]): PublicState => ({ mode: 'classic', round, owners });
 const DIGEST = (c: string): string => c.repeat(64);
@@ -89,15 +82,6 @@ const step = (round: number, kind: StoredStep['kind'], instant: number, firstSeq
   lastSeq,
 });
 
-const codeOf = (action: () => unknown): string => {
-  try {
-    action();
-  } catch (error) {
-    if (error instanceof StoreError) return error.code;
-    throw error;
-  }
-  return 'no error';
-};
 
 describe('matches', () => {
   it('FR-293 a stored match round-trips through every CORE_MATCH_KEYS field with its plain secret and host-token digest', () => {
