@@ -197,6 +197,23 @@ describe('FR-979 SVG root-tag size scan (pure)', () => {
     expect(same.value.bytes).toStrictEqual(complete);
   });
 
+  it('accepts a prefixed root element such as svg:svg and keeps the prefix in the render copy', () => {
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    const prefixed = enc.encode(
+      '<?xml version="1.0"?><svg:svg xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 80 40"><svg:rect width="80" height="40"/></svg:svg>',
+    );
+    expect(svgRootSize(prefixed)).toStrictEqual({ ok: true, value: { width: 80, height: 40, from: 'viewBox' } });
+    const prepared = prepareSvgForImage(prefixed);
+    if (!prepared.ok) throw new Error(JSON.stringify(prepared.errors));
+    expect([prepared.value.width, prepared.value.height]).toStrictEqual([80, 40]);
+    const text = dec.decode(prepared.value.bytes);
+    expect(text).toContain('<svg:svg ');
+    expect(text).toContain('width="80"');
+    expect(text).toContain('height="40"');
+    expect(text).toContain('</svg:svg>');
+  });
+
   it('refuses missing size through prepareSvgForImage', () => {
     expect(prepareSvgForImage(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toStrictEqual({
       ok: false,

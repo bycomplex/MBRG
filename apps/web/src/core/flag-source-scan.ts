@@ -136,12 +136,15 @@ function skipProlog(text: string): number | undefined {
 
 function parseRoot(text: string): { readonly ok: true; readonly root: ParsedRoot } | { readonly ok: false; readonly errors: SvgScanError[] } {
   const start = skipProlog(text);
-  if (start === undefined || !text.startsWith('<svg', start)) return fail('flag-bad-format');
-  const afterName = text[start + 4];
-  if (afterName !== undefined && !(isWs(afterName) || afterName === '>' || afterName === '/')) return fail('flag-bad-format');
+  if (start === undefined || text[start] !== '<') return fail('flag-bad-format');
+  let nameEnd = start + 1;
+  while (nameEnd < text.length && !isWs(text[nameEnd]!) && text[nameEnd] !== '>' && text[nameEnd] !== '/') nameEnd++;
+  const name = text.slice(start + 1, nameEnd);
+  // Unprefixed `<svg>` or a prefixed root such as `<svg:svg>`; the local name must be svg.
+  if (name !== 'svg' && !/^[A-Za-z_][A-Za-z0-9._-]*:svg$/.test(name)) return fail('flag-bad-format');
 
   const attrs: Attribute[] = [];
-  let pos = start + 4;
+  let pos = nameEnd;
   let insertAt = -1;
   for (;;) {
     while (pos < text.length && isWs(text[pos]!)) pos++;
