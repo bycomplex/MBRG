@@ -1,4 +1,4 @@
-import { isValidColor, isValidName, type Result } from '@mbrg/shared';
+import { isValidColor, isValidName, shortNameProblems, type Result } from '@mbrg/shared';
 import { compareCodeUnits } from '../core/errors';
 import type { Curation, Usable } from './curation';
 import { ErrorCollector } from './errors';
@@ -143,6 +143,8 @@ export const MAX_FACTIONS = 9999;
 export interface Faction {
   key: string;
   name: string;
+  /** Spec 052 FR-989: only a faction of the curation's own list can have one. */
+  shortName?: string;
   color?: string;
 }
 
@@ -193,7 +195,10 @@ export function formFactions(territories: readonly Territory[], curation: Curati
     if (!isValidName(entry.name)) errors.add({ kind: 'invalid-name', path: `factions[${i}].name` });
     if (entry.color !== undefined && !isValidColor(entry.color)) errors.add({ kind: 'invalid-color', path: `factions[${i}].color` });
     if (listed.has(entry.key)) errors.add({ kind: 'duplicate-faction-key', faction: entry.key });
-    else listed.set(entry.key, entry.color === undefined ? { key: entry.key, name: entry.name } : { key: entry.key, name: entry.name, color: entry.color });
+    else {
+      const short = entry.shortName === undefined ? {} : { shortName: entry.shortName };
+      listed.set(entry.key, { key: entry.key, name: entry.name, ...short, ...(entry.color === undefined ? {} : { color: entry.color }) });
+    }
   });
   for (const entry of curation.units.values()) if (entry.faction !== undefined) checkKey(entry.faction);
 
@@ -241,6 +246,11 @@ export function formFactions(territories: readonly Territory[], curation: Curati
     if (shared.conflict) errors.add({ kind: 'conflicting-group-name', faction: key });
     else if (shared.value === undefined) errors.add({ kind: 'missing-faction-name', faction: key });
     else factions.push({ key, name: shared.value });
+  }
+  // FR-989: judged against every faction, the derived ones too: invalid or drawing another faction's label.
+  for (const { position } of shortNameProblems(factions)) {
+    const i = curation.factions.findIndex((entry) => entry.key === factions[position]!.key);
+    errors.add({ kind: 'invalid-name', path: `factions[${i}].shortName` });
   }
   if (factions.length > MAX_FACTIONS) errors.add({ kind: 'too-many-factions', cap: MAX_FACTIONS, count: factions.length });
   return { factions, factionOf };

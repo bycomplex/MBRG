@@ -382,8 +382,8 @@ export interface PlayNet {
   createOnOwnMap(mapId: string, body: OwnCreationBody): Promise<PlayRead<CreationReply>>;
 }
 
-/** The same files without a public-domain `source` in the presentation data, or undefined when there is none to drop. */
-function withoutFreeSource(files: readonly UploadFile[]): UploadFile[] | undefined {
+/** The same files with the presentation data `strip` gives, or undefined when it has nothing to drop. */
+function rewritePresentation(files: readonly UploadFile[], strip: (data: unknown) => unknown): UploadFile[] | undefined {
   const file = files.find((f) => f.name === 'presentation.json');
   if (file === undefined) return undefined;
   let data: unknown;
@@ -392,12 +392,26 @@ function withoutFreeSource(files: readonly UploadFile[]): UploadFile[] | undefin
   } catch {
     return undefined;
   }
+  const rest = strip(data);
+  if (rest === undefined) return undefined;
+  // The text form of the importer: two spaces and one final newline, so the bytes are those of a map without the field.
+  const bytes = new TextEncoder().encode(`${JSON.stringify(rest, null, 2)}\n`);
+  return files.map((f) => (f === file ? { name: f.name, bytes } : f));
+}
+
+/** The presentation data without its short names (FR-989), or undefined when it has none. */
+function withoutShortNames(data: unknown): unknown {
+  const factions = (data as { factions?: unknown } | null)?.factions;
+  if (!Array.isArray(factions) || !factions.some((f) => typeof f === 'object' && f !== null && Object.hasOwn(f, 'shortName'))) return undefined;
+  return { ...(data as object), factions: (factions as Record<string, unknown>[]).map(({ shortName: _, ...rest }) => rest) };
+}
+
+/** The presentation data without a public-domain `source` (FR-987), or undefined: a licence that asks for credit stays. */
+function withoutFreeSource(data: unknown): unknown {
   const id = mapSourceIdOf(data);
   if (id === undefined || MAP_SOURCES[id].licence !== 'public-domain') return undefined;
   const { source: _, ...rest } = data as Record<string, unknown>;
-  // The text form of the importer: two spaces and one final newline, so the bytes are those of a map without a source.
-  const bytes = new TextEncoder().encode(`${JSON.stringify(rest, null, 2)}\n`);
-  return files.map((f) => (f === file ? { name: f.name, bytes } : f));
+  return rest;
 }
 
 /** A reply that is exactly `{<name>: <value>}`. */
@@ -448,12 +462,22 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
     }
     return call(path, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: frame as unknown as BodyInit }, readOwnMap, 'include');
   };
-  /** A server that predates `source` (FR-987) refuses it as an unknown field: a source no licence asks to name is left out. */
+  /**
+   * A server that predates an optional field refuses it as unknown, and stores nothing, so the upload is sent again without
+   * it: first the short names (FR-989, the newer field, so a server that knows `source` still gets it), then a source no
+   * licence asks to name (FR-987).
+   */
   const upload = async (path: string, name: string, files: readonly UploadFile[]): Promise<PlayRead<OwnMap>> => {
-    const first = await send(path, name, files);
-    if (first.ok || first.outcome !== 'invalid-package' || first.items?.join() !== 'presentation-unknown-field') return first;
-    const plain = withoutFreeSource(files);
-    return plain === undefined ? first : send(path, name, plain);
+    let reply = await send(path, name, files);
+    let sent = files;
+    for (const strip of [withoutShortNames, withoutFreeSource]) {
+      if (reply.ok || reply.outcome !== 'invalid-package' || reply.items?.join() !== 'presentation-unknown-field') break;
+      const plain = rewritePresentation(sent, strip);
+      if (plain === undefined) continue;
+      sent = plain;
+      reply = await send(path, name, plain);
+    }
+    return reply;
   };
   const ownMapPath = (mapId: string, rest: string): string | undefined => (isUserMapId(mapId) ? `/account/maps/${encodeURIComponent(mapId)}${rest}` : undefined);
 

@@ -8,10 +8,19 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { cpus } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, inflateRawSync } from 'node:zlib';
 import { buildCountry, type CountryReport, type LibraryContext } from '../library/country';
 import { LIBRARY_CONTEXT_FILE, buildLibraryContext, readContextPolygons } from '../library/context';
 import { appendHoleFills, extractHoleFills } from '../library/fills';
+import {
+  buildHistoricalMap,
+  parseHistoricalTable,
+  readCliopatria,
+  type HistoricalMapSpec,
+  type HistoricalReport,
+  type HistoricalSource,
+  type HistoricalTable,
+} from '../library/historical';
 import {
   buildRegionContinent,
   buildRegionSubregion,
@@ -135,6 +144,51 @@ function provenanceText(sourceSha256: string, date: string): string {
     '- Generator: tools/build-map/src/cli/library.ts (generated files; do not edit by hand)',
     '',
   ].join('\n');
+}
+
+const HISTORICAL_PROVENANCE_MARKER = '## Historical maps (Cliopatria)';
+
+function historicalProvenanceSection(table: HistoricalTable, date: string): string {
+  const s: HistoricalSource = table.source;
+  return [
+    HISTORICAL_PROVENANCE_MARKER,
+    '',
+    `- Dataset: Cliopatria, Seshat Global History Databank (${s.repository}, commit ${s.commit})`,
+    `- Repository: ${s.url}`,
+    `- Download: ${s.downloadUrl}`,
+    `- Download date: ${date}`,
+    `- SHA-256 of the source archive (cliopatria.geojson.zip): ${s.zipSha256}`,
+    `- SHA-256 of the Cliopatria GeoJSON: ${s.geojsonSha256}`,
+    `- Licence: ${s.licence} (${s.licenceUrl})`,
+    `- DOI: ${s.doi}`,
+    `- Attribution: ${s.credit}`,
+    '- Changes: discarded Type=RELATION rows and parent aggregate POLITY rows in parentheses targeted by MemberOf; kept active leaf polities for each map year; clipped them to the reviewed frame; dropped small far pieces; rounded geometry to a per-map grid; converted with the map importer (automatic sea, grey context, insets and crop); absorbed small coastal context-land slivers touching or near a faction into that faction (historical option); Spanish faction names, short labels (stored as sn), source-row ignores/merges and notes from tools/build-map/data/library/historical.json; PNG thumbnails rendered from the converted raster.',
+    '- Table: tools/build-map/data/library/historical.json',
+    '- Generator: tools/build-map/src/cli/library.ts historical (generated files; do not edit by hand)',
+    '',
+  ].join('\n');
+}
+
+/** Writes the base provenance, preserving an existing historical section when present. */
+function writeBaseProvenance(path: string, baseText: string): void {
+  let text = baseText;
+  if (existsSync(path)) {
+    const existing = readFileSync(path, 'utf8');
+    const at = existing.indexOf(HISTORICAL_PROVENANCE_MARKER);
+    if (at >= 0) text = baseText.trimEnd() + '\n\n' + existing.slice(at);
+  }
+  writeFileSync(path, text);
+}
+
+/** Writes the historical provenance section, preserving the existing base section when present. */
+function writeHistoricalProvenance(path: string, section: string): void {
+  let base = '# Provenance: map library (spec 052)\n\n';
+  if (existsSync(path)) {
+    const existing = readFileSync(path, 'utf8');
+    const at = existing.indexOf(HISTORICAL_PROVENANCE_MARKER);
+    base = (at >= 0 ? existing.slice(0, at) : existing).trimEnd() + '\n\n';
+  }
+  writeFileSync(path, base + section);
 }
 
 /** Accent- and case-insensitive sort key for a country name, independent of the engine's collation tables. */
@@ -559,6 +613,7 @@ function spawnWorkerProcess(
 
 /** Runs the generator command. Exit status: 0 success with every country included, 1 fatal or any country left out, 2 usage. */
 export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<number> {
+  if (args[0] === 'historical') return runHistorical(args.slice(1), deps);
   const scriptPath = fileURLToPath(import.meta.url);
   if (args.includes('--worker')) return runWorkerSelf(args.slice(1).filter((a) => a !== '--worker'), deps.root);
   const opts = parseArgs(args, deps.root);
@@ -675,7 +730,7 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
     ),
   );
   writeFileSync(join(opts.out, 'index.json'), indexBytes);
-  writeFileSync(join(opts.out, 'PROVENANCE.md'), provenanceText(sourceSha256, opts.date));
+  writeBaseProvenance(join(opts.out, 'PROVENANCE.md'), provenanceText(sourceSha256, opts.date));
 
   const totalBytes = okLines.reduce((n, r) => n + r.report.bytes, 0) + indexBytes.length + regionLines.reduce((n, r) => n + r.report.bytes, 0);
   const maxGzip = okLines.reduce((m, r) => Math.max(m, r.gzipBytes ?? 0), 0);
@@ -725,6 +780,307 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
   }
   deps.stdout(out.join('\n') + '\n');
   return totalBytes > MAX_TOTAL_BYTES || failedLines.length > 0 || failedRegions.length > 0 ? 1 : 0;
+}
+
+interface HistoricalOptions {
+  source: string;
+  out: string;
+  table: string;
+  date: string;
+  ids?: string[];
+}
+
+const HISTORICAL_USAGE =
+  'usage: library-map historical --source=<cliopatria.geojson|cliopatria.geojson.zip> [--out=<dir>] ' +
+  '[--table=<historical.json>] [--ids=1200-europe,...] [--date=<yyyy-mm-dd>]';
+const DEFAULT_HISTORICAL_TABLE = 'tools/build-map/data/library/historical.json';
+const DEFAULT_HISTORICAL_DATE = '2026-12-23';
+const MAX_HISTORICAL_BYTES = 2 * 1024 * 1024;
+const MAX_HISTORICAL_MAP_BYTES = 500 * 1024;
+const MAX_HISTORICAL_THUMB_BYTES = 10 * 1024;
+
+function parseHistoricalArgs(args: string[], root: string): HistoricalOptions | string {
+  const seen = new Map<string, string>();
+  const allowed = ['--source', '--out', '--table', '--ids', '--date'];
+  for (const arg of args) {
+    const at = arg.indexOf('=');
+    const flag = at < 0 ? arg : arg.slice(0, at);
+    const value = at < 0 ? '' : arg.slice(at + 1);
+    if (!allowed.includes(flag)) return `unknown option: ${arg}`;
+    if (value === '') return `missing value for ${flag}`;
+    if (seen.has(flag)) return `duplicate option: ${flag}`;
+    seen.set(flag, value);
+  }
+  const sourceArg = seen.get('--source');
+  if (sourceArg === undefined) return 'the --source file is required';
+  const resolvePath = (value: string): string => (isAbsolute(value) ? value : resolve(root, value));
+  const date = seen.get('--date') ?? DEFAULT_HISTORICAL_DATE;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return `--date must be yyyy-mm-dd: ${date}`;
+  const idsRaw = seen.get('--ids');
+  const ids = idsRaw === undefined ? undefined : idsRaw.split(',').filter((id) => id !== '');
+  if (ids !== undefined && ids.length === 0) return '--ids must be a comma-separated list of map ids';
+  return {
+    source: resolvePath(sourceArg),
+    out: resolvePath(seen.get('--out') ?? DEFAULT_OUT),
+    table: resolvePath(seen.get('--table') ?? DEFAULT_HISTORICAL_TABLE),
+    date,
+    ...(ids === undefined ? {} : { ids }),
+  };
+}
+
+function sha256Hex(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function unzipSingleGeojson(zip: Uint8Array): Uint8Array {
+  const view = Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength);
+  if (view.length < 30 || view.readUInt32LE(0) !== 0x04034b50) throw new Error('source-rejected: not a zip archive');
+  const flags = view.readUInt16LE(6);
+  if ((flags & 0x08) !== 0) throw new Error('source-rejected: zip uses a data descriptor');
+  const method = view.readUInt16LE(8);
+  const compressedSize = view.readUInt32LE(18);
+  const nameLength = view.readUInt16LE(26);
+  const extraLength = view.readUInt16LE(28);
+  const name = view.subarray(30, 30 + nameLength).toString('utf8');
+  if (!name.endsWith('.geojson')) throw new Error(`source-rejected: unexpected zip entry ${name}`);
+  const start = 30 + nameLength + extraLength;
+  const compressed = view.subarray(start, start + compressedSize);
+  if (compressed.length !== compressedSize) throw new Error('source-rejected: truncated zip entry');
+  if (method === 0) return new Uint8Array(compressed);
+  if (method === 8) return new Uint8Array(inflateRawSync(compressed));
+  throw new Error(`source-rejected: zip compression method ${method}`);
+}
+
+/** Reads the one accepted Cliopatria source (zip or GeoJSON) after checking its pinned SHA-256. */
+function readHistoricalSource(path: string, source: HistoricalSource): unknown {
+  const bytes = new Uint8Array(readFileSync(path));
+  const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+  let geojson: Uint8Array;
+  if (isZip) {
+    const zipSha = sha256Hex(bytes);
+    if (zipSha !== source.zipSha256) {
+      throw new Error(`source-rejected: archive SHA-256 ${zipSha} is not Cliopatria ${source.commit}`);
+    }
+    geojson = unzipSingleGeojson(bytes);
+    const geoSha = sha256Hex(geojson);
+    if (geoSha !== source.geojsonSha256) {
+      throw new Error(`source-rejected: GeoJSON SHA-256 ${geoSha} does not match the table`);
+    }
+  } else {
+    const geoSha = sha256Hex(bytes);
+    if (geoSha !== source.geojsonSha256) {
+      throw new Error(`source-rejected: GeoJSON SHA-256 ${geoSha} is not Cliopatria ${source.commit}`);
+    }
+    geojson = bytes;
+  }
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(geojson)) as unknown;
+  } catch {
+    throw new Error('source-rejected: not UTF-8 JSON');
+  }
+}
+
+interface HistoricalIndexEntry {
+  id: string;
+  name: string;
+  year: number;
+  zone: string;
+  zones: number;
+  bytes: number;
+}
+
+function historicalIndexText(entries: readonly HistoricalIndexEntry[]): string {
+  const sorted = [...entries].sort((a, b) => a.year - b.year || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return JSON.stringify({ v: 1, maps: sorted }) + '\n';
+}
+
+/** Reads the entries of an existing historical index so a partial `--ids` run can keep the other maps. */
+function readHistoricalIndexEntries(path: string): HistoricalIndexEntry[] {
+  const raw = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('not an object');
+  const record = raw as Record<string, unknown>;
+  if (record.v !== 1 || !Array.isArray(record.maps)) throw new Error('invalid header');
+  const entries: HistoricalIndexEntry[] = [];
+  for (const item of record.maps) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new Error('invalid entry');
+    const entry = item as Record<string, unknown>;
+    if (
+      typeof entry.id !== 'string' ||
+      typeof entry.name !== 'string' ||
+      typeof entry.year !== 'number' ||
+      !Number.isSafeInteger(entry.year) ||
+      typeof entry.zone !== 'string' ||
+      typeof entry.zones !== 'number' ||
+      !Number.isSafeInteger(entry.zones) ||
+      typeof entry.bytes !== 'number' ||
+      !Number.isSafeInteger(entry.bytes)
+    ) {
+      throw new Error('invalid entry');
+    }
+    entries.push({
+      id: entry.id,
+      name: entry.name,
+      year: entry.year,
+      zone: entry.zone,
+      zones: entry.zones,
+      bytes: entry.bytes,
+    });
+  }
+  return entries;
+}
+
+/** Historical subcommand: Cliopatria -> apps/web/public/library/historical/{index.json,<year>-<zone>.json} + thumbs. */
+async function runHistorical(args: string[], deps: LibraryCliDeps): Promise<number> {
+  const opts = parseHistoricalArgs(args, deps.root);
+  if (typeof opts === 'string') {
+    deps.stderr(`${opts}\n${HISTORICAL_USAGE}\n`);
+    return 2;
+  }
+  if (!existsSync(opts.source)) {
+    deps.stderr(`source file not found: ${opts.source}\n`);
+    return 1;
+  }
+  if (!existsSync(opts.table)) {
+    deps.stderr(`historical table not found: ${opts.table}\n`);
+    return 1;
+  }
+  let table: HistoricalTable;
+  try {
+    table = parseHistoricalTable(JSON.parse(readFileSync(opts.table, 'utf8')) as unknown);
+  } catch (error) {
+    deps.stderr(`historical table rejected: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
+  let sourceJson: unknown;
+  try {
+    sourceJson = readHistoricalSource(opts.source, table.source);
+  } catch (error) {
+    deps.stderr(`${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
+  let data: ReturnType<typeof readCliopatria>;
+  try {
+    data = readCliopatria(sourceJson);
+  } catch (error) {
+    deps.stderr(`source rejected: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
+  const contextPath = existsSync(join(opts.out, LIBRARY_CONTEXT_FILE))
+    ? join(opts.out, LIBRARY_CONTEXT_FILE)
+    : join(deps.root, 'apps', 'web', 'public', 'library', LIBRARY_CONTEXT_FILE);
+  if (!existsSync(contextPath)) {
+    deps.stderr(`shared context not found: ${contextPath}\n`);
+    return 1;
+  }
+  const contextBytes = new Uint8Array(readFileSync(contextPath));
+  let context: LibraryContext;
+  try {
+    context = { bytes: contextBytes, polygons: readContextPolygons(contextBytes) };
+  } catch (error) {
+    deps.stderr(`shared context rejected: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
+  const specs: HistoricalMapSpec[] = [];
+  if (opts.ids === undefined) {
+    specs.push(...table.maps);
+  } else {
+    for (const id of opts.ids) {
+      const spec = table.maps.find((entry) => entry.id === id);
+      if (spec === undefined) {
+        deps.stderr(`unknown historical map id: ${id}\n`);
+        return 2;
+      }
+      specs.push(spec);
+    }
+  }
+  const historicalDir = join(opts.out, 'historical');
+  const indexPath = join(historicalDir, 'index.json');
+  let baseEntries: HistoricalIndexEntry[] = [];
+  if (opts.ids !== undefined && existsSync(indexPath)) {
+    try {
+      baseEntries = readHistoricalIndexEntries(indexPath);
+    } catch {
+      deps.stderr(`existing historical index rejected: ${indexPath}\n`);
+      return 1;
+    }
+  }
+  if (opts.ids === undefined && existsSync(historicalDir)) rmSync(historicalDir, { recursive: true, force: true });
+  mkdirSync(historicalDir, { recursive: true });
+  const thumbsDir = join(historicalDir, 'thumbs');
+  mkdirSync(thumbsDir, { recursive: true });
+  const started = Date.now();
+  const out: string[] = [];
+  const entries: HistoricalIndexEntry[] = [];
+  const failed: HistoricalReport[] = [];
+  let budgetExceeded = false;
+  let totalMapBytes = 0;
+  let largestGzip = 0;
+  let largestThumb = 0;
+  for (const spec of specs) {
+    const mapStarted = Date.now();
+    let outcome: ReturnType<typeof buildHistoricalMap>;
+    try {
+      outcome = buildHistoricalMap(data, spec, { context });
+    } catch (error) {
+      failed.push({
+        id: spec.id, name: spec.name, year: spec.year, zone: spec.zone, zoneName: spec.zoneName, ok: false,
+        sourceFactions: 0, factions: 0, playable: 0, excluded: [], lostSmall: [], outsideFrame: [], droppedPieces: 0,
+        insets: 0, bytes: 0, params: { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', tiling: false }, attempts: 0,
+        error: `exception:${error instanceof Error ? error.message : String(error)}`,
+      });
+      out.push(`historical left out: ${spec.id} ${spec.name}: exception:${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+    const ms = Date.now() - mapStarted;
+    const report = outcome.report;
+    if (!outcome.ok) {
+      failed.push(report);
+      out.push(`historical left out: ${spec.id} ${spec.name}: ${report.error ?? 'unknown'}`);
+      if (report.lostSmall.length > 0) out.push(`  lost small: ${report.lostSmall.join(', ')}`);
+      continue;
+    }
+    const bytes = outcome.bytes;
+    writeFileSync(join(historicalDir, `${spec.id}.json`), bytes);
+    if (outcome.thumb !== undefined) writeFileSync(join(thumbsDir, `${spec.id}.png`), outcome.thumb);
+    const gzipBytes = gzipSync(bytes).length;
+    largestGzip = Math.max(largestGzip, gzipBytes);
+    largestThumb = Math.max(largestThumb, outcome.thumb?.length ?? 0);
+    totalMapBytes += bytes.length;
+    if (bytes.length > MAX_HISTORICAL_MAP_BYTES) {
+      budgetExceeded = true;
+      out.push(`BUDGET EXCEEDED: ${spec.id} file ${bytes.length} > ${MAX_HISTORICAL_MAP_BYTES}`);
+    }
+    if ((outcome.thumb?.length ?? 0) > MAX_HISTORICAL_THUMB_BYTES) {
+      budgetExceeded = true;
+      out.push(`BUDGET EXCEEDED: ${spec.id} thumbnail ${outcome.thumb?.length ?? 0} > ${MAX_HISTORICAL_THUMB_BYTES}`);
+    }
+    entries.push({ id: spec.id, name: spec.name, year: spec.year, zone: spec.zoneName, zones: report.playable, bytes: bytes.length });
+    out.push(
+      `historical ${spec.id} ${spec.name}: factions=${report.playable} stored=${report.factions} excluded=${report.excluded.length} ` +
+        `outside=${report.outsideFrame.length} droppedPieces=${report.droppedPieces} insets=${report.insets} seas=${report.seas ?? 0} ` +
+        `bytes=${bytes.length} gzip=${gzipBytes} thumb=${outcome.thumb?.length ?? 0} attempts=${report.attempts} ms=${ms}`,
+    );
+    if (report.lostSmall.length > 0) out.push(`  lost small: ${report.lostSmall.join(', ')}`);
+    if (report.outsideFrame.length > 0) out.push(`  outside frame: ${report.outsideFrame.join(', ')}`);
+  }
+  const indexById = new Map(baseEntries.map((entry) => [entry.id, entry] as const));
+  for (const entry of entries) indexById.set(entry.id, entry);
+  const indexBytes = new TextEncoder().encode(historicalIndexText([...indexById.values()]));
+  writeFileSync(indexPath, indexBytes);
+  writeHistoricalProvenance(join(opts.out, 'PROVENANCE.md'), historicalProvenanceSection(table, opts.date));
+  const totalBytes = totalMapBytes + indexBytes.length;
+  if (totalBytes > MAX_HISTORICAL_BYTES) {
+    budgetExceeded = true;
+    out.push(`BUDGET EXCEEDED: historical total ${totalBytes} > ${MAX_HISTORICAL_BYTES}`);
+  }
+  const elapsed = Date.now() - started;
+  out.unshift(
+    `historical: ${entries.length} included, ${failed.length} left out, ${(totalBytes / 1024).toFixed(1)} KiB uncompressed, ` +
+      `largest gzip ${(largestGzip / 1024).toFixed(1)} KiB, largest thumb ${largestThumb} B, ${(elapsed / 1000).toFixed(1)} s; ` +
+      `source ${table.source.repository}@${table.source.commit} (${table.source.licence})`,
+  );
+  deps.stdout(out.join('\n') + '\n');
+  return budgetExceeded || failed.length > 0 ? 1 : 0;
 }
 
 async function main(): Promise<number> {

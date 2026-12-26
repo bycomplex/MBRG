@@ -11,6 +11,7 @@ import { checkCuration, type CurationPlan, type CurationStageError } from './che
 import { usedProperties, type Curation } from './curation';
 import { WATER } from '../core/rasterize';
 import { closeContextGaps, defaultContextGap } from './context-gap';
+import { absorbContextSlivers } from './context-slivers';
 import { bridgeExclaves, DEFAULT_EXCLAVE_REACH, EXCLAVE_LINKS, type Bridge, type UnreachableExclave } from './exclave';
 import { makeGapFill, type FilledSet } from './gap-fill';
 import { belowMinSize, cleanPieces, type BelowMinSize, type TerritoryInfo } from './min-size';
@@ -245,12 +246,14 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
     entries: numbering.pieceEntries.map((e): PreviewEntry => (e.kind === 'land' ? { id: e.id, kind: 'land', owner: e.owner } : { id: e.id, kind: 'sea' })),
   });
   onStage?.('pixels');
+  const contextMask = params.absorbContextSlivers === true ? new Uint8Array(params.side * params.side) : undefined;
   const raster = composePixels({
     views: views.value,
     land: numbering.land.map((l) => ({ value: l.id, units: l.territory.units })),
     seas: numbering.sea.flatMap((s) => (s.territory === undefined ? [] : [{ value: s.id, units: s.territory.units }])),
     context: contexts.flatMap((source) => source.features.map((f) => f.polygons)),
     other: plan.selection.other,
+    ...(contextMask === undefined ? {} : { contextMask }),
   });
   if (!raster.ok) return fail('projection', raster.errors);
 
@@ -336,6 +339,11 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
     if (!again.ok) return { ok: false, stage: 'pixels', errors: again.errors, preview: previewOf(pixels) };
     pixels = again.value.pixels;
     reassigned = [...reassigned, ...again.value.reassigned];
+  }
+
+  // Spec 052 historical maps: small coastal context slivers touching or near a faction go to that faction.
+  if (contextMask !== undefined && params.absorbContextSlivers === true) {
+    absorbContextSlivers({ side: params.side, pixels, contextMask, landCount, pixelKm });
   }
 
   // Spec 052 map library: optional final crop of the full W x W raster. Same pixel values and scale, subset only.

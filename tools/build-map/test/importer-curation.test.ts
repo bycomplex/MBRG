@@ -287,6 +287,18 @@ describe('FR-592 the curation file schema: what it refuses, each with its member
     }
   });
 
+  it('FR-592 reads the optional historical context-slivers flag as a boolean only', () => {
+    expect(parsed(minimal()).params.absorbContextSlivers).toBeUndefined();
+    for (const value of [true, false]) {
+      expect(parsed(changed((c) => (c.params.absorbContextSlivers = value), minimal)).params.absorbContextSlivers).toBe(value);
+    }
+    for (const bad of ['true', 1, null, {}]) {
+      expect(paths(changed((c) => (c.params.absorbContextSlivers = bad), minimal)), JSON.stringify(bad)).toStrictEqual([
+        'params.absorbContextSlivers',
+      ]);
+    }
+  });
+
   it('FR-597 reads the no-owner values of factionBy: texts, integers and null, in order, and refuses anything else', () => {
     const rule = (noOwner: unknown) => changed((c) => (c.factionBy = { property: 'adm0', noOwner }));
     expect(parsed(rule([null, 'Unclaimed', 0])).factionBy).toStrictEqual({ property: 'adm0', noOwner: [null, 'Unclaimed', 0] });
