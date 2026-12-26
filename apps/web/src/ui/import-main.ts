@@ -14,6 +14,7 @@ import { mountAccount } from './account-control';
 import { interceptBackLink, leaveImportForMaps, wireBackLink } from './back-nav';
 import { ACCOUNT_CSS } from './account-style';
 import { mountImportConvert } from './import-convert';
+import type { PreparedFlagEntry } from './import-flags';
 import { mountImportForm } from './import-form';
 import { mountImportLibrary, type LibraryAdvancedHandoff } from './import-library';
 import { IMPORT_LIBRARY_CSS } from './import-library-style';
@@ -108,6 +109,8 @@ export function showImport(reimportMapId?: string): void {
   let file: File | undefined;
   let summary: SourceSummary | undefined;
   let state: ImportState = emptyImportState('', '');
+  let flags: ReadonlyMap<string, PreparedFlagEntry> = new Map();
+  let accountAuthor = '';
   let lockedMapName: string | undefined;
   let prepared: PreparedMap | undefined;
   // Set while the own-file guide handed off to the wizard: Volver on the form returns to it.
@@ -145,6 +148,7 @@ export function showImport(reimportMapId?: string): void {
       net,
       file,
       state,
+      flags,
       reimportMapId,
       setBackAction: (action) => {
         backAction = action;
@@ -169,12 +173,16 @@ export function showImport(reimportMapId?: string): void {
     backAction = mountImportPrepare(content, {
       prepared,
       initialState: state,
-      onBack: (nextState) => {
+      initialFlags: flags,
+      authorName: accountAuthor,
+      onBack: (nextState, nextFlags) => {
         state = nextState;
+        if (nextFlags !== undefined) flags = new Map(nextFlags);
         showStep1();
       },
-      onConvert: (nextState) => {
+      onConvert: (nextState, nextFlags) => {
         state = nextState;
+        if (nextFlags !== undefined) flags = new Map(nextFlags);
         showStep3();
       },
     });
@@ -279,6 +287,7 @@ export function showImport(reimportMapId?: string): void {
         renderGate(STRINGS.importNeedSignIn, { label: STRINGS.accountSignIn, href: signInHref(base, back) });
         return;
       }
+      accountAuthor = me.value.name;
       if (reimportMapId !== undefined) {
         const list = await net.ownMaps();
         if (list.ok) {

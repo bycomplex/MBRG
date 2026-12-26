@@ -3,8 +3,9 @@
 // plain-Spanish error display, and upload to PlayNet (new map or new version).
 import type { BuiltPresentation } from '@mbrg/build-map/importer';
 import type { OwnMap } from '@mbrg/protocol';
-import { entryKind, type MapData } from '@mbrg/shared';
+import { entryKind, type FlagProvenance, type FlagProvenanceEntry, type MapData } from '@mbrg/shared';
 import { curationJson, type ImportState } from '../core/import-curation';
+import { checkFlagProvenanceFields } from '../core/flag-provenance-fields';
 import {
   STAGE_PROGRESS,
   jobFailureItems,
@@ -17,6 +18,7 @@ import { formatBytes } from '../core/import-form-model';
 import type { ConvertedPackage, JobStage } from '../core/import-messages';
 import type { ImportSession } from '../core/import-session';
 import { STRINGS, fillTemplate } from '../core/strings';
+import { isFlagEntryValid, type PreparedFlagEntry } from './import-flags';
 import type { PlayNet } from './live-net';
 import { button, h } from './play-dom';
 
@@ -25,6 +27,7 @@ export interface ImportConvertDeps {
   readonly net: PlayNet;
   readonly file: File;
   readonly state: ImportState;
+  readonly flags?: ReadonlyMap<string, PreparedFlagEntry>;
   readonly reimportMapId?: string;
   /** What the page "Volver" link does: back to the review on the error screen, the previous page otherwise. */
   readonly setBackAction?: (action: (() => void) | undefined) => void;
@@ -163,15 +166,23 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
     return { update };
   };
 
-  const renderPreview = (pkg: ConvertedPackage): void => {
+  const renderPreview = (
+    pkg: ConvertedPackage,
+    flagUpload?: { readonly atlas: Uint8Array; readonly provenance: Uint8Array; readonly presentation: Uint8Array },
+  ): void => {
     host.replaceChildren();
     deps.setBackAction?.(undefined);
     const decoder = new TextDecoder();
     const mapData = JSON.parse(decoder.decode(pkg.files['map.json'])) as MapData;
-    const pres = JSON.parse(decoder.decode(pkg.files['presentation.json'])) as BuiltPresentation;
+    const presBytes = flagUpload?.presentation ?? pkg.files['presentation.json'];
+    const pres = JSON.parse(decoder.decode(presBytes)) as BuiltPresentation;
 
     const seaEntries = mapData.territories.filter((t) => entryKind(t) === 'sea');
-    const totalBytes = pkg.files['map.json'].byteLength + pkg.files['presentation.json'].byteLength + pkg.files['ids.png'].byteLength;
+    const totalBytes =
+      pkg.files['map.json'].byteLength +
+      presBytes.byteLength +
+      pkg.files['ids.png'].byteLength +
+      (flagUpload?.atlas.byteLength ?? 0);
 
     const panel = h('main', 'import-panel', host);
     const layout = h('div', 'conv-prev-layout', panel);
@@ -228,11 +239,15 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
       backBtn.disabled = true;
       uploadBtn.textContent = STRINGS.convUploading;
       uploadErrBox.hidden = true;
-      const files = [
+      const files: { name: string; bytes: Uint8Array }[] = [
         { name: 'map.json', bytes: pkg.files['map.json'] },
         { name: 'ids.png', bytes: pkg.files['ids.png'] },
-        { name: 'presentation.json', bytes: pkg.files['presentation.json'] },
+        { name: 'presentation.json', bytes: presBytes },
       ];
+      if (flagUpload !== undefined) {
+        files.push({ name: 'flags.png', bytes: flagUpload.atlas });
+        files.push({ name: 'provenance.json', bytes: flagUpload.provenance });
+      }
       const name = deps.state.mapName.trim();
       const req =
         deps.reimportMapId !== undefined
@@ -245,7 +260,7 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
         if (!res.ok) {
           const items = uploadFailureItems(res.outcome, res.items, res.retryAfter);
           renderErrors(STRINGS.convUploadErrTitle, items, {
-            canRetryUpload: () => renderPreview(pkg),
+            canRetryUpload: () => renderPreview(pkg, flagUpload),
             uncertain: isUncertainUploadOutcome(res.outcome),
           });
           return;
@@ -274,13 +289,93 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
         if (!cancelled) progress.update(stage);
       },
     )
-    .then((res) => {
+    .then(async (res) => {
       if (cancelled) return;
       if (!res.ok) {
         renderErrors(STRINGS.convErrTitle, jobFailureItems(res));
         return;
       }
-      renderPreview(res.package);
+      const pkg = res.package;
+      const flagEntries = deps.flags;
+      if (flagEntries === undefined || flagEntries.size === 0) {
+        // FR-984: flagless maps send no atlas and no provenance manifest.
+        renderPreview(pkg);
+        return;
+      }
+      const decoder = new TextDecoder();
+      const encoder = new TextEncoder();
+      const pres = JSON.parse(decoder.decode(pkg.files['presentation.json'])) as BuiltPresentation & {
+        flags?: unknown;
+        factions: Array<BuiltPresentation['factions'][number] & { flag?: number }>;
+      };
+      const nameToEntry = new Map<string, PreparedFlagEntry>();
+      for (const f of deps.state.factions) {
+        const entry = flagEntries.get(f.key);
+        if (entry !== undefined && isFlagEntryValid(entry)) {
+          nameToEntry.set(f.name, entry);
+        }
+      }
+      const inputs: { key: string; bytes: Uint8Array }[] = [];
+      const entryById = new Map<string, PreparedFlagEntry>();
+      const factionFlagId = new Map<number, string>();
+      for (const pf of pres.factions) {
+        if (pf.name === undefined) continue;
+        const entry = nameToEntry.get(pf.name);
+        if (entry === undefined) continue;
+        factionFlagId.set(pf.id, entry.id);
+        if (!entryById.has(entry.id)) {
+          entryById.set(entry.id, entry);
+          inputs.push({ key: entry.id, bytes: entry.cell.bytes });
+        }
+      }
+      if (inputs.length === 0) {
+        // FR-984: if no flagged faction matched the converted map, omit atlas and manifest.
+        renderPreview(pkg);
+        return;
+      }
+      const packed = await deps.session.run({ job: 'flag-atlas', flags: inputs });
+      if (cancelled) return;
+      if (!packed.ok) {
+        renderErrors(
+          STRINGS.convErrTitle,
+          packed.errors.map((e) => ({ title: STRINGS.flagErrAtlasEncodeTitle, detail: e.kind })),
+        );
+        return;
+      }
+      const slotById = new Map(packed.atlas.slots.map((s) => [s.key, s]));
+      const provEntries: FlagProvenanceEntry[] = [];
+      for (const s of packed.atlas.slots) {
+        const entry = entryById.get(s.key);
+        if (entry === undefined || !checkFlagProvenanceFields(entry.provenance, s.cellSha256)) {
+          renderErrors(STRINGS.convErrTitle, [
+            { title: STRINGS.flagErrInvalidCellTitle, detail: STRINGS.flagErrInvalidCellDetail },
+          ]);
+          return;
+        }
+        provEntries.push({
+          slot: s.slot,
+          cellSha256: s.cellSha256,
+          ...entry.provenance,
+        });
+      }
+      const nextPres = {
+        ...pres,
+        flags: packed.atlas.descriptor,
+        factions: pres.factions.map((pf) => {
+          const fid = factionFlagId.get(pf.id);
+          const slotInfo = fid === undefined ? undefined : slotById.get(fid);
+          return slotInfo === undefined ? pf : { ...pf, flag: slotInfo.slot };
+        }),
+      };
+      const manifest: FlagProvenance = {
+        atlasSha256: packed.atlas.descriptor.sha256,
+        flags: provEntries,
+      };
+      renderPreview(pkg, {
+        atlas: packed.atlas.bytes,
+        provenance: encoder.encode(JSON.stringify(manifest)),
+        presentation: encoder.encode(JSON.stringify(nextPres)),
+      });
     });
 }
 

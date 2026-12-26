@@ -3,6 +3,8 @@
 // (fluid at 1,000+ territories), bulk faction assignment, faction colours & auto-assign, sea seeds matching
 // sea-zones.html, and live prepareErrors warnings before conversion.
 import { windowOf } from '../core/board-window';
+import { autoAssignFlags } from '../core/flag-auto';
+import { loadFlagCatalogue, type CatalogueFlag } from '../core/flag-catalogue';
 import { encodeCuration, type ImportState } from '../core/import-curation';
 import type { PreparedMap, PreparedTerritory } from '../core/import-messages';
 import {
@@ -32,13 +34,26 @@ import {
   territoryFactionKey,
 } from '../core/import-prepare-view';
 import { STRINGS, fillTemplate } from '../core/strings';
+import type { CommonsFlags } from './commons-flags';
+import { catalogueFlagCell, catalogueFlagProvenance } from './flag-source';
+import {
+  createFlagFrame,
+  openFlagModal,
+  removeInvalidFlags,
+  type FlagModalHandle,
+  type PreparedFlagEntry,
+} from './import-flags';
 import { button, h } from './play-dom';
 
 export interface ImportPrepareDeps {
   readonly prepared: PreparedMap;
   readonly initialState: ImportState;
-  readonly onBack: (state: ImportState) => void;
-  readonly onConvert: (state: ImportState) => void;
+  readonly initialFlags?: ReadonlyMap<string, PreparedFlagEntry>;
+  readonly authorName?: string;
+  readonly commons?: CommonsFlags;
+  readonly catalogueLoader?: () => Promise<readonly CatalogueFlag[]>;
+  readonly onBack: (state: ImportState, flags?: ReadonlyMap<string, PreparedFlagEntry>) => void;
+  readonly onConvert: (state: ImportState, flags?: ReadonlyMap<string, PreparedFlagEntry>) => void;
 }
 
 const CANVAS_W = 512;
@@ -51,14 +66,22 @@ type RailTab = 'territories' | 'factions' | 'seas';
 /** Returns the same action as its own "back to options" button, edits included. */
 export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps): () => void {
   let state = deps.initialState;
+  let flags = new Map<string, PreparedFlagEntry>(deps.initialFlags ?? []);
   let activeTab: RailTab = 'territories';
   let searchQuery = '';
+  let facSearchQuery = '';
+  let facFilter: 'all' | 'flagged' | 'notices' = 'all';
+  let activeModal: FlagModalHandle | undefined;
+  let autoUndoSnapshot: Map<string, PreparedFlagEntry> | undefined;
+  let autoStatusText = '';
   const selectedKeys = new Set<string>();
   let selectedSea = state.seas.length > 0 ? 0 : -1;
   let addingSea = false;
   let seaMessage = '';
   let seaBad = false;
   let hoveredText: string = STRINGS.prepHoverHint;
+  const loadCatalogue = deps.catalogueLoader ?? loadFlagCatalogue;
+  const authorName = deps.authorName ?? '';
 
   const frame = previewFrame(deps.prepared.extent, CANVAS_W, CANVAS_H);
 
@@ -260,14 +283,212 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     },
     'hud-btn sm',
   );
-  h('p', 'import-field-hint', facPane).textContent = STRINGS.prepFactionHint;
+  const autoFlagsBtn = button(
+    facPane,
+    STRINGS.prepFlagAutoBtn,
+    () => {
+      void runAutoAssign();
+    },
+    'hud-btn sm prep-auto-btn',
+  );
+  const autoBar = h('div', 'prep-auto-bar', facPane);
+  autoBar.hidden = true;
+  const autoBarText = h('span', '', autoBar);
+  const autoUndoBtn = button(
+    autoBar,
+    STRINGS.prepFlagAutoUndo,
+    () => {
+      if (autoUndoSnapshot === undefined) return;
+      flags = new Map(autoUndoSnapshot);
+      autoUndoSnapshot = undefined;
+      autoStatusText = '';
+      autoBar.hidden = true;
+      syncAll();
+    },
+    'prep-link-btn is-ok',
+  );
+
+  const facSearchRow = h('div', 'prep-search-row', facPane);
+  const facSearchInput = h('input', 'hud-input', facSearchRow) as HTMLInputElement;
+  facSearchInput.type = 'search';
+  facSearchInput.placeholder = STRINGS.prepSearchPlaceholder;
+  facSearchInput.setAttribute('aria-label', STRINGS.prepSearchPlaceholder);
+  facSearchInput.addEventListener('input', () => {
+    facSearchQuery = facSearchInput.value;
+    renderFactions();
+  });
+
+  const facSummary = h('div', 'prep-flag-summary', facPane);
   const facList = h('div', 'prep-list', facPane);
 
+  const flagUsageCount = (flagId: string): number => {
+    let total = 0;
+    for (const f of state.factions) {
+      if (flags.get(f.key)?.id === flagId) total++;
+    }
+    return total;
+  };
+
+  const runAutoAssign = async (): Promise<void> => {
+    autoFlagsBtn.disabled = true;
+    try {
+      const catalogue = await loadCatalogue();
+      const input = state.factions.map((f) => ({
+        id: f.key,
+        name: f.name,
+        ...(f.shortName === undefined ? {} : { alias: f.shortName }),
+        hasFlag: flags.has(f.key),
+      }));
+      const matches = autoAssignFlags(input, catalogue);
+      if (matches.length === 0) {
+        autoUndoSnapshot = undefined;
+        autoStatusText = STRINGS.prepFlagAutoNone;
+        autoBarText.textContent = autoStatusText;
+        autoUndoBtn.hidden = true;
+        autoBar.hidden = false;
+        return;
+      }
+      const catById = new Map(catalogue.map((c) => [c.id, c]));
+      const before = new Map(flags);
+      let added = 0;
+      for (const match of matches) {
+        if (flags.has(match.factionId)) continue;
+        const item = catById.get(match.flagId);
+        if (item === undefined) continue;
+        const cellRes = await catalogueFlagCell(item);
+        if (!cellRes.ok) continue;
+        flags.set(match.factionId, {
+          id: item.id,
+          label: item.name,
+          cell: cellRes.value,
+          provenance: catalogueFlagProvenance(item),
+          status: 'ok',
+        });
+        added++;
+      }
+      if (added === 0) {
+        autoUndoSnapshot = undefined;
+        autoStatusText = STRINGS.prepFlagAutoNone;
+        autoUndoBtn.hidden = true;
+      } else {
+        autoUndoSnapshot = before;
+        autoStatusText =
+          added === 1
+            ? STRINGS.prepFlagAutoAddedOne
+            : fillTemplate(STRINGS.prepFlagAutoAddedMany, { count: added });
+        autoUndoBtn.hidden = false;
+      }
+      autoBarText.textContent = autoStatusText;
+      autoBar.hidden = false;
+      syncAll();
+    } finally {
+      autoFlagsBtn.disabled = false;
+    }
+  };
+
+  const openPickerFor = (facKey: string): void => {
+    const target = state.factions.find((f) => f.key === facKey);
+    if (target === undefined) return;
+    activeModal?.close();
+    const modalFactions = state.factions.map((f) => ({
+      key: f.key,
+      name: f.name,
+      color: f.color ?? FALLBACK_COLOR,
+    }));
+    const current = modalFactions.find((f) => f.key === facKey)!;
+    activeModal = openFlagModal({
+      parent: panel,
+      faction: current,
+      factions: modalFactions,
+      currentFlags: flags,
+      authorName,
+      commons: deps.commons,
+      catalogueLoader: deps.catalogueLoader,
+      onApply: (entry, targetKeys) => {
+        autoUndoSnapshot = undefined;
+        autoBar.hidden = true;
+        for (const k of targetKeys) flags.set(k, entry);
+        syncAll();
+      },
+      onRemove: () => {
+        autoUndoSnapshot = undefined;
+        autoBar.hidden = true;
+        flags.delete(facKey);
+        syncAll();
+      },
+      onClose: () => {
+        activeModal = undefined;
+      },
+    });
+  };
+
   const renderFactions = (): void => {
+    let flaggedCount = 0;
+    let noticesCount = 0;
+    for (const f of state.factions) {
+      const entry = flags.get(f.key);
+      if (entry === undefined) continue;
+      flaggedCount++;
+      if (entry.status === 'red' || entry.status === 'amber') noticesCount++;
+    }
+
+    facSummary.replaceChildren();
+    if (flaggedCount === 0) {
+      facFilter = 'all';
+      h('span', '', facSummary).textContent = STRINGS.prepFlagSummaryNone;
+    } else {
+      const txt = h('span', 'hud-num', facSummary);
+      txt.textContent = fillTemplate(STRINGS.prepFlagSummaryCount, {
+        count: flaggedCount,
+        total: state.factions.length,
+      });
+      const pills = h('div', 'prep-filter-pills', facSummary);
+      const pillOpts: readonly ['all' | 'flagged' | 'notices', string][] =
+        noticesCount > 0
+          ? [
+              ['all', STRINGS.prepFlagFilterAll],
+              ['flagged', STRINGS.prepFlagFilterFlagged],
+              ['notices', fillTemplate(STRINGS.prepFlagFilterNotices, { count: noticesCount })],
+            ]
+          : [
+              ['all', STRINGS.prepFlagFilterAll],
+              ['flagged', STRINGS.prepFlagFilterFlagged],
+            ];
+      if (noticesCount === 0 && facFilter === 'notices') facFilter = 'all';
+      for (const [id, label] of pillOpts) {
+        const b = h('button', 'prep-filter-pill', pills) as HTMLButtonElement;
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(facFilter === id));
+        b.textContent = label;
+        b.addEventListener('click', () => {
+          facFilter = id;
+          renderFactions();
+        });
+      }
+    }
+
+    const q = facSearchQuery.trim().toLowerCase();
+    const visible = state.factions.filter((f) => {
+      if (q !== '' && !f.name.toLowerCase().includes(q)) return false;
+      const entry = flags.get(f.key);
+      if (facFilter === 'flagged') return entry !== undefined;
+      if (facFilter === 'notices') return entry !== undefined && (entry.status === 'red' || entry.status === 'amber');
+      return true;
+    });
+
     facList.replaceChildren();
+    if (visible.length === 0) {
+      h('p', 'flag-hint', facList).textContent = STRINGS.prepFlagEmptySearch;
+      return;
+    }
+
     const counts = factionTerritoryCounts(state, deps.prepared);
-    for (const fac of state.factions) {
-      const row = h('div', 'prep-f-row', facList);
+    for (const fac of visible) {
+      const entry = flags.get(fac.key);
+      const sharedCount = entry === undefined ? 0 : flagUsageCount(entry.id);
+      const item = h('div', 'prep-f-item', facList);
+      const row = h('div', 'prep-f-row', item);
+
       const colIn = h('input', 'prep-f-color', row) as HTMLInputElement;
       colIn.type = 'color';
       colIn.value = fac.color ?? FALLBACK_COLOR;
@@ -275,8 +496,24 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
       colIn.addEventListener('input', () => {
         state = setFactionColor(state, fac.key, colIn.value.toLowerCase());
         paintMap();
+        renderFactions();
         syncWarnings();
       });
+
+      const flagBtn = h('button', 'prep-flag-btn', row) as HTMLButtonElement;
+      flagBtn.type = 'button';
+      flagBtn.setAttribute(
+        'aria-label',
+        entry === undefined
+          ? fillTemplate(STRINGS.prepFlagSetLabel, { name: fac.name })
+          : fillTemplate(STRINGS.prepFlagChangeLabel, { name: fac.name }),
+      );
+      if (entry !== undefined) {
+        flagBtn.append(createFlagFrame(entry.cell, fac.color ?? FALLBACK_COLOR, false));
+      } else {
+        h('span', 'flag-empty-slot', flagBtn).textContent = '+';
+      }
+      flagBtn.addEventListener('click', () => openPickerFor(fac.key));
 
       const nameIn = h('input', 'prep-inline-in', row) as HTMLInputElement;
       nameIn.type = 'text';
@@ -297,10 +534,39 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
           row,
           STRINGS.prepFactionDelete,
           () => {
+            flags.delete(fac.key);
             state = removeFaction(state, fac.key);
             syncAll();
           },
           'hud-btn danger sm',
+        );
+      }
+
+      if (entry !== undefined && (entry.status === 'red' || entry.status === 'amber' || sharedCount > 1)) {
+        const meta = h('div', 'prep-f-meta', item);
+        const badges = h('div', 'prep-f-badges', meta);
+        if (entry.status === 'red') {
+          h('span', 'flag-badge is-red', badges).textContent = STRINGS.prepFlagBadgeInvalid;
+        } else if (entry.status === 'amber') {
+          h('span', 'flag-badge is-amber', badges).textContent = STRINGS.prepFlagBadgeReview;
+        }
+        if (sharedCount > 1) {
+          h('span', 'flag-badge is-shared hud-num', badges).textContent = fillTemplate(STRINGS.prepFlagBadgeShared, {
+            count: sharedCount,
+          });
+        }
+        const actions = h('div', 'prep-f-meta-actions', meta);
+        button(actions, STRINGS.prepFlagChangeBtn, () => openPickerFor(fac.key), 'prep-link-btn');
+        button(
+          actions,
+          STRINGS.prepFlagRemoveShortBtn,
+          () => {
+            autoUndoSnapshot = undefined;
+            autoBar.hidden = true;
+            flags.delete(fac.key);
+            syncAll();
+          },
+          'prep-link-btn is-danger',
         );
       }
     }
@@ -371,15 +637,45 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     seaMsgEl.textContent = seaMessage || (addingSea ? STRINGS.prepSeaAddHint : STRINGS.prepSeaDragHint);
   };
 
-  // --- Warnings + Footer ---
+  // --- Warnings + FR-981 Flag Banners + Footer ---
   const warnBox = h('div', 'prep-warn-box', panel);
   warnBox.setAttribute('role', 'alert');
   warnBox.hidden = true;
 
+  // FR-981.1: Red error banner (strictly separate from amber).
+  const redBanner = h('div', 'prep-flag-err-box', panel);
+  redBanner.setAttribute('role', 'alert');
+  redBanner.hidden = true;
+  const redHead = h('div', 'prep-flag-err-head', redBanner);
+  const redTitle = h('h2', 'prep-flag-err-title', redHead);
+  button(
+    redHead,
+    STRINGS.prepFlagDropInvalidBtn,
+    () => {
+      autoUndoSnapshot = undefined;
+      autoBar.hidden = true;
+      flags = removeInvalidFlags(flags);
+      syncAll();
+    },
+    'hud-btn danger sm',
+  );
+  const redList = h('ul', 'prep-flag-err-list', redBanner);
+
+  // FR-981.2: Amber manual-review banner (strictly separate from red).
+  const amberBanner = h('div', 'prep-flag-warn-box', panel);
+  amberBanner.setAttribute('role', 'status');
+  amberBanner.hidden = true;
+  const amberTitle = h('h2', 'prep-flag-warn-title', amberBanner);
+  h('p', 'prep-flag-warn-text', amberBanner).textContent = STRINGS.prepFlagAmberBannerText;
+  const amberList = h('ul', 'prep-flag-warn-list', amberBanner);
+
   const footer = h('div', 'prep-footer', panel);
   const statusEl = h('span', 'prep-status', footer);
   const footerActions = h('div', 'prep-footer-actions', footer);
-  const goBack = (): void => deps.onBack(state);
+  const goBack = (): void => {
+    activeModal?.close();
+    deps.onBack(state, flags);
+  };
   button(footerActions, STRINGS.prepBackOptions, goBack);
   button(footerActions, STRINGS.prepExportDraft, () => {
     const bytes = encodeCuration(state);
@@ -391,7 +687,15 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     a.click();
     URL.revokeObjectURL(url);
   });
-  const convertBtn = button(footerActions, STRINGS.prepConvertBtn, () => deps.onConvert(state), 'hud-btn primary');
+  const convertBtn = button(
+    footerActions,
+    STRINGS.prepConvertBtn,
+    () => {
+      activeModal?.close();
+      deps.onConvert(state, flags);
+    },
+    'hud-btn primary',
+  );
 
   // --- 2-D Map painting & pins ---
   const paintMap = (): void => {
@@ -589,22 +893,79 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     const errs = prepareErrors(state, deps.prepared);
     warnBox.replaceChildren();
     warnBox.hidden = errs.length === 0;
-    if (errs.length === 0) {
-      statusEl.className = 'prep-status is-ok';
-      statusEl.textContent = STRINGS.prepReady;
-      convertBtn.disabled = false;
+    for (const err of errs.slice(0, 6)) {
+      h('li', '', warnBox.querySelector('ul') ?? h('ul', 'prep-warn-list', warnBox)).textContent = prepareWarningText(err, state);
+    }
+
+    const redItems: { name: string; reason: string }[] = [];
+    const amberItems: { name: string; reason: string }[] = [];
+    let totalFlagged = 0;
+    for (const f of state.factions) {
+      const entry = flags.get(f.key);
+      if (entry === undefined) continue;
+      totalFlagged++;
+      if (entry.status === 'red') {
+        redItems.push({ name: f.name, reason: entry.reason ?? STRINGS.prepFlagRedDefaultReason });
+      } else if (entry.status === 'amber') {
+        amberItems.push({ name: f.name, reason: entry.reason ?? entry.label });
+      }
+    }
+
+    redBanner.hidden = redItems.length === 0;
+    redList.replaceChildren();
+    if (redItems.length > 0) {
+      redTitle.textContent =
+        redItems.length === 1
+          ? STRINGS.prepFlagRedBannerOne
+          : fillTemplate(STRINGS.prepFlagRedBannerMany, { count: redItems.length });
+      for (const item of redItems) {
+        const li = h('li', '', redList);
+        h('strong', '', li).textContent = `${item.name}: `;
+        li.append(document.createTextNode(item.reason));
+      }
+    }
+
+    amberBanner.hidden = amberItems.length === 0;
+    amberList.replaceChildren();
+    if (amberItems.length > 0) {
+      amberTitle.textContent = fillTemplate(STRINGS.prepFlagAmberBannerTitle, { count: amberItems.length });
+      for (const item of amberItems) {
+        h('li', '', amberList).textContent = `${item.name} (${item.reason})`;
+      }
+    }
+
+    if (errs.length > 0) {
+      statusEl.className = 'prep-status is-bad';
+      statusEl.textContent =
+        errs.length === 1
+          ? STRINGS.prepProblemsOne
+          : fillTemplate(STRINGS.prepProblemsMany, { count: errs.length });
+      convertBtn.disabled = true;
       return;
     }
-    statusEl.className = 'prep-status is-bad';
-    statusEl.textContent =
-      errs.length === 1
-        ? STRINGS.prepProblemsOne
-        : fillTemplate(STRINGS.prepProblemsMany, { count: errs.length });
-    const list = h('ul', 'prep-warn-list', warnBox);
-    for (const err of errs.slice(0, 6)) {
-      h('li', '', list).textContent = prepareWarningText(err, state);
+    if (redItems.length > 0) {
+      statusEl.className = 'prep-status is-bad';
+      statusEl.textContent =
+        redItems.length === 1
+          ? STRINGS.prepFlagStatusRedOne
+          : fillTemplate(STRINGS.prepFlagStatusRedMany, { count: redItems.length });
+      convertBtn.disabled = true;
+      return;
     }
-    convertBtn.disabled = true;
+    statusEl.className = 'prep-status is-ok';
+    if (totalFlagged === 0) {
+      statusEl.textContent = STRINGS.prepFlagStatusReadyNone;
+    } else if (amberItems.length > 0) {
+      statusEl.textContent = fillTemplate(STRINGS.prepFlagStatusReadyAmber, {
+        count: totalFlagged,
+        value: amberItems.length,
+      });
+    } else if (totalFlagged === 1) {
+      statusEl.textContent = STRINGS.prepFlagStatusReadyOne;
+    } else {
+      statusEl.textContent = fillTemplate(STRINGS.prepFlagStatusReadyCount, { count: totalFlagged });
+    }
+    convertBtn.disabled = false;
   };
 
   const syncHeader = (): void => {
