@@ -50,7 +50,24 @@ export function isHistoricalFlagYear(year: number | undefined): boolean {
   return year !== undefined && Number.isFinite(year) && Math.abs(year - HISTORICAL_YEAR) <= HISTORICAL_RADIUS;
 }
 /** Labels that are also states, provinces or departments of current countries in the real library maps. */
-const DOUBTFUL_LABELS: ReadonlySet<string> = new Set(['georgia', 'granada', 'luxemburgo', 'luxembourg', 'niger']);
+const DOUBTFUL_LABELS: ReadonlySet<string> = new Set([
+  'barbados',
+  'belice',
+  'georgia',
+  'granada',
+  'guatemala',
+  'irak',
+  'liechtenstein',
+  'luxemburgo',
+  'luxembourg',
+  'mexico',
+  'niger',
+  'panama',
+  'san marino',
+  'singapur',
+  'tunez',
+  'yibuti',
+]);
 /** Bare labels that belong to two different catalogue countries at once: never a flag on their own. */
 const NEVER_MATCH_LABELS: ReadonlySet<string> = new Set(['congo']);
 

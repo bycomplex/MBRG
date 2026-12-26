@@ -217,6 +217,41 @@ describe('spec 052 autoAssignFlags: doubtful region names and bare Congo', () =>
     }
   });
 
+  it('leaves Guatemala provinces without a flag (the Guatemala department) but keeps Central America countries flagged', async () => {
+    const catalogue = await loadFlagCatalogue();
+    const zones = readJson<{ zones: { n: string }[] }>('../public/library/countries/GT.json').zones;
+    const factions = zones.map((zone, i) => ({ id: `g${i}`, name: zone.n }));
+    expect(factions.some((f) => f.name === 'Guatemala')).toBe(true);
+    expect(autoAssignFlags(factions, catalogue)).toStrictEqual([]);
+
+    const central = ['Belice', 'Guatemala', 'Honduras', 'El Salvador', 'Nicaragua', 'Costa Rica', 'Panamá'].map(
+      (name, i) => ({ id: `c${i}`, name }),
+    );
+    expect(autoAssignFlags(central, catalogue)).toStrictEqual([
+      { factionId: 'c0', flagId: 'world:blz' },
+      { factionId: 'c1', flagId: 'world:gtm' },
+      { factionId: 'c2', flagId: 'world:hnd' },
+      { factionId: 'c3', flagId: 'world:slv' },
+      { factionId: 'c4', flagId: 'world:nic' },
+      { factionId: 'c5', flagId: 'world:cri' },
+      { factionId: 'c6', flagId: 'world:pan' },
+    ]);
+  });
+
+  it('leaves every country map by zones or regions of the real library without subnational country flags', async () => {
+    const catalogue = await loadFlagCatalogue();
+    const index = readJson<{ countries: { id: string }[] }>('../public/library/index.json');
+    for (const { id } of index.countries) {
+      const raw = readJson<{ zones: { n: string; r?: string }[] }>(`../public/library/countries/${id}.json`);
+      const zones = raw.zones.map((zone, i) => ({ id: `z${i}`, name: zone.n }));
+      expect(autoAssignFlags(zones, catalogue), `${id} zones`).toStrictEqual([]);
+      const regions = [...new Set(raw.zones.map((zone) => zone.r).filter((r): r is string => r !== undefined))];
+      if (regions.length > 0) {
+        expect(autoAssignFlags(regions.map((name, i) => ({ id: `r${i}`, name })), catalogue), `${id} regions`).toStrictEqual([]);
+      }
+    }
+  });
+
   it('leaves bare Congo without a flag and assigns both full country names', async () => {
     const catalogue = await loadFlagCatalogue();
     expect(autoAssignFlags([{ id: 'cg', name: 'Congo' }], catalogue)).toStrictEqual([]);
