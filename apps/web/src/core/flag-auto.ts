@@ -8,6 +8,10 @@ export interface AutoFlagCatalogueEntry {
   readonly name: string;
   readonly alias?: string | readonly string[];
   readonly aliases?: readonly string[];
+  /** Regional catalogue entries: ISO 3166-1 alpha-3 country or territory and optional local name. */
+  readonly country?: string;
+  readonly zoneCode?: string;
+  readonly nameLocal?: string;
 }
 
 export interface AutoFlagFaction {
@@ -34,6 +38,8 @@ export interface AutoFlagOptions {
   readonly year?: number;
   /** True only when the map is known to be of the historical catalogue's era. */
   readonly historical?: boolean;
+  /** Whether regional catalogue entries (group `'region'`) may be used; default true for current maps. */
+  readonly regional?: boolean;
 }
 
 const WORLD_GROUP = 'world';
@@ -169,6 +175,78 @@ export function autoAssignFlags(
       if (clear * 2 < others) continue;
     }
     matches.push({ factionId: faction.id, flagId: [...current.ids][0]! });
+  }
+  if (options.regional !== false && group === WORLD_GROUP) {
+    const regional = catalogue.filter((entry) => entry.group === 'region' && typeof entry.country === 'string' && entry.country !== '');
+    if (regional.length > 0) {
+      const labelsOfRegional = (entry: AutoFlagCatalogueEntry): string[] => {
+        const raw: string[] = [entry.name];
+        if (typeof entry.nameLocal === 'string') raw.push(entry.nameLocal);
+        for (const field of [entry.alias, entry.aliases]) {
+          if (typeof field === 'string') raw.push(field);
+          else if (Array.isArray(field)) for (const item of field) if (typeof item === 'string') raw.push(item);
+        }
+        const aliases = FLAG_CATALOGUE_ALIASES[entry.id];
+        if (aliases !== undefined) for (const alias of aliases) raw.push(alias);
+        return raw.map(normalizeFlagName).filter((label) => label !== '');
+      };
+      const byCountry = new Map<string, { entry: AutoFlagCatalogueEntry; labels: Set<string> }[]>();
+      for (const entry of regional) {
+        const country = entry.country!;
+        const list = byCountry.get(country);
+        const item = { entry, labels: new Set(labelsOfRegional(entry)) };
+        if (list === undefined) byCountry.set(country, [item]);
+        else list.push(item);
+      }
+      const worldCountries = new Set(
+        catalogue
+          .filter((entry) => entry.group === 'world' && entry.id.startsWith('world:'))
+          .map((entry) => entry.id.slice(6).toUpperCase()),
+      );
+      const factionLabels = new Map<string, Set<string>>();
+      for (const faction of factions) {
+        const labels = new Set(labelsOf(faction));
+        // A short alias was already copied into alias/aliases above; keep the same normalized keys.
+        factionLabels.set(faction.id, labels);
+      }
+      const matchingEntries = (faction: AutoFlagFaction, labels: ReadonlySet<string>, country: string): AutoFlagCatalogueEntry[] => {
+        const entries = byCountry.get(country) ?? [];
+        return entries.filter((item) => [...labels].some((label) => item.labels.has(label))).map((item) => item.entry);
+      };
+      const factionCountries = new Map<string, Set<string>>();
+      for (const faction of factions) {
+        const labels = factionLabels.get(faction.id)!;
+        const matchedCountries = new Set<string>();
+        for (const country of byCountry.keys()) {
+          if (matchingEntries(faction, labels, country).length > 0) matchedCountries.add(country);
+        }
+        factionCountries.set(faction.id, matchedCountries);
+      }
+      const counts = new Map<string, number>();
+      for (const countries of factionCountries.values()) for (const country of countries) counts.set(country, (counts.get(country) ?? 0) + 1);
+      const qualifying = [...counts.entries()].filter(([, count]) => count * 2 >= factions.length && factions.length > 0).map(([country]) => country);
+      const chosenCountry = qualifying.length === 1 ? qualifying[0] : undefined;
+      const matchedWorld = new Set(matches.map((match) => match.factionId));
+      const regionalMatches: AutoFlagMatch[] = [];
+      for (const faction of factions) {
+        if (hasFlag(faction) || matchedWorld.has(faction.id)) continue;
+        const labels = factionLabels.get(faction.id)!;
+        const countries =
+          chosenCountry !== undefined
+            ? [chosenCountry]
+            : [...byCountry.keys()].filter((country) => !worldCountries.has(country));
+        const candidates: AutoFlagCatalogueEntry[] = [];
+        for (const country of countries) candidates.push(...matchingEntries(faction, labels, country));
+        const unique = new Map(candidates.map((entry) => [entry.id, entry]));
+        if (unique.size === 1) {
+          const flagId = [...unique.keys()][0]!;
+          if (!matchedWorld.has(faction.id)) regionalMatches.push({ factionId: faction.id, flagId });
+        }
+      }
+      matches.push(...regionalMatches);
+      const order = new Map(factions.map((faction, index) => [faction.id, index]));
+      matches.sort((a, b) => (order.get(a.factionId) ?? 0) - (order.get(b.factionId) ?? 0));
+    }
   }
   return matches;
 }

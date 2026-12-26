@@ -4,7 +4,7 @@
 // sea-zones.html, and live prepareErrors warnings before conversion.
 import { windowOf } from '../core/board-window';
 import { autoAssignFlags } from '../core/flag-auto';
-import { loadFlagCatalogue, type CatalogueFlag } from '../core/flag-catalogue';
+import { loadFlagCatalogue, loadRegionalFlagCatalogue, type CatalogueFlag, type RegionalCatalogueFlag } from '../core/flag-catalogue';
 import { encodeCuration, type ImportState } from '../core/import-curation';
 import type { PreparedMap, PreparedTerritory } from '../core/import-messages';
 import {
@@ -54,6 +54,7 @@ export interface ImportPrepareDeps {
   readonly authorName?: string;
   readonly commons?: CommonsFlags;
   readonly catalogueLoader?: () => Promise<readonly CatalogueFlag[]>;
+  readonly regionalCatalogueLoader?: () => Promise<readonly RegionalCatalogueFlag[]>;
   readonly onBack: (state: ImportState, flags?: ReadonlyMap<string, PreparedFlagEntry>) => void;
   readonly onConvert: (state: ImportState, flags?: ReadonlyMap<string, PreparedFlagEntry>) => void;
 }
@@ -84,6 +85,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
   let seaBad = false;
   let hoveredText: string = STRINGS.prepHoverHint;
   const loadCatalogue = deps.catalogueLoader ?? loadFlagCatalogue;
+  const loadRegionalCatalogue = deps.regionalCatalogueLoader ?? loadRegionalFlagCatalogue;
   const authorName = deps.authorName ?? '';
 
   const frame = previewFrame(deps.prepared.extent, CANVAS_W, CANVAS_H);
@@ -342,7 +344,8 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     try {
       let catalogue: readonly CatalogueFlag[];
       try {
-        catalogue = await loadCatalogue();
+        const [world, regional] = await Promise.all([loadCatalogue(), loadRegionalCatalogue()]);
+        catalogue = [...world, ...regional];
       } catch {
         if (disposed) return;
         autoAdded = new Map();
@@ -433,6 +436,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
       authorName,
       commons: deps.commons,
       catalogueLoader: deps.catalogueLoader,
+      regionalCatalogueLoader: deps.regionalCatalogueLoader,
       onApply: (entry, targetKeys) => {
         for (const k of targetKeys) {
           flags.set(k, entry);

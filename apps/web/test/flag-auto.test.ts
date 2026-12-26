@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { loadFlagCatalogue } from '../src/core/flag-catalogue';
+import { loadFlagCatalogue, loadRegionalFlagCatalogue } from '../src/core/flag-catalogue';
 import { autoAssignFlags, normalizeFlagName } from '../src/core/flag-auto';
 
 // Spec 052 FR-979: automatic flags from the catalogue; exact normalized names and aliases, never overwrite existing flags,
@@ -265,5 +265,100 @@ describe('spec 052 autoAssignFlags: doubtful region names and bare Congo', () =>
       { factionId: 'roc', flagId: 'world:cog' },
       { factionId: 'drc', flagId: 'world:cod' },
     ]);
+  });
+});
+
+describe('spec 052 T4.9 autoAssignFlags: regional flags in the wizard', () => {
+  const spainRegions = ['Álava', 'Almería', 'Asturias', 'Barcelona', 'Burgos', 'Cáceres', 'Cantabria', 'Ceuta', 'Guadalajara', 'La Rioja', 'Las Palmas', 'León', 'Lugo', 'Madrid', 'Murcia', 'Navarra', 'Palencia', 'Pontevedra', 'Segovia'];
+  const factionsOf = (names: readonly string[]) => names.map((name, i) => ({ id: `f${i}`, name }));
+  const byName = (factions: readonly { id: string; name: string }[], matches: readonly { factionId: string; flagId: string }[]) => {
+    const names = new Map(factions.map((f) => [f.id, f.name]));
+    return new Map(matches.map((m) => [names.get(m.factionId)!, m.flagId]));
+  };
+  const loadAll = async () => [...(await loadFlagCatalogue()), ...(await loadRegionalFlagCatalogue())];
+
+  it('assigns regional flags when at least half of the factions match regions of one same country, then only that country', async () => {
+    const all = await loadAll();
+    const factions = factionsOf(spainRegions);
+    const matches = autoAssignFlags(factions, all);
+    expect(matches).toHaveLength(spainRegions.length);
+    expect(matches.every((m) => m.flagId.startsWith('region:esp:'))).toBe(true);
+    const map = byName(factions, matches);
+    expect(map.get('Álava')).toBe('region:esp:alava');
+    expect(map.get('Segovia')).toBe('region:esp:segovia');
+    expect(map.get('Madrid')).toBe('region:esp:madrid');
+
+    // Half exactly: 1 of 2 matches Spain, so only that country's regional flags are used; the other country keeps its world flag.
+    const halfFactions = factionsOf(['Álava', 'Francia']);
+    expect(autoAssignFlags(halfFactions, all)).toStrictEqual([
+      { factionId: 'f0', flagId: 'region:esp:alava' },
+      { factionId: 'f1', flagId: 'world:fra' },
+    ]);
+
+    // Less than half: two Spanish regions among ten other countries do not unlock Spanish regional flags on a countries map.
+    const mixedFactions = factionsOf([
+      'Álava',
+      'Segovia',
+      'Francia',
+      'Alemania',
+      'Italia',
+      'Portugal',
+      'Bélgica',
+      'Países Bajos',
+      'Austria',
+      'Suecia',
+    ]);
+    const mixed = autoAssignFlags(mixedFactions, all);
+    expect(mixed.some((m) => m.factionId === 'f0' || m.factionId === 'f1')).toBe(false);
+    expect(byName(mixedFactions, mixed).get('Francia')).toBe('world:fra');
+
+    // A faction that already has a flag is never touched, even when the country qualifies.
+    const withExisting = [
+      { id: 'f0', name: 'Álava', hasFlag: true },
+      { id: 'f1', name: 'Segovia' },
+    ];
+    expect(autoAssignFlags(withExisting, all)).toStrictEqual([{ factionId: 'f1', flagId: 'region:esp:segovia' }]);
+  });
+
+  it('assigns territory entries on a countries map, but no subnational regions of countries with a world flag', async () => {
+    const all = await loadAll();
+    const countriesMap = factionsOf([
+      'España',
+      'Francia',
+      'Alemania',
+      'Italia',
+      'Portugal',
+      'Bélgica',
+      'Países Bajos',
+      'Austria',
+      'Suecia',
+      'Dinamarca',
+      'Finlandia',
+      'Noruega',
+      'Irlanda',
+      'Grecia',
+      'Islas Feroe',
+    ]);
+    const matches = autoAssignFlags(countriesMap, all);
+    const map = byName(countriesMap, matches);
+    for (const name of ['España', 'Francia', 'Alemania', 'Italia', 'Portugal']) {
+      expect(map.get(name), name).toMatch(/^world:/);
+    }
+    // Territory entries (countries without a world flag) may be assigned individually on a countries map.
+    expect(map.get('Islas Feroe')).toMatch(/^region:fro:/);
+    expect(matches.filter((m) => m.factionId !== 'f14' && !m.flagId.startsWith('world:'))).toStrictEqual([]);
+
+    // Without half the factions matching one country's regions, a map of countries gets no subnational region flags.
+    const mostlyCountries = factionsOf(['Álava', 'Segovia', 'Francia', 'Alemania', 'Italia', 'Portugal', 'Bélgica', 'Países Bajos', 'Austria', 'Suecia']);
+    const mostlyCountriesMatches = autoAssignFlags(mostlyCountries, all);
+    expect(mostlyCountriesMatches.some((m) => m.flagId.startsWith('region:'))).toBe(false);
+    expect(byName(mostlyCountries, mostlyCountriesMatches).get('Suecia')).toBe('world:swe');
+  });
+
+  it('never uses regional flags with the historical option or for an era year', async () => {
+    const all = await loadAll();
+    const factions = factionsOf(spainRegions);
+    expect(autoAssignFlags(factions, all, { historical: true }).filter((m) => m.flagId.startsWith('region:'))).toStrictEqual([]);
+    expect(autoAssignFlags(factions, all, { year: 1815 }).filter((m) => m.flagId.startsWith('region:'))).toStrictEqual([]);
   });
 });

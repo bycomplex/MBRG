@@ -1,9 +1,16 @@
 // The built-in flag catalogues (spec 052 FR-979): loaded only when the flag picker asks, so the viewer's main chunk does not carry them.
 import type { CatalogueFlag as GeneratedCatalogueFlagData } from './flag-catalogue-data';
+import { REGIONAL_FLAG_COUNTRIES } from './flag-catalogue-regions-countries';
 import type { RegionalCatalogueFlag } from './flag-catalogue-regions-data';
 import { FLAG_CATALOGUE_ALIASES } from './flag-aliases';
 
 export type { RegionalCatalogueFlag };
+
+/** Whether this ISO 3166-1 alpha-3 country/territory has regional flags in the catalogue. */
+export const hasRegionalFlagCountry = (country: string): boolean => Object.hasOwn(REGIONAL_FLAG_COUNTRIES, country);
+
+/** Spanish display name of a country/territory with regional flags (falls back to the code). */
+export const regionalFlagCountryName = (country: string): string => REGIONAL_FLAG_COUNTRIES[country] ?? country;
 
 /** One catalogue entry: the world and 1815 catalogues, or a regional flag (`group: 'region'`). */
 export type CatalogueFlagData = Omit<GeneratedCatalogueFlagData, 'group'> & {

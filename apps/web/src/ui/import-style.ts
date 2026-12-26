@@ -1181,6 +1181,7 @@ button.import-step:hover { background: var(--hud-wood); }
 .flag-cat-card:disabled { opacity: 0.42; cursor: not-allowed; }
 .flag-cat-card img { width: 52px; height: 34px; object-fit: contain; display: block; background: rgba(0, 0, 0, 0.22); }
 .flag-cat-name { font-size: 12.5px; line-height: 1.2; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flag-cat-country { font-size: 10.5px; line-height: 1.1; width: 100%; text-align: center; color: var(--hud-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .flag-loading-box { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
 .flag-loading-text { margin: 0; font-size: 13px; color: var(--hud-gilt); }
 .flag-skel-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }

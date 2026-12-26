@@ -6,7 +6,13 @@ import type { OwnMap } from '@mbrg/protocol';
 import { isValidName, type MapSourceId } from '@mbrg/shared';
 import { signInHref } from '../core/account';
 import { distinctFactionColors } from '../core/colors';
-import { loadFlagCatalogue, type CatalogueFlag } from '../core/flag-catalogue';
+import {
+  hasRegionalFlagCountry,
+  loadFlagCatalogue,
+  loadRegionalFlagCatalogue,
+  type CatalogueFlag,
+  type RegionalCatalogueFlag,
+} from '../core/flag-catalogue';
 import { suggestImportState } from '../core/import-form-model';
 import type { ImportState } from '../core/import-curation';
 import { STAGE_PROGRESS, jobFailureItems, stageInfoOf, uploadFailureItems, type ImportErrorItem } from '../core/import-errors';
@@ -46,7 +52,7 @@ import {
   readHistoricalMap,
   type HistoricalIndexEntry,
 } from '../core/historical-library';
-import { libraryFlagMatches, libraryFlagsAllowed, type LibraryFlagSource } from '../core/library-flags';
+import { libraryFlagMatches, libraryFlagsAllowed, libraryNeedsRegionalCatalogue, type LibraryFlagSource } from '../core/library-flags';
 import { libraryCreditParts } from '../core/map-credit';
 import { STRINGS, fillTemplate } from '../core/strings';
 import { dropCurrentScreenFromTrail } from './back-nav';
@@ -148,6 +154,8 @@ export interface ImportLibraryDeps {
   readonly setBackAction?: (action: (() => void) | undefined) => void;
   /** Spec 052 FR-990: loads the built-in flag catalogue lazily, only when the review asks for it. */
   readonly catalogueLoader?: () => Promise<readonly CatalogueFlag[]>;
+  /** Spec 052 T4.9: loads the regional catalogue lazily, only when the map has countries with regional flags. */
+  readonly regionalCatalogueLoader?: () => Promise<readonly RegionalCatalogueFlag[]>;
 }
 
 interface ProjectedBox {
@@ -731,25 +739,31 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   const historicalCache = new Map<string, LibraryMap>();
 
   // FR-990: "Con banderas" choice kept across steps and errors; the catalogue loads lazily at review only.
+  // T4.9: the regional chunk loads only when the map has countries in the generated list of regional flags.
   let flagsChoice = true;
   let flagsCatalogue: readonly CatalogueFlag[] | undefined;
+  let flagsRegionalCatalogue: readonly RegionalCatalogueFlag[] | undefined;
   let flagsCataloguePromise: Promise<readonly CatalogueFlag[] | undefined> | undefined;
   let flagsCatalogueFailed = false;
   let flagsViewId = 0;
   const loadCatalogue = deps.catalogueLoader ?? loadFlagCatalogue;
-  const ensureCatalogue = (): Promise<readonly CatalogueFlag[] | undefined> => {
-    if (flagsCatalogue !== undefined) return Promise.resolve(flagsCatalogue);
+  const loadRegionalCatalogue = deps.regionalCatalogueLoader ?? loadRegionalFlagCatalogue;
+  const combinedCatalogue = (): readonly CatalogueFlag[] => [...(flagsCatalogue ?? []), ...(flagsRegionalCatalogue ?? [])];
+  const ensureCatalogue = (needsRegional: boolean): Promise<readonly CatalogueFlag[] | undefined> => {
+    if (flagsCatalogue !== undefined && (!needsRegional || flagsRegionalCatalogue !== undefined)) {
+      return Promise.resolve(combinedCatalogue());
+    }
     if (flagsCataloguePromise !== undefined) return flagsCataloguePromise;
-    const pending = loadCatalogue().then(
-      (items) => {
-        flagsCatalogue = items;
-        return items;
-      },
-      () => {
+    const pending = (async (): Promise<readonly CatalogueFlag[] | undefined> => {
+      try {
+        if (flagsCatalogue === undefined) flagsCatalogue = await loadCatalogue();
+        if (needsRegional && flagsRegionalCatalogue === undefined) flagsRegionalCatalogue = await loadRegionalCatalogue();
+        return combinedCatalogue();
+      } catch {
         flagsCatalogueFailed = true;
-        return undefined as readonly CatalogueFlag[] | undefined;
-      },
-    );
+        return undefined;
+      }
+    })();
     flagsCataloguePromise = pending;
     void pending.then(() => {
       if (flagsCataloguePromise === pending) flagsCataloguePromise = undefined;
@@ -1414,12 +1428,20 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     const chosenFlagsSource: LibraryFlagSource =
       chosenSource === 'invented' ? 'invented' : chosenSource === 'historical' ? 'historical' : chosenSource === 'region' ? 'region' : 'country';
     const chosenYear = chosenSource === 'historical' ? selectedHistoricalYear : undefined;
+    const flagOptions = {
+      source: chosenFlagsSource,
+      grouping: chosenGrouping,
+      ...(chosenYear === undefined ? {} : { year: chosenYear }),
+    };
     const flagsWanted =
       flagsChoice &&
       libraryFlagsAllowed({
         source: chosenFlagsSource,
         ...(chosenYear === undefined ? {} : { year: chosenYear }),
       });
+    const needsRegional = flagsWanted && libraryNeedsRegionalCatalogue(chosenMap, flagOptions, hasRegionalFlagCountry);
+    const catalogueReady =
+      flagsCatalogue !== undefined && (!needsRegional || flagsRegionalCatalogue !== undefined);
 
     let cancelled = false;
     const progress = renderProgress(trimmed);
@@ -1443,15 +1465,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       slow: boolean,
     ): Promise<void> => {
       const matches = flagsWanted
-        ? libraryFlagMatches(
-            chosenMap,
-            {
-              source: chosenFlagsSource,
-              grouping: chosenGrouping,
-              ...(chosenYear === undefined ? {} : { year: chosenYear }),
-            },
-            catalogue,
-          )
+        ? libraryFlagMatches(chosenMap, flagOptions, catalogue)
         : [];
       if (matches.length === 0) {
         creating = false;
@@ -1564,10 +1578,10 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       });
     };
 
-    if (flagsWanted && flagsCatalogue === undefined && !flagsCatalogueFailed) {
+    if (flagsWanted && !catalogueReady && !flagsCatalogueFailed) {
       // FR-990: Create waits for the catalogue; a failed load returns to the review with a clear notice.
       progress.setStageText(STRINGS.libFlagsLoading);
-      void ensureCatalogue().then((items) => {
+      void ensureCatalogue(needsRegional).then((items) => {
         if (cancelled || disposed) return;
         if (items === undefined) {
           creating = false;
@@ -1581,7 +1595,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       });
       return;
     }
-    begin(flagsWanted ? flagsCatalogue : undefined);
+    begin(flagsWanted && !flagsCatalogueFailed ? combinedCatalogue() : undefined);
   };
 
   const renderGuide = (): void => {
@@ -2524,6 +2538,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       flagsBox.replaceChildren();
       const year = flagsSource === 'historical' ? selectedHistoricalYear : undefined;
       if (!libraryFlagsAllowed({ source: flagsSource, ...(year === undefined ? {} : { year }) })) return;
+      const flagOptions = { source: flagsSource, grouping: activeGrouping, ...(year === undefined ? {} : { year }) };
+      const needsRegional = libraryNeedsRegionalCatalogue(currentMap, flagOptions, hasRegionalFlagCountry);
       if (flagsCatalogueFailed) {
         const note = h('div', 'lib-flags-note', flagsBox);
         note.setAttribute('role', 'alert');
@@ -2539,18 +2555,14 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         );
         return;
       }
-      if (flagsCatalogue === undefined) {
-        void ensureCatalogue().then(() => {
+      if (flagsCatalogue === undefined || (needsRegional && flagsRegionalCatalogue === undefined)) {
+        void ensureCatalogue(needsRegional).then(() => {
           if (disposed || step !== 2 || flagsView !== flagsViewId) return;
           refreshFlags();
         });
         return;
       }
-      const matches = libraryFlagMatches(
-        currentMap,
-        { source: flagsSource, grouping: activeGrouping, ...(year === undefined ? {} : { year }) },
-        flagsCatalogue,
-      );
+      const matches = libraryFlagMatches(currentMap, flagOptions, combinedCatalogue());
       if (matches.length === 0) return;
       const total = libraryFactions(currentMap, activeGrouping).length;
       const row = h('label', 'lib-flags-check', flagsBox);

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FlagCell } from '../src/ui/flag-source';
 import type { CommonsFlags, CommonsResolvedFlag } from '../src/ui/commons-flags';
 import type { CommonsOutcome, CommonsSearchItem } from '../src/core/commons-search';
-import type { CatalogueFlag } from '../src/core/flag-catalogue';
+import type { CatalogueFlag, RegionalCatalogueFlag } from '../src/core/flag-catalogue';
 import { emptyImportState } from '../src/core/import-curation';
 import type { ConvertedPackage, PreparedMap } from '../src/core/import-messages';
 import { prepareState } from '../src/core/import-prepare';
@@ -104,6 +104,19 @@ async function makeCatalogueEntry(id: string, name: string, r: number, g: number
     sourceUrl: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(name)}.svg`,
     png: btoa(bin),
   };
+}
+
+async function makeRegionalEntry(
+  id: string,
+  name: string,
+  country: string,
+  nameLocal: string,
+  r: number,
+  g: number,
+  b: number,
+): Promise<CatalogueFlag & RegionalCatalogueFlag> {
+  const base = await makeCatalogueEntry(id, name, r, g, b);
+  return { ...base, group: 'region' as const, country, nameLocal };
 }
 
 function makePrepared(): PreparedMap {
@@ -964,5 +977,82 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     allWithClass(root, 'flag-src-tab')[1]!.dispatch('click');
     await flush();
     expect(searchCalls).toBe(1);
+  });
+
+  it('T4.9 catalogue filter offers Regiones, loads lazily, searches local names and shows the country on duplicates', async () => {
+    const { root } = setupDom();
+    const cat = [await makeCatalogueEntry('world:esp', 'España', 200, 30, 30)];
+    const regional = [
+      await makeRegionalEntry('region:arg:cordoba', 'Córdoba', 'ARG', 'Córdoba', 100, 30, 30),
+      await makeRegionalEntry('region:esp:cordoba', 'Córdoba', 'ESP', 'Córdoba', 130, 30, 30),
+      await makeRegionalEntry('region:esp:pais-vasco', 'País Vasco', 'ESP', 'Euskadi', 30, 100, 30),
+    ];
+    let resolveRegional!: (items: readonly RegionalCatalogueFlag[]) => void;
+    const loader = vi.fn(
+      () =>
+        new Promise<readonly RegionalCatalogueFlag[]>((resolve) => {
+          resolveRegional = resolve;
+        }),
+    );
+    openFlagModal({
+      parent: root as unknown as HTMLElement,
+      faction: { key: 'esp', name: 'España', color: '#c45b4d' },
+      factions: [{ key: 'esp', name: 'España', color: '#c45b4d' }],
+      currentFlags: new Map(),
+      authorName: 'Alex',
+      catalogueLoader: async () => cat,
+      regionalCatalogueLoader: loader,
+      onApply: () => {},
+      onRemove: () => {},
+    });
+    await flush();
+    expect(loader).not.toHaveBeenCalled();
+    const select = root.all().find((el) => el.tagName === 'SELECT')!;
+    expect(select.children.map((o) => o.textContent)).toContain(STRINGS.flagCatGroupRegions);
+    select.value = 'region';
+    select.dispatch('change');
+    expect(loader).toHaveBeenCalledTimes(1);
+    await flush();
+    expect(allWithClass(root, 'flag-loading-text').map((el) => el.textContent)).toContain(STRINGS.flagCatRegionsLoading);
+    resolveRegional(regional);
+    await flush();
+    expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Córdoba', 'Córdoba', 'País Vasco']);
+    expect(allWithClass(root, 'flag-cat-country').map((el) => el.textContent).sort()).toStrictEqual(['Argentina', 'España']);
+    const search = root.all().find((el) => el.tagName === 'INPUT' && el.type === 'search')!;
+    search.value = 'euskadi';
+    search.dispatch('input');
+    expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['País Vasco']);
+  });
+
+  it('T4.9 Regiones failure shows an error and Retry asks the regional loader again', async () => {
+    const { root } = setupDom();
+    const regional = [await makeRegionalEntry('region:esp:madrid', 'Madrid', 'ESP', 'Madrid', 130, 30, 30)];
+    let calls = 0;
+    const loader = vi.fn(async () => {
+      calls++;
+      if (calls === 1) throw new Error('offline');
+      return regional;
+    });
+    openFlagModal({
+      parent: root as unknown as HTMLElement,
+      faction: { key: 'esp', name: 'España', color: '#c45b4d' },
+      factions: [{ key: 'esp', name: 'España', color: '#c45b4d' }],
+      currentFlags: new Map(),
+      authorName: 'Alex',
+      catalogueLoader: async () => [],
+      regionalCatalogueLoader: loader,
+      onApply: () => {},
+      onRemove: () => {},
+    });
+    await flush();
+    const select = root.all().find((el) => el.tagName === 'SELECT')!;
+    select.value = 'region';
+    select.dispatch('change');
+    await flush();
+    expect(root.textContent).toContain(STRINGS.flagCatRegionsError);
+    findButton(root, STRINGS.flagWikiRetryBtn)!.dispatch('click');
+    await flush();
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Madrid']);
   });
 });

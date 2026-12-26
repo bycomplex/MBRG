@@ -3,9 +3,9 @@ import { encodeUpload } from '@mbrg/protocol';
 import { validatePackage, type ValidationLimits } from '../../server/src/service/package-validation';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OwnMap } from '@mbrg/protocol';
-import { loadFlagCatalogue, type CatalogueFlag } from '../src/core/flag-catalogue';
+import { loadFlagCatalogue, loadRegionalFlagCatalogue, type CatalogueFlag, type RegionalCatalogueFlag } from '../src/core/flag-catalogue';
 import { isHistoricalFlagYear } from '../src/core/flag-auto';
-import { libraryFlagMatches, libraryFlagsAllowed } from '../src/core/library-flags';
+import { libraryFlagMatches, libraryFlagsAllowed, libraryNeedsRegionalCatalogue } from '../src/core/library-flags';
 import { readHistoricalIndex, readHistoricalMap } from '../src/core/historical-library';
 import { inventedMap } from '../src/core/invented-map';
 import { runJob } from '../src/core/import-engine';
@@ -34,9 +34,11 @@ const rawJson = (path: string): Record<string, unknown> =>
   JSON.parse(readFileSync(new URL(`../public/library/${path}`, import.meta.url), 'utf8')) as Record<string, unknown>;
 
 let catalogue: readonly CatalogueFlag[];
+let regionalCatalogue: readonly RegionalCatalogueFlag[];
 
 beforeAll(async () => {
   catalogue = await loadFlagCatalogue();
+  regionalCatalogue = await loadRegionalFlagCatalogue();
 });
 
 describe('spec 052 FR-990 library flag matching (real library data)', () => {
@@ -197,6 +199,141 @@ describe('spec 052 FR-990 library flag matching (real library data)', () => {
     if (!spain.ok) throw new Error(spain.error);
     expect(libraryFlagMatches(spain.value, { source: 'country', grouping: 'zones' }, catalogue)).toStrictEqual([]);
     expect(libraryFlagMatches(spain.value, { source: 'country', grouping: 'regions' }, catalogue)).toStrictEqual([]);
+  });
+});
+
+describe('spec 052 T4.9 regional flags in library maps (real data)', () => {
+  const pairs = (
+    map: LibraryMap,
+    grouping: 'zones' | 'regions',
+    matches: readonly { factionId: string; flagId: string }[],
+  ): [string, string][] => {
+    const names = new Map(libraryFactions(map, grouping).map((f) => [f.key, f.name]));
+    return matches.map((m) => [names.get(m.factionId)!, m.flagId]);
+  };
+
+  it('assigns Spanish provinces by zone code and communities by Spanish name, never crossing countries', () => {
+    const spain = readLibraryCountry(publicFile('/library/countries/ES.json'));
+    if (!spain.ok) throw new Error(spain.error);
+    const zones = libraryFlagMatches(spain.value, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue);
+    expect(zones).toHaveLength(20);
+    expect(zones.every((m) => m.flagId.startsWith('region:esp:'))).toBe(true);
+    const zonePairs = new Map(pairs(spain.value, 'zones', zones));
+    expect(zonePairs.get('Álava')).toBe('region:esp:alava');
+    expect(zonePairs.get('Barcelona')).toBe('region:esp:barcelona');
+    expect(zonePairs.get('La Rioja')).toBe('region:esp:la-rioja');
+    expect(zonePairs.get('Navarra')).toBe('region:esp:navarra');
+    expect(zonePairs.get('Ceuta')).toBe('region:esp:ceuta');
+    expect(zonePairs.get('Madrid')).toBe('region:esp:madrid');
+
+    const regions = libraryFlagMatches(spain.value, { source: 'country', grouping: 'regions' }, catalogue, regionalCatalogue);
+    expect(regions).toHaveLength(16);
+    const regionPairs = new Map(pairs(spain.value, 'regions', regions));
+    expect(regionPairs.get('Andalucía')).toBe('region:esp:andalucia');
+    expect(regionPairs.get('Aragón')).toBe('region:esp:aragon');
+    expect(regionPairs.get('Extremadura')).toBe('region:esp:extremadura');
+    expect(regionPairs.get('Asturias')).toBe('region:esp:asturias');
+    expect(regionPairs.get('Cantabria')).toBe('region:esp:cantabria');
+    expect(regionPairs.get('Cataluña')).toBe('region:esp:cataluna');
+    expect(regionPairs.get('Galicia')).toBe('region:esp:galicia');
+    expect(regionPairs.get('La Rioja')).toBe('region:esp:la-rioja');
+    expect(regionPairs.get('Ceuta')).toBe('region:esp:ceuta');
+    expect([...new Set(libraryFactions(spain.value, 'regions').map((f) => f.name))].filter((name) => !regionPairs.has(name)).sort()).toStrictEqual([
+      'Castilla y León',
+      'Melilla',
+      'País Vasco',
+    ]);
+
+    // Same names on both sides of the Atlantic resolve within their own country only: Argentina and Spain both have La Rioja.
+    const argentina = readLibraryCountry(publicFile('/library/countries/AR.json'));
+    if (!argentina.ok) throw new Error(argentina.error);
+    const argZones = libraryFlagMatches(argentina.value, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue);
+    expect(new Map(pairs(argentina.value, 'zones', argZones)).get('La Rioja')).toBe('region:arg:la-rioja');
+    const laRiojas: LibraryMap = {
+      id: 'la-rioja',
+      name: 'Dos La Riojas',
+      zones: [
+        { key: 'AR:ARG-9999', name: 'La Rioja', country: 'AR', iso3: 'ARG', polygons: [] },
+        { key: 'ES:ESP-9999', name: 'La Rioja', country: 'ES', iso3: 'ESP', polygons: [] },
+      ],
+      exclude: [],
+      regions: [],
+      params: { side: 64, margin: 0.02, minPieceSize: 1, projection: 'laea', tiling: false },
+      insets: [],
+    };
+    expect(libraryFlagMatches(laRiojas, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue)).toStrictEqual([
+      { factionId: 'AR:ARG-9999', flagId: 'region:arg:la-rioja' },
+      { factionId: 'ES:ESP-9999', flagId: 'region:esp:la-rioja' },
+    ]);
+    // Argentina with a Spanish-only region name never receives the Spanish flag.
+    const wrongName: LibraryMap = {
+      ...laRiojas,
+      zones: [{ key: 'AR:ARG-9998', name: 'Andalucía', country: 'AR', iso3: 'ARG', polygons: [] }],
+    };
+    expect(libraryFlagMatches(wrongName, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue)).toStrictEqual([]);
+  });
+
+  it('matches US states (50 of 51; Misisipi has none) and Europe South provinces from real data', () => {
+    const us = readLibraryCountry(publicFile('/library/countries/US.json'));
+    if (!us.ok) throw new Error(us.error);
+    const usMatches = libraryFlagMatches(us.value, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue);
+    expect(usMatches).toHaveLength(50);
+    expect(usMatches.every((m) => m.flagId.startsWith('region:usa:'))).toBe(true);
+    const usPairs = new Map(pairs(us.value, 'zones', usMatches));
+    expect(usPairs.get('Texas')).toBe('region:usa:texas');
+    expect(usPairs.get('Washington D. C.')).toBe('region:usa:washington-d-c');
+    expect(libraryFactions(us.value, 'zones').filter((f) => !usPairs.has(f.name)).map((f) => f.name)).toStrictEqual(['Misisipi']);
+    // US regions (Census divisions) get no regional flags: regional matching is by zone code or subnational name, not group.
+    expect(libraryFlagMatches(us.value, { source: 'country', grouping: 'regions' }, catalogue, regionalCatalogue)).toStrictEqual([]);
+
+    const south = regionLibraryMap(regionWithParts('europe-south'), 'europe-south', 'provinces');
+    const southMatches = libraryFlagMatches(south, { source: 'region', grouping: 'zones' }, catalogue, regionalCatalogue);
+    expect(southMatches).toHaveLength(22);
+    const southPairs = new Map(pairs(south, 'zones', southMatches));
+    expect(southPairs.get('Barcelona')).toBe('region:esp:barcelona');
+    expect(southPairs.get('Pontevedra')).toBe('region:esp:pontevedra');
+    expect(southPairs.get('Liguria')).toBe('region:ita:liguria');
+  });
+
+  it('fills Europe and Caribbean countries with regional flags where no world flag exists', () => {
+    const europe = regionLibraryMap(regionWithParts('europe'), 'europe', 'countries');
+    const euMatches = libraryFlagMatches(europe, { source: 'region', grouping: 'zones' }, catalogue, regionalCatalogue);
+    expect(euMatches).toHaveLength(43);
+    const euPairs = new Map(pairs(europe, 'zones', euMatches));
+    expect(euPairs.get('España')).toBe('world:esp');
+    expect(euPairs.get('Islas Feroe')).toMatch(/^region:fro:/);
+    expect(euPairs.get('Isla de Man')).toMatch(/^region:imn:/);
+
+    const caribbean = regionLibraryMap(regionWithParts('america-caribbean'), 'america-caribbean', 'countries');
+    const carMatches = libraryFlagMatches(caribbean, { source: 'region', grouping: 'zones' }, catalogue, regionalCatalogue);
+    expect(carMatches).toHaveLength(21);
+    const carPairs = new Map(pairs(caribbean, 'zones', carMatches));
+    expect(carPairs.get('Aruba')).toBe('region:abw:aruba');
+    expect(carPairs.get('Curazao')).toBe('region:cuw:curazao');
+  });
+
+  it('never assigns regional flags on Germany 1850, far historical maps or invented maps, and skips countries without any', () => {
+    const raw = rawJson('historical/1850-germany.json');
+    const bytes = encodeJson(raw);
+    const parsed = readHistoricalMap(bytes);
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(libraryFlagMatches(parsed.value, { source: 'historical', grouping: 'zones', year: 1850 }, catalogue, regionalCatalogue)).toStrictEqual([]);
+    expect(libraryFlagMatches(parsed.value, { source: 'historical', grouping: 'zones' }, catalogue, regionalCatalogue)).toStrictEqual([]);
+    expect(libraryNeedsRegionalCatalogue(parsed.value, { source: 'historical', grouping: 'zones', year: 1850 }, (code) => code === 'ESP')).toBe(false);
+
+    const invented = inventedMap(123456, 36);
+    expect(libraryFlagMatches(invented, { source: 'invented', grouping: 'zones' }, catalogue, regionalCatalogue)).toStrictEqual([]);
+    expect(libraryNeedsRegionalCatalogue(invented, { source: 'invented', grouping: 'zones' }, (code) => code === 'ESP')).toBe(false);
+
+    const nicaragua = readLibraryCountry(publicFile('/library/countries/NI.json'));
+    if (!nicaragua.ok) throw new Error(nicaragua.error);
+    expect(libraryFlagMatches(nicaragua.value, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue)).toStrictEqual([]);
+    expect(libraryNeedsRegionalCatalogue(nicaragua.value, { source: 'country', grouping: 'zones' }, (code) => code === 'ESP')).toBe(false);
+
+    const spain = readLibraryCountry(publicFile('/library/countries/ES.json'));
+    if (!spain.ok) throw new Error(spain.error);
+    expect(libraryNeedsRegionalCatalogue(spain.value, { source: 'country', grouping: 'zones' }, (code) => code === 'ESP')).toBe(true);
+    expect(libraryNeedsRegionalCatalogue(spain.value, { source: 'country', grouping: 'zones' }, () => false)).toBe(false);
   });
 });
 
@@ -398,6 +535,7 @@ interface UploadCapture {
 interface HarnessOptions {
   readonly loadBytes?: (url: string) => Promise<Uint8Array | null>;
   readonly catalogueLoader?: () => Promise<readonly CatalogueFlag[]>;
+  readonly regionalCatalogueLoader?: () => Promise<readonly RegionalCatalogueFlag[]>;
   readonly sessionRun?: (request: any, onStage?: any) => Promise<any>;
   readonly sessionCancel?: () => void;
 }
@@ -437,6 +575,7 @@ function mount(options: HarnessOptions = {}) {
     net,
     loadBytes: options.loadBytes ?? loadBytes,
     catalogueLoader: options.catalogueLoader ?? (() => Promise.resolve(catalogue)),
+    regionalCatalogueLoader: options.regionalCatalogueLoader ?? (() => Promise.resolve([])),
     ownFileSlot: ownFileSlot as unknown as HTMLElement,
     onOpenAdvanced: vi.fn(),
     setBackAction: (action) => {
@@ -849,6 +988,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
       net,
       loadBytes,
       catalogueLoader: () => Promise.resolve(catalogue),
+      regionalCatalogueLoader: () => Promise.resolve([]),
       onOpenAdvanced: vi.fn(),
     });
     await openRegionReview(parent, 'Asia', 'asia-central');
@@ -872,6 +1012,119 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     expect(verdict.flags?.sha256).toMatch(/^[0-9a-f]{64}$/);
     const provenance = JSON.parse(verdict.flags!.provenanceJson) as { flags: { origin: string }[] };
     expect(provenance.flags).toHaveLength(5);
+    expect(provenance.flags.every((f) => f.origin === 'catalogue')).toBe(true);
+  }, 120_000);
+
+  it('T4.9 fills Europe by countries (43 of 43) with real regional flags and packages all 43', async () => {
+    const regionalLoader = vi.fn(() => Promise.resolve(regionalCatalogue));
+    const h = mount({ regionalCatalogueLoader: regionalLoader });
+    await openRegionReview(h.parent, 'Europa', 'europe');
+    await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'flags checkbox');
+    expect(regionalLoader).toHaveBeenCalledTimes(1);
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 43, total: 43 }));
+    click(h.parent, (el) => el.textContent === STRINGS.libCreateBtn);
+    await waitFor(() => h.uploads.length === 1, 'upload', 15_000);
+    expect(h.runCalls.map((r) => r.job)).toStrictEqual(['convert', 'flag-atlas']);
+    const atlasReq = h.runCalls[1] as { flags: { key: string }[] };
+    expect(atlasReq.flags).toHaveLength(43);
+    const uploaded = h.uploads[0]!;
+    expect(uploaded.files.map((f) => f.name)).toStrictEqual(['map.json', 'ids.png', 'presentation.json', 'flags.png', 'provenance.json']);
+    const pres = JSON.parse(new TextDecoder().decode(uploaded.files.find((f) => f.name === 'presentation.json')!.bytes)) as {
+      flags: { count: number };
+      factions: { name: string; flag?: number }[];
+    };
+    expect(pres.flags.count).toBe(43);
+    for (const name of ['Islas Feroe', 'Isla de Man']) {
+      expect(pres.factions.find((f) => f.name === name)?.flag, name).toBeDefined();
+    }
+  });
+
+  it('T4.9 shows a notice when the regional load fails and Retry loads it', async () => {
+    let calls = 0;
+    const regionalLoader = vi.fn(() => {
+      calls++;
+      return calls === 1 ? Promise.reject(new Error('offline')) : Promise.resolve(regionalCatalogue);
+    });
+    const h = mount({ regionalCatalogueLoader: regionalLoader });
+    await openRegionReview(h.parent, 'Europa', 'europe');
+    await waitFor(() => byClass(h.parent, 'lib-flags-note').length === 1, 'regional notice');
+    const note = byClass(h.parent, 'lib-flags-note')[0]!;
+    expect(allText(note)).toContain(STRINGS.libFlagsLoadFail);
+    expect(note.getAttribute('role')).toBe('alert');
+    expect(flagsCheckbox(h.parent)).toBeUndefined();
+    click(note, (el) => el.tagName === 'BUTTON' && el.textContent === STRINGS.createRetry);
+    await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'flags after retry');
+    expect(regionalLoader).toHaveBeenCalledTimes(2);
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 43, total: 43 }));
+  });
+
+  it('T4.9 does not ask for the regional catalogue on a map whose countries have none', async () => {
+    const worldLoader = vi.fn(() => Promise.resolve(catalogue));
+    const regionalLoader = vi.fn(() => Promise.resolve(regionalCatalogue));
+    const h = mount({ catalogueLoader: worldLoader, regionalCatalogueLoader: regionalLoader });
+    await openRegionReview(h.parent, 'África', 'africa-central');
+    await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'flags checkbox');
+    expect(worldLoader).toHaveBeenCalledTimes(1);
+    expect(regionalLoader).not.toHaveBeenCalled();
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 9, total: 9 }));
+  });
+
+  it('T4.9 packages more than 50 real regional flags and the result passes the shared server validation', async () => {
+    const session = createImportSession((): JobPort => {
+      let deliver: ((message: any) => void) | undefined;
+      let dead = false;
+      return {
+        post: (request) => {
+          if (request.job === 'flag-atlas') {
+            void runFlagAtlasJob(request, (message) => {
+              if (!dead) deliver!(message);
+            });
+            return;
+          }
+          void runJob(request, (message) => {
+            if (!dead) deliver!(message);
+          });
+        },
+        listen: (onMessage) => {
+          deliver = onMessage;
+        },
+        end: () => {
+          dead = true;
+        },
+      };
+    });
+    const parent = new FakeEl('div');
+    const uploads: UploadCapture[] = [];
+    const net = {
+      uploadOwnMap: (name: string, files: readonly { name: string; bytes: Uint8Array }[]) => {
+        uploads.push({ name, files });
+        return Promise.resolve({ ok: true as const, value: fakeOwnMap(name) });
+      },
+    } as unknown as PlayNet;
+    mountImportLibrary(parent as unknown as HTMLElement, {
+      session,
+      net,
+      loadBytes,
+      catalogueLoader: () => Promise.resolve(catalogue),
+      regionalCatalogueLoader: () => Promise.resolve(regionalCatalogue),
+      onOpenAdvanced: vi.fn(),
+    });
+    await openRegionReview(parent, 'América', 'america-north', 'provinces');
+    await waitFor(() => flagsCheckbox(parent) !== undefined, 'flags checkbox');
+    expect(allText(flagsCheckbox(parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 69, total: 100 }));
+    click(parent, (el) => el.textContent === STRINGS.libCreateBtn);
+    await waitFor(() => uploads.length === 1, 'real regional upload', 60_000);
+    const uploaded = uploads[0]!;
+    expect(uploaded.files.map((f) => f.name)).toStrictEqual(['map.json', 'ids.png', 'presentation.json', 'flags.png', 'provenance.json']);
+    const frame = encodeUpload(uploaded.name, uploaded.files);
+    const limits: ValidationLimits = { uploadBytes: 16 * 1024 * 1024, maxSide: 4096, maxTerritories: 10_000, maxFactions: 9_999 };
+    const verdict = await validatePackage(frame, limits);
+    if (!verdict.ok) throw new Error(JSON.stringify(verdict));
+    expect(verdict.factions).toBe(100);
+    expect(verdict.flags?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    const provenance = JSON.parse(verdict.flags!.provenanceJson) as { flags: { origin: string }[] };
+    expect(provenance.flags.length).toBeGreaterThan(50);
+    expect(provenance.flags).toHaveLength(69);
     expect(provenance.flags.every((f) => f.origin === 'catalogue')).toBe(true);
   }, 120_000);
 });

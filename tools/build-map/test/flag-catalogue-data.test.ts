@@ -8,6 +8,7 @@ import {
   CATALOGUE_FOLDERS,
   DATA_PATH,
   DIGESTS_PATH,
+  REGIONS_COUNTRIES_PATH,
   REGIONS_DATA_PATH,
   REGIONS_FOLDER,
   generateFlagCatalogue,
@@ -39,6 +40,11 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     expect(out.data).toBe(lf(join(root, DATA_PATH)));
     expect(withRegionalDigests(out.digests, regional)).toBe(lf(join(root, DIGESTS_PATH)));
     expect(regional.data).toBe(lf(join(root, REGIONS_DATA_PATH)));
+    expect(regional.countriesData).toBe(lf(join(root, REGIONS_COUNTRIES_PATH)));
+    expect(regional.countriesData).toContain('"ESP"');
+    const countryList = JSON.parse(regional.countriesData.slice(regional.countriesData.indexOf('= ') + 2).replace(/;\s*$/, '')) as Record<string, string>;
+    expect(Object.keys(countryList).length).toBeLessThan(60);
+    expect(Object.keys(countryList).length).toBeGreaterThan(20);
   }, 30_000);
 
   it('FR-979.1 T4.9 the world and 1815 digest sets stay byte-identical; only the regional sets are appended', () => {
