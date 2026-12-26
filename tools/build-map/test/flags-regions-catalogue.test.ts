@@ -1,0 +1,154 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checkFlagProvenance, isCatalogueFlag } from '@mbrg/shared';
+import { describe, expect, it } from 'vitest';
+import { pngRgbaCodec } from '../src/io/png-codec';
+
+// Spec 052 T4.9: the regional flag catalogue provenance manifest, rasters, digests and zone keys.
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..', '..', '..');
+const catalogueDir = join(root, 'tools', 'build-map', 'data', 'flags-regions');
+const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+const CC0_URL = 'https://creativecommons.org/publicdomain/zero/1.0/';
+const ISO2_BY_ISO3: Readonly<Record<string, string>> = {
+  ESP: 'ES', USA: 'US', DEU: 'DE', ITA: 'IT', FRA: 'FR', GBR: 'GB', PRT: 'PT', CHE: 'CH', AUT: 'AT',
+  NLD: 'NL', BEL: 'BE', POL: 'PL', UKR: 'UA', RUS: 'RU', CAN: 'CA', MEX: 'MX', BRA: 'BR', ARG: 'AR',
+  COL: 'CO', VEN: 'VE', CHL: 'CL', PER: 'PE', AUS: 'AU', JPN: 'JP',
+};
+
+interface Entry {
+  key: string;
+  id: string;
+  country: string;
+  zoneCode?: string;
+  name: string;
+  nameLocal: string;
+  file: string;
+  qid: string;
+  evidence: string;
+  source: string;
+  sourceFile: string;
+  sourceSha1: string;
+  sourceTimestamp: string;
+  licence: string;
+  licenceUrl: string;
+  attribution: string;
+  sha256: string;
+  bytes: number;
+  width: number;
+  height: number;
+}
+interface Omitted {
+  country: string;
+  name: string;
+  zoneCode?: string;
+  qid?: string;
+  reason: string;
+}
+interface Manifest {
+  generated: string;
+  source: string;
+  raster: { width: number; height: number; fit: string };
+  licenceAudit: string;
+  count: number;
+  flags: Entry[];
+  omitted: Omitted[];
+}
+
+const manifest = JSON.parse(readFileSync(join(catalogueDir, 'manifest.json'), 'utf8')) as Manifest;
+const zoneKeys = new Map<string, Set<string>>();
+for (const [iso3, iso2] of Object.entries(ISO2_BY_ISO3)) {
+  const file = join(root, 'apps', 'web', 'public', 'library', 'countries', `${iso2}.json`);
+  const json = JSON.parse(readFileSync(file, 'utf8')) as { zones: { k: string }[] };
+  zoneKeys.set(iso3, new Set(json.zones.map((z) => z.k)));
+}
+
+describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
+  it('manifest lists regional entries with valid provenance, unique ids, Spanish and local names and a zone key when present', () => {
+    expect(manifest.count).toBe(manifest.flags.length);
+    expect(manifest.source).toContain('Wikimedia Commons');
+    expect(manifest.source).toContain('Wikidata');
+    expect(manifest.raster).toStrictEqual({ width: 64, height: 42, fit: 'contain, transparent padding, aspect preserved' });
+    expect(manifest.licenceAudit).toContain('Public domain/CC0');
+    expect(manifest.count).toBeGreaterThan(400);
+    expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(manifest.flags.length);
+    expect(new Set(manifest.flags.map((e) => e.id)).size).toBe(manifest.flags.length);
+    for (const entry of manifest.flags) {
+      expect(entry.key, entry.name).toMatch(/^[a-z0-9][a-z0-9_-]*$/);
+      expect(entry.country, entry.key).toMatch(/^[A-Z]{3}$/);
+      expect(entry.id, entry.key).toBe(`region:${entry.country.toLowerCase()}:${entry.id.split(':')[2]}`);
+      expect(entry.id, entry.key).toMatch(/^region:[a-z]{3}:[a-z0-9-]+$/);
+      expect(entry.name.length, entry.key).toBeGreaterThan(0);
+      expect(entry.nameLocal.length, entry.key).toBeGreaterThan(0);
+      expect(entry.qid, entry.key).toMatch(/^Q\d+$/);
+      expect(entry.evidence.length, entry.key).toBeGreaterThan(20);
+      expect(entry.file, entry.key).toBe(`${entry.key}.png`);
+      expect(entry.source, entry.key).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+      expect(entry.sourceFile, entry.key).toMatch(/^File:/);
+      expect(entry.sourceSha1, entry.key).toMatch(/^[0-9a-f]{40}$/);
+      expect(entry.licence, entry.key).toMatch(/^(Public domain|CC0)/);
+      expect(entry.licence).not.toMatch(/CC BY|OGL|GFDL|GPL/i);
+      expect(entry.attribution.length, entry.key).toBeGreaterThan(0);
+      expect(entry.sha256, entry.key).toMatch(/^[0-9a-f]{64}$/);
+      expect([entry.width, entry.height], entry.key).toStrictEqual([64, 42]);
+      if (entry.zoneCode !== undefined) {
+        const keys = zoneKeys.get(entry.country);
+        expect(keys, entry.key).toBeDefined();
+        expect(keys!.has(entry.zoneCode), `${entry.key} zone ${entry.zoneCode}`).toBe(true);
+      } else if (ISO2_BY_ISO3[entry.country] !== undefined) {
+        // A first-level region that is not a single zone (community, nation, region or department group).
+        expect(entry.id, entry.key).toMatch(/^region:[a-z]{3}:/);
+      }
+    }
+    const omittedCountries = new Set(manifest.omitted.map((o) => o.country));
+    expect(omittedCountries.size).toBeGreaterThan(0);
+    for (const omitted of manifest.omitted) {
+      expect(omitted.country).toMatch(/^[A-Z]{3}$/);
+      expect(omitted.name.length).toBeGreaterThan(0);
+      expect(omitted.reason.length, omitted.name).toBeGreaterThan(10);
+    }
+  });
+
+  it('every regional PNG is a 64 x 42 RGBA cell whose raw digest the server accepts and whose provenance passes checkFlagProvenance', () => {
+    const atlasSha256 = 'a'.repeat(64);
+    const descriptor = { file: 'flags.png' as const, width: 64, height: 42, columns: 1, count: 1, sha256: atlasSha256 };
+    for (const entry of manifest.flags) {
+      const bytes = new Uint8Array(readFileSync(join(catalogueDir, entry.file)));
+      expect(sha256(bytes), entry.key).toBe(entry.sha256);
+      expect(bytes.length, entry.key).toBe(entry.bytes);
+      expect(bytes.length).toBeLessThanOrEqual(2_097_152);
+      const decoded = pngRgbaCodec.decode(bytes);
+      if (!decoded.ok) throw new Error(`${entry.key} does not decode`);
+      expect([decoded.value.width, decoded.value.height], entry.key).toStrictEqual([64, 42]);
+      expect(decoded.value.rgba.length, entry.key).toBe(64 * 42 * 4);
+      const cellSha256 = sha256(decoded.value.rgba);
+      const licence = entry.licence === 'CC0' ? 'CC0' : 'PD';
+      expect(isCatalogueFlag(cellSha256, licence), entry.key).toBe(true);
+      const provenanceEntry = {
+        slot: 0,
+        origin: 'catalogue',
+        licence,
+        ...(licence === 'CC0' ? { licenceUrl: CC0_URL } : {}),
+        sourceUrl: entry.source,
+        author: entry.attribution,
+        cellSha256,
+      };
+      const facts = { descriptor, cellSha256: [cellSha256], isCatalogueFlag };
+      expect(checkFlagProvenance({ atlasSha256, flags: [provenanceEntry] }, facts), entry.key).toStrictEqual({ ok: true, value: { atlasSha256, flags: [provenanceEntry] } });
+    }
+  });
+
+  it('holds exactly the manifest, sources, provenance note, builder and rasters; the data stays compact', () => {
+    const files = readdirSync(catalogueDir).sort();
+    expect(files).toStrictEqual(
+      ['PROVENANCE.md', 'build-catalogue.mjs', 'manifest.json', 'sources.json', ...manifest.flags.map((e) => e.file)].sort(),
+    );
+    expect(manifest.flags.every((e) => existsSync(join(catalogueDir, e.file)))).toBe(true);
+    expect(readFileSync(join(catalogueDir, 'PROVENANCE.md'), 'utf8')).toContain('flags-regions');
+    const totalBytes = manifest.flags.reduce((sum, e) => sum + statSync(join(catalogueDir, e.file)).size, 0);
+    expect(totalBytes).toBeLessThan(600 * 1024);
+  });
+});

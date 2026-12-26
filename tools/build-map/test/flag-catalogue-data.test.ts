@@ -2,10 +2,21 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { CATALOGUE_FOLDERS, DATA_PATH, DIGESTS_PATH, generateFlagCatalogue } from '../src/catalogue/generate';
+import {
+  CATALOGUE_FOLDERS,
+  DATA_PATH,
+  DIGESTS_PATH,
+  REGIONS_DATA_PATH,
+  REGIONS_FOLDER,
+  generateFlagCatalogue,
+  generateRegionalFlagCatalogue,
+  withRegionalDigests,
+} from '../src/catalogue/generate';
 
 // Spec 052 T4.2 (FR-979.1): the server's digests and the viewer's cells are generated from the committed catalogues.
+// T4.9 keeps the world/1815 data and digest blocks byte-identical and adds the regional catalogue in its own file.
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const data = join(root, 'tools', 'build-map', 'data');
@@ -16,21 +27,49 @@ const inputs = () =>
     manifest: lf(join(data, folder, 'manifest.json')),
     png: (file: string) => new Uint8Array(readFileSync(join(data, folder, file))),
   }));
+const regionalInput = () => ({
+  manifest: lf(join(data, REGIONS_FOLDER, 'manifest.json')),
+  png: (file: string) => new Uint8Array(readFileSync(join(data, REGIONS_FOLDER, file))),
+});
 
 describe('spec 052 T4.2 the generated catalogue data', () => {
-  it('FR-979.1 both committed files are exactly what the committed PNGs and manifests give', () => {
+  it('FR-979.1 the world/1815 data and the combined digests are exactly what the committed files and manifests give', () => {
     const out = generateFlagCatalogue(inputs());
-    expect(out.digests).toBe(lf(join(root, DIGESTS_PATH)));
+    const regional = generateRegionalFlagCatalogue(regionalInput());
     expect(out.data).toBe(lf(join(root, DATA_PATH)));
+    expect(withRegionalDigests(out.digests, regional)).toBe(lf(join(root, DIGESTS_PATH)));
+    expect(regional.data).toBe(lf(join(root, REGIONS_DATA_PATH)));
   });
 
-  it('FR-931 a catalogue flag under another licence stops the generator', () => {
+  it('FR-979.1 T4.9 the world and 1815 digest sets stay byte-identical; only the regional sets are appended', () => {
+    const out = generateFlagCatalogue(inputs());
+    const regional = generateRegionalFlagCatalogue(regionalInput());
+    const combined = withRegionalDigests(out.digests, regional);
+    const marker = '/** Whether a built-in catalogue holds a flag with these cell bytes under this licence. */';
+    const oldPrefix = out.digests.slice(0, out.digests.indexOf(marker));
+    expect(combined.startsWith(oldPrefix)).toBe(true);
+    expect(combined.slice(oldPrefix.length)).not.toBe('');
+    expect(combined).toContain('REGIONAL_PD');
+    expect(combined).toContain('REGIONAL_CC0');
+  });
+
+  it('T4.9 the regional catalogue data file stays under the 600 KB uncompressed budget', () => {
+    const bytes = readFileSync(join(root, REGIONS_DATA_PATH));
+    expect(bytes.length).toBeLessThan(600 * 1024);
+    expect(gzipSync(bytes).length).toBeLessThan(bytes.length);
+  });
+
+  it('FR-931 a catalogue flag under another licence stops the generator (world/1815 and regional)', () => {
     const [world, ...rest] = inputs();
     const broken = { ...world!, manifest: world!.manifest.replace('"Public domain"', '"CC BY-SA 4.0"') };
     expect(() => generateFlagCatalogue([broken, ...rest])).toThrow(/not public domain or CC0/);
+    const regional = regionalInput();
+    expect(() =>
+      generateRegionalFlagCatalogue({ ...regional, manifest: regional.manifest.replace('"Public domain"', '"CC BY-SA 4.0"') }),
+    ).toThrow(/not public domain or CC0/);
   });
 
-  it('FR-983 the catalogue folders are byte-identical: generating reads them and writes elsewhere', () => {
+  it('FR-983 the world/1815 catalogue folders stay byte-identical: generating reads them and writes elsewhere', () => {
     const hash = createHash('sha256');
     for (const { folder } of CATALOGUE_FOLDERS) {
       for (const file of readdirSync(join(data, folder)).sort()) {

@@ -43,8 +43,8 @@ describe('spec 052 M3 the importer is a lazy chunk', () => {
     for (const chunk of loaded) for (const name of chunk.imports ?? []) if (!loaded.includes(chunks.get(name)!)) loaded.push(chunks.get(name)!);
     const ids = loaded.flatMap((c) => c.moduleIds ?? []).map((id) => id.replaceAll('\\', '/'));
     expect(ids.filter((id) => /tools\/build-map|core\/import-engine|core\/import-geometry/.test(id))).toStrictEqual([]);
-    // Spec 052 FR-990: the built-in flag catalogue chunk is never part of the initial page load.
-    expect(ids.filter((id) => /flag-catalogue-data|flag-catalogue\.ts/.test(id))).toStrictEqual([]);
+    // Spec 052 FR-990, T4.9: the built-in and regional flag catalogue chunks are never part of the initial page load.
+    expect(ids.filter((id) => /flag-catalogue-data|flag-catalogue-regions-data|flag-catalogue\.ts/.test(id))).toStrictEqual([]);
   }, 120_000);
 
   it('a page that starts the worker gets the importer as a separate file, not in its own chunk', async () => {
