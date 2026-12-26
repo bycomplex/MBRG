@@ -5,7 +5,6 @@ import type { BuiltPresentation } from '@mbrg/build-map/importer';
 import type { OwnMap } from '@mbrg/protocol';
 import { entryKind, type FlagProvenance, type FlagProvenanceEntry, type MapData } from '@mbrg/shared';
 import { curationJson, type ImportState } from '../core/import-curation';
-import { checkFlagProvenanceFields } from '../core/flag-provenance-fields';
 import {
   STAGE_PROGRESS,
   jobFailureItems,
@@ -346,7 +345,7 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
       const provEntries: FlagProvenanceEntry[] = [];
       for (const s of packed.atlas.slots) {
         const entry = entryById.get(s.key);
-        if (entry === undefined || !checkFlagProvenanceFields(entry.provenance, s.cellSha256)) {
+        if (entry === undefined || !isFlagEntryValid({ ...entry, cell: { bytes: entry.cell.bytes, sha256: s.cellSha256 } })) {
           renderErrors(STRINGS.convErrTitle, [
             { title: STRINGS.flagErrInvalidCellTitle, detail: STRINGS.flagErrInvalidCellDetail },
           ]);
@@ -376,6 +375,12 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
         provenance: encoder.encode(JSON.stringify(manifest)),
         presentation: encoder.encode(JSON.stringify(nextPres)),
       });
+    })
+    .catch(() => {
+      if (cancelled) return;
+      renderErrors(STRINGS.convErrTitle, [
+        { title: STRINGS.flagErrAtlasEncodeTitle, detail: STRINGS.flagErrAtlasEncodeDetail },
+      ]);
     });
 }
 

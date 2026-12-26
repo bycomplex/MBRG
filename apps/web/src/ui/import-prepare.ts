@@ -38,6 +38,8 @@ import type { CommonsFlags } from './commons-flags';
 import { catalogueFlagCell, catalogueFlagProvenance } from './flag-source';
 import {
   createFlagFrame,
+  displayCatalogueName,
+  isFlagEntryValid,
   openFlagModal,
   removeInvalidFlags,
   type FlagModalHandle,
@@ -72,7 +74,8 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
   let facSearchQuery = '';
   let facFilter: 'all' | 'flagged' | 'notices' = 'all';
   let activeModal: FlagModalHandle | undefined;
-  let autoUndoSnapshot: Map<string, PreparedFlagEntry> | undefined;
+  let disposed = false;
+  let autoAdded = new Map<string, string>();
   let autoStatusText = '';
   const selectedKeys = new Set<string>();
   let selectedSea = state.seas.length > 0 ? 0 : -1;
@@ -298,11 +301,15 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     autoBar,
     STRINGS.prepFlagAutoUndo,
     () => {
-      if (autoUndoSnapshot === undefined) return;
-      flags = new Map(autoUndoSnapshot);
-      autoUndoSnapshot = undefined;
+      if (autoAdded.size === 0) return;
+      for (const [fk, flagId] of autoAdded) {
+        // Only remove flags still matching what auto-assign placed; never revert manual edits.
+        if (flags.get(fk)?.id === flagId) flags.delete(fk);
+      }
+      autoAdded = new Map();
       autoStatusText = '';
       autoBar.hidden = true;
+      autoBar.classList.remove('is-err');
       syncAll();
     },
     'prep-link-btn is-ok',
@@ -332,7 +339,20 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
   const runAutoAssign = async (): Promise<void> => {
     autoFlagsBtn.disabled = true;
     try {
-      const catalogue = await loadCatalogue();
+      let catalogue: readonly CatalogueFlag[];
+      try {
+        catalogue = await loadCatalogue();
+      } catch {
+        if (disposed) return;
+        autoAdded = new Map();
+        autoStatusText = STRINGS.prepFlagAutoLoadError;
+        autoBarText.textContent = autoStatusText;
+        autoUndoBtn.hidden = true;
+        autoBar.classList.add('is-err');
+        autoBar.hidden = false;
+        return;
+      }
+      if (disposed) return;
       const input = state.factions.map((f) => ({
         id: f.key,
         name: f.name,
@@ -341,48 +361,56 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
       }));
       const matches = autoAssignFlags(input, catalogue);
       if (matches.length === 0) {
-        autoUndoSnapshot = undefined;
+        autoAdded = new Map();
         autoStatusText = STRINGS.prepFlagAutoNone;
         autoBarText.textContent = autoStatusText;
         autoUndoBtn.hidden = true;
+        autoBar.classList.remove('is-err');
         autoBar.hidden = false;
         return;
       }
       const catById = new Map(catalogue.map((c) => [c.id, c]));
-      const before = new Map(flags);
-      let added = 0;
+      const newlyAdded = new Map<string, string>();
       for (const match of matches) {
+        if (disposed) return;
         if (flags.has(match.factionId)) continue;
+        if (!state.factions.some((f) => f.key === match.factionId)) continue;
         const item = catById.get(match.flagId);
         if (item === undefined) continue;
         const cellRes = await catalogueFlagCell(item);
+        if (disposed) return;
         if (!cellRes.ok) continue;
+        // Re-check after await in case the faction was removed or flagged manually.
+        if (flags.has(match.factionId)) continue;
+        if (!state.factions.some((f) => f.key === match.factionId)) continue;
         flags.set(match.factionId, {
           id: item.id,
-          label: item.name,
+          label: displayCatalogueName(item),
           cell: cellRes.value,
           provenance: catalogueFlagProvenance(item),
           status: 'ok',
         });
-        added++;
+        newlyAdded.set(match.factionId, item.id);
       }
-      if (added === 0) {
-        autoUndoSnapshot = undefined;
+      if (disposed) return;
+      if (newlyAdded.size === 0) {
+        autoAdded = new Map();
         autoStatusText = STRINGS.prepFlagAutoNone;
         autoUndoBtn.hidden = true;
       } else {
-        autoUndoSnapshot = before;
+        autoAdded = newlyAdded;
         autoStatusText =
-          added === 1
+          newlyAdded.size === 1
             ? STRINGS.prepFlagAutoAddedOne
-            : fillTemplate(STRINGS.prepFlagAutoAddedMany, { count: added });
+            : fillTemplate(STRINGS.prepFlagAutoAddedMany, { count: newlyAdded.size });
         autoUndoBtn.hidden = false;
       }
+      autoBar.classList.remove('is-err');
       autoBarText.textContent = autoStatusText;
       autoBar.hidden = false;
       syncAll();
     } finally {
-      autoFlagsBtn.disabled = false;
+      if (!disposed) autoFlagsBtn.disabled = false;
     }
   };
 
@@ -405,15 +433,17 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
       commons: deps.commons,
       catalogueLoader: deps.catalogueLoader,
       onApply: (entry, targetKeys) => {
-        autoUndoSnapshot = undefined;
-        autoBar.hidden = true;
-        for (const k of targetKeys) flags.set(k, entry);
+        for (const k of targetKeys) {
+          flags.set(k, entry);
+          autoAdded.delete(k);
+        }
+        if (autoAdded.size === 0) autoBar.hidden = true;
         syncAll();
       },
       onRemove: () => {
-        autoUndoSnapshot = undefined;
-        autoBar.hidden = true;
         flags.delete(facKey);
+        autoAdded.delete(facKey);
+        if (autoAdded.size === 0) autoBar.hidden = true;
         syncAll();
       },
       onClose: () => {
@@ -493,12 +523,6 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
       colIn.type = 'color';
       colIn.value = fac.color ?? FALLBACK_COLOR;
       colIn.setAttribute('aria-label', STRINGS.prepFactionColorLabel);
-      colIn.addEventListener('input', () => {
-        state = setFactionColor(state, fac.key, colIn.value.toLowerCase());
-        paintMap();
-        renderFactions();
-        syncWarnings();
-      });
 
       const flagBtn = h('button', 'prep-flag-btn', row) as HTMLButtonElement;
       flagBtn.type = 'button';
@@ -508,12 +532,22 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
           ? fillTemplate(STRINGS.prepFlagSetLabel, { name: fac.name })
           : fillTemplate(STRINGS.prepFlagChangeLabel, { name: fac.name }),
       );
-      if (entry !== undefined) {
-        flagBtn.append(createFlagFrame(entry.cell, fac.color ?? FALLBACK_COLOR, false));
+      const flagFrame = entry !== undefined ? createFlagFrame(entry.cell, fac.color ?? FALLBACK_COLOR, false) : undefined;
+      if (flagFrame !== undefined) {
+        flagBtn.append(flagFrame);
       } else {
         h('span', 'flag-empty-slot', flagBtn).textContent = '+';
       }
       flagBtn.addEventListener('click', () => openPickerFor(fac.key));
+
+      // Update only this row's flag border while dragging the colour picker (never rebuild the list).
+      colIn.addEventListener('input', () => {
+        const nextColor = colIn.value.toLowerCase();
+        state = setFactionColor(state, fac.key, nextColor);
+        if (flagFrame !== undefined) flagFrame.style.borderColor = nextColor;
+        paintMap();
+        syncWarnings();
+      });
 
       const nameIn = h('input', 'prep-inline-in', row) as HTMLInputElement;
       nameIn.type = 'text';
@@ -535,6 +569,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
           STRINGS.prepFactionDelete,
           () => {
             flags.delete(fac.key);
+            autoAdded.delete(fac.key);
             state = removeFaction(state, fac.key);
             syncAll();
           },
@@ -542,10 +577,11 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
         );
       }
 
-      if (entry !== undefined && (entry.status === 'red' || entry.status === 'amber' || sharedCount > 1)) {
+      const invalidEntry = entry !== undefined && !isFlagEntryValid(entry);
+      if (entry !== undefined && (invalidEntry || entry.status === 'amber' || sharedCount > 1)) {
         const meta = h('div', 'prep-f-meta', item);
         const badges = h('div', 'prep-f-badges', meta);
-        if (entry.status === 'red') {
+        if (invalidEntry) {
           h('span', 'flag-badge is-red', badges).textContent = STRINGS.prepFlagBadgeInvalid;
         } else if (entry.status === 'amber') {
           h('span', 'flag-badge is-amber', badges).textContent = STRINGS.prepFlagBadgeReview;
@@ -561,9 +597,9 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
           actions,
           STRINGS.prepFlagRemoveShortBtn,
           () => {
-            autoUndoSnapshot = undefined;
-            autoBar.hidden = true;
             flags.delete(fac.key);
+            autoAdded.delete(fac.key);
+            if (autoAdded.size === 0) autoBar.hidden = true;
             syncAll();
           },
           'prep-link-btn is-danger',
@@ -652,9 +688,11 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     redHead,
     STRINGS.prepFlagDropInvalidBtn,
     () => {
-      autoUndoSnapshot = undefined;
-      autoBar.hidden = true;
       flags = removeInvalidFlags(flags);
+      for (const fk of [...autoAdded.keys()]) {
+        if (!flags.has(fk)) autoAdded.delete(fk);
+      }
+      if (autoAdded.size === 0) autoBar.hidden = true;
       syncAll();
     },
     'hud-btn danger sm',
@@ -673,6 +711,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
   const statusEl = h('span', 'prep-status', footer);
   const footerActions = h('div', 'prep-footer-actions', footer);
   const goBack = (): void => {
+    disposed = true;
     activeModal?.close();
     deps.onBack(state, flags);
   };
@@ -691,6 +730,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     footerActions,
     STRINGS.prepConvertBtn,
     () => {
+      disposed = true;
       activeModal?.close();
       deps.onConvert(state, flags);
     },
@@ -904,7 +944,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
       const entry = flags.get(f.key);
       if (entry === undefined) continue;
       totalFlagged++;
-      if (entry.status === 'red') {
+      if (!isFlagEntryValid(entry)) {
         redItems.push({ name: f.name, reason: entry.reason ?? STRINGS.prepFlagRedDefaultReason });
       } else if (entry.status === 'amber') {
         amberItems.push({ name: f.name, reason: entry.reason ?? entry.label });

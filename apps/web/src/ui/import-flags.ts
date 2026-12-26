@@ -1,7 +1,9 @@
 // Spec 052 M4 (FR-978..FR-981): flag picker modal and preview helpers for the importer's prepare step.
 // Uses the existing pure and UI flag modules without duplicating licence, search, rasterisation or stripe logic.
-import { FLAG_CELL } from '@mbrg/shared';
+import { FLAG_CELL, checkFlagProvenance } from '@mbrg/shared';
 import type { CommonsErrorKind, CommonsSearchItem } from '../core/commons-search';
+import { FLAG_CATALOGUE_ALIASES } from '../core/flag-aliases';
+import { normalizeFlagName } from '../core/flag-auto';
 import { loadFlagCatalogue, type CatalogueFlag, type CatalogueFlagData } from '../core/flag-catalogue';
 import { checkFlagProvenanceFields, type FlagProvenanceFields } from '../core/flag-provenance-fields';
 import type { StripeFlagSpec } from '../core/flag-stripe';
@@ -84,14 +86,23 @@ export function createFlagFrame(cell: FlagCell, borderColor: string, large = fal
 export function removeInvalidFlags(flags: ReadonlyMap<string, PreparedFlagEntry>): Map<string, PreparedFlagEntry> {
   const next = new Map<string, PreparedFlagEntry>();
   for (const [key, entry] of flags) {
-    if (entry.status !== 'red') next.set(key, entry);
+    if (isFlagEntryValid(entry)) next.set(key, entry);
   }
   return next;
 }
 
-/** Checks a flag entry's provenance against the shared rules (used before packing and upload). */
+/** Checks a flag entry's provenance against the shared rules (used in Prepare and before upload). */
 export function isFlagEntryValid(entry: PreparedFlagEntry): boolean {
-  return entry.status !== 'red' && checkFlagProvenanceFields(entry.provenance, entry.cell.sha256);
+  if (entry.status === 'red') return false;
+  if (entry.provenance.origin === 'catalogue') {
+    const zero = '0'.repeat(64);
+    const descriptor = { file: 'flags.png', width: FLAG_CELL.width, height: FLAG_CELL.height, columns: 1, count: 1, sha256: zero } as const;
+    return checkFlagProvenance(
+      { atlasSha256: zero, flags: [{ slot: 0, cellSha256: entry.cell.sha256, ...entry.provenance }] },
+      { descriptor, cellSha256: [entry.cell.sha256], isCatalogueFlag: () => true },
+    ).ok;
+  }
+  return checkFlagProvenanceFields(entry.provenance, entry.cell.sha256);
 }
 
 function commonsErrorMessage(error: CommonsErrorKind): string {
@@ -136,10 +147,29 @@ function formatFileSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-function matchesCatQuery(flag: CatalogueFlagData & { readonly aliases?: readonly string[] }, q: string): boolean {
-  if (q === '') return true;
-  if (flag.name.toLowerCase().includes(q) || flag.id.toLowerCase().includes(q)) return true;
-  return (flag.aliases ?? []).some((alias) => alias.toLowerCase().includes(q));
+/** Spanish display name for a catalogue entry, reusing FLAG_CATALOGUE_ALIASES without touching data or provenance. */
+export function displayCatalogueName(flag: CatalogueFlagData & { readonly aliases?: readonly string[] }): string {
+  const aliases = flag.aliases ?? FLAG_CATALOGUE_ALIASES[flag.id];
+  if (aliases === undefined || aliases.length === 0) return flag.name;
+  if (flag.group === 'world') return aliases[0]!;
+  // For 1815, English manifest names come first and the Spanish name comes last (skip 1815:mrt mis-alias).
+  if (flag.id === '1815:mrt') return flag.name;
+  const normBase = normalizeFlagName(flag.name);
+  const spanishCandidates = aliases.filter((a) => normalizeFlagName(a) !== normBase);
+  return spanishCandidates.length > 0 ? spanishCandidates[spanishCandidates.length - 1]! : aliases[0]!;
+}
+
+function matchesCatQuery(
+  flag: CatalogueFlagData & { readonly aliases?: readonly string[] },
+  displayName: string,
+  normQuery: string,
+): boolean {
+  if (normQuery === '') return true;
+  if (normalizeFlagName(displayName).includes(normQuery)) return true;
+  if (normalizeFlagName(flag.name).includes(normQuery)) return true;
+  if (flag.id.toLowerCase().includes(normQuery)) return true;
+  const aliases = flag.aliases ?? FLAG_CATALOGUE_ALIASES[flag.id] ?? [];
+  return aliases.some((alias) => normalizeFlagName(alias).includes(normQuery));
 }
 
 export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
@@ -170,6 +200,7 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
   // Wikimedia tab state.
   let wikiQuery = options.faction.name;
   let wikiStatus: 'idle' | 'searching' | 'downloading' | 'done' | 'empty' | 'error' = 'idle';
+  let wikiAutoSearched = false;
   let wikiError = '';
   let wikiItems: readonly CommonsSearchItem[] = [];
   let wikiSelectedTitle: string | undefined;
@@ -292,11 +323,46 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
     'hud-btn primary',
   );
 
-  // --- Lifecycle ---
+  // --- Lifecycle & Focus Trap ---
+  const focusableInModal = (): HTMLElement[] => {
+    const out: HTMLElement[] = [];
+    const walk = (node: HTMLElement): void => {
+      if (node.hidden) return;
+      const tag = node.tagName;
+      const isControl =
+        (tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'A') &&
+        !(node as HTMLButtonElement).disabled &&
+        node.tabIndex !== -1;
+      if (isControl) out.push(node);
+      for (let i = 0; i < node.children.length; i++) {
+        walk(node.children[i] as HTMLElement);
+      }
+    };
+    walk(modal);
+    return out;
+  };
+
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') {
       e.preventDefault();
       close();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const items = focusableInModal();
+      if (items.length === 0) return;
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const active = document.activeElement as HTMLElement | null;
+      if (e.shiftKey) {
+        if (active === first || active === null || !modal.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || active === null || !modal.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
     }
   };
 
@@ -396,7 +462,14 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
       if (selected && focusBtn) btn.focus();
     }
     if (tab === 'catalogue') ensureCatalogueLoaded();
-    if (tab === 'stripes') void computeStripeDraft();
+    if (tab === 'wikimedia' && !wikiAutoSearched && wikiStatus === 'idle' && wikiQuery.trim() !== '') {
+      wikiAutoSearched = true;
+      runWikiSearch(wikiQuery);
+      return;
+    }
+    if (tab === 'stripes' && draft === undefined) {
+      void computeStripeDraft();
+    }
     renderBody();
   }
 
@@ -424,23 +497,25 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
 
   function renderCatGrid(grid: HTMLElement): void {
     grid.replaceChildren();
-    const q = catSearch.trim().toLowerCase();
-    const items = catItems.filter((item) => {
-      if (catGroup !== 'all' && item.group !== catGroup) return false;
-      return matchesCatQuery(item, q);
-    });
-    if (items.length === 0) {
+    const normQ = normalizeFlagName(catSearch);
+    const entries = catItems
+      .filter((item) => catGroup === 'all' || item.group === catGroup)
+      .map((item) => ({ item, displayName: displayCatalogueName(item) }))
+      .filter(({ item, displayName }) => matchesCatQuery(item, displayName, normQ))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName, 'es'));
+    if (entries.length === 0) {
       h('p', 'flag-hint', grid).textContent = STRINGS.flagCatEmpty;
       return;
     }
-    for (const item of items) {
+    const cardMap = new Map<string, HTMLButtonElement>();
+    for (const { item, displayName } of entries) {
       const card = h('button', 'flag-cat-card', grid) as HTMLButtonElement;
       card.type = 'button';
       card.setAttribute('aria-pressed', String(selectedCatId === item.id));
       const img = h('img', '', card) as HTMLImageElement;
       img.setAttribute('src', `data:image/png;base64,${item.png}`);
       img.alt = '';
-      h('span', 'flag-cat-name', card).textContent = item.name;
+      h('span', 'flag-cat-name', card).textContent = displayName;
       card.addEventListener('click', () => {
         const run = ++catRunId;
         void catalogueFlagCell(item).then((res) => {
@@ -450,16 +525,20 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
           selectedCatId = item.id;
           draft = {
             id: item.id,
-            label: item.name,
+            label: displayName,
             cell: res.value,
             provenance,
             status: 'ok',
           };
           renderHeaderAndShare();
-          renderCatGrid(grid);
+          // Toggle aria-pressed in place instead of rebuilding the grid (preserves focus).
+          for (const [cid, btn] of cardMap) {
+            btn.setAttribute('aria-pressed', String(cid === item.id));
+          }
           syncApplyDisabled();
         });
       });
+      cardMap.set(item.id, card);
       grid.append(card);
     }
   }
@@ -502,7 +581,7 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
       const strip = h('div', 'flag-reused-strip', body);
       h('span', 'flag-reused-label', strip).textContent = STRINGS.flagCatReusedLabel;
       const list = h('div', 'flag-reused-list', strip);
-      for (const { entry, owner } of used.slice(0, 6)) {
+      for (const { entry, owner } of used) {
         const chip = h('button', 'flag-reused-chip', list) as HTMLButtonElement;
         chip.type = 'button';
         const cv = h('canvas', '', chip) as HTMLCanvasElement;
@@ -641,8 +720,9 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
     qIn.addEventListener('input', () => {
       wikiQuery = qIn.value;
     });
-    const goBtn = button(form, STRINGS.flagWikiSearchBtn, () => runWikiSearch(qIn.value), 'hud-btn primary sm');
+    const goBtn = h('button', 'hud-btn primary sm', form) as HTMLButtonElement;
     goBtn.type = 'submit';
+    goBtn.textContent = STRINGS.flagWikiSearchBtn;
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       runWikiSearch(qIn.value);
@@ -799,6 +879,10 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
           upOriginChoice = choice;
           syncUploadDraft();
           renderBody();
+          const refreshed = Array.from(body.querySelectorAll('.flag-choice-btn')).find(
+            (el) => el.textContent === label,
+          ) as HTMLElement | undefined;
+          refreshed?.focus();
         });
       }
 
@@ -917,6 +1001,10 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
         stripePattern = id;
         void computeStripeDraft();
         renderBody();
+        const refreshed = Array.from(body.querySelectorAll('.stripe-pat-btn')).find(
+          (el) => el.textContent === label,
+        ) as HTMLElement | undefined;
+        refreshed?.focus();
       });
     }
 

@@ -870,6 +870,7 @@ export const STRINGS = {
   prepFlagAutoAddedOne: '1 bandera añadida',
   prepFlagAutoAddedMany: '{count} banderas añadidas',
   prepFlagAutoNone: 'No se encontró ninguna coincidencia nueva.',
+  prepFlagAutoLoadError: 'No se pudo cargar el catálogo de banderas.',
   prepFlagAutoUndo: 'Deshacer',
   prepFlagSummaryNone: 'Las banderas son opcionales. Sin ellas cada facción usa su color.',
   prepFlagSummaryCount: '{count} de {total} con bandera',

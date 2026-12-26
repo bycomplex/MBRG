@@ -582,3 +582,17 @@
 - Difference from mockup: the Franjas tab exposes the 5 patterns supported by `core/flag-stripe.ts` (2/3 horizontal, 2/3 vertical, cross) rather than Nordic/diagonal; catalogue card labels use the existing English names from `flag-catalogue-data.ts` (no logic files modified).
 - Tests: `npm run typecheck`, `npm run build`, and 10 web test files green (`import-prepare`, `import-prepare-ui`, `import-flags-ui`, `flag-auto`, `commons-search`, `commons-flags`, `flag-source`, `strings-language`, `anti-spoiler`, `live-scans`). Untested: full suite (CI), live Wikimedia network, real phone/WebKit.
 - Screenshots at 1280 and 390 px in `.claude/review/flags-screen/` (before/after, 4 tabs, Wikimedia error). Next: T4.9 subnational flags or T4.7 E2E and visual review.
+
+## 2026-12-26 - Review fixes for T4.6 UI (`feat/052-m4-flags`)
+- Fixed all 10 review findings:
+  1. Colour picker `input` updates only its row's `.hud-flag-frame` border without rebuilding the faction list.
+  2. `import-main.ts` clears `flags` when the file or source changes and prunes unknown faction keys after `prepare`; going back and continuing with the same file keeps matching flags.
+  3. Catalogue displays and sorts by Spanish aliases from `FLAG_CATALOGUE_ALIASES` (picking the Spanish entry for 1815, keeping `1815:mrt` as `Maratha Confederacy`) and searches normalized name/aliases/id (`alemania`, `ALEMANIA`, `germany`) without altering data or provenance.
+  4. Opening *Franjas* no longer overwrites an existing draft; it updates only when empty or when the user changes a pattern or colour.
+  5. `runAutoAssign` handles catalogue load errors (`STRINGS.prepFlagAutoLoadError`), guards against leaving the step or deleted factions after each `await`, and Undo removes only flags still matching what auto-assign placed.
+  6. Modal traps `Tab`/`Shift+Tab` focus, preserves focus on pattern/origin switches, and updates `aria-pressed` on catalogue cards in place instead of rebuilding the grid.
+  7. Prepare validates provenance via `isFlagEntryValid` (note: `core/flag-provenance-fields.ts` hardcodes `isCatalogueFlag: () => false`, so `catalogue` origin calls `checkFlagProvenance` directly in `ui/import-flags.ts` without editing `core/`); `import-convert.ts` catches async errors so conversion never sticks on progress.
+  8. Wikimedia search uses only `submit` (no duplicate `click`) and auto-searches once on first tab open.
+  9. *Ya usadas* shows all unique non-red flags with scrolling (removed 6-item cap).
+  10. Desktop faction list fills the panel, 390 px upload filename wraps without truncation, and re-captured screenshots use the real fonts (`Cormorant SC` / `Spectral`), Wikimedia local thumbnails, and *De una web* views.
+- Tests: `npm run typecheck`, `npm run build`, and 10 web test files green (including 8 new regression tests in `import-flags-ui.test.ts`, 12/12, validating flagged convert + shared slot against `checkFlagAtlasHeader` and `checkFlagProvenance`). Untested: full suite (CI), live Wikimedia network, real phone/WebKit.

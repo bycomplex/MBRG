@@ -208,6 +208,11 @@ export function showImport(reimportMapId?: string): void {
       initial: { file, summary, state },
       lockedMapName,
       onPrepare: async (data) => {
+        const sameFile =
+          file !== undefined &&
+          (file === data.file ||
+            (file.name === data.file.name && file.size === data.file.size && file.lastModified === data.file.lastModified));
+        if (!sameFile) flags = new Map();
         file = data.file;
         summary = data.summary;
         state = data.state;
@@ -224,6 +229,12 @@ export function showImport(reimportMapId?: string): void {
         }
         prepared = result.prepared;
         const hydrated = prepareState(state, result.prepared);
+        const validKeys = new Set(hydrated.factions.map((f) => f.key));
+        const prunedFlags = new Map<string, PreparedFlagEntry>();
+        for (const [k, v] of flags) {
+          if (validKeys.has(k)) prunedFlags.set(k, v);
+        }
+        flags = prunedFlags;
         const needsColors = hydrated.factions.some((f) => f.color === undefined);
         state = needsColors ? autoAssignColors(hydrated) : hydrated;
         showStep2();
@@ -252,6 +263,7 @@ export function showImport(reimportMapId?: string): void {
           file = handoff.file;
           summary = handoff.summary;
           state = handoff.state;
+          flags = new Map();
         }
         resumeLibrary =
           resume === undefined

@@ -476,7 +476,6 @@ button.import-step:hover { background: var(--hud-wood); }
   gap: 10px;
   padding: 12px 14px;
   min-height: 0;
-  max-height: 550px;
 }
 .prep-search-row { display: flex; gap: 6px; align-items: center; }
 .prep-search-row .hud-input { min-height: 36px; font-size: 13px; }
@@ -782,6 +781,11 @@ button.import-step:hover { background: var(--hud-wood); }
   border: 1px solid var(--hud-ally-edge);
   color: var(--hud-verdigris);
   font-size: 12.5px;
+}
+.prep-auto-bar.is-err {
+  background: var(--hud-pill-bg);
+  border-color: var(--hud-pill-edge);
+  color: var(--hud-ember);
 }
 .prep-flag-summary {
   display: flex;
@@ -1124,7 +1128,7 @@ button.import-step:hover { background: var(--hud-wood); }
   border: 1px solid var(--hud-wood2);
 }
 .flag-reused-label { font-size: 12px; color: var(--hud-muted); }
-.flag-reused-list { display: flex; gap: 6px; flex-wrap: wrap; }
+.flag-reused-list { display: flex; gap: 6px; flex-wrap: wrap; max-height: 76px; overflow-y: auto; }
 .flag-reused-chip {
   display: inline-flex;
   align-items: center;
@@ -1182,7 +1186,7 @@ button.import-step:hover { background: var(--hud-wood); }
   flex-wrap: wrap;
 }
 .flag-file-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.flag-file-name { font-size: 13.5px; font-weight: 600; color: var(--hud-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flag-file-name { font-size: 13.5px; font-weight: 600; color: var(--hud-text); overflow-wrap: anywhere; }
 .flag-file-sub { font-size: 12px; color: var(--hud-muted); }
 .flag-choice-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .flag-choice-btn {

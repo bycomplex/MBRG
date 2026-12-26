@@ -9,12 +9,17 @@ import { prepareState } from '../src/core/import-prepare';
 import type { ImportSession } from '../src/core/import-session';
 import { STRINGS } from '../src/core/strings';
 import { mountImportConvert } from '../src/ui/import-convert';
-import { openFlagModal, removeInvalidFlags, type PreparedFlagEntry } from '../src/ui/import-flags';
+import {
+  displayCatalogueName,
+  openFlagModal,
+  type PreparedFlagEntry,
+} from '../src/ui/import-flags';
 import { mountImportPrepare } from '../src/ui/import-prepare';
+import { packFlagAtlas } from '../src/ui/flag-atlas-pack';
 import type { PlayNet } from '../src/ui/live-net';
 import { FakeElement, allWithClass, firstWithClass, installFakeDom, type FakeDocument } from './helpers/fake-dom';
 import { sha256Hex } from '../src/ui/web-crypto';
-import { FLAG_CELL } from '@mbrg/shared';
+import { FLAG_CELL, checkFlagAtlasHeader, checkFlagProvenance, decodeRgbaPng, type FlagProvenance } from '@mbrg/shared';
 import { encodeRgbaPng } from '../src/ui/flag-png';
 
 function makeCanvasContext(): Record<string, unknown> {
@@ -392,18 +397,20 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     await flush();
 
     const searchInput = root.all().find((el) => el.tagName === 'INPUT' && el.type === 'search')!;
+    const wikiForm = root.all().find((el) => el.tagName === 'FORM')!;
     searchInput.value = 'fail';
     searchInput.dispatch('input');
-    findButton(root, STRINGS.flagWikiSearchBtn)!.dispatch('click');
+    wikiForm.dispatch('submit', { preventDefault() {} });
     await flush();
     expect(root.textContent).toContain('Wikimedia no responde.');
     expect(root.textContent).not.toContain('límite diario');
 
     // Search success renders item name via textContent and Escape during download cancels & discards.
     const nextSearchInput = root.all().find((el) => el.tagName === 'INPUT' && el.type === 'search')!;
+    const nextWikiForm = root.all().find((el) => el.tagName === 'FORM')!;
     nextSearchInput.value = 'test';
     nextSearchInput.dispatch('input');
-    findButton(root, STRINGS.flagWikiSearchBtn)!.dispatch('click');
+    nextWikiForm.dispatch('submit', { preventDefault() {} });
     await flush();
     const card = firstWithClass(root, 'flag-cat-card')!;
     expect(card.textContent).toContain('<b>Flag</b> of Test');
@@ -490,5 +497,472 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     expect(names).toStrictEqual(['map.json', 'ids.png', 'presentation.json']);
     const sentPres = JSON.parse(new TextDecoder().decode(uploadedFiles.find((f) => f.name === 'presentation.json')!.bytes));
     expect(sentPres.flags).toBeUndefined();
+  });
+
+  // --- Review regressions 1..9 ---
+
+  it('regression 1: dragging the faction colour picker updates only the flag border without rebuilding the row', async () => {
+    const { root } = setupDom();
+    const prepared = makePrepared();
+    const state = prepareState(emptyImportState('eu.geojson', 'Europa'), prepared);
+    const cell = await solidCell(200, 30, 30);
+    const initialFlags = new Map<string, PreparedFlagEntry>([
+      [
+        'esp',
+        {
+          id: 'world:esp',
+          label: 'España',
+          cell,
+          provenance: { origin: 'catalogue', licence: 'PD', author: 'Test', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Spain.svg' },
+          status: 'ok',
+        },
+      ],
+    ]);
+
+    mountImportPrepare(root as unknown as HTMLElement, {
+      prepared,
+      initialState: state,
+      initialFlags,
+      authorName: 'Alex',
+      onBack: () => {},
+      onConvert: () => {},
+    });
+    allWithClass(root, 'prep-tab')[1]!.dispatch('click');
+    await flush();
+
+    const colorInput = allWithClass(root, 'prep-f-color')[0]!;
+    const frame = firstWithClass(root, 'hud-flag-frame')!;
+    colorInput.value = '#112233';
+    colorInput.dispatch('input');
+
+    // Same exact DOM node stays mounted and only its flag frame border updates.
+    expect(allWithClass(root, 'prep-f-color')[0]).toBe(colorInput);
+    expect(frame.style.borderColor).toBe('#112233');
+  });
+
+  it('regression 2: import-main clears flags when file changes and prunes unknown keys after prepare', async () => {
+    const src = (await import('../src/ui/import-main.ts?raw')).default;
+    expect(src).toContain('if (!sameFile) flags = new Map()');
+    expect(src).toContain('if (validKeys.has(k)) prunedFlags.set(k, v)');
+    expect(src).toContain('flags = new Map();');
+  });
+
+  it('regression 3: catalogue displays Spanish names (including 1815) and searches case/accent-insensitively', async () => {
+    const { root } = setupDom();
+    const cat = [
+      await makeCatalogueEntry('world:deu', 'Germany', 20, 20, 20),
+      await makeCatalogueEntry('world:esp', 'Spain', 200, 30, 30),
+      { ...(await makeCatalogueEntry('1815:aut', 'Austrian Empire', 220, 200, 0)), group: '1815' as const },
+      { ...(await makeCatalogueEntry('1815:mrt', 'Maratha Confederacy', 200, 100, 0)), group: '1815' as const },
+    ];
+    expect(displayCatalogueName(cat[0]!)).toBe('Alemania');
+    expect(displayCatalogueName(cat[1]!)).toBe('España');
+    expect(displayCatalogueName(cat[2]!)).toBe('Austria');
+    expect(displayCatalogueName(cat[3]!)).toBe('Maratha Confederacy');
+
+    openFlagModal({
+      parent: root as unknown as HTMLElement,
+      faction: { key: 'deu', name: 'Alemania', color: '#333333' },
+      factions: [{ key: 'deu', name: 'Alemania', color: '#333333' }],
+      currentFlags: new Map(),
+      authorName: 'Alex',
+      catalogueLoader: async () => cat,
+      onApply: () => {},
+      onRemove: () => {},
+    });
+    await flush();
+
+    // Sorted by Spanish display name: Alemania, Austria, España, Maratha Confederacy.
+    const names = allWithClass(root, 'flag-cat-name').map((n) => n.textContent);
+    expect(names).toStrictEqual(['Alemania', 'Austria', 'España', 'Maratha Confederacy']);
+
+    const search = root.all().find((el) => el.tagName === 'INPUT' && el.type === 'search')!;
+    for (const q of ['alemania', 'ALEMANIA', 'germany']) {
+      search.value = q;
+      search.dispatch('input');
+      const found = allWithClass(root, 'flag-cat-name').map((n) => n.textContent);
+      expect(found).toStrictEqual(['Alemania']);
+    }
+  });
+
+  it('regression 4: opening the Stripes tab does not overwrite an already-selected flag', async () => {
+    const { root } = setupDom();
+    const cell = await solidCell(200, 30, 30);
+    const existing: PreparedFlagEntry = {
+      id: 'world:esp',
+      label: 'España',
+      cell,
+      provenance: { origin: 'catalogue', licence: 'PD', author: 'Test', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Spain.svg' },
+      status: 'ok',
+    };
+    let applied: PreparedFlagEntry | undefined;
+    openFlagModal({
+      parent: root as unknown as HTMLElement,
+      faction: { key: 'esp', name: 'España', color: '#c45b4d' },
+      factions: [{ key: 'esp', name: 'España', color: '#c45b4d' }],
+      currentFlags: new Map([['esp', existing]]),
+      authorName: 'Alex',
+      catalogueLoader: async () => [],
+      onApply: (entry) => {
+        applied = entry;
+      },
+      onRemove: () => {},
+    });
+    await flush();
+
+    // Open Stripes tab without clicking any pattern or colour, then go back to Catalogue and apply.
+    const tabs = allWithClass(root, 'flag-src-tab');
+    tabs[3]!.dispatch('click');
+    await flush();
+    tabs[0]!.dispatch('click');
+    await flush();
+    findButton(root, STRINGS.flagModalApplyBtn)!.dispatch('click');
+
+    expect(applied?.id).toBe('world:esp');
+  });
+
+  it('regression 5: auto-assign handles catalogue load failure and undo keeps flags replaced manually', async () => {
+    const { root } = setupDom();
+    const prepared = makePrepared();
+    const state = prepareState(emptyImportState('eu.geojson', 'Europa'), prepared);
+    const cat = [
+      await makeCatalogueEntry('world:esp', 'Spain', 200, 30, 30),
+      await makeCatalogueEntry('world:fra', 'France', 30, 60, 200),
+    ];
+
+    // Failure case shows error message cleanly.
+    const failRoot = setupDom().root;
+    mountImportPrepare(failRoot as unknown as HTMLElement, {
+      prepared,
+      initialState: state,
+      authorName: 'Alex',
+      catalogueLoader: async () => {
+        throw new Error('offline');
+      },
+      onBack: () => {},
+      onConvert: () => {},
+    });
+    allWithClass(failRoot, 'prep-tab')[1]!.dispatch('click');
+    firstWithClass(failRoot, 'prep-auto-btn')!.dispatch('click');
+    await flush();
+    expect(failRoot.textContent).toContain(STRINGS.prepFlagAutoLoadError);
+
+    // Undo keeps a flag that was replaced manually after auto-assign.
+    let savedFlags: ReadonlyMap<string, PreparedFlagEntry> | undefined;
+    mountImportPrepare(root as unknown as HTMLElement, {
+      prepared,
+      initialState: state,
+      authorName: 'Alex',
+      catalogueLoader: async () => cat,
+      onBack: () => {},
+      onConvert: (_s, f) => {
+        savedFlags = f;
+      },
+    });
+    allWithClass(root, 'prep-tab')[1]!.dispatch('click');
+    const autoBtn = firstWithClass(root, 'prep-auto-btn')!;
+    autoBtn.dispatch('click');
+    for (let i = 0; i < 40; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      if (!autoBtn.disabled) break;
+    }
+
+    // Manually replace España's auto flag with a stripe flag.
+    allWithClass(root, 'prep-flag-btn')[0]!.dispatch('click');
+    await flush();
+    allWithClass(root, 'flag-src-tab')[3]!.dispatch('click');
+    await flush();
+    firstWithClass(root, 'stripe-pat-btn')!.dispatch('click');
+    await flush();
+    findButton(root, STRINGS.flagModalApplyBtn)!.dispatch('click');
+    await flush();
+
+    // Undo removes Francia (still auto) but keeps España (manually replaced).
+    findButton(root, STRINGS.prepFlagAutoUndo)!.dispatch('click');
+    await flush();
+    findButton(root, STRINGS.prepConvertBtn)!.dispatch('click');
+    expect(savedFlags?.has('fra')).toBe(false);
+    expect(savedFlags?.get('esp')?.provenance.origin).toBe('own-work');
+  });
+
+  it('regression 6: modal traps Tab focus and keeps focus on catalogue cards when selected', async () => {
+    const { root, keyListeners } = setupDom();
+    const cat = [
+      await makeCatalogueEntry('world:deu', 'Germany', 20, 20, 20),
+      await makeCatalogueEntry('world:esp', 'Spain', 200, 30, 30),
+    ];
+
+    openFlagModal({
+      parent: root as unknown as HTMLElement,
+      faction: { key: 'esp', name: 'España', color: '#c45b4d' },
+      factions: [{ key: 'esp', name: 'España', color: '#c45b4d' }],
+      currentFlags: new Map(),
+      authorName: 'Alex',
+      catalogueLoader: async () => cat,
+      onApply: () => {},
+      onRemove: () => {},
+    });
+    await flush();
+
+    const closeBtn = firstWithClass(root, 'flag-modal-close')!;
+    closeBtn.focus();
+    // Shift+Tab from first focusable element wraps inside modal.
+    for (const fn of keyListeners.get('keydown') ?? []) {
+      fn({ key: 'Tab', shiftKey: true, preventDefault() {} });
+    }
+    const activeAfterShiftTab = root.ownerDoc!.activeElement as FakeElement;
+    expect(firstWithClass(root, 'flag-modal')!.contains(activeAfterShiftTab)).toBe(true);
+
+    // Selecting a catalogue card updates aria-pressed in place without replacing the node.
+    const card = allWithClass(root, 'flag-cat-card')[0]!;
+    card.focus();
+    card.dispatch('click');
+    await flush();
+    expect(allWithClass(root, 'flag-cat-card')[0]).toBe(card);
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    expect(card.focused).toBe(true);
+  });
+
+  it('regression 7: invalid provenance shows red in Prepare, and flagged convert packs valid shared atlas passing shared checks', async () => {
+    const { root } = setupDom();
+    const prepared = makePrepared();
+    const state = prepareState(emptyImportState('eu.geojson', 'Europa'), prepared);
+    const cell = await solidCell(10, 80, 160);
+    const badProv = new Map<string, PreparedFlagEntry>([
+      [
+        'esp',
+        {
+          id: 'bad:prov',
+          label: 'Sin URL',
+          // Marked 'amber' erroneously, yet provenance fails shared checkFlagProvenanceFields!
+          cell,
+          provenance: { origin: 'external-url', licence: 'PD' },
+          status: 'amber',
+        },
+      ],
+    ]);
+
+    mountImportPrepare(root as unknown as HTMLElement, {
+      prepared,
+      initialState: state,
+      initialFlags: badProv,
+      authorName: 'Alex',
+      onBack: () => {},
+      onConvert: () => {},
+    });
+    expect(firstWithClass(root, 'prep-flag-err-box')!.hidden).toBe(false);
+    expect(findButton(root, STRINGS.prepConvertBtn)!.disabled).toBe(true);
+
+    // Now test convert WITH valid flags (one shared stripe flag across 2 factions + 1 catalogue flag).
+    const convRoot = setupDom().root;
+    const catCell = await solidCell(200, 30, 30);
+    const sharedCell = await solidCell(20, 60, 180);
+    const sharedEntry: PreparedFlagEntry = {
+      id: 'stripe:shared',
+      label: 'Franjas propias',
+      cell: sharedCell,
+      provenance: { origin: 'own-work', licence: 'CC0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', author: 'Alex' },
+      status: 'amber',
+      reason: 'Franjas propias',
+    };
+    const validFlags = new Map<string, PreparedFlagEntry>([
+      [
+        'esp',
+        {
+          id: 'world:esp',
+          label: 'España',
+          cell: catCell,
+          provenance: { origin: 'catalogue', licence: 'PD', author: 'Test', sourceUrl: 'https://commons.wikimedia.org/wiki/File:Spain.svg' },
+          status: 'ok',
+        },
+      ],
+      ['fra', sharedEntry],
+      ['prt', sharedEntry],
+    ]);
+
+    const enc = new TextEncoder();
+    const pkg: ConvertedPackage = {
+      files: {
+        'map.json': enc.encode(JSON.stringify({ version: 1, width: 10, height: 10, territories: [] })),
+        'presentation.json': enc.encode(
+          JSON.stringify({
+            name: 'Europa',
+            territories: [],
+            factions: [
+              { id: 1, name: 'España', color: '#c45b4d' },
+              { id: 2, name: 'Francia', color: '#5c8fc4' },
+              { id: 3, name: 'Portugal', color: '#6b9e59' },
+            ],
+          }),
+        ),
+        'ids.png': new Uint8Array([1, 2, 3]),
+      },
+      width: 10,
+      height: 10,
+      territories: 3,
+      factions: 3,
+      warnings: [],
+    };
+    const session: ImportSession = {
+      run: async (req) => {
+        if (req.job === 'flag-atlas') return packFlagAtlas((req as { flags: readonly { key: string; bytes: Uint8Array }[] }).flags) as never;
+        return { ok: true, package: pkg } as never;
+      },
+      cancel: () => {},
+      running: () => false,
+    };
+    let uploadedFiles: readonly { name: string; bytes: Uint8Array }[] = [];
+    const net = {
+      uploadOwnMap: async (_name: string, files: readonly { name: string; bytes: Uint8Array }[]) => {
+        uploadedFiles = files;
+        return { ok: true, value: { id: 'm1', name: 'Europa', version: 1, createdAt: 0 } };
+      },
+    } as unknown as PlayNet;
+
+    mountImportConvert(convRoot as unknown as HTMLElement, {
+      session,
+      net,
+      file: new File(['{}'], 'eu.geojson'),
+      state,
+      flags: validFlags,
+      onBackForm: () => {},
+      onBackPrepare: () => {},
+      onUploaded: () => {},
+    });
+    for (let i = 0; i < 40; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      if (findButton(convRoot, STRINGS.convUploadBtn) !== undefined) break;
+    }
+    findButton(convRoot, STRINGS.convUploadBtn)!.dispatch('click');
+    await flush();
+
+    expect(uploadedFiles.map((f) => f.name)).toStrictEqual([
+      'map.json',
+      'ids.png',
+      'presentation.json',
+      'flags.png',
+      'provenance.json',
+    ]);
+    const sentPres = JSON.parse(new TextDecoder().decode(uploadedFiles.find((f) => f.name === 'presentation.json')!.bytes));
+    const atlasBytes = uploadedFiles.find((f) => f.name === 'flags.png')!.bytes;
+    const manifest = JSON.parse(new TextDecoder().decode(uploadedFiles.find((f) => f.name === 'provenance.json')!.bytes)) as FlagProvenance;
+
+    // Shared flag uses a single slot (2 unique flags total for 3 factions).
+    expect(sentPres.flags.count).toBe(2);
+    expect(sentPres.factions[1].flag).toBe(sentPres.factions[2].flag);
+
+    // Passes the same shared atlas and provenance checks as the server.
+    const inflate = async (zlib: Uint8Array, maxOutput: number): Promise<Uint8Array> => {
+      const reader = new Blob([zlib as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+      const parts: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const part = value as Uint8Array;
+        total += part.length;
+        if (total > maxOutput) throw new Error('overflow');
+        parts.push(part);
+      }
+      const out = new Uint8Array(total);
+      let at = 0;
+      for (const p of parts) {
+        out.set(p, at);
+        at += p.length;
+      }
+      return out;
+    };
+    const atlasCheck = checkFlagAtlasHeader(atlasBytes, sentPres.flags);
+    expect(atlasCheck.ok).toBe(true);
+    const decoded = await decodeRgbaPng(atlasBytes, inflate, { maxSide: 1024, maxPixels: 64 * 42 * 4 });
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+    const cellHashes: string[] = [];
+    for (let slot = 0; slot < sentPres.flags.count; slot++) {
+      const buf = new Uint8Array(FLAG_CELL.width * FLAG_CELL.height * 4);
+      for (let y = 0; y < FLAG_CELL.height; y++) {
+        const from = (y * decoded.value.width + slot * FLAG_CELL.width) * 4;
+        buf.set(decoded.value.data.subarray(from, from + FLAG_CELL.width * 4), y * FLAG_CELL.width * 4);
+      }
+      cellHashes.push(await sha256Hex(buf));
+    }
+    const provCheck = checkFlagProvenance(manifest, {
+      descriptor: sentPres.flags,
+      cellSha256: cellHashes,
+      isCatalogueFlag: (sha) => sha === catCell.sha256,
+    });
+    expect(provCheck.ok).toBe(true);
+
+    // Async rejection inside convert shows error card instead of sticking on progress.
+    const errRoot = setupDom().root;
+    const throwingSession: ImportSession = {
+      run: async () => {
+        throw new Error('boom');
+      },
+      cancel: () => {},
+      running: () => false,
+    };
+    mountImportConvert(errRoot as unknown as HTMLElement, {
+      session: throwingSession,
+      net,
+      file: new File(['{}'], 'eu.geojson'),
+      state,
+      flags: new Map(),
+      onBackForm: () => {},
+      onBackPrepare: () => {},
+      onUploaded: () => {},
+    });
+    await flush();
+    expect(firstWithClass(errRoot, 'conv-err-card')).toBeDefined();
+  });
+
+  it('regression 8 & 9: Wikimedia searches once automatically on first open, and "Ya usadas" shows all flags', async () => {
+    const { root } = setupDom();
+    const cell = await solidCell(50, 90, 130);
+    const factions = Array.from({ length: 8 }, (_, i) => ({ key: `f${i}`, name: `Fac ${i}`, color: '#c45b4d' }));
+    const manyFlags = new Map<string, PreparedFlagEntry>(
+      factions.map((f, i) => [
+        f.key,
+        {
+          id: `stripe:${i}`,
+          label: `Flag ${i}`,
+          cell,
+          provenance: { origin: 'own-work', licence: 'CC0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', author: 'Alex' },
+          status: 'amber',
+        },
+      ]),
+    );
+    let searchCalls = 0;
+    const commons: CommonsFlags = {
+      async search() {
+        searchCalls++;
+        return { ok: false, errors: [{ kind: 'commons-empty' }] };
+      },
+      async choose() {
+        return { ok: false, errors: [{ kind: 'commons-unusable' }] };
+      },
+      cancel() {},
+    };
+
+    openFlagModal({
+      parent: root as unknown as HTMLElement,
+      faction: factions[0]!,
+      factions,
+      currentFlags: manyFlags,
+      authorName: 'Alex',
+      commons,
+      catalogueLoader: async () => [],
+      onApply: () => {},
+      onRemove: () => {},
+    });
+    await flush();
+
+    // All 8 reused chips appear (no silent cap at 6).
+    expect(allWithClass(root, 'flag-reused-chip').length).toBe(8);
+
+    // Opening Wikimedia tab triggers exactly one automatic search.
+    allWithClass(root, 'flag-src-tab')[1]!.dispatch('click');
+    await flush();
+    expect(searchCalls).toBe(1);
   });
 });
