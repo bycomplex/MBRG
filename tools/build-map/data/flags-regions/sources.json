@@ -1383,17 +1383,6 @@
       "evidence": "Wikidata Q2170 (Región del Biobío) P41 flag image"
     },
     {
-      "key": "chl-ohiggins",
-      "id": "region:chl:ohiggins",
-      "country": "CHL",
-      "zoneCode": "CHL-2703",
-      "name": "O'Higgins",
-      "nameLocal": "O'Higgins",
-      "qid": "Q2133",
-      "file": "Flag of O'Higgins Region, Chile.svg",
-      "evidence": "Wikidata Q2133 (Región de O'Higgins) P41 flag image"
-    },
-    {
       "key": "chl-los-lagos",
       "id": "region:chl:los-lagos",
       "country": "CHL",
@@ -2591,16 +2580,6 @@
       "evidence": "Wikidata Q9648 (Islas Malvinas) P41 flag image"
     },
     {
-      "key": "fra-altos-de-francia",
-      "id": "region:fra:altos-de-francia",
-      "country": "FRA",
-      "name": "Altos de Francia",
-      "nameLocal": "Hauts-de-France",
-      "qid": "Q18677767",
-      "file": "Flag of the Region of Hauts-de-France.svg",
-      "evidence": "Wikidata Q18677767 (Alta Francia / Hauts-de-France) P41 flag image"
-    },
-    {
       "key": "fra-auvernia-rodano-alpes",
       "id": "region:fra:auvernia-rodano-alpes",
       "country": "FRA",
@@ -2671,26 +2650,6 @@
       "evidence": "Wikidata Q17012 P41 preferred local flag; the French tricolour is also listed as the national flag"
     },
     {
-      "key": "fra-guayana-francesa",
-      "id": "region:fra:guayana-francesa",
-      "country": "FRA",
-      "name": "Guayana Francesa",
-      "nameLocal": "Guyane",
-      "qid": "Q3769",
-      "file": "Flag of France.svg",
-      "evidence": "Wikidata Q3769 (Guayana Francesa) P41 flag image"
-    },
-    {
-      "key": "fra-isla-de-francia",
-      "id": "region:fra:isla-de-francia",
-      "country": "FRA",
-      "name": "Isla de Francia",
-      "nameLocal": "Île-de-France",
-      "qid": "Q13917",
-      "file": "IDF flag.svg",
-      "evidence": "Wikidata Q13917 (Isla de Francia) P41 flag image"
-    },
-    {
       "key": "fra-martinica",
       "id": "region:fra:martinica",
       "country": "FRA",
@@ -2699,16 +2658,6 @@
       "qid": "Q17054",
       "file": "Flag-of-Martinique.svg",
       "evidence": "Wikidata Q17054 (Martinica) P41 flag image"
-    },
-    {
-      "key": "fra-mayotte",
-      "id": "region:fra:mayotte",
-      "country": "FRA",
-      "name": "Mayotte",
-      "nameLocal": "Mayotte",
-      "qid": "Q17063",
-      "file": "Flag of Mayotte (Local).svg",
-      "evidence": "Wikidata Q17063 (Mayotte) P41 flag image"
     },
     {
       "key": "fra-normandia",
@@ -2759,16 +2708,6 @@
       "qid": "Q15104",
       "file": "Flag of Provence-Alpes-Côte d'Azur.svg",
       "evidence": "Wikidata Q15104 (Provenza-Alpes-Costa Azul) P41 flag image"
-    },
-    {
-      "key": "fra-reunion",
-      "id": "region:fra:reunion",
-      "country": "FRA",
-      "name": "Reunión",
-      "nameLocal": "La Réunion",
-      "qid": "Q17070",
-      "file": "Flag of France.svg",
-      "evidence": "Wikidata Q17070 (Reunión) P41 flag image"
     },
     {
       "key": "fro-islas-feroe",
@@ -4232,17 +4171,6 @@
       "qid": "Q207973",
       "file": "Flag of Junin.svg",
       "evidence": "Wikidata Q207973 (departamento de Junín) P41 flag image"
-    },
-    {
-      "key": "per-lima-departamento",
-      "id": "region:per:lima-departamento",
-      "country": "PER",
-      "zoneCode": "PER-591",
-      "name": "Lima (departamento)",
-      "nameLocal": "Lima",
-      "qid": "Q211795",
-      "file": "Lima region flag.svg",
-      "evidence": "Wikidata Q211795 (Departamento de Lima) P41 flag image"
     },
     {
       "key": "pol-voivodato-de-varmia-y-masuria",
@@ -6549,6 +6477,14 @@
       "reason": "no separate official flag (no P41 on Wikidata)"
     },
     {
+      "country": "CHL",
+      "name": "O'Higgins",
+      "zoneCode": "CHL-2703",
+      "qid": "Q2133",
+      "file": "Flag of O'Higgins Region, Chile.svg",
+      "reason": "logo, not a flag (reviewed on the review sheet)"
+    },
+    {
       "country": "ESP",
       "zoneCode": "ESP-5814",
       "name": "Castellón",
@@ -6589,6 +6525,41 @@
       "name": "Zamora",
       "qid": "Q71113",
       "reason": "no official provincial flag (es.wikipedia article; no P41 on Wikidata)"
+    },
+    {
+      "country": "FRA",
+      "name": "Altos de Francia",
+      "qid": "Q18677767",
+      "file": "Flag of the Region of Hauts-de-France.svg",
+      "reason": "logo, not a flag (reviewed on the review sheet)"
+    },
+    {
+      "country": "FRA",
+      "name": "Guayana Francesa",
+      "qid": "Q3769",
+      "file": "Flag of France.svg",
+      "reason": "French tricolour, not a distinct regional flag (reviewed on the review sheet)"
+    },
+    {
+      "country": "FRA",
+      "name": "Isla de Francia",
+      "qid": "Q13917",
+      "file": "IDF flag.svg",
+      "reason": "logo, not a flag (reviewed on the review sheet)"
+    },
+    {
+      "country": "FRA",
+      "name": "Mayotte",
+      "qid": "Q17063",
+      "file": "Flag of Mayotte (Local).svg",
+      "reason": "logo, not a flag (reviewed on the review sheet)"
+    },
+    {
+      "country": "FRA",
+      "name": "Reunión",
+      "qid": "Q17070",
+      "file": "Flag of France.svg",
+      "reason": "French tricolour, not a distinct regional flag (reviewed on the review sheet)"
     },
     {
       "country": "GBR",
@@ -6707,6 +6678,14 @@
       "name": "Zacatecas",
       "qid": "Q80269",
       "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
+    },
+    {
+      "country": "PER",
+      "name": "Lima (departamento)",
+      "zoneCode": "PER-591",
+      "qid": "Q211795",
+      "file": "Lima region flag.svg",
+      "reason": "logo, not a flag (reviewed on the review sheet)"
     },
     {
       "country": "PRT",

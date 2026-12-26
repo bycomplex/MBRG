@@ -7,7 +7,7 @@
     "fit": "contain, transparent padding, aspect preserved"
   },
   "licenceAudit": "licence summary Public domain/CC0 AND no CC BY(-SA), GFDL, GPL or OGL category or template on any file (Commons API categories and templates); all entries are rasterised from the current flag file",
-  "count": 418,
+  "count": 411,
   "flags": [
     {
       "key": "abw-aruba",
@@ -1985,28 +1985,6 @@
       "height": 42
     },
     {
-      "key": "chl-ohiggins",
-      "id": "region:chl:ohiggins",
-      "country": "CHL",
-      "zoneCode": "CHL-2703",
-      "name": "O'Higgins",
-      "nameLocal": "O'Higgins",
-      "file": "chl-ohiggins.png",
-      "qid": "Q2133",
-      "evidence": "Wikidata Q2133 (Región de O'Higgins) P41 flag image",
-      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_O'Higgins_Region%2C_Chile.svg",
-      "sourceFile": "File:Flag of O'Higgins Region, Chile.svg",
-      "sourceSha1": "58703630db745ecd636a8ad60d711ee62be8c17c",
-      "sourceTimestamp": "2009-03-06T21:46:50Z",
-      "licence": "Public domain",
-      "licenceUrl": "",
-      "attribution": "B1mbo",
-      "sha256": "ec0b2a42a9ec4324b985ba40260c0005bbc5ac2e6334c0be401a1c5cf139666c",
-      "bytes": 1433,
-      "width": 64,
-      "height": 42
-    },
-    {
       "key": "chl-tarapaca",
       "id": "region:chl:tarapaca",
       "country": "CHL",
@@ -3165,27 +3143,6 @@
       "height": 42
     },
     {
-      "key": "fra-altos-de-francia",
-      "id": "region:fra:altos-de-francia",
-      "country": "FRA",
-      "name": "Altos de Francia",
-      "nameLocal": "Hauts-de-France",
-      "file": "fra-altos-de-francia.png",
-      "qid": "Q18677767",
-      "evidence": "Wikidata Q18677767 (Alta Francia / Hauts-de-France) P41 flag image",
-      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_the_Region_of_Hauts-de-France.svg",
-      "sourceFile": "File:Flag of the Region of Hauts-de-France.svg",
-      "sourceSha1": "be53c5914f42cf3a31aed907912383c49118fdd9",
-      "sourceTimestamp": "2021-04-07T12:51:08Z",
-      "licence": "CC0",
-      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-      "attribution": "Germenfer",
-      "sha256": "851e9f6637968e11857933bef1aeb139359e222d2eb5ac7b12ae8972dd92dd47",
-      "bytes": 1669,
-      "width": 64,
-      "height": 42
-    },
-    {
       "key": "fra-auvernia-rodano-alpes",
       "id": "region:fra:auvernia-rodano-alpes",
       "country": "FRA",
@@ -3249,48 +3206,6 @@
       "height": 42
     },
     {
-      "key": "fra-guayana-francesa",
-      "id": "region:fra:guayana-francesa",
-      "country": "FRA",
-      "name": "Guayana Francesa",
-      "nameLocal": "Guyane",
-      "file": "fra-guayana-francesa.png",
-      "qid": "Q3769",
-      "evidence": "Wikidata Q3769 (Guayana Francesa) P41 flag image",
-      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_France.svg",
-      "sourceFile": "File:Flag of France.svg",
-      "sourceSha1": "66bdc8e9edf0515a0742b58a4f04fa1103084d56",
-      "sourceTimestamp": "2024-09-25T13:23:18Z",
-      "licence": "Public domain",
-      "licenceUrl": "",
-      "attribution": "Original: Unknown Vector: SKopp",
-      "sha256": "9549f23d09180bdb2ba56e21063d0505014a98ccac53e663b6062ceda132e47f",
-      "bytes": 166,
-      "width": 64,
-      "height": 42
-    },
-    {
-      "key": "fra-isla-de-francia",
-      "id": "region:fra:isla-de-francia",
-      "country": "FRA",
-      "name": "Isla de Francia",
-      "nameLocal": "Île-de-France",
-      "file": "fra-isla-de-francia.png",
-      "qid": "Q13917",
-      "evidence": "Wikidata Q13917 (Isla de Francia) P41 flag image",
-      "source": "https://commons.wikimedia.org/wiki/File:IDF_flag.svg",
-      "sourceFile": "File:IDF flag.svg",
-      "sourceSha1": "7d8e41e0529d69838f6f79db2c3149cbb36a54a6",
-      "sourceTimestamp": "2020-09-24T16:57:59Z",
-      "licence": "Public domain",
-      "licenceUrl": "",
-      "attribution": "Region Île-de-France",
-      "sha256": "3c24b237fdb095b803a2f3c5e5fee6a0b713ed559ae0b89bf0b094e8a6415fd6",
-      "bytes": 1400,
-      "width": 64,
-      "height": 42
-    },
-    {
       "key": "fra-martinica",
       "id": "region:fra:martinica",
       "country": "FRA",
@@ -3308,27 +3223,6 @@
       "attribution": "User:MapGrid/User:HapHaxion/User:Femfem5/User:Triton, based on work by User:Carport",
       "sha256": "67bde6b7b7901d92a1ba21d21048345d0def6c44c3604daa2e76df10d60c7039",
       "bytes": 619,
-      "width": 64,
-      "height": 42
-    },
-    {
-      "key": "fra-mayotte",
-      "id": "region:fra:mayotte",
-      "country": "FRA",
-      "name": "Mayotte",
-      "nameLocal": "Mayotte",
-      "file": "fra-mayotte.png",
-      "qid": "Q17063",
-      "evidence": "Wikidata Q17063 (Mayotte) P41 flag image",
-      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_Mayotte_(Local).svg",
-      "sourceFile": "File:Flag of Mayotte (Local).svg",
-      "sourceSha1": "3027af4ed884c839bbbce95102611b3e7b8f66b0",
-      "sourceTimestamp": "2022-05-03T15:33:51Z",
-      "licence": "CC0",
-      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-      "attribution": "Germenfer",
-      "sha256": "83d2637cc6103f40146e4504d7e04d45ab6ee0b55e91ec5657178f54293f5012",
-      "bytes": 1957,
       "width": 64,
       "height": 42
     },
@@ -3371,27 +3265,6 @@
       "attribution": "Chabe01",
       "sha256": "56b131733954b3361ef8183e7f9c9b6952085d4b326173dfa89a3f92cfcb4627",
       "bytes": 2213,
-      "width": 64,
-      "height": 42
-    },
-    {
-      "key": "fra-reunion",
-      "id": "region:fra:reunion",
-      "country": "FRA",
-      "name": "Reunión",
-      "nameLocal": "La Réunion",
-      "file": "fra-reunion.png",
-      "qid": "Q17070",
-      "evidence": "Wikidata Q17070 (Reunión) P41 flag image",
-      "source": "https://commons.wikimedia.org/wiki/File:Flag_of_France.svg",
-      "sourceFile": "File:Flag of France.svg",
-      "sourceSha1": "66bdc8e9edf0515a0742b58a4f04fa1103084d56",
-      "sourceTimestamp": "2024-09-25T13:23:18Z",
-      "licence": "Public domain",
-      "licenceUrl": "",
-      "attribution": "Original: Unknown Vector: SKopp",
-      "sha256": "9549f23d09180bdb2ba56e21063d0505014a98ccac53e663b6062ceda132e47f",
-      "bytes": 166,
       "width": 64,
       "height": 42
     },
@@ -5432,28 +5305,6 @@
       "attribution": "Huhsunqu",
       "sha256": "455aa54409653ce1862c1a7de79e301dcf9d3c452bfe7039cfcc55f0903b3499",
       "bytes": 160,
-      "width": 64,
-      "height": 42
-    },
-    {
-      "key": "per-lima-departamento",
-      "id": "region:per:lima-departamento",
-      "country": "PER",
-      "zoneCode": "PER-591",
-      "name": "Lima (departamento)",
-      "nameLocal": "Lima",
-      "file": "per-lima-departamento.png",
-      "qid": "Q211795",
-      "evidence": "Wikidata Q211795 (Departamento de Lima) P41 flag image",
-      "source": "https://commons.wikimedia.org/wiki/File:Lima_region_flag.svg",
-      "sourceFile": "File:Lima region flag.svg",
-      "sourceSha1": "2d95f676c90718e5587fe8b551f3a3e9d3c8b554",
-      "sourceTimestamp": "2020-08-07T03:28:26Z",
-      "licence": "Public domain",
-      "licenceUrl": "",
-      "attribution": "Alexis Eco",
-      "sha256": "8117f40f0561a20524fff8de216b31cb633113c81b7110d97c819d558bcc93a7",
-      "bytes": 934,
       "width": 64,
       "height": 42
     },
@@ -9170,6 +9021,14 @@
       "reason": "no separate official flag (no P41 on Wikidata)"
     },
     {
+      "country": "CHL",
+      "name": "O'Higgins",
+      "zoneCode": "CHL-2703",
+      "qid": "Q2133",
+      "file": "Flag of O'Higgins Region, Chile.svg",
+      "reason": "logo, not a flag (reviewed on the review sheet)"
+    },
+    {
       "country": "ESP",
       "zoneCode": "ESP-5814",
       "name": "Castellón",
@@ -9210,6 +9069,41 @@
       "name": "Zamora",
       "qid": "Q71113",
       "reason": "no official provincial flag (es.wikipedia article; no P41 on Wikidata)"
+    },
+    {
+      "country": "FRA",
+      "name": "Altos de Francia",
+      "qid": "Q18677767",
+      "file": "Flag of the Region of Hauts-de-France.svg",
+      "reason": "logo, not a flag (reviewed on the review sheet)"
+    },
+    {
+      "country": "FRA",
+      "name": "Guayana Francesa",
+      "qid": "Q3769",
+      "file": "Flag of France.svg",
+      "reason": "French tricolour, not a distinct regional flag (reviewed on the review sheet)"
+    },
+    {
+      "country": "FRA",
+      "name": "Isla de Francia",
+      "qid": "Q13917",
+      "file": "IDF flag.svg",
+      "reason": "logo, not a flag (reviewed on the review sheet)"
+    },
+    {
+      "country": "FRA",
+      "name": "Mayotte",
+      "qid": "Q17063",
+      "file": "Flag of Mayotte (Local).svg",
+      "reason": "logo, not a flag (reviewed on the review sheet)"
+    },
+    {
+      "country": "FRA",
+      "name": "Reunión",
+      "qid": "Q17070",
+      "file": "Flag of France.svg",
+      "reason": "French tricolour, not a distinct regional flag (reviewed on the review sheet)"
     },
     {
       "country": "GBR",
@@ -9328,6 +9222,14 @@
       "name": "Zacatecas",
       "qid": "Q80269",
       "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
+    },
+    {
+      "country": "PER",
+      "name": "Lima (departamento)",
+      "zoneCode": "PER-591",
+      "qid": "Q211795",
+      "file": "Lima region flag.svg",
+      "reason": "logo, not a flag (reviewed on the review sheet)"
     },
     {
       "country": "PRT",

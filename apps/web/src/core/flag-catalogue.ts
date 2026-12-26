@@ -160,7 +160,7 @@ let regionalCatalogue: Promise<readonly RegionalCatalogueFlag[]> | undefined;
 /** The regional catalogue (spec 052 T4.9): a separate lazy chunk, only downloaded when needed. */
 export const loadRegionalFlagCatalogue = (): Promise<readonly RegionalCatalogueFlag[]> => {
   if (regionalCatalogue === undefined) {
-    regionalCatalogue = import('./flag-catalogue-regions-data').then(async ({ REGIONAL_CATALOGUE_FLAGS }) => {
+    const pending = import('./flag-catalogue-regions-data').then(async ({ REGIONAL_CATALOGUE_FLAGS }) => {
       const out: RegionalCatalogueFlag[] = new Array(REGIONAL_CATALOGUE_FLAGS.length);
       let next = 0;
       const worker = async (): Promise<void> => {
@@ -173,6 +173,10 @@ export const loadRegionalFlagCatalogue = (): Promise<readonly RegionalCatalogueF
       };
       await Promise.all(Array.from({ length: 16 }, worker));
       return out;
+    });
+    regionalCatalogue = pending;
+    void pending.catch(() => {
+      if (regionalCatalogue === pending) regionalCatalogue = undefined;
     });
   }
   return regionalCatalogue;

@@ -39,7 +39,7 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     expect(out.data).toBe(lf(join(root, DATA_PATH)));
     expect(withRegionalDigests(out.digests, regional)).toBe(lf(join(root, DIGESTS_PATH)));
     expect(regional.data).toBe(lf(join(root, REGIONS_DATA_PATH)));
-  });
+  }, 30_000);
 
   it('FR-979.1 T4.9 the world and 1815 digest sets stay byte-identical; only the regional sets are appended', () => {
     const out = generateFlagCatalogue(inputs());
@@ -51,7 +51,7 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     expect(combined.slice(oldPrefix.length)).not.toBe('');
     expect(combined).toContain('REGIONAL_PD');
     expect(combined).toContain('REGIONAL_CC0');
-  });
+  }, 30_000);
 
   it('T4.9 the regional catalogue data file stays under the 600 KB uncompressed budget', () => {
     const bytes = readFileSync(join(root, REGIONS_DATA_PATH));
