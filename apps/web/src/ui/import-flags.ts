@@ -16,6 +16,7 @@ import { button, h } from './play-dom';
 
 export type FlagStatus = 'ok' | 'amber' | 'red';
 export type FlagPickerTab = 'catalogue' | 'wikimedia' | 'upload' | 'stripes';
+const isRegionGroup = (group: string): boolean => group === 'region';
 
 export interface PreparedFlagEntry {
   readonly id: string;
@@ -683,7 +684,7 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
     const search = h('input', 'hud-input', controls) as HTMLInputElement;
     search.type = 'search';
     search.value = catSearch;
-    search.placeholder = catGroup === 'region' ? STRINGS.flagCatRegionSearchPlaceholder : STRINGS.flagCatSearchPlaceholder;
+    search.placeholder = isRegionGroup(catGroup) ? STRINGS.flagCatRegionSearchPlaceholder : STRINGS.flagCatSearchPlaceholder;
     search.setAttribute('aria-label', STRINGS.flagCatSearchLabel);
 
     const grp = h('select', 'import-select', controls) as HTMLSelectElement;

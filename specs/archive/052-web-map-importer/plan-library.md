@@ -37,4 +37,4 @@ The mockup screen, over A4 and A5.
 - apps/web rules `strings-language`, `purity`, `importer-bundle`, `build-output` and `anti-spoiler` stay green.
 - Look at a preview of Spain, France, Chile, United States and Indonesia and save them in `.claude/review/052-library/`.
 
-Limits: DeepSeek does not touch packages/* or apps/server. Git: commits in English, no AI signatures, only own files; push the branch. End with an entry in specs/052-web-map-importer/PROGRESS.md.
+Limits: DeepSeek does not touch packages/* or apps/server. Git: commits in English, no AI signatures, only own files; push the branch. End with an entry in specs/archive/052-web-map-importer/PROGRESS.md.

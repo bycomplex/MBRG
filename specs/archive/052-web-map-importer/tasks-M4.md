@@ -38,7 +38,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
 - [x] **T4.7 End-to-end and visual review.** `medium-ui`
   - Upload with one flag from each source, played by link; screenshots at 1280 and 390 px.
   - Run: that test, `web/{live-panel-flags,capture-flags}`. Regression: M3's flagless end-to-end test.
-- [ ] **T4.8 Close the spec.** `mechanical`
+- [x] **T4.8 Close the spec.** `mechanical`
   - `Status: implemented`, archive, `MEMORY.md`, lessons, board, deployment guide; a table from every FR and NFR to its test.
   - Run: **[hand]** `map/{importer-docs,importer-tiling-proofs}`.
 

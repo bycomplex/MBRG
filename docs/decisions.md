@@ -191,7 +191,7 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 ### 29. Countries, regions and a few historical maps are enough (December 2026)
 - **Problem:** the library delivery also planned municipality maps (Spain by provinces, Brazil by states, whole countries by municipality-level units from geoBoundaries); their huge sources, mixed licences and >1,220-faction maps were costly.
 - **Decision:** drop municipalities entirely; the library keeps countries, regions and ten historical maps from Cliopatria (the original nine regional maps plus Alemania 1850), and users who want municipalities import their own maps. The user's reason: *"municipios yo no lo haría sincremente, ahi que cada uno cree sus mapas, con paises y regiones vamos sobrados y meter algunso historicos estará bien también"*.
-- **Where:** spec 052, `specs/052-web-map-importer/plan-municipios-historicos.md` (section 1 marked discarded).
+- **Where:** spec 052, `specs/archive/052-web-map-importer/plan-municipios-historicos.md` (section 1 marked discarded).
 
 ### 30. Tiny territories grow instead of disappearing
 - **Problem:** the library generator excluded every zone whose largest piece was below the minimum pixel count, so countries such as San Marino, Vatican, Monaco, Gibraltar or Pacific islands were reported as "No caben en el mapa" or silently missing.
