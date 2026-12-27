@@ -54,13 +54,15 @@ describe('spec 052 autoAssignFlags: exact normalized matching', () => {
       ['Macedonia del Norte', 'world:mkd'],
       ['Bosnia y Herzegovina', 'world:bih'],
       ['Kosovo', 'world:kos'],
+      ['Mónaco', 'world:mco'],
+      ['Vaticano', 'world:vat'],
     ] as const) {
       expect(byName.get(name), name).toBe(flagId);
     }
-    for (const name of ['Mónaco', 'Islas Aland', 'Islas Feroe', 'Guernsey', 'Isla de Man', 'Jersey', 'Gibraltar', 'Vaticano']) {
+    for (const name of ['Islas Aland', 'Islas Feroe', 'Guernsey', 'Isla de Man', 'Jersey', 'Gibraltar']) {
       expect(byName.has(name), name).toBe(false);
     }
-    expect(matches).toHaveLength(43);
+    expect(matches).toHaveLength(45);
   });
 
   it('assigns no flags to Spains autonomous communities (no wrong flags)', async () => {
@@ -200,7 +202,7 @@ describe('spec 052 autoAssignFlags: doubtful region names and bare Congo', () =>
     ]);
   });
 
-  it('leaves Georgia, Luxemburgo, Granada and Níger without flags on subnational maps', async () => {
+  it('leaves Georgia, Luxemburgo, Granada, Níger, Santa Elena and the Northern Marianas without flags on subnational maps', async () => {
     const catalogue = await loadFlagCatalogue();
     const cases = [
       ['../public/library/countries/US.json', 'Georgia'],
@@ -208,6 +210,8 @@ describe('spec 052 autoAssignFlags: doubtful region names and bare Congo', () =>
       ['../public/library/countries/ES.json', 'Granada'],
       ['../public/library/countries/NI.json', 'Granada'],
       ['../public/library/countries/NG.json', 'Níger'],
+      ['../public/library/countries/EC.json', 'Santa Elena'],
+      ['../public/library/countries/MP.json', 'Islas Marianas del Norte'],
     ] as const;
     for (const [path, doubtful] of cases) {
       const zones = readJson<{ zones: { n: string }[] }>(path).zones;

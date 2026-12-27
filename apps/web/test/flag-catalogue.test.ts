@@ -12,8 +12,9 @@ const inflate = async (zlib: Uint8Array): Promise<Uint8Array> =>
 describe('spec 052 T4.2 the catalogue chunk of the viewer', () => {
   it('FR-979.1 every cell decodes to 10,752 bytes whose digest the server holds, under its licence', async () => {
     const flags = await loadFlagCatalogue();
-    expect(flags).toHaveLength(208);
-    expect(new Set(flags.map((f) => f.id)).size).toBe(208);
+    expect(flags).toHaveLength(224);
+    expect(new Set(flags.map((f) => f.id)).size).toBe(224);
+    for (const id of ['world:mco', 'world:vat', 'world:shn']) expect(flags.some((f) => f.id === id), id).toBe(true);
     for (const flag of flags) {
       const bytes = Uint8Array.from(atob(flag.png), (c) => c.charCodeAt(0));
       const decoded = await decodeRgbaPng(bytes, inflate);

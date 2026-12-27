@@ -108,6 +108,6 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
         hash.update(file.endsWith('.png') ? readFileSync(path) : Buffer.from(lf(path)));
       }
     }
-    expect(hash.digest('hex')).toBe('f34f885106277901ad9da693222617b290101bb59f8905b95f03f5efb35403c8');
+    expect(hash.digest('hex')).toBe('1cafdcb4ab98b9f32b48b476faff076471433b4c33357fa12e6fe328c9041efd');
   });
 });

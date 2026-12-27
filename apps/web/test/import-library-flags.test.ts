@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { encodeUpload } from '@mbrg/protocol';
 import { validatePackage, type ValidationLimits } from '../../server/src/service/package-validation';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,16 +68,18 @@ describe('spec 052 FR-990 library flag matching (real library data)', () => {
     expect(libraryFlagsAllowed({ source: 'region' })).toBe(true);
   });
 
-  it('assigns every country of Europe by countries (43 of 47; Monaco, Vatican, Feroe and Man have no world flag) and only single-zone San Marino in provinces', () => {
+  it('assigns every country of Europe by countries that has a world flag (45 of 47; only Feroe and Man need regional flags) and only single-zone San Marino and Vaticano in provinces', () => {
     const parts = regionWithParts('europe');
     const countries = regionLibraryMap(parts, 'europe', 'countries');
     const factions = libraryFactions(countries, 'zones');
     const matches = libraryFlagMatches(countries, { source: 'region', grouping: 'zones' }, catalogue);
     const byName = new Map(factions.map((f) => [f.key, f.name]));
     const matched = new Set(matches.map((m) => m.factionId));
-    expect(matches).toHaveLength(43);
-    expect(factions.filter((f) => !matched.has(f.key)).map((f) => f.name)).toStrictEqual(['Mónaco', 'Vaticano', 'Islas Feroe', 'Isla de Man']);
+    expect(matches).toHaveLength(45);
+    expect(factions.filter((f) => !matched.has(f.key)).map((f) => f.name)).toStrictEqual(['Islas Feroe', 'Isla de Man']);
     expect(matches.find((m) => byName.get(m.factionId) === 'España')?.flagId).toBe('world:esp');
+    expect(matches.find((m) => byName.get(m.factionId) === 'Mónaco')?.flagId).toBe('world:mco');
+    expect(matches.find((m) => byName.get(m.factionId) === 'Vaticano')?.flagId).toBe('world:vat');
     expect(matches.every((m) => m.flagId.startsWith('world:'))).toBe(true);
 
     const south = regionWithParts('europe-south');
@@ -86,9 +88,12 @@ describe('spec 052 FR-990 library flag matching (real library data)', () => {
     const southNames = new Map(southFactions.map((f) => [f.key, f.name]));
     expect(
       libraryFlagMatches(southMap, { source: 'region', grouping: 'zones' }, catalogue).map((m) => [southNames.get(m.factionId), m.flagId]),
-    ).toStrictEqual([['San Marino', 'world:smr']]);
+    ).toStrictEqual([
+      ['San Marino', 'world:smr'],
+      ['Vaticano', 'world:vat'],
+    ]);
     const southCountries = regionLibraryMap(south, 'europe-south', 'countries');
-    expect(libraryFlagMatches(southCountries, { source: 'region', grouping: 'zones' }, catalogue)).toHaveLength(14);
+    expect(libraryFlagMatches(southCountries, { source: 'region', grouping: 'zones' }, catalogue)).toHaveLength(15);
   });
 
   it('assigns the 1815 catalogue only near 1815 using full and short names, and none on every real historical map', () => {
@@ -142,9 +147,12 @@ describe('spec 052 FR-990 library flag matching (real library data)', () => {
         expect(libraryFlagMatches(parsed.value, { source: 'country', grouping: 'regions' }, catalogue), id).toStrictEqual([]);
       }
     }
-    // Region maps by provinces: Mexico state in North America and Guatemala/Panama/Belize in Central America have no flag.
+    // Region maps by provinces: Bermuda is its whole country (one zone), while Mexico/Canada/US provinces and Central America have no flag.
     const north = regionLibraryMap(regionWithParts('america-north'), 'america-north', 'provinces');
-    expect(libraryFlagMatches(north, { source: 'region', grouping: 'zones' }, catalogue)).toStrictEqual([]);
+    const northNames = new Map(libraryFactions(north, 'zones').map((f) => [f.key, f.name]));
+    expect(
+      libraryFlagMatches(north, { source: 'region', grouping: 'zones' }, catalogue).map((m) => [northNames.get(m.factionId), m.flagId]),
+    ).toStrictEqual([['Bermudas', 'world:bmu']]);
     const central = regionLibraryMap(regionWithParts('america-central'), 'america-central', 'provinces');
     expect(libraryFlagMatches(central, { source: 'region', grouping: 'zones' }, catalogue)).toStrictEqual([]);
     // A single-zone country in provinces mode is the whole country: Singapore is the only match in Southeast Asia by provinces.
@@ -167,11 +175,11 @@ describe('spec 052 FR-990 library flag matching (real library data)', () => {
     const byName = new Map(afMatches.map((m) => [afNames.get(m.factionId), m.flagId]));
     expect(byName.get('Congo')).toBe('world:cog');
     expect(byName.get('República Democrática del Congo')).toBe('world:cod');
-    expect(afMatches).toHaveLength(54);
+    expect(afMatches).toHaveLength(55);
     expect(afFactions.filter((f) => !afMatches.some((m) => m.factionId === f.key)).map((f) => f.name)).toStrictEqual([
-      'Santa Elena',
       'Sahara Occidental',
     ]);
+    expect(byName.get('Santa Elena')).toBe('world:shn');
   });
 
   it('matches a whole country by its ISO zone code before its name', () => {
@@ -303,7 +311,7 @@ describe('spec 052 T4.9 regional flags in library maps (real data)', () => {
 
     const south = regionLibraryMap(regionWithParts('europe-south'), 'europe-south', 'provinces');
     const southMatches = libraryFlagMatches(south, { source: 'region', grouping: 'zones' }, catalogue, regionalCatalogue);
-    expect(southMatches).toHaveLength(115);
+    expect(southMatches).toHaveLength(116);
     const southPairs = new Map(pairs(south, 'zones', southMatches));
     expect(southPairs.get('Barcelona')).toBe('region:esp:barcelona');
     expect(southPairs.get('Pontevedra')).toBe('region:esp:pontevedra');
@@ -314,18 +322,48 @@ describe('spec 052 T4.9 regional flags in library maps (real data)', () => {
   it('fills Europe and Caribbean countries with regional flags where no world flag exists', () => {
     const europe = regionLibraryMap(regionWithParts('europe'), 'europe', 'countries');
     const euMatches = libraryFlagMatches(europe, { source: 'region', grouping: 'zones' }, catalogue, regionalCatalogue);
-    expect(euMatches).toHaveLength(45);
+    expect(euMatches).toHaveLength(47);
     const euPairs = new Map(pairs(europe, 'zones', euMatches));
     expect(euPairs.get('España')).toBe('world:esp');
+    expect(euPairs.get('Mónaco')).toBe('world:mco');
+    expect(euPairs.get('Vaticano')).toBe('world:vat');
     expect(euPairs.get('Islas Feroe')).toMatch(/^region:fro:/);
     expect(euPairs.get('Isla de Man')).toMatch(/^region:imn:/);
 
     const caribbean = regionLibraryMap(regionWithParts('america-caribbean'), 'america-caribbean', 'countries');
     const carMatches = libraryFlagMatches(caribbean, { source: 'region', grouping: 'zones' }, catalogue, regionalCatalogue);
-    expect(carMatches).toHaveLength(21);
+    expect(carMatches).toHaveLength(23);
     const carPairs = new Map(pairs(caribbean, 'zones', carMatches));
     expect(carPairs.get('Aruba')).toBe('region:abw:aruba');
     expect(carPairs.get('Curazao')).toBe('region:cuw:curazao');
+    expect(carPairs.get('Sint Maarten')).toBe('world:sxm');
+    expect(carPairs.get('Islas Vírgenes Británicas')).toBe('world:vgb');
+  });
+
+  it('flags every country of every region map with a flag except the disputed one and the dependencies without an official flag of their own', () => {
+    const unmatched = new Set<string>();
+    for (const id of readdirSync(new URL('../public/library/regions/', import.meta.url))
+      .filter((file) => file.endsWith('.json') && file !== 'index.json')
+      .map((file) => file.slice(0, -5))) {
+      let map: LibraryMap;
+      try {
+        map = regionLibraryMap(regionWithParts(id), id, 'countries');
+      } catch {
+        continue;
+      }
+      const factions = libraryFactions(map, 'zones');
+      const matched = new Set(
+        libraryFlagMatches(map, { source: 'region', grouping: 'zones' }, catalogue, regionalCatalogue).map((m) => m.factionId),
+      );
+      for (const faction of factions) if (!matched.has(faction.key)) unmatched.add(faction.name);
+    }
+    expect([...unmatched].sort()).toStrictEqual([
+      'Sahara Occidental',
+      'San Bartolomé',
+      'San Martín',
+      'San Pedro y Miquelón',
+      'Wallis y Futuna',
+    ]);
   });
 
   it('never assigns regional flags on Germany 1850, far historical maps or invented maps, and skips countries without any', () => {
@@ -671,7 +709,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     else (globalThis as unknown as { window: unknown }).window = prevWin;
   });
 
-  it('shows "Con banderas · 43 de 47" checked for Europe by countries and packages every matched country flag', async () => {
+  it('shows "Con banderas · 45 de 47" checked for Europe by countries and packages every matched country flag', async () => {
     const loader = vi.fn(() => Promise.resolve(catalogue));
     const h = mount({ catalogueLoader: loader });
     await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-tab-countries') !== undefined);
@@ -682,7 +720,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     const box = checkboxInput(h.parent)!;
     expect(box.checked).toBe(true);
     expect(allText(flagsCheckbox(h.parent)!)).toContain(
-      fillTemplate(STRINGS.libFlagsOption, { count: 43, total: 47 }),
+      fillTemplate(STRINGS.libFlagsOption, { count: 45, total: 47 }),
     );
 
     click(h.parent, (el) => el.textContent === STRINGS.libCreateBtn);
@@ -690,7 +728,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     const jobs = h.runCalls.map((r) => r.job);
     expect(jobs).toStrictEqual(['convert', 'flag-atlas']);
     const atlasReq = h.runCalls[1] as { flags: { key: string }[] };
-    expect(atlasReq.flags).toHaveLength(43);
+    expect(atlasReq.flags).toHaveLength(45);
     const uploaded = h.uploads[0]!;
     expect(uploaded.files.map((f) => f.name)).toStrictEqual([
       'map.json',
@@ -704,18 +742,20 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
       factions: { name: string; flag?: number }[];
     };
     expect(pres.flags.file).toBe('flags.png');
-    expect(pres.flags.count).toBe(43);
+    expect(pres.flags.count).toBe(45);
     const flagged = pres.factions.filter((f) => f.flag !== undefined);
-    expect(flagged).toHaveLength(43);
-    expect(new Set(flagged.map((f) => f.flag)).size).toBe(43);
-    for (const name of ['Mónaco', 'Vaticano', 'Islas Feroe', 'Isla de Man']) {
+    expect(flagged).toHaveLength(45);
+    expect(new Set(flagged.map((f) => f.flag)).size).toBe(45);
+    expect(pres.factions.find((f) => f.name === 'Mónaco')?.flag).toBeDefined();
+    expect(pres.factions.find((f) => f.name === 'Vaticano')?.flag).toBeDefined();
+    for (const name of ['Islas Feroe', 'Isla de Man']) {
       expect(pres.factions.find((f) => f.name === name)?.flag).toBeUndefined();
     }
     const manifest = JSON.parse(new TextDecoder().decode(uploaded.files.find((f) => f.name === 'provenance.json')!.bytes)) as {
       atlasSha256: string;
       flags: { origin: string; slot: number }[];
     };
-    expect(manifest.flags).toHaveLength(43);
+    expect(manifest.flags).toHaveLength(45);
     expect(manifest.flags.every((f) => f.origin === 'catalogue')).toBe(true);
     expect(manifest.atlasSha256).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -723,7 +763,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
   it('shows no checkbox for provinces mode without single-zone countries and uploads the three core files without flags', async () => {
     const loader = vi.fn(() => Promise.resolve(catalogue));
     const h = mount({ catalogueLoader: loader });
-    await openRegionReview(h.parent, 'América', 'america-north', 'provinces');
+    await openRegionReview(h.parent, 'África', 'africa-north', 'provinces');
     await waitFor(() => loader.mock.calls.length > 0, 'catalogue request');
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(flagsCheckbox(h.parent)).toBeUndefined();
@@ -740,7 +780,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     await waitFor(() => loader.mock.calls.length > 0, 'catalogue request');
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(flagsCheckbox(h.parent)).toBeUndefined();
-    // Back to the picker and choose North America by provinces (Mexico state has no flag).
+    // Back to the picker and choose North America by provinces: only single-zone Bermuda is a whole country; Mexico state has no flag.
     click(h.parent, (el) => el.textContent === STRINGS.libBackChooseBtn);
     await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-tab-regions') !== undefined, 'back at pick');
     click(h.parent, (el) => el.className === 'reg-cont-btn' && el.dataset.continent === 'América');
@@ -748,8 +788,9 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     click(h.parent, (el) => el.id === 'lib-reg-mode-provinces');
     click(h.parent, (el) => el.id === 'lib-reg-continue');
     await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-map-name') !== undefined, 'review');
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(flagsCheckbox(h.parent)).toBeUndefined();
+    await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'Bermuda flag checkbox');
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 1, total: 102 }));
+    expect(allText(flagsCheckbox(h.parent)!)).not.toContain('México');
 
     // Southeast Asia by provinces: only Singapore (a single-zone country) gets a flag.
     const h2 = mount({ catalogueLoader: () => Promise.resolve(catalogue) });
@@ -936,11 +977,11 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     const h = mount({ catalogueLoader: loader });
     await openRegionReview(h.parent, 'Asia', 'asia-central');
     expect(loader).toHaveBeenCalledTimes(1);
-    // Back to choose and open a different map (provinces: no match) before the answer arrives.
+    // Back to choose and open a different map (Africa South by provinces: no match) before the answer arrives.
     click(h.parent, (el) => el.id === 'lib-back-choose' || el.textContent === STRINGS.libBackChooseBtn);
     await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-tab-regions') !== undefined, 'back at pick');
-    click(h.parent, (el) => el.className === 'reg-cont-btn' && el.dataset.continent === 'América');
-    click(h.parent, (el) => el.dataset.regionId === 'america-north');
+    click(h.parent, (el) => el.className === 'reg-cont-btn' && el.dataset.continent === 'África');
+    click(h.parent, (el) => el.dataset.regionId === 'africa-south');
     click(h.parent, (el) => el.id === 'lib-reg-mode-provinces');
     click(h.parent, (el) => el.id === 'lib-reg-continue');
     await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-map-name') !== undefined, 'second review');
@@ -1041,25 +1082,25 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     expect(provenance.flags.every((f) => f.origin === 'catalogue')).toBe(true);
   }, 120_000);
 
-  it('T4.9 fills Europe by countries (45 of 47) with real regional flags and packages all 45', async () => {
+  it('T4.9 fills Europe by countries (47 of 47) with real regional flags and packages all 47', async () => {
     const regionalLoader = vi.fn(() => Promise.resolve(regionalCatalogue));
     const h = mount({ regionalCatalogueLoader: regionalLoader });
     await openRegionReview(h.parent, 'Europa', 'europe');
     await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'flags checkbox');
     expect(regionalLoader).toHaveBeenCalledTimes(1);
-    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 45, total: 47 }));
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 47, total: 47 }));
     click(h.parent, (el) => el.textContent === STRINGS.libCreateBtn);
     await waitFor(() => h.uploads.length === 1, 'upload', 15_000);
     expect(h.runCalls.map((r) => r.job)).toStrictEqual(['convert', 'flag-atlas']);
     const atlasReq = h.runCalls[1] as { flags: { key: string }[] };
-    expect(atlasReq.flags).toHaveLength(45);
+    expect(atlasReq.flags).toHaveLength(47);
     const uploaded = h.uploads[0]!;
     expect(uploaded.files.map((f) => f.name)).toStrictEqual(['map.json', 'ids.png', 'presentation.json', 'flags.png', 'provenance.json']);
     const pres = JSON.parse(new TextDecoder().decode(uploaded.files.find((f) => f.name === 'presentation.json')!.bytes)) as {
       flags: { count: number };
       factions: { name: string; flag?: number }[];
     };
-    expect(pres.flags.count).toBe(45);
+    expect(pres.flags.count).toBe(47);
     for (const name of ['Islas Feroe', 'Isla de Man']) {
       expect(pres.factions.find((f) => f.name === name)?.flag, name).toBeDefined();
     }
@@ -1077,15 +1118,15 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     const note = byClass(h.parent, 'lib-flags-note')[0]!;
     expect(allText(note)).toContain(STRINGS.libFlagsLoadFail);
     expect(note.getAttribute('role')).toBe('alert');
-    // The failed regional load must not hide the 43 world flags Europe already has.
+    // The failed regional load must not hide the 45 world flags Europe already has.
     expect(flagsCheckbox(h.parent)).toBeDefined();
-    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 43, total: 47 }));
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 45, total: 47 }));
     click(note, (el) => el.tagName === 'BUTTON' && el.textContent === STRINGS.createRetry);
     await waitFor(() => byClass(h.parent, 'lib-flags-note').length === 0, 'notice gone after retry');
     await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'flags after retry');
     expect(regionalLoader).toHaveBeenCalledTimes(2);
     expect(regionalLoader.mock.calls[0]![0]).toContain('ESP');
-    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 45, total: 47 }));
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 47, total: 47 }));
   });
 
   it('T4.9 one failed regional country keeps the other countries and Retry asks only for the failed one', async () => {
@@ -1105,12 +1146,12 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     await waitFor(() => byClass(h.parent, 'lib-flags-note').length === 1, 'partial regional notice');
     expect(byClass(h.parent, 'lib-flags-note')).toHaveLength(1);
     expect(flagsCheckbox(h.parent)).toBeDefined();
-    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 44, total: 47 }));
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 46, total: 47 }));
     expect(regionalLoader.mock.calls[0]![0]).toContain('FRO');
     click(byClass(h.parent, 'lib-flags-note')[0]!, (el) => el.tagName === 'BUTTON' && el.textContent === STRINGS.createRetry);
     await waitFor(() => byClass(h.parent, 'lib-flags-note').length === 0, 'notice gone after retry');
     await waitFor(
-      () => allText(flagsCheckbox(h.parent) ?? new FakeEl('div')).includes(fillTemplate(STRINGS.libFlagsOption, { count: 45, total: 47 })),
+      () => allText(flagsCheckbox(h.parent) ?? new FakeEl('div')).includes(fillTemplate(STRINGS.libFlagsOption, { count: 47, total: 47 })),
       'all flags after partial retry',
     );
     expect(regionalLoader).toHaveBeenCalledTimes(2);
@@ -1213,7 +1254,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     });
     await openRegionReview(parent, 'América', 'america-north', 'provinces');
     await waitFor(() => flagsCheckbox(parent) !== undefined, 'flags checkbox');
-    expect(allText(flagsCheckbox(parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 95, total: 102 }));
+    expect(allText(flagsCheckbox(parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 96, total: 102 }));
     click(parent, (el) => el.textContent === STRINGS.libCreateBtn);
     await waitFor(() => uploads.length === 1, 'real regional upload', 60_000);
     const uploaded = uploads[0]!;
@@ -1226,7 +1267,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     expect(verdict.flags?.sha256).toMatch(/^[0-9a-f]{64}$/);
     const provenance = JSON.parse(verdict.flags!.provenanceJson) as { flags: { origin: string }[] };
     expect(provenance.flags.length).toBeGreaterThan(50);
-    expect(provenance.flags).toHaveLength(95);
+    expect(provenance.flags).toHaveLength(96);
     expect(provenance.flags.every((f) => f.origin === 'catalogue')).toBe(true);
   }, 120_000);
 
