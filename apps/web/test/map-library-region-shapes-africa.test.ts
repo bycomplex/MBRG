@@ -6,7 +6,8 @@ describe('spec 052 region map shapes: africa', () => {
     const { maps, problems, candidateNames } = await checkRegionMaps('africa');
     expect(maps).toBeGreaterThanOrEqual(11);
     expect(problems).toStrictEqual([]);
-    expect(candidateNames.get('africa-east')!['Madagascar']).toContain('Mozambique');
+    expect(candidateNames.get('africa-east')!['Madagascar']).toContain('Comoras');
+    expect(candidateNames.get('africa-east')!['Comoras']).toContain('Mozambique');
     expect(candidateNames.get('africa-east')!['Mauricio']).toContain('Madagascar');
   }, 1_800_000);
 });

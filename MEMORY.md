@@ -4,7 +4,7 @@ Durable decisions, limits and lessons (tasks: `specs/<id>/PROGRESS.md`; live: `d
 ## State
 Specs 001–050 done. PRs target `main`.
 Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api` + bot, 5 maps, IP allowlist): `docs/deployment.md`.
-Spec 052: M1-M4, library (#145), Volver (#146), data source (#147) live; historical maps + short names in one PR (`feat/052-historical-tab`).
+Spec 052: M1-M4, library (#145), Volver (#146), data source (#147) live; historical maps + short names (#148) live; tiny territories grow to 40 px with dependency attachment and province thumbnails on `feat/052-tiny-countries`.
 Next: viewer V3, painted-image importer, finished-match replay (`docs/board.md`).
 
 ## Game
@@ -24,7 +24,7 @@ Spectator battle royale on EU4/RISK maps: rounds kill a random faction, a random
 - Accounts (048): Discord OAuth2 PKCE, `mbrg_session` digest cookie (`MBRG_DISCORD_*`+`MBRG_VIEWER_ORIGIN`); web player `discord:<id>`; same-origin.
 - Avatars/Profile (049): live avatar hash enrichment (not in `events`); `GET /account/profile` own-session finished matches.
 - Private maps (052): schema v8 + `.pre-v8` copy (7-day delete); child-process validator; quota on success only; off = same bytes; matches bind a version, link-only, edits pend while running.
-- Map library (052): 200 countries, 25 regions, 10 historical maps, all from the normal CLI generator (saved data reproduces byte for byte); grey context, auto sea, no bridges; readability 40; optional `params.crop` (absent = same bytes). Details: spec and `PROGRESS.md`.
+- Map library (052): 200 countries, 25 regions, 10 historical maps, all from the normal CLI generator (saved data reproduces byte for byte); grey context, auto sea, no bridges; readability 40; optional `params.crop` (absent = same bytes). Tiny zones grow to 40 px in stored geometry, European deps GI/GG/JE->GB and AX->FI join their sovereign, uninhabited TF/IO/UM/BV stay out silently, province thumbs added. Details: spec and `PROGRESS.md`.
 - Map source (052): `source` = closed code, never free text. Short names are hand-written, map only.
 - Flags (050): optional atlas in `presentation.json` (64x42, <=2 MiB, SHA-256); Option 3 frame + swatch fallback; `map.json`/`ids.png` unchanged.
 - Labels/captures (032–042): in-land tiers, dashed `<=1.2%` islands; captures: faction names, white-outlined annexed `>=3%` + `<absorber> anexa <annexed>`.

@@ -14,12 +14,13 @@ import { INSET_MARGIN_SHARE, beyondHorizon, buildViews, visiblePolygons, type Vi
 import { rasterize, WATER } from '../core/rasterize';
 import type { SourcePolygon } from '../core/types';
 import type { SourceInput } from '../importer/read-source';
-import { encodeRing, gridToClosedLonLat, niceStep, quantizeRing, type GridPoint, type LonLat } from './encoding';
+import { encodeRing, gridToClosedLonLat, gridToLonLat, niceStep, quantizeRing, type GridPoint, type LonLat } from './encoding';
 import { LIBRARY_CONTEXT_FILE, rotateLibraryContext } from './context';
 import { assignLibraryColors, convertedTouching, type ColorFaction, type ConvertedTouching } from './colors';
 import { LIBRARY_CROP_MARGIN_SHARE, contentBoxOfOutcome, convertLibraryWithCrop } from './crop';
 import { planAutoSea, type ContextPolygons } from './sea';
 import { bboxOf, cleanName, clusterZones, dropFarPieces, type DroppedPiece, type RawPolygon, type RawZone } from './zones';
+import { GROW_SAFETY, gridRingValid, growZonesPacked, growthView, provisionalGridRing, viewsOfCuration, type GrowEntry } from './grow';
 
 /** The fixed import parameters of a library map before per-country adjustments. */
 export const LIBRARY_DEFAULTS: Params = { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', exclaveReach: 1024, tiling: false };
@@ -370,16 +371,27 @@ export function prepareLibraryConversion(
   params: Params,
   insets: InsetEntry[],
   context: LibraryContext | undefined,
+  seaFeatures: readonly ImportFeature[] = features,
+  countrySea?: { planMinPieceSize: number },
 ): PreparedConversionOutcome {
   const initial = makeCuration(zones, excluded, params, insets);
   if (context === undefined) return { ok: true, value: { params, curation: initial, contextInput: [], seas: [] } };
-  const checked = checkCuration(features, initial);
+  // The sea plan always comes from the base (ungrown) geometry: growing a tiny zone must not change
+  // the country's sea count, tiling or frame. Sea seeds are converted back with the real geometry.
+  const checked = checkCuration(seaFeatures, initial);
   if (!checked.ok) return { ok: true, value: { params, curation: initial, contextInput: [], seas: [] } };
+  const conversionMinPieceSize = params.minPieceSize;
   const auto = planAutoSea({
     selected: checked.value.selection.selected,
     other: checked.value.selection.other,
     context: context.polygons,
-    params,
+    // Country sea plans keep the legacy map's planning threshold (its smallest readable land
+    // piece, or the standard minimum when nothing was smaller) so the sea plan is unchanged;
+    // seeds in water bodies below the conversion minimum move to open water instead.
+    params: countrySea === undefined ? params : { ...params, minPieceSize: countrySea.planMinPieceSize },
+    ...(countrySea !== undefined && countrySea.planMinPieceSize < conversionMinPieceSize
+      ? { minSeedPieceSize: conversionMinPieceSize }
+      : {}),
     insets,
   });
   if (!auto.ok) return { ok: false, error: `auto-sea:${auto.error}` };
@@ -1566,6 +1578,61 @@ export function buildCountry(input: BuildCountryInput, options: BuildCountryOpti
   return { ...primary, report: { ...primary.report, fallback: unsafe } };
 }
 
+/** Keeps grown blobs of the main view inside its base geometry bounds, so the base frame (centre, frame and
+ * therefore sea seed pixels) does not move when a tiny zone grows. Inset views refit to their own island. */
+function growWithinBaseFrame(
+  views: ReadonlyMap<string, View>,
+  baseZones: readonly WZone[],
+  step: number,
+): (view: View, ring: readonly GridPoint[]) => boolean {
+  interface Bounds {
+    west: number;
+    south: number;
+    east: number;
+    north: number;
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+  }
+  const bounds = new Map<View, Bounds>();
+  for (const zone of baseZones) {
+    const view = views.get(zone.key);
+    if (view === undefined) continue;
+    let b = bounds.get(view);
+    if (b === undefined) {
+      b = { west: Infinity, south: Infinity, east: -Infinity, north: -Infinity, minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+      bounds.set(view, b);
+    }
+    for (const polygon of zone.polygons) {
+      for (const ring of [polygon.outer, ...polygon.holes]) {
+        for (const [lon, lat] of ring) {
+          if (lon < b.west) b.west = lon;
+          if (lon > b.east) b.east = lon;
+          if (lat < b.south) b.south = lat;
+          if (lat > b.north) b.north = lat;
+          const [x, y] = view.plane(lon, lat);
+          if (x < b.minX) b.minX = x;
+          if (x > b.maxX) b.maxX = x;
+          if (y < b.minY) b.minY = y;
+          if (y > b.maxY) b.maxY = y;
+        }
+      }
+    }
+  }
+  return (view, ring) => {
+    if (view.kind !== 'main') return true;
+    const b = bounds.get(view);
+    if (b === undefined) return true;
+    for (const [lon, lat] of gridToLonLat(ring, step)) {
+      if (lon < b.west || lon > b.east || lat < b.south || lat > b.north) return false;
+      const [x, y] = view.plane(lon, lat);
+      if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) return false;
+    }
+    return true;
+  };
+}
+
 function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions, useContext: boolean): CountryOutcome {
   const id = input.id;
   const name = input.name;
@@ -1633,14 +1700,14 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
   const rawByKey = new Map(rawZones.map((zone) => [zone.key, zone.polygons]));
 
   // 2. Quantize every zone to that grid, removing repeated points. Shared borders stay identical.
-  const zones: WZone[] = filtered.map((zone) => {
+  const baseZones: WZone[] = filtered.map((zone) => {
     const polygons: QPolygon[] = [];
     for (const polygon of zone.polygons) {
-      const gridOuter = quantizeRing(polygon.outer, step);
-      if (gridOuter.length === 0) continue;
+      let gridOuter = quantizeRing(polygon.outer, step);
+      if (!gridRingValid(gridOuter)) gridOuter = provisionalGridRing(polygon.outer, step);
       const gridHoles = polygon.holes
         .map((hole) => quantizeRing(hole, step))
-        .filter((hole) => hole.length > 0);
+        .filter((hole) => gridRingValid(hole));
       polygons.push({
         gridOuter,
         gridHoles,
@@ -1656,9 +1723,30 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
       clusterPolygons: rawByKey.get(zone.key) ?? [],
     };
   });
+  const cloneZones = (input: readonly WZone[]): WZone[] =>
+    input.map((zone) => ({
+      ...zone,
+      polygons: zone.polygons.map((polygon) => ({
+        gridOuter: polygon.gridOuter.map(([x, y]) => [x, y] as GridPoint),
+        gridHoles: polygon.gridHoles.map((hole) => hole.map(([x, y]) => [x, y] as GridPoint)),
+        outer: polygon.outer.map(([lon, lat]) => [lon, lat] as LonLat),
+        holes: polygon.holes.map((hole) => hole.map(([lon, lat]) => [lon, lat] as LonLat)),
+      })),
+    }));
+  let zones: WZone[] = cloneZones(baseZones);
 
-  const { features, geojson } = featuresOf(zones);
-  const sourceBytes = new TextEncoder().encode(JSON.stringify(geojson));
+  let { features, geojson } = featuresOf(zones);
+  let sourceBytes = new TextEncoder().encode(JSON.stringify(geojson));
+  // Sea placement is planned once from this base geometry, before any zone grows.
+  const seaBaseFeatures = features;
+  const growDesired = new Map<string, number>();
+  const mustGrow = new Set<string>();
+  const rebuild = (): void => {
+    const built = featuresOf(zones);
+    features = built.features;
+    geojson = built.geojson;
+    sourceBytes = new TextEncoder().encode(JSON.stringify(geojson));
+  };
 
   const excluded = new Set<string>(zones.filter((z) => z.polygons.length === 0).map((z) => z.key));
   let insets: InsetEntry[] = [];
@@ -1728,8 +1816,12 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
     };
   };
 
+  let insetReplans = 0;
+  let seaPlanMinPieceSize = params.minPieceSize;
   for (let attempt = 1; attempt <= 48; attempt++) {
-    const prepared = prepareLibraryConversion(features, zones, excluded, params, insets, context);
+    const prepared = prepareLibraryConversion(features, zones, excluded, params, insets, context, seaBaseFeatures, {
+      planMinPieceSize: seaPlanMinPieceSize,
+    });
     if (!prepared.ok) return fail(prepared.error, [], attempt);
     params = prepared.value.params;
     seas = prepared.value.seas;
@@ -1869,17 +1961,55 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
     if (outcome.stage === 'pixels') {
       const below = errors.filter((e): e is Extract<ImportError, { kind: 'territory-below-min-size' }> => e.kind === 'territory-below-min-size');
       if (below.length > 0) {
-        const zero = below.filter((e) => e.largest === 0);
-        for (const e of zero) excluded.add(e.territory);
-        const positive = below.filter((e) => e.largest >= 1);
-        if (positive.length > 0) {
-          const newMin = Math.min(...positive.map((e) => e.largest));
-          if (newMin >= 1 && newMin < params.minPieceSize) {
-            params = { ...params, minPieceSize: newMin };
-            changed = true;
+        const landKeys = new Set(zones.map((z) => z.key));
+        // The legacy builder lowered minPieceSize to the smallest readable land piece instead of
+        // growing; the same value here keeps the map's sea plan (seeds, basins, tiling) unchanged.
+        for (const e of below) {
+          if (e.largest >= 1 && e.largest < seaPlanMinPieceSize && landKeys.has(e.territory)) {
+            seaPlanMinPieceSize = e.largest;
           }
         }
-        if (zero.length > 0) changed = true;
+        const positive = below.filter((e) => !excluded.has(e.territory) && landKeys.has(e.territory));
+        if (positive.length > 0) {
+          // Growth is always reapplied from the pristine geometry to every zone that was ever
+          // reported below the minimum (with its latest desired size), so retries never stack
+          // blobs, lose an earlier growth, or keep holes punched by an earlier layout.
+          for (const e of positive) mustGrow.add(e.territory);
+          for (const key of mustGrow) if (excluded.has(key)) mustGrow.delete(key);
+          const largestOf = new Map(positive.map((e) => [e.territory, e.largest]));
+          for (const e of positive) {
+            const previous = growDesired.get(e.territory);
+            const desired =
+              previous === undefined
+                ? params.minPieceSize * GROW_SAFETY
+                : Math.min(56, Math.max(previous * 1.1, previous * 44 / Math.max(1, e.largest)));
+            growDesired.set(e.territory, desired);
+          }
+          zones = cloneZones(baseZones);
+          rebuild();
+          const views = viewsOfCuration(features, curation);
+          let grew = false;
+          if (views !== null) {
+            const entries: GrowEntry[] = [];
+            for (const zone of zones) {
+              if (!mustGrow.has(zone.key)) continue;
+              const view = views.get(zone.key);
+              if (view === undefined) continue;
+              const desired = growDesired.get(zone.key) ?? params.minPieceSize * GROW_SAFETY;
+              growDesired.set(zone.key, desired);
+              entries.push({ zone, view, desired });
+            }
+            if (entries.length > 0) {
+              grew = growZonesPacked(zones, entries, step, { withinBounds: growWithinBaseFrame(views, baseZones, step) });
+            }
+          }
+          if (grew) {
+            rebuild();
+          } else {
+            for (const e of positive) excluded.add(e.territory);
+          }
+          changed = true;
+        }
       }
       const unreachable = errors.filter((e): e is Extract<ImportError, { kind: 'unreachable-exclave' }> => e.kind === 'unreachable-exclave');
       if (unreachable.length > 0) {
@@ -1903,6 +2033,31 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
       if (tooWide.length > 0) {
         for (const e of tooWide) excluded.add(e.unit);
         changed = true;
+      }
+      if (!changed && insetReplans < 2) {
+        // A grown tiny-zone blob can land under a previously planned inset rectangle. Re-plan the
+        // insets against the grown geometry instead of excluding the inset zone for that.
+        const hints = errors as unknown as { kind: string }[];
+        if (hints.some((e) => e.kind === 'inset-hides-land' || e.kind === 'inset-outside-image' || e.kind === 'empty-inset')) {
+          let replanned = planInsets(zones, features, excluded, params, {
+            ...(context === undefined ? {} : { context }),
+            minInsetPiecePixels: 1,
+            compact: false,
+          });
+          if (replanned.error === undefined) {
+            const compacted = planInsets(zones, features, excluded, params, {
+              ...(context === undefined ? {} : { context }),
+              minInsetPiecePixels: 1,
+            });
+            if (compacted.error === undefined) replanned = compacted;
+          }
+          if (replanned.error === undefined && JSON.stringify(replanned.insets) !== JSON.stringify(insets)) {
+            for (const key of replanned.excluded) excluded.add(key);
+            insets = replanned.insets;
+            insetReplans++;
+            changed = true;
+          }
+        }
       }
       if (!changed) {
         // An inset geometry error: exclude the zones of the named inset(s) and let the next attempt re-plan.

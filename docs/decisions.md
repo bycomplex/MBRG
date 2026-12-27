@@ -193,6 +193,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Decision:** drop municipalities entirely; the library keeps countries, regions and ten historical maps from Cliopatria (the original nine regional maps plus Alemania 1850), and users who want municipalities import their own maps. The user's reason: *"municipios yo no lo haría sincremente, ahi que cada uno cree sus mapas, con paises y regiones vamos sobrados y meter algunso historicos estará bien también"*.
 - **Where:** spec 052, `specs/052-web-map-importer/plan-municipios-historicos.md` (section 1 marked discarded).
 
+### 30. Tiny territories grow instead of disappearing
+- **Problem:** the library generator excluded every zone whose largest piece was below the minimum pixel count, so countries such as San Marino, Vatican, Monaco, Gibraltar or Pacific islands were reported as "No caben en el mapa" or silently missing.
+- **Decision:** grow the stored geometry instead, with one minimum of 40 pixels for every map and mode. Landlocked zones scale their main cluster and cut the grown outline out of their neighbours (San Marino stays surrounded by Italy); islands grow as an open-sea blob without touching other land (Maldives, Malta). Map format and browser converter params are unchanged. European dependencies (Gibraltar, Jersey, Guernsey, Åland) belong to their sovereign when it plays in that map and stay out silently otherwise; inhabited dependent islands elsewhere play on their own; uninhabited ones (UM, TF, IO, Bouvet) stay out silently.
+- **Rejected:** changing the converter's minimum footprint or per-map parameters; keeping exclusions with a different warning.
+- **Reason:** the user wants those countries and dependants playable in the library maps.
+- **Where:** 052, `tools/build-map/src/library/{grow,region,country}.ts`, `tools/build-map/src/cli/library.ts`, regenerated library data and province thumbnails.
+
 ## Adding a decision
 
 Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.
