@@ -76,6 +76,7 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
     expect(manifest.licenceAudit).toContain('Public domain, CC0, CC BY or CC BY-SA');
     expect(manifest.count).toBeGreaterThan(500);
     expect(manifest.flags.some((entry) => entry.licence.startsWith('CC-BY'))).toBe(true);
+    expect(manifest.flags.filter((entry) => entry.licence.startsWith('CC-BY')).length).toBe(143);
     expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(manifest.flags.length);
     expect(new Set(manifest.flags.map((e) => e.id)).size).toBe(manifest.flags.length);
     for (const entry of manifest.flags) {
@@ -97,6 +98,14 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
         expect(entry.licenceUrl, entry.key).toMatch(/^https:\/\/creativecommons\.org\/licenses\/(by|by-sa)\/\d\.\d\/$/);
       }
       expect(entry.attribution.length, entry.key).toBeGreaterThan(0);
+      if (entry.licence.startsWith('CC-BY')) {
+        // Credits page authors: no HTML, citation markers or wiki boilerplate, and no mid-word 200-character cut.
+        expect(entry.attribution.length, entry.key).toBeLessThanOrEqual(200);
+        expect(entry.attribution.trim(), entry.key).toBe(entry.attribution);
+        expect(entry.attribution, entry.key).not.toMatch(/[<>]|<\/?ref|\[\s*\d+\s*\]|&(?:lt|gt|amp|nbsp|#\d+|#x[0-9a-f]+);|…$|\.\.\.$/i);
+        expect(entry.attribution, entry.key).not.toMatch(/\bown work\b|wikimedia commons|this w3c|inkscape/i);
+        expect(entry.attribution, entry.key).not.toMatch(/\s{2}|\s[,.;:)]/);
+      }
       expect(entry.sha256, entry.key).toMatch(/^[0-9a-f]{64}$/);
       expect([entry.width, entry.height], entry.key).toStrictEqual([64, 42]);
       if (entry.zoneCode !== undefined) {

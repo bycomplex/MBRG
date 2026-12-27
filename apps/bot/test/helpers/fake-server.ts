@@ -69,6 +69,8 @@ export interface Fake {
   mapTerritories: number | undefined;
   /** The `source` the `presentation.json` of every map carries (spec 052); undefined: the field is absent, as today. */
   mapSource: unknown;
+  /** The `flags` descriptor the `presentation.json` of every map carries; undefined: the field is absent. */
+  mapFlags: unknown;
   /** While true `presentation.json` fails with a 500. */
   presentationBroken: boolean;
   /** While true the server refuses every connection and request (a crash). */
@@ -218,7 +220,7 @@ export async function startFake(options: FakeOptions = {}): Promise<Fake> {
         const items = state.leaderboard.slice(from, from + limit).map((r) => ({ ...r, correctVictims: 0, correctAbsorbers: 0, correctWinner: 0 }));
         return json(res, 200, { items, ...(from + limit < state.leaderboard.length ? { next: String(from + limit) } : {}) });
       }
-      if (/^\/maps\/[^/]+\/presentation\.json$/.test(path)) return state.presentationBroken ? json(res, 500, { kind: 'unavailable' }) : json(res, 200, { factions, territories: [], ...(state.mapSource === undefined ? {} : { source: state.mapSource }) });
+      if (/^\/maps\/[^/]+\/presentation\.json$/.test(path)) return state.presentationBroken ? json(res, 500, { kind: 'unavailable' }) : json(res, 200, { factions, territories: [], ...(state.mapSource === undefined ? {} : { source: state.mapSource }), ...(state.mapFlags === undefined ? {} : { flags: state.mapFlags }) });
       if (/^\/maps\/[^/]+\/map\.json$/.test(path) && state.mapTerritories !== undefined) return json(res, 200, { territories: Array.from({ length: state.mapTerritories }, (_, i) => ({ id: i + 1 })) });
       return json(res, 404, { kind: 'unknown-path' });
     })().catch(() => {
@@ -240,6 +242,7 @@ export async function startFake(options: FakeOptions = {}): Promise<Fake> {
     createError: undefined,
     mapTerritories: undefined,
     mapSource: undefined,
+    mapFlags: undefined,
     presentationBroken: false,
     history: new Map<string, HistoryEntry[]>(),
     historyError: undefined,

@@ -43,13 +43,22 @@ export function libraryCreditParts(id: MapSourceId): readonly { readonly text: s
 }
 
 /** Whether the presentation declares a flag atlas (the map may use catalogue flags that ask for attribution). */
-const hasFlagAtlas = (presentation: unknown): boolean =>
-  typeof presentation === 'object' && presentation !== null && Object.hasOwn(presentation, 'flags') && (presentation as { flags?: unknown }).flags !== undefined;
+const hasFlagAtlas = (presentation: unknown): boolean => {
+  if (typeof presentation !== 'object' || presentation === null) return false;
+  const flags = (presentation as { flags?: unknown }).flags;
+  return typeof flags === 'object' && flags !== null && !Array.isArray(flags);
+};
 
-/** Undefined when the presentation data names no source this version knows: then nothing is shown. */
+/** Undefined when the presentation data names no source this version knows (and has no flag atlas): then nothing is shown. */
 export function mapCreditOf(presentation: unknown): MapCredit | undefined {
+  const flagRow = hasFlagAtlas(presentation)
+    ? [{ label: STRINGS.mapCreditFlags, text: STRINGS.mapCreditFlagsLink, href: 'credits.html' }]
+    : [];
   const id = mapSourceIdOf(presentation);
-  if (id === undefined) return undefined;
+  if (id === undefined) {
+    if (flagRow.length === 0) return undefined;
+    return { line: STRINGS.mapCreditFlagsLine, rows: flagRow };
+  }
   const source = MAP_SOURCES[id];
   const licence = licenceText(source);
   const name = source.provider === undefined ? source.name : `${source.name}, ${source.provider}`;
@@ -61,7 +70,7 @@ export function mapCreditOf(presentation: unknown): MapCredit | undefined {
       ...(source.doi === undefined ? [] : [{ label: STRINGS.mapCreditDoi, text: source.doi, href: source.url }]),
       { label: STRINGS.mapCreditLicence, text: licence, ...(source.licenceUrl === undefined ? {} : { href: source.licenceUrl }) },
       { label: STRINGS.mapCreditChanges, text: changesText(source) },
-      ...(hasFlagAtlas(presentation) ? [{ label: STRINGS.mapCreditFlags, text: STRINGS.mapCreditFlagsLink, href: 'credits.html' }] : []),
+      ...flagRow,
     ],
   };
 }

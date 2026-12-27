@@ -87,6 +87,74 @@ const plain = (html) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', laquo: '«', raquo: '»', bull: '•' };
+const decodeEntities = (text) =>
+  text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);/gi, (all, entity) => {
+    if (entity[0] === '#') {
+      const code = entity[1].toLowerCase() === 'x' ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : all;
+    }
+    return NAMED_ENTITIES[entity.toLowerCase()] ?? all;
+  });
+
+/** Visible author text without HTML, citation markers, permission tails or wiki boilerplate. */
+function cleanAuthor(raw) {
+  let text = String(raw ?? '');
+  text = text.replace(/<!--[\s\S]*?-->/g, ' ');
+  text = decodeEntities(text);
+  text = text.replace(/<ref\b[^>]*\/>/gi, ' ');
+  text = text.replace(/<ref\b[^>]*>[\s\S]*?<\/ref>/gi, ' ');
+  text = text.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ');
+  text = text.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ');
+  text = text.replace(/<br\s*\/?>/gi, ' ');
+  text = text.replace(/<\/?(?:p|div|li|ul|ol|tr|td|th|table|hr|blockquote)[^>]*>/gi, ' ');
+  text = text.replace(/<[^>]*>/g, '');
+  text = text.replace(/<\/?[a-z][^>]*>/gi, '');
+  text = text.replace(/\s+/g, ' ').trim();
+  text = text.replace(/\[\s*\d+\s*\]/g, ' ');
+  text = text.replace(/This W3C-unspecified vector image was created with Inkscape\s*\.?/gi, ' ');
+  text = text.replace(/This image was created with Inkscape\b[^.]*\.?/gi, ' ');
+  text = text.replace(/\s*Autorizaci[oó]n:\s*[\s\S]*$/i, ' ');
+  text = text.replace(/\s*\(this image was originally loaded[\s\S]*$/i, ' ');
+  text = text.replace(/\s*\.?\s*Base:\s*.*$/i, ' ');
+  text = text.replace(/https?:\/\/\S+/gi, ' ');
+  text = text.replace(/\s*,?\s*(?:de\s+)?direcci[oó]n\b[^.]*\.?/gi, '');
+  text = text.replace(/\s*\(of code\)/gi, ' ');
+  text = text.replace(/\s*\([^()]*\bUser(?:\s+talk)?:[^()]*\)/gi, ' ');
+  text = text.replace(/\b(?:[a-z]{2}:)?User(?:\s+talk)?:\s*/gi, '');
+  text = text.replace(/\s*\(talk(?:\s*·\s*contribs)?\)/gi, ' ');
+  text = text.replace(/\s*\btalk\s*-\s*gallery\s*-\s*wikipedia\b/gi, ' ');
+  text = text.replace(/\s*\([Dd][•·]\s*[A-Z]{2}\)/g, '');
+  text = text.replace(/\bFile:[\w .-]+\.(?:svg|png|jpe?g|gif):\s*/gi, '');
+  text = text.replace(/\b[\w.-]+\.(?:svg|png|jpe?g|gif):\s*\*?\s*/gi, '');
+  text = text.replace(/\s*\(Image:[^)]*\)/gi, ' ');
+  text = text.replace(/^diese Datei:\s*/i, '').replace(/^this file:\s*/i, '');
+  text = text.replace(/\s+([,.;:)]+)/g, '$1').replace(/\(\s+/g, '(').replace(/\s+/g, ' ').trim();
+  text = text.replace(/[.,;:\s]+$/g, '');
+  while ((text.match(/\(/g)?.length ?? 0) < (text.match(/\)/g)?.length ?? 0)) text = text.replace(/\)([^)]*)$/, '$1').trim();
+  text = text.replace(/\s+([,.;:)]+)/g, '$1').replace(/\(\s+/g, '(').replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 4; i++) text = text.replace(/(\bderivative work:\s*[^,;]+?)(?:\s+\1(?=\s*$|$))$/i, '$1');
+  text = text.replace(/(\bderivative work:\s*.+?)(?:\s+derivative work:\s*\1)+$/i, '$1');
+  return text;
+}
+const usableAuthor = (text) => text.length >= 2 && !/^(?:wikimedia commons|unknown|own work|self[- ]published work|author unknown|desconocido)\b/i.test(text);
+/** Caps at 200 characters on a word boundary, so no name is cut in the middle of a word. */
+function capAuthor(text, max = 200) {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const at = cut.lastIndexOf(' ');
+  return `${(at > 0 ? cut.slice(0, at) : cut).replace(/[.,;:\s]+$/g, '')}…`;
+}
+/** Author shown in the credits and provenance: Attribution-required files get clean text and the uploader fallback. */
+function attributionOf(licenceInfo, meta, ii) {
+  if (!licenceInfo.cc) return (plain(meta.Artist?.value) || plain(meta.Credit?.value) || 'Wikimedia Commons').slice(0, 200);
+  for (const raw of [meta.Artist?.value, meta.Attribution?.value]) {
+    const cleaned = cleanAuthor(raw);
+    if (usableAuthor(cleaned)) return capAuthor(cleaned);
+  }
+  return capAuthor(cleanAuthor(ii.user ?? '') || 'Wikimedia Commons');
+}
+
 async function fetchWithRetry(url) {
   for (let attempt = 0; attempt < 10; attempt++) {
     const res = await fetch(url, { headers: { 'User-Agent': UA } });
@@ -121,7 +189,7 @@ async function apiBatch(titleList) {
         format: 'json',
         formatversion: '2',
         prop: 'imageinfo|categories|templates',
-        iiprop: 'url|size|sha1|timestamp|extmetadata',
+        iiprop: 'user|url|size|sha1|timestamp|extmetadata',
         iiurlwidth: '640',
         cllimit: 'max',
         tllimit: 'max',
@@ -425,7 +493,7 @@ for (let i = 0; i < selected.length; i += BATCH) {
       sourceTimestamp: ii.timestamp,
       licence: licenceInfo.label,
       licenceUrl: licenceInfo.cc ? licenceInfo.licenceUrl : (meta.LicenseUrl?.value ?? ''),
-      attribution: (plain(meta.Artist?.value) || plain(meta.Credit?.value) || 'Wikimedia Commons').slice(0, 200),
+      attribution: attributionOf(licenceInfo, meta, ii),
       sha256: createHash('sha256').update(bytes).digest('hex'),
       bytes: bytes.length,
       width: CELL_W,

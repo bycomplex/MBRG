@@ -85,8 +85,13 @@ export function flagCreditsUrl(base: string | undefined): string | undefined {
   }
 }
 
-/** The round and final image embeds carry a link to the flag credits page when the viewer address is configured. */
-const withFlagCredits = <T extends { readonly fields: readonly { readonly name: string; readonly value: string }[] }>(embed: T, base: string | undefined): T => {
+/** The round and final image embeds carry a link to the flag credits page only when the map has a flag atlas. */
+const withFlagCredits = <T extends { readonly fields: readonly { readonly name: string; readonly value: string }[] }>(
+  embed: T,
+  base: string | undefined,
+  hasFlags: boolean,
+): T => {
+  if (!hasFlags) return embed;
   const url = flagCreditsUrl(base);
   if (url === undefined) return embed;
   return { ...embed, fields: [...embed.fields, { name: STRINGS.embedFlagCreditsField, value: `[${STRINGS.embedFlagCreditsLink}](${url})` }] };
@@ -135,13 +140,13 @@ export function buildAnnouncement(event: MatchEvent, ctx: AnnounceContext, extra
       const victim = names.nameOf(event.record.eliminated);
       const absorber = names.nameOf(event.record.absorber);
       const text = fill(STRINGS.roundApplied, { round: event.round, victim, absorber, left });
-      return [{ text: text.trim(), embed: withFlagCredits(appliedEmbed(event.round, victim, absorber, extras.left), ctx.viewerUrl), buttons: [] }];
+      return [{ text: text.trim(), embed: withFlagCredits(appliedEmbed(event.round, victim, absorber, extras.left), ctx.viewerUrl, names.hasFlags), buttons: [] }];
     }
     case 'results':
       return extras.winners === undefined ? [] : [{ text: winnersText(event.phase, extras.winners), embed: scoredEmbed(event.round, event.phase, extras.winners), buttons: [] }];
     case 'match-finished': {
       const name = names.nameOf(event.winner);
-      const winner: OutMessage = { text: fill(STRINGS.matchFinished, { winner: name }), embed: withFlagCredits(finishedEmbed(name), ctx.viewerUrl), buttons: [] };
+      const winner: OutMessage = { text: fill(STRINGS.matchFinished, { winner: name }), embed: withFlagCredits(finishedEmbed(name), ctx.viewerUrl, names.hasFlags), buttons: [] };
       // The public leaderboard, page 1, follows the winner (FR-478): no asker, so each presser pages for themselves (FR-480).
       return extras.board === undefined ? [winner] : [winner, boardView(extras.board, 1, { matchId: follow.matchId, kind: 'final' }).message];
     }

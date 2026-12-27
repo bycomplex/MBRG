@@ -94,6 +94,17 @@ describe('spec 052 FR-988 the words of a source', () => {
     expect(mapCreditOf({ source: 'natural-earth' })?.rows.some((row) => row.label === 'Banderas')).toBe(false);
   });
 
+  it('shows only the flag credits line and row for a flagged map with no known source', () => {
+    const flags = { file: 'flags.png', width: 64, height: 42, columns: 1, count: 1, sha256: 'a'.repeat(64) };
+    const expected = {
+      line: 'Banderas: créditos',
+      rows: [{ label: 'Banderas', text: 'Créditos de las banderas', href: 'credits.html' }],
+    };
+    expect(mapCreditOf({ flags })).toStrictEqual(expected);
+    expect(mapCreditOf({ source: 'mi-fuente', flags })).toStrictEqual(expected);
+    for (const flagsValue of [null, undefined, [], 'flags']) expect(mapCreditOf({ flags: flagsValue })).toBeUndefined();
+  });
+
   it('FR-988 nothing for data without a known code; the review screen line comes from the same table', () => {
     for (const data of [undefined, {}, { source: 'mi-fuente' }, { source: 3 }]) expect(mapCreditOf(data)).toBeUndefined();
     expect(libraryCreditLine('natural-earth')).toBe('Datos: Natural Earth (dominio público).');
@@ -192,6 +203,23 @@ describe('spec 052 FR-988 the line on the match screen', () => {
     const listening = doc.listenerCount('pointerdown');
     panel.destroy();
     expect(doc.listenerCount('pointerdown')).toBe(listening - 1);
+  });
+
+  it('FR-988 a flagged map without a known source shows the credits line with only the flag row', () => {
+    const flags = { file: 'flags.png', width: 64, height: 42, columns: 1, count: 1, sha256: 'a'.repeat(64) };
+    const { container } = mount({ ...BASE_DATA, flags });
+    const line = firstWithClass(container, 'hud-credit-line')!;
+    const pop = firstWithClass(container, 'hud-credit-pop')!;
+    expect(line.textContent).toBe('Banderas: créditos');
+    press(line);
+    expect(pop.hidden).toBe(false);
+    expect(pop.textContent).not.toContain('Datos');
+    expect(pop.textContent).toContain('Créditos de las banderas');
+    const link = pop.find((e) => e.tagName === 'A')!;
+    expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toStrictEqual(['credits.html', '_blank', 'noopener noreferrer']);
+    // Without a flag atlas and without a source there is still nothing.
+    expect(firstWithClass(mount(BASE_DATA).container, 'hud-credit')).toBeUndefined();
+    vi.unstubAllGlobals();
   });
 
   it('FR-988 a saved match without the field, or with a value this version does not know, shows no line at all', () => {

@@ -152,8 +152,7 @@ function creditsPage(entries: readonly CreditEntry[]): string {
           (e) =>
             `<li><span class="flag-name">${escapeHtml(e.name)}</span><span class="flag-author">${escapeHtml(e.author)}</span>` +
             `<span class="flag-licence"><a href="${escapeHtml(FLAG_LICENCE_URLS[e.licence])}" rel="license noopener noreferrer">${escapeHtml(e.licence)}</a></span>` +
-            `<span class="flag-source"><a href="${escapeHtml(e.source)}" rel="noopener noreferrer">Wikimedia Commons</a></span>` +
-            `<span class="flag-change">Redimensionada a 64\u00d742 px</span></li>`,
+            `<span class="flag-source"><a href="${escapeHtml(e.source)}" rel="noopener noreferrer">Wikimedia Commons</a></span></li>`,
         )
         .join('\n');
       return `<section><h2>${escapeHtml(country)}</h2><ul>${items}</ul></section>`;
@@ -170,9 +169,9 @@ function creditsPage(entries: readonly CreditEntry[]): string {
 main{max-width:980px;margin:0 auto;padding:28px 18px 56px}h1{font-size:1.7rem;margin:0 0 10px}h2{font-size:1.05rem;margin:26px 0 8px;border-bottom:1px solid #d8d2c2;padding-bottom:4px}
 p{margin:8px 0;max-width:78ch}a{color:#8a3b18;text-underline-offset:2px}ul{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(140px,1.6fr) auto auto;gap:2px 12px;align-items:baseline;padding:7px 0;border-bottom:1px solid #e6e0d0}
-.flag-name{font-weight:600}.flag-author{color:#4a453b}.flag-licence a{font-weight:600}.flag-source,.flag-change{font-size:.82rem;color:#6a6457}
-.flag-change{grid-column:2 / -1}.top{font-size:.9rem;margin-bottom:16px}.note{background:#ebe6d8;border:1px solid #d8d2c2;border-radius:8px;padding:12px 14px;margin:16px 0 22px;font-size:.9rem}
-@media (max-width:640px){li{grid-template-columns:1fr auto}.flag-author{grid-column:1 / -1}.flag-change{grid-column:1 / -1}}
+.flag-name{font-weight:600}.flag-author{color:#4a453b}.flag-licence a{font-weight:600}.flag-source{font-size:.82rem;color:#6a6457}
+.top{font-size:.9rem;margin-bottom:16px}.note{background:#ebe6d8;border:1px solid #d8d2c2;border-radius:8px;padding:12px 14px;margin:16px 0 22px;font-size:.9rem}
+@media (max-width:640px){li{grid-template-columns:1fr auto}.flag-author{grid-column:1 / -1}}
 </style>
 </head>
 <body>
@@ -280,7 +279,7 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
     if (flag.id !== `region:${flag.key.slice(0, 3)}:${flag.key.slice(4)}`) throw new Error(`${flag.key}: id must be region:<iso3>:<slug>`);
     if (flag.countryName !== undefined && countryNames[flag.country] === undefined) countryNames[flag.country] = flag.countryName;
     addCell(licence.id, sha256Hex(decoded.value.rgba));
-    const author = flag.attribution.slice(0, 200).trim();
+    const author = flag.attribution.trim();
     rows.push([
       flag.key,
       flag.zoneCode ?? null,

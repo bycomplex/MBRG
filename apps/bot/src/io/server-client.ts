@@ -12,7 +12,7 @@ import type { TimePeriod } from '../core/model';
 import { pngSize } from '../core/capture';
 import type { Size } from '../core/capture';
 import { readTerritoryCount } from '../core/map-count';
-import { readFactionNames, readMapSource } from '../core/names';
+import { readFactionNames, readMapHasFlags, readMapSource } from '../core/names';
 import type { MapSourceId } from '@mbrg/shared/map-sources';
 import type { Named } from '../core/text';
 
@@ -44,6 +44,8 @@ export interface ServerClient {
   /** The number of factions alive in the state at an applied round. */
   livingAt(matchId: string, round: number): Promise<Result<number>>;
   factions(mapId: string): Promise<Result<Named[]>>;
+  /** Faction names and whether the presentation declares a flag atlas, from one read of `presentation.json`. */
+  presentation(mapId: string): Promise<Result<{ readonly factions: readonly Named[]; readonly hasFlags: boolean }>>;
   /** The source the map's presentation file names (spec 052 FR-988); none when it names no known one or cannot be read. */
   mapSource(mapId: string): Promise<MapSourceId | undefined>;
   /** The pixel size of a map, from the header of its public id image (spec 038 FR-723); none when it cannot be read. */
@@ -133,6 +135,11 @@ export function createServerClient(options: ClientOptions): ServerClient {
       }
     },
     factions: (mapId) => call('GET', `/maps/${enc(mapId)}/presentation.json`, (json) => readFactionNames(json)),
+    presentation: (mapId) =>
+      call('GET', `/maps/${enc(mapId)}/presentation.json`, (json) => ({
+        factions: readFactionNames(json),
+        hasFlags: readMapHasFlags(json),
+      })),
     async mapSource(mapId) {
       const read = await call('GET', `/maps/${enc(mapId)}/presentation.json`, (json) => ({ source: readMapSource(json) }));
       return read.ok ? read.value.source : undefined;

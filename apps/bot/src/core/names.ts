@@ -23,6 +23,11 @@ export function readFactionNames(input: unknown): Named[] {
 /** The source a presentation file names; an older server, an unknown code or anything that is not one: nothing. */
 export const readMapSource = (input: unknown): MapSourceId | undefined => mapSourceIdOf(input);
 
+/** Whether a presentation file declares a flag atlas (flags descriptor object). */
+export function readMapHasFlags(input: unknown): boolean {
+  return isObject(input) && isObject(input.flags);
+}
+
 /** The sentence that credits a source: the data, its licence, what was changed and where it is published. */
 export function mapSourceLine(id: MapSourceId): string {
   const source = MAP_SOURCES[id];
@@ -39,10 +44,12 @@ export interface NameBook {
   nameOf(id: number): string;
   /** The named candidates for these ids, in the order given. */
   named(ids: readonly number[]): Named[];
+  /** Whether the map's presentation declares a flag atlas; true also when it could not be read (show the credit link). */
+  readonly hasFlags: boolean;
 }
 
-export function nameBook(factions: readonly Named[]): NameBook {
+export function nameBook(factions: readonly Named[], hasFlags = false): NameBook {
   const byId = new Map(factions.map((f) => [f.id, f.name]));
   const nameOf = (id: number): string => byId.get(id) ?? fill(STRINGS.factionFallback, { id });
-  return { nameOf, named: (ids) => ids.map((id) => ({ id, name: nameOf(id) })) };
+  return { nameOf, named: (ids) => ids.map((id) => ({ id, name: nameOf(id) })), hasFlags };
 }

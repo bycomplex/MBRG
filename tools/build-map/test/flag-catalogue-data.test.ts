@@ -44,8 +44,11 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     expect(regional.countriesData).toBe(lf(join(root, REGIONS_COUNTRIES_PATH)));
     expect(regional.credits).toBe(lf(join(root, CREDITS_PATH)));
     expect(regional.credits).toContain('CC BY-SA');
-    expect(regional.credits).toContain('Redimensionada a 64');
     expect(regional.credits).toContain('creativecommons.org/licenses/by-sa/');
+    expect(regional.credits).toContain('64×42 px');
+    expect(regional.credits).not.toContain('Redimensionada a 64×42 px');
+    expect(regional.credits).not.toContain('flag-change');
+    expect(regional.credits).not.toMatch(/&lt;|&gt;|\[\d+\]|\bOwn work\b|<\/?ref/i);
     expect(regional.countriesData).toContain('"ESP"');
     const countryList = JSON.parse(regional.countriesData.slice(regional.countriesData.indexOf('= ') + 2).replace(/;\s*$/, '')) as Record<string, string>;
     expect(Object.keys(countryList).length).toBeLessThan(60);

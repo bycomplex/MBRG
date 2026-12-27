@@ -51,9 +51,10 @@ export function createNames(client: ServerClient): NamesProvider {
     async get(mapId) {
       const known = cache.get(mapId);
       if (known !== undefined) return known;
-      const read = await client.factions(mapId);
-      if (!read.ok) return nameBook([]);
-      const book = nameBook(read.value);
+      const read = await client.presentation(mapId);
+      // An unreadable presentation keeps the number fallback and shows the flag credit link (a credit too many is safer).
+      if (!read.ok) return nameBook([], true);
+      const book = nameBook(read.value.factions, read.value.hasFlags);
       cache.set(mapId, book);
       return book;
     },
