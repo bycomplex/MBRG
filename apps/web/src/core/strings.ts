@@ -929,6 +929,7 @@ export const STRINGS = {
   flagCatLoading: 'Cargando catálogo de banderas…',
   flagCatReusedLabel: 'Ya usadas en este mapa',
   flagCatSearchPlaceholder: 'Buscar país o bandera histórica…',
+  flagCatRegionSearchPlaceholder: 'Buscar bandera…',
   flagCatSearchLabel: 'Buscar en el catálogo',
   flagCatGroupLabel: 'Grupo del catálogo',
   flagCatGroupAll: 'Todo el catálogo',

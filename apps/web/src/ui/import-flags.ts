@@ -683,7 +683,7 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
     const search = h('input', 'hud-input', controls) as HTMLInputElement;
     search.type = 'search';
     search.value = catSearch;
-    search.placeholder = STRINGS.flagCatSearchPlaceholder;
+    search.placeholder = catGroup === 'region' ? STRINGS.flagCatRegionSearchPlaceholder : STRINGS.flagCatSearchPlaceholder;
     search.setAttribute('aria-label', STRINGS.flagCatSearchLabel);
 
     const grp = h('select', 'import-select', controls) as HTMLSelectElement;

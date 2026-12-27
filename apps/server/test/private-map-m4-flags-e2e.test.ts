@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkFlagProvenance, decodeRgbaPng, FLAG_CELL, isCatalogueFlag } from '@mbrg/shared';
-import type { FlagProvenance, FlagsDescriptor } from '@mbrg/shared';
+import { checkFlagProvenance, decodeRgbaPng, FLAG_CELL, isCatalogueFlag, validateMap } from '@mbrg/shared';
+import type { FlagProvenance, FlagsDescriptor, MapData } from '@mbrg/shared';
+import { getState, playRoundWithSeed, totalRounds } from '@mbrg/sim';
+import type { MatchState } from '@mbrg/sim';
+import type { PublicMatch } from '@mbrg/protocol';
 import { loadFlagCatalogue, loadRegionalFlagCatalogue } from '../../web/src/core/flag-catalogue';
 import { curationJson } from '../../web/src/core/import-curation';
 import { runJob } from '../../web/src/core/import-engine';
@@ -17,11 +20,14 @@ import { packageFlags } from '../../web/src/ui/flag-package';
 import type { PreparedFlagEntry } from '../../web/src/ui/import-flags';
 import { createPlayNet } from '../../web/src/ui/live-net';
 import { createCommonsClient, createCommonsVerifier } from '../src/service/commons';
+import { roundSeed } from '../src/secret';
 import { ANA, browser, signInAs } from './helpers/account-flow';
 import { publicOf } from './helpers/http-reads-kit';
 import { privateHarness, removeVolumes, TIMING } from './helpers/private-server-kit';
 import { closeAllServers } from './helpers/server-harness';
-import { startViewer, until } from './helpers/viewer-kit';
+import { RecordingScene, startViewer, until } from './helpers/viewer-kit';
+import { createLiveNet } from '../../web/src/ui/live-net';
+import type { MapFiles } from '../../web/src/ui/live-net';
 
 // Spec 052 T4.7 E2E: a user map with one flag from each source (built-in CC BY-SA regional catalogue, built-in world
 // catalogue, Wikimedia Commons search via local fake, and own-work uploaded file) prepared through real client code,
@@ -218,16 +224,111 @@ afterEach(async () => {
   await removeVolumes();
 });
 
+interface PlannedRound {
+  readonly round: number;
+  readonly victim: number;
+  readonly absorber: number;
+}
+
+function deriveOraclePlan(mapJsonBytes: Uint8Array, secret: Uint8Array): PlannedRound[] {
+  const parsed = validateMap(JSON.parse(new TextDecoder().decode(mapJsonBytes)) as unknown);
+  if (!parsed.ok) throw new Error('oracle map invalid');
+  const map: MapData = parsed.value;
+  const init = getState(map, 0, 0);
+  if (!init.ok) throw new Error('oracle initial state invalid');
+  let state: MatchState = init.value;
+  const rounds: PlannedRound[] = [];
+  const total = totalRounds(map);
+  if (!total.ok) throw new Error('oracle totalRounds failed');
+  for (let round = 1; round <= total.value; round++) {
+    const out = playRoundWithSeed(map, state, roundSeed(secret, round));
+    if (!out.ok) throw new Error(`oracle round ${round} failed`);
+    rounds.push({ round, victim: out.value.record.eliminated, absorber: out.value.record.absorber });
+    state = out.value.state;
+  }
+  return rounds;
+}
+
+function assertNoFutureLeak(
+  bodies: readonly string[],
+  planned: readonly PlannedRound[],
+  appliedRounds: number,
+  revealedVictimRound: number | undefined,
+  secretHex: string,
+): void {
+  const byRound = new Map(planned.map((p) => [p.round, p]));
+  const inspectNode = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) inspectNode(item);
+      return;
+    }
+    if (node === null || typeof node !== 'object') return;
+    const obj = node as Record<string, unknown>;
+    const round = typeof obj.round === 'number' ? obj.round : typeof obj.r === 'number' ? obj.r : undefined;
+    if (round !== undefined && round > appliedRounds) {
+      const plan = byRound.get(round);
+      if (obj.type === 'round-applied') {
+        throw new Error(`secret leak: round-applied for future round ${round} (applied=${appliedRounds})`);
+      }
+      if (plan !== undefined) {
+        if (obj.absorber === plan.absorber || obj.annexer === plan.absorber) {
+          throw new Error(`secret leak: future round ${round} absorber ${plan.absorber} revealed (applied=${appliedRounds})`);
+        }
+        if (round !== revealedVictimRound && (obj.victim === plan.victim || obj.eliminated === plan.victim)) {
+          throw new Error(`secret leak: future round ${round} victim ${plan.victim} revealed (applied=${appliedRounds})`);
+        }
+      }
+    }
+    for (const value of Object.values(obj)) inspectNode(value);
+  };
+
+  for (const raw of bodies) {
+    if (raw.includes(secretHex)) {
+      throw new Error(`secret leak: raw match secret appeared before finish (applied=${appliedRounds})`);
+    }
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) continue;
+    try {
+      inspectNode(JSON.parse(trimmed) as unknown);
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('secret leak:')) throw err;
+    }
+  }
+}
+
+class FlagRecordingScene extends RecordingScene {
+  flagDescriptor: FlagsDescriptor | undefined;
+  flagSlots: number[] = [];
+  flagAtlasSha256: string | undefined;
+  constructor(private readonly readAtlas: (descriptor: FlagsDescriptor) => Promise<Uint8Array | undefined>) {
+    super();
+  }
+  override async open(match: PublicMatch, files?: MapFiles): Promise<{ ok: true; round: number }> {
+    if (files !== undefined) {
+      const pres = JSON.parse(new TextDecoder().decode(files['presentation.json'])) as {
+        flags?: FlagsDescriptor;
+        factions: { id: number; flag?: number }[];
+      };
+      this.flagDescriptor = pres.flags;
+      this.flagSlots = pres.factions.map((f) => f.flag).filter((s): s is number => typeof s === 'number');
+      if (pres.flags !== undefined) {
+        const atlasBytes = await this.readAtlas(pres.flags);
+        if (atlasBytes !== undefined) this.flagAtlasSha256 = sha256Hex(atlasBytes);
+      }
+    }
+    return super.open(match);
+  }
+}
+
 describe('Spec 052 T4.7 E2E: flagged map from all sources', () => {
   it(
     'prepares one flag per source (regional CC BY-SA, world catalogue, Commons fake, own file), uploads, plays to end, preserves credits and keeps future rounds secret',
     async () => {
       const serverCommonsCalls: string[] = [];
       const browserCommonsCalls: string[] = [];
-      let clockNow = 1_700_000_000_000;
       const commonsVerifier = createCommonsVerifier({
         client: createCommonsClient({ fetch: createFakeCommonsFetch(serverCommonsCalls) }),
-        clock: { now: () => clockNow },
+        clock: { now: () => 1_700_000_000_000 },
       });
 
       const { h, discord } = await privateHarness({}, true, undefined, undefined, commonsVerifier);
@@ -407,24 +508,73 @@ describe('Spec 052 T4.7 E2E: flagged map from all sources', () => {
       expect(creditsHtml).toContain(regionalCcBySa!.licenceUrl);
       if (regionalCcBySa!.author) expect(creditsHtml).toContain(regionalCcBySa!.author);
 
-      // 6. Open viewer by link, play to the end, and assert future rounds never reach the client
+      // 6. Derive the real oracle eliminations from the stored match secret, open viewer by link,
+      //    capture JSON + SSE bodies, verify the viewer itself received flags, and check secrecy before every advance.
+      const storedMatch = h.base.store.getMatch(matchId);
+      expect(storedMatch).toBeDefined();
+      const secretHex = Buffer.from(storedMatch!.secret).toString('hex');
+      const planned = deriveOraclePlan(conv.package.files['map.json'], storedMatch!.secret);
+      expect(planned).toHaveLength(3);
+
       const seenBodies: string[] = [];
+      const recordFetch = (inner: typeof fetch): typeof fetch => async (url, init) => {
+        const res = await inner(url, init);
+        const ct = res.headers.get('content-type') ?? '';
+        if (ct.includes('json')) {
+          seenBodies.push(await res.clone().text());
+        } else if (ct.includes('text/event-stream') && res.body !== null) {
+          const [viewerBranch, spyBranch] = res.body.tee();
+          void (async () => {
+            const reader = spyBranch.getReader();
+            const decoder = new TextDecoder();
+            let buf = '';
+            try {
+              for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buf += decoder.decode(value, { stream: true });
+                const lines = buf.split('\n');
+                buf = lines.pop() ?? '';
+                for (const line of lines) {
+                  if (line.startsWith('data:')) seenBodies.push(line.slice(5));
+                }
+              }
+            } catch {
+              // stream aborted when viewer closes
+            }
+          })();
+          return new Response(viewerBranch, { status: res.status, statusText: res.statusText, headers: res.headers });
+        }
+        return res;
+      };
+
+      let viewerNet!: ReturnType<typeof createLiveNet>;
+      const flagScene = new FlagRecordingScene((descriptor) => viewerNet.readFlagAtlas({ matchId }, descriptor));
       const viewer = startViewer({
         port: h.port,
         matchId,
-        wrap: (inner) => async (url, init) => {
-          const res = await inner(url, init);
-          const clone = res.clone();
-          if (clone.headers.get('content-type')?.includes('json')) {
-            seenBodies.push(await clone.text());
-          }
-          return res;
+        scene: flagScene,
+        wrap: (inner) => {
+          const wrapped = recordFetch(inner as typeof fetch);
+          viewerNet = createLiveNet({ base: `http://127.0.0.1:${h.port}`, fetch: wrapped });
+          return wrapped;
         },
       });
       await until(() => viewer.scene.draws.length === 1, 'initial round 0 draw');
 
+      // Viewer itself requested and verified the match flag atlas with all 4 slots.
+      expect(flagScene.flagDescriptor?.sha256).toBe(servedPres.flags!.sha256);
+      expect(flagScene.flagAtlasSha256).toBe(servedPres.flags!.sha256);
+      expect(flagScene.flagSlots).toHaveLength(4);
+      expect(new Set(flagScene.flagSlots).size).toBe(4);
+      expect(viewer.requests.some((r) => r.url.includes(`/matches/${matchId}/map/flags.png?v=${servedPres.flags!.sha256}`))).toBe(true);
+
       for (let round = 1; publicOf(h, matchId).stage !== 'finished'; round++) {
         for (const step of ['phase-1-close', 'phase-2-close', 'application'] as const) {
+          const before = publicOf(h, matchId);
+          // Before phase-1-close, round `round`'s victim is secret; after phase-1-close it is legitimately revealed.
+          const revealedVictimRound = step === 'phase-1-close' ? undefined : round;
+          assertNoFutureLeak(seenBodies, planned, before.appliedRounds, revealedVictimRound, secretHex);
           const adv = h.base.service.advance({ credential: hostToken, matchId, body: { round, step } });
           expect(adv.ok).toBe(true);
           await until(() => viewer.model().lastSeq === publicOf(h, matchId).lastSeq, `viewer catch-up r${round} ${step}`);
@@ -435,17 +585,7 @@ describe('Spec 052 T4.7 E2E: flagged map from all sources', () => {
       await until(() => viewer.model().stage === 'finished', 'viewer finished');
       expect(viewer.model().winner).toBe(publicOf(h, matchId).winner);
       expect(viewer.scene.failures).toStrictEqual([]);
-
-      // Anti-spoiler check on every JSON body received by the viewer
-      for (const raw of seenBodies) {
-        expect(raw).not.toMatch(/"secret"\s*:/);
-        expect(raw).not.toMatch(/"plan"\s*:/);
-        expect(raw).not.toMatch(/"futureRounds"\s*:/);
-      }
       expect(seenBodies.length).toBeGreaterThan(0);
-
-      // Clean unused clock variable warning avoidance
-      clockNow += 1;
     },
     120_000,
   );

@@ -1090,4 +1090,29 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     expect(loader.mock.calls[1]![0]).toStrictEqual(['ESP']);
     expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Madrid']);
   });
+
+  it('uses the short search placeholder when the Regiones filter is active and restores the default otherwise', async () => {
+    const { root } = setupDom();
+    openFlagModal({
+      parent: root as unknown as HTMLElement,
+      faction: { key: 'esp', name: 'España', color: '#c45b4d' },
+      factions: [{ key: 'esp', name: 'España', color: '#c45b4d' }],
+      currentFlags: new Map(),
+      authorName: 'Alex',
+      catalogueLoader: async () => [],
+      regionalCatalogueLoader: async () => [],
+      onApply: () => {},
+      onRemove: () => {},
+    });
+    await flush();
+    const searchOf = () => root.all().find((el) => el.tagName === 'INPUT' && el.type === 'search')!;
+    const groupOf = () => root.all().find((el) => el.tagName === 'SELECT' && el.className === 'import-select')!;
+    expect(searchOf().placeholder).toBe(STRINGS.flagCatSearchPlaceholder);
+    groupOf().value = 'region';
+    groupOf().dispatch('change');
+    expect(searchOf().placeholder).toBe(STRINGS.flagCatRegionSearchPlaceholder);
+    groupOf().value = 'all';
+    groupOf().dispatch('change');
+    expect(searchOf().placeholder).toBe(STRINGS.flagCatSearchPlaceholder);
+  });
 });
