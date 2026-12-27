@@ -22,6 +22,12 @@ export interface AutoSeaInput {
   insets: readonly { select: Filter[]; at: [number, number]; scale?: number }[];
   /** Historical maps: seed every water body touching selected land, even if it only touches one faction and no border. */
   seedSingleLand?: boolean;
+  /**
+   * Country maps with a conversion minimum piece size above the planning threshold: a seed whose water
+   * body is smaller than this is moved into a large water body instead, keeping the sea count (and
+   * therefore the map's sea plan) intact while every seed's territory meets the minimum.
+   */
+  minSeedPieceSize?: number;
 }
 
 export type AutoSeaOutcome = { ok: true; seeds: SeaEntry[] } | { ok: false; error: string };
@@ -117,9 +123,30 @@ export function planAutoSea(input: AutoSeaInput): AutoSeaOutcome {
     if (expectedInset > 0) return located.view.kind === 'inset' && (located.view as InsetView).index === expectedInset - 1;
     return located.view.kind === 'main';
   };
+  const minSeedPieceSize = input.minSeedPieceSize ?? 0;
+  interface ComponentPool {
+    pixels: Int32Array;
+    view: View;
+    offsetX: number;
+    offsetY: number;
+  }
+  const deferred = new Map<number, number>();
+  const pools = new Map<number, ComponentPool[]>();
+  const anchors = new Map<number, number[]>();
+  const addPool = (scope: number, pool: ComponentPool): void => {
+    if (minSeedPieceSize <= 0 || pool.pixels.length < minSeedPieceSize) return;
+    const list = pools.get(scope);
+    if (list === undefined) pools.set(scope, [pool]);
+    else list.push(pool);
+  };
+  const addAnchor = (scope: number, pixel: number): void => {
+    const list = anchors.get(scope);
+    if (list === undefined) anchors.set(scope, [pixel]);
+    else list.push(pixel);
+  };
   /** Try a few candidate pixels of a component until locateSeed maps the coordinate back to the intended view. */
-  const seedFromComponent = (pixels: Int32Array, count: number, expectedInset: number, view: View, offsetX: number, offsetY: number): boolean => {
-    if (count <= 0) return false;
+  const seedFromComponent = (pixels: Int32Array, count: number, expectedInset: number, view: View, offsetX: number, offsetY: number): { lon: number; lat: number; pixel: number } | null => {
+    if (count <= 0) return null;
     let sumX = 0;
     let sumY = 0;
     for (let k = 0; k < count; k++) {
@@ -147,18 +174,52 @@ export function planAutoSea(input: AutoSeaInput): AutoSeaOutcome {
     for (const frac of [0.1, 0.25, 0.5, 0.75, 0.9]) {
       probeIndexes.push(Math.min(count - 1, Math.max(0, Math.round(frac * (count - 1)))));
     }
-    for (const k of probeIndexes) {
-      const p = pixels[k]!;
+    const clearance = (p: number, radius: number): boolean => {
+      const x = p % width;
+      const y = Math.floor(p / width);
+      if (x < radius || y < radius || x + radius >= width || y + radius >= width) return false;
+      for (let dy = -radius; dy <= radius; dy++) {
+        const row = (y + dy) * width;
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (raster[row + x + dx] !== WATER) return false;
+        }
+      }
+      return true;
+    };
+    const accept = (p: number): { lon: number; lat: number; pixel: number } | null => {
       const x = p % width;
       const y = Math.floor(p / width);
       const [lon, lat] = pixelToLonLat(view, width, x - offsetX + 0.5, y - offsetY + 0.5);
       const sea = { name: `Mar ${seedCount + 1}`, lon, lat };
-      if (verifySeed(sea, expectedInset)) {
-        addSeed(lon, lat);
-        return true;
+      return verifySeed(sea, expectedInset) ? { lon, lat, pixel: p } : null;
+    };
+    if (minSeedPieceSize > 0) {
+      // Countries grow tiny islands after the sea plan: keep the seed in open water far enough
+      // from every coast that its basin meets the minimum and a grown island cannot cover it.
+      const widest = Math.max(5, Math.ceil(Math.sqrt(minSeedPieceSize)));
+      const radii = [widest, 3, 1, 0];
+      const stride = Math.max(1, Math.floor(count / 200000));
+      for (const radius of radii) {
+        for (const k of probeIndexes) {
+          const p = pixels[k]!;
+          if (radius > 0 && !clearance(p, radius)) continue;
+          const seed = accept(p);
+          if (seed !== null) return seed;
+        }
+        for (let k = 0; k < count; k += stride) {
+          const p = pixels[k]!;
+          if (radius > 0 && !clearance(p, radius)) continue;
+          const seed = accept(p);
+          if (seed !== null) return seed;
+        }
       }
+      return null;
     }
-    return false;
+    for (const k of probeIndexes) {
+      const seed = accept(pixels[k]!);
+      if (seed !== null) return seed;
+    }
+    return null;
   };
 
   // Main view water: pixels outside every inset rectangle.
@@ -202,7 +263,17 @@ export function planAutoSea(input: AutoSeaInput): AutoSeaOutcome {
     const shouldSeed = landNeighbours.size >= 1 && (input.seedSingleLand === true || touchesBorder || landNeighbours.size >= 2);
     if (!shouldSeed) continue;
     if (tail < params.minPieceSize) continue;
-    seedFromComponent(probe, tail, 0, views.main, 0, 0);
+    const seed = seedFromComponent(probe, tail, 0, views.main, 0, 0);
+    if (seed === null) continue;
+    if (minSeedPieceSize > 0 && tail < minSeedPieceSize) {
+      deferred.set(0, (deferred.get(0) ?? 0) + 1);
+      continue;
+    }
+    addSeed(seed.lon, seed.lat);
+    if (minSeedPieceSize > 0) {
+      addAnchor(0, seed.pixel);
+      addPool(0, { pixels: probe.slice(0, tail), view: views.main, offsetX: 0, offsetY: 0 });
+    }
   }
 
   // Every inset with water gets its own sea (the largest water piece of the inset); this seals its rectangle.
@@ -257,7 +328,76 @@ export function planAutoSea(input: AutoSeaInput): AutoSeaOutcome {
       }
     }
     if (bestCount < params.minPieceSize) continue;
-    seedFromComponent(insetProbe, bestCount, inset.index + 1, inset, rx, ry);
+    const seed = seedFromComponent(insetProbe, bestCount, inset.index + 1, inset, rx, ry);
+    if (seed === null) continue;
+    if (minSeedPieceSize > 0 && bestCount < minSeedPieceSize) {
+      const scope = inset.index + 1;
+      deferred.set(scope, (deferred.get(scope) ?? 0) + 1);
+      continue;
+    }
+    addSeed(seed.lon, seed.lat);
+    if (minSeedPieceSize > 0) {
+      const scope = inset.index + 1;
+      addAnchor(scope, seed.pixel);
+      addPool(scope, { pixels: Int32Array.from(insetProbe.subarray(0, bestCount)), view: inset, offsetX: rx, offsetY: ry });
+    }
+  }
+
+  if (minSeedPieceSize > 0 && deferred.size > 0) {
+    // A water body smaller than the conversion minimum cannot hold a sea zone on its own: move its seed
+    // into a large water body of the same view, far enough from other sources that its basin still
+    // holds a readable square of water around the seed.
+    const radius = Math.max(6, Math.ceil((Math.sqrt(minSeedPieceSize) - 1) / 2));
+    const separation = 4 * radius + 2;
+    for (const scope of [...deferred.keys()].sort((a, b) => a - b)) {
+      let remaining = deferred.get(scope)!;
+      const inset = scope === 0 ? null : views.insets[scope - 1] ?? null;
+      const view = inset === null ? views.main : inset;
+      const rect = inset === null ? { x: 0, y: 0, w: width, h: width } : inset.rect;
+      const x0 = Math.max(0, rect.x);
+      const y0 = Math.max(0, rect.y);
+      const x1 = Math.min(width, rect.x + rect.w);
+      const y1 = Math.min(width, rect.y + rect.h);
+      const taken = anchors.get(scope) ?? [];
+      const takenXY: [number, number][] = taken.map((p) => [p % width, Math.floor(p / width)]);
+      const scopePools = [...(pools.get(scope) ?? [])].sort((a, b) => b.pixels.length - a.pixels.length);
+      for (const pool of scopePools) {
+        if (remaining <= 0) break;
+        const strides = [Math.max(1, Math.floor(pool.pixels.length / 200000)), 1];
+        for (const stride of strides) {
+          if (remaining <= 0) break;
+          for (let k = 0; k < pool.pixels.length && remaining > 0; k += stride) {
+            const p = pool.pixels[k]!;
+            const x = p % width;
+            const y = Math.floor(p / width);
+            if (takenXY.some(([ax, ay]) => (x - ax) * (x - ax) + (y - ay) * (y - ay) < separation * separation)) continue;
+            let interior = true;
+            for (let dy = -radius; dy <= radius && interior; dy++) {
+              const yy = y + dy;
+              if (yy < y0 || yy >= y1) {
+                interior = false;
+                break;
+              }
+              const row = yy * width;
+              for (let dx = -radius; dx <= radius; dx++) {
+                const xx = x + dx;
+                if (xx < x0 || xx >= x1 || raster[row + xx] !== WATER) {
+                  interior = false;
+                  break;
+                }
+              }
+            }
+            if (!interior) continue;
+            const [lon, lat] = pixelToLonLat(view, width, x - pool.offsetX + 0.5, y - pool.offsetY + 0.5);
+            if (!verifySeed({ name: '', lon, lat }, scope)) continue;
+            addSeed(lon, lat);
+            taken.push(p);
+            takenXY.push([x, y]);
+            remaining--;
+          }
+        }
+      }
+    }
   }
 
   return { ok: true, seeds };

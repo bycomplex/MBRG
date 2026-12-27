@@ -438,6 +438,7 @@ function tryOpenBlob(
   step: number,
   others: readonly OtherInfo[],
   center: { cx: number; cy: number },
+  fits: (ring: readonly GridPoint[]) => boolean,
 ): GridPoint[] | null {
   const cx0 = Math.round(center.cx);
   const cy0 = Math.round(center.cy);
@@ -464,6 +465,7 @@ function tryOpenBlob(
       const cy = Math.round(center.cy + Math.sin(angle) * factor * radius);
       const ring = factor === 0 ? base.ring : blobRingAt(view, cx, cy, desired, step)?.ring;
       if (ring === undefined || ring.length < 3) continue;
+      if (!fits(ring)) continue;
       const box = gridBox(ring);
       if (box === null) continue;
       const hit = ringOverlapAny(ring, box, others);
@@ -508,6 +510,7 @@ function findCompactBlob(
   step: number,
   others: readonly OtherInfo[],
   center: { cx: number; cy: number },
+  fits: (ring: readonly GridPoint[]) => boolean,
 ): { ring: GridPoint[]; enclosed: boolean } | null {
   const base = blobRingAt(view, Math.round(center.cx), Math.round(center.cy), desired, step);
   if (base === null) return null;
@@ -526,15 +529,16 @@ function findCompactBlob(
   }
   for (const candidate of candidates) {
     if (candidate.cx === Math.round(center.cx) && candidate.cy === Math.round(center.cy)) {
-      if (blobOnLand(zone, base.ring, center, others) && ringOverlapsZone(base.ring, zone)) return { ring: base.ring, enclosed: true };
+      if (fits(base.ring) && blobOnLand(zone, base.ring, center, others) && ringOverlapsZone(base.ring, zone)) return { ring: base.ring, enclosed: true };
       continue;
     }
     const ring = blobRingAt(view, candidate.cx, candidate.cy, desired, step)?.ring;
     if (ring === undefined || ring.length < 3) continue;
+    if (!fits(ring)) continue;
     const point = { cx: candidate.cx, cy: candidate.cy };
     if (blobOnLand(zone, ring, point, others) && ringOverlapsZone(ring, zone)) return { ring, enclosed: true };
   }
-  return { ring: base.ring, enclosed: false };
+  return fits(base.ring) ? { ring: base.ring, enclosed: false } : null;
 }
 
 export interface GrowResult {
@@ -554,7 +558,7 @@ export function growZoneGeometry(
   view: View,
   targetPixels: number,
   step: number,
-  options: { onlyBelow?: boolean; force?: boolean; safety?: number; minFactor?: number; desiredPixels?: number; others?: readonly WZone[] } = {},
+  options: { onlyBelow?: boolean; force?: boolean; safety?: number; minFactor?: number; desiredPixels?: number; others?: readonly WZone[]; withinBounds?: (ring: readonly GridPoint[]) => boolean } = {},
 ): GrowResult {
   if (zone.polygons.length === 0) return { grew: false, outlines: [] };
   const safety = options.safety ?? GROW_SAFETY;
@@ -570,8 +574,9 @@ export function growZoneGeometry(
   const center = { cx: (box.west + box.east) / 2, cy: (box.south + box.north) / 2 };
 
   const island = others.length === 0 || !hasLandNeighbour(zone, others);
-  let ring = island ? tryOpenBlob(zone, view, desired, step, others, center) : null;
-  if (ring === null) ring = findCompactBlob(zone, view, desired, step, others, center)?.ring ?? null;
+  const fits = options.withinBounds ?? ((): boolean => true);
+  let ring = island ? tryOpenBlob(zone, view, desired, step, others, center, fits) : null;
+  if (ring === null) ring = findCompactBlob(zone, view, desired, step, others, center, fits)?.ring ?? null;
   if (ring === null || !gridRingValid(ring)) return { grew: false, outlines: [] };
   const newPolygon: QPolygon = {
     gridOuter: ring,
@@ -648,7 +653,12 @@ function squareSideFor(view: View, cx: number, cy: number, desired: number, step
  * islands), so an isolated island gets a cell at its own position and dense neighbours share
  * adjacent lattice cells. Cells keep their own requested pixel area and never overlap.
  */
-function layoutCells(view: View, entries: readonly GrowEntry[], step: number): { zone: WZone; ring: GridPoint[] }[] {
+function layoutCells(
+  view: View,
+  entries: readonly GrowEntry[],
+  step: number,
+  fits: (ring: readonly GridPoint[]) => boolean,
+): { zone: WZone; ring: GridPoint[] }[] {
   const info: { entry: GrowEntry; cx: number; cy: number; side: number }[] = [];
   for (const entry of entries) {
     if (entry.zone.polygons.length === 0) continue;
@@ -698,6 +708,7 @@ function layoutCells(view: View, entries: readonly GrowEntry[], step: number): {
             const sy = avgY + (row + phaseY) * slot;
             const ring = squareRing(sx, sy, item.side);
             if (!gridRingValid(ring)) continue;
+            if (!fits(ring)) continue;
             const d = bboxDistance(item.cx, item.cy, ring);
             const centre = Math.hypot(item.cx - sx, item.cy - sy);
             pairs.push({ i, key: `${col},${row}`, sx, sy, d, centre });
@@ -786,6 +797,7 @@ export function growZonesPacked(
   zones: readonly WZone[],
   entries: readonly GrowEntry[],
   step: number,
+  options: { withinBounds?: (view: View, ring: readonly GridPoint[]) => boolean } = {},
 ): boolean {
   const byView = new Map<View, GrowEntry[]>();
   for (const entry of entries) {
@@ -795,6 +807,7 @@ export function growZonesPacked(
   }
   let anyGrew = false;
   for (const [view, group] of byView) {
+    const fits = (ring: readonly GridPoint[]): boolean => options.withinBounds?.(view, ring) ?? true;
     // Probe each zone at its own place without mutating the scene.
     const placed: PlacedBlob[] = [];
     for (const entry of group) {
@@ -803,13 +816,14 @@ export function growZonesPacked(
         force: true,
         desiredPixels: entry.desired,
         others: zones,
+        withinBounds: fits,
       });
       if (result.grew && result.outlines.length > 0) placed.push({ entry, ring: result.outlines[0]! });
     }
     type BlobChoice = { entry: GrowEntry; ring: GridPoint[]; cell: boolean };
     let finalBlobs: BlobChoice[] = [];
     const packAll = (): void => {
-      const cells = layoutCells(view, group, step);
+      const cells = layoutCells(view, group, step, fits);
       if (cells.length === group.length) {
         finalBlobs = group.map((entry, i) => ({ entry, ring: cells[i]!.ring, cell: true }));
       } else {
@@ -851,7 +865,7 @@ export function growZonesPacked(
           componentOf.set(component[0]!.entry, -1);
           continue;
         }
-        const cells = layoutCells(view, component.map((item) => item.entry), step);
+        const cells = layoutCells(view, component.map((item) => item.entry), step, fits);
         if (cells.length !== component.length) {
           usable = false;
           break;

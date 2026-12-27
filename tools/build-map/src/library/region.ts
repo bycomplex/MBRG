@@ -1,4 +1,4 @@
-﻿// Spec 052 map library delivery 2: region maps from the Natural Earth admin-1 source.
+// Spec 052 map library delivery 2: region maps from the Natural Earth admin-1 source.
 // A subregion file stores its provinces once (geometry + both mode plans); a whole-continent
 // descriptor reuses the subregion files and plans only the countries mode. Pure and deterministic.
 
