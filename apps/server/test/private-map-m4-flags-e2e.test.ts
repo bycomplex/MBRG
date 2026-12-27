@@ -6,7 +6,7 @@ import type { FlagProvenance, FlagsDescriptor, MapData } from '@mbrg/shared';
 import { getState, playRoundWithSeed, totalRounds } from '@mbrg/sim';
 import type { MatchState } from '@mbrg/sim';
 import type { PublicMatch } from '@mbrg/protocol';
-import { loadFlagCatalogue, loadRegionalFlagCatalogue } from '../../web/src/core/flag-catalogue';
+import { loadFlagCatalogue, loadRegionalFlagCatalogue } from '../../web/src/ui/flag-catalogue';
 import { curationJson } from '../../web/src/core/import-curation';
 import { runJob } from '../../web/src/core/import-engine';
 import type { JobRequest, JobResults } from '../../web/src/core/import-messages';

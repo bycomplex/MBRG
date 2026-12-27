@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { loadFlagCatalogue, loadRegionalFlagCatalogue } from '../src/core/flag-catalogue';
+import { loadFlagCatalogue, loadRegionalFlagCatalogue } from '../src/ui/flag-catalogue';
 import { autoAssignFlags, normalizeFlagName } from '../src/core/flag-auto';
 
 // Spec 052 FR-979: automatic flags from the catalogue; exact normalized names and aliases, never overwrite existing flags,

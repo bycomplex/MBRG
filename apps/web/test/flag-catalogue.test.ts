@@ -1,6 +1,6 @@
 import { checkFlagProvenance, decodeRgbaPng, isCatalogueFlag } from '@mbrg/shared';
 import { describe, expect, it } from 'vitest';
-import { loadFlagCatalogue, loadRegionalFlagCatalogue } from '../src/core/flag-catalogue';
+import { loadFlagCatalogue, loadRegionalFlagCatalogue } from '../src/ui/flag-catalogue';
 import { sha256Hex } from '../src/ui/web-crypto';
 
 // Spec 052 T4.2 (FR-979.1, FR-931): the cells the picker offers are the ones the server recognises.

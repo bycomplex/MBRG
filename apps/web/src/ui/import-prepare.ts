@@ -4,7 +4,7 @@
 // sea-zones.html, and live prepareErrors warnings before conversion.
 import { windowOf } from '../core/board-window';
 import { autoAssignFlags } from '../core/flag-auto';
-import { loadFlagCatalogue, loadRegionalFlagCountries, regionalFlagCountries, type CatalogueFlag, type RegionalCatalogueFlag, type RegionalCatalogueOutcome } from '../core/flag-catalogue';
+import { loadFlagCatalogue, loadRegionalFlagCountries, regionalFlagCountries, type CatalogueFlag, type RegionalCatalogueFlag, type RegionalCatalogueOutcome } from './flag-catalogue';
 import { encodeCuration, type ImportState } from '../core/import-curation';
 import type { PreparedMap, PreparedTerritory } from '../core/import-messages';
 import {

@@ -4,7 +4,7 @@ import { FLAG_CELL, checkFlagProvenance } from '@mbrg/shared';
 import type { CommonsErrorKind, CommonsSearchItem } from '../core/commons-search';
 import { FLAG_CATALOGUE_ALIASES } from '../core/flag-aliases';
 import { normalizeFlagName } from '../core/flag-auto';
-import { loadFlagCatalogue, loadRegionalFlagCountries, regionalFlagCountries, regionalFlagCountryName, type CatalogueFlag, type CatalogueFlagData, type RegionalCatalogueFlag, type RegionalCatalogueOutcome } from '../core/flag-catalogue';
+import { loadFlagCatalogue, loadRegionalFlagCountries, regionalFlagCountries, regionalFlagCountryName, type CatalogueFlag, type CatalogueFlagData, type RegionalCatalogueFlag, type RegionalCatalogueOutcome } from './flag-catalogue';
 import { checkFlagProvenanceFields, type FlagProvenanceFields } from '../core/flag-provenance-fields';
 import type { StripeFlagSpec } from '../core/flag-stripe';
 import { importErrorItem } from '../core/import-errors';

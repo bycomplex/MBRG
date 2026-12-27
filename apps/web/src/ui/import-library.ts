@@ -13,7 +13,7 @@ import {
   type CatalogueFlag,
   type RegionalCatalogueFlag,
   type RegionalCatalogueOutcome,
-} from '../core/flag-catalogue';
+} from './flag-catalogue';
 import { suggestImportState } from '../core/import-form-model';
 import type { ImportState } from '../core/import-curation';
 import { STAGE_PROGRESS, jobFailureItems, stageInfoOf, uploadFailureItems, type ImportErrorItem } from '../core/import-errors';

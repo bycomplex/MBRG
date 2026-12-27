@@ -45,7 +45,7 @@ describe('spec 052 T4.9 regional catalogue per-country loading', () => {
     const esp = readCountry('esp');
     state.espRows = esp.rows;
     state.espUrls = esp.urls;
-    const { loadRegionalFlagCountry } = await import('../src/core/flag-catalogue');
+    const { loadRegionalFlagCountry } = await import('../src/ui/flag-catalogue');
     await expect(loadRegionalFlagCountry('ESP')).rejects.toThrow('network down');
     state.failEsp = false;
     const flags = await loadRegionalFlagCountry('ESP');
@@ -63,7 +63,7 @@ describe('spec 052 T4.9 regional catalogue per-country loading', () => {
     state.fraUrls = fra.urls;
     state.failEsp = false;
     state.failFra = true;
-    const { loadRegionalFlagCountries } = await import('../src/core/flag-catalogue');
+    const { loadRegionalFlagCountries } = await import('../src/ui/flag-catalogue');
     const first = await loadRegionalFlagCountries(['ESP', 'FRA']);
     expect(first.failed).toStrictEqual(['FRA']);
     expect(first.flags.some((flag) => flag.country === 'ESP')).toBe(true);
@@ -76,7 +76,7 @@ describe('spec 052 T4.9 regional catalogue per-country loading', () => {
   });
 
   it('loads only the requested countries and ignores unknown codes', async () => {
-    const { loadRegionalFlagCountries } = await import('../src/core/flag-catalogue');
+    const { loadRegionalFlagCountries } = await import('../src/ui/flag-catalogue');
     const loaded = await loadRegionalFlagCountries(['ESP', 'ZZZ']);
     expect(loaded.failed).toStrictEqual([]);
     expect(loaded.flags.every((flag) => flag.country === 'ESP')).toBe(true);

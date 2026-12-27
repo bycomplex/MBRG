@@ -9,7 +9,7 @@ import {
   type CatalogueFlag,
   type RegionalCatalogueFlag,
   type RegionalCatalogueOutcome,
-} from '../src/core/flag-catalogue';
+} from '../src/ui/flag-catalogue';
 import { isHistoricalFlagYear } from '../src/core/flag-auto';
 import { libraryFlagMatches, libraryFlagsAllowed, libraryNeedsRegionalCatalogue } from '../src/core/library-flags';
 import { readHistoricalIndex, readHistoricalMap } from '../src/core/historical-library';
