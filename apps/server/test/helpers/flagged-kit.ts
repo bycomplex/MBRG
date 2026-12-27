@@ -36,13 +36,19 @@ export function atlasOf(cells: readonly Uint8Array[], columns: number): Uint8Arr
   return rgbaPng(columns * 64, rows * 42, rgba);
 }
 
-/** The raw cell of a committed catalogue flag. */
-export async function catalogueCell(key: string): Promise<Uint8Array> {
-  const bytes = new Uint8Array(readFileSync(new URL(`../../../../tools/build-map/data/flags/${key}.png`, import.meta.url)));
+/** The raw cell of a committed flag PNG under `tools/build-map/data/<folder>/<file>`. */
+export async function dataCatalogueCell(folder: string, file: string): Promise<Uint8Array> {
+  const bytes = new Uint8Array(readFileSync(new URL(`../../../../tools/build-map/data/${folder}/${file}`, import.meta.url)));
   const decoded = await decodeRgbaPng(bytes, async (zlib) => new Uint8Array(inflateSync(zlib)));
-  if (!decoded.ok) throw new Error(`${key} does not decode`);
+  if (!decoded.ok) throw new Error(`${file} does not decode`);
   return decoded.value.data;
 }
+
+/** The raw cell of a committed world catalogue flag. */
+export const catalogueCell = (key: string): Promise<Uint8Array> => dataCatalogueCell('flags', `${key}.png`);
+
+/** The raw cell of a committed regional catalogue flag. */
+export const regionalCatalogueCell = (key: string): Promise<Uint8Array> => dataCatalogueCell('flags-regions', `${key}.png`);
 
 export interface FlagInput {
   readonly cell: Uint8Array;

@@ -14,6 +14,7 @@ import { mountAccount } from './account-control';
 import { interceptBackLink, leaveImportForMaps, wireBackLink } from './back-nav';
 import { ACCOUNT_CSS } from './account-style';
 import { mountImportConvert } from './import-convert';
+import type { PreparedFlagEntry } from './import-flags';
 import { mountImportForm } from './import-form';
 import { mountImportLibrary, type LibraryAdvancedHandoff } from './import-library';
 import { IMPORT_LIBRARY_CSS } from './import-library-style';
@@ -108,6 +109,8 @@ export function showImport(reimportMapId?: string): void {
   let file: File | undefined;
   let summary: SourceSummary | undefined;
   let state: ImportState = emptyImportState('', '');
+  let flags: ReadonlyMap<string, PreparedFlagEntry> = new Map();
+  let accountAuthor = '';
   let lockedMapName: string | undefined;
   let prepared: PreparedMap | undefined;
   // Set while the own-file guide handed off to the wizard: Volver on the form returns to it.
@@ -145,6 +148,7 @@ export function showImport(reimportMapId?: string): void {
       net,
       file,
       state,
+      flags,
       reimportMapId,
       setBackAction: (action) => {
         backAction = action;
@@ -169,12 +173,16 @@ export function showImport(reimportMapId?: string): void {
     backAction = mountImportPrepare(content, {
       prepared,
       initialState: state,
-      onBack: (nextState) => {
+      initialFlags: flags,
+      authorName: accountAuthor,
+      onBack: (nextState, nextFlags) => {
         state = nextState;
+        if (nextFlags !== undefined) flags = new Map(nextFlags);
         showStep1();
       },
-      onConvert: (nextState) => {
+      onConvert: (nextState, nextFlags) => {
         state = nextState;
+        if (nextFlags !== undefined) flags = new Map(nextFlags);
         showStep3();
       },
     });
@@ -200,6 +208,11 @@ export function showImport(reimportMapId?: string): void {
       initial: { file, summary, state },
       lockedMapName,
       onPrepare: async (data) => {
+        const sameFile =
+          file !== undefined &&
+          (file === data.file ||
+            (file.name === data.file.name && file.size === data.file.size && file.lastModified === data.file.lastModified));
+        if (!sameFile) flags = new Map();
         file = data.file;
         summary = data.summary;
         state = data.state;
@@ -216,6 +229,12 @@ export function showImport(reimportMapId?: string): void {
         }
         prepared = result.prepared;
         const hydrated = prepareState(state, result.prepared);
+        const validKeys = new Set(hydrated.factions.map((f) => f.key));
+        const prunedFlags = new Map<string, PreparedFlagEntry>();
+        for (const [k, v] of flags) {
+          if (validKeys.has(k)) prunedFlags.set(k, v);
+        }
+        flags = prunedFlags;
         const needsColors = hydrated.factions.some((f) => f.color === undefined);
         state = needsColors ? autoAssignColors(hydrated) : hydrated;
         showStep2();
@@ -244,6 +263,7 @@ export function showImport(reimportMapId?: string): void {
           file = handoff.file;
           summary = handoff.summary;
           state = handoff.state;
+          flags = new Map();
         }
         resumeLibrary =
           resume === undefined
@@ -279,6 +299,7 @@ export function showImport(reimportMapId?: string): void {
         renderGate(STRINGS.importNeedSignIn, { label: STRINGS.accountSignIn, href: signInHref(base, back) });
         return;
       }
+      accountAuthor = me.value.name;
       if (reimportMapId !== undefined) {
         const list = await net.ownMaps();
         if (list.ok) {

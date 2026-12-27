@@ -1,6 +1,6 @@
 import type { FlagsDescriptor, PresentationData } from '@mbrg/shared';
 import { describe, expect, it } from 'vitest';
-import { FLAG_CELL_ASPECT, flagAtlasBounds, flagCellBounds, flagFrameBox, flagIconMode, flagSlotBox, flagSlotMap, flagSlotOf, hasFlags } from '../src/core/flags';
+import { FLAG_CELL_ASPECT, flagAtlasBounds, flagCellBounds, flagFitBox, flagFrameBox, flagIconMode, flagSlotBox, flagSlotMap, flagSlotOf, hasFlags } from '../src/core/flags';
 
 const SHA = 'a'.repeat(64);
 const desc = (over: Partial<FlagsDescriptor> = {}): FlagsDescriptor => ({ file: 'flags.png', width: 64, height: 42, columns: 4, count: 10, sha256: SHA, ...over });
@@ -134,6 +134,17 @@ describe('FR-918 amendment (user, 2026-12-16): border hugs the opaque flag bound
     expect(square.bgPos.startsWith('-52.952px 0px')).toBe(true);
     // Capture caption: 3:2 fits 42 x 28.
     expect(flagFrameBox(desc(), 0, { x: 0, y: 0, w: 63, h: 42 }, 42, 28)).toMatchObject({ width: '42px', height: '28px' });
+  });
+});
+
+describe('spec 052 T4.5 fitting a source image into a 64 x 42 flag cell', () => {
+  it('preserves the aspect ratio, centres the image and pads with transparency without stretching', () => {
+    expect(flagFitBox(64, 42)).toStrictEqual({ x: 0, y: 0, width: 64, height: 42 });
+    expect(flagFitBox(100, 50)).toStrictEqual({ x: 0, y: 5, width: 64, height: 32 });
+    expect(flagFitBox(42, 42)).toStrictEqual({ x: 11, y: 0, width: 42, height: 42 });
+    expect(flagFitBox(1, 1000)).toStrictEqual({ x: 31, y: 0, width: 1, height: 42 });
+    expect(flagFitBox(1000, 1)).toStrictEqual({ x: 0, y: 20, width: 64, height: 1 });
+    expect(flagFitBox(0, 0)).toStrictEqual({ x: 0, y: 0, width: 64, height: 42 });
   });
 });
 

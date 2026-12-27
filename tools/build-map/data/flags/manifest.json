@@ -6,7 +6,7 @@
     "height": 42,
     "fit": "contain, transparent padding, aspect preserved"
   },
-  "count": 193,
+  "count": 209,
   "flags": [
     {
       "key": "afg",
@@ -110,6 +110,21 @@
       "attribution": "Original: Stepan Malkhasyants Vector: SKopp",
       "sha256": "5e83db83ec65f0f845782f234a4f43bb94c13c7b5d3a864cb84d7e6ab8820c4b",
       "bytes": 140,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "asm",
+      "faction": "ASM",
+      "name": "American Samoa",
+      "file": "asm.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_American_Samoa.svg",
+      "sourceFile": "File:Flag of American Samoa.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "by Tobias Jakobs",
+      "sha256": "0ed9f46b06b711345c2dbe136081166430a2fa256e70b577019803aa3188725c",
+      "bytes": 1986,
       "width": 64,
       "height": 42
     },
@@ -339,6 +354,21 @@
       "height": 42
     },
     {
+      "key": "bmu",
+      "faction": "BMU",
+      "name": "Bermuda",
+      "file": "bmu.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_Bermuda.svg",
+      "sourceFile": "File:Flag of Bermuda.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Version 1: Made by Caleb Moore from the Open Clip Art website and uploaded by Nightstallion Version 2: Made by Nameneko from version 1 of File:Flag of Bermuda.svg and version 2 of File:Coat of arms of",
+      "sha256": "b3c77fe7079987c654dc15a383d9fae12b1606a5415e4c20fbf58aa1b2ec94fa",
+      "bytes": 1919,
+      "width": 64,
+      "height": 42
+    },
+    {
       "key": "bol",
       "faction": "BOL",
       "name": "Bolivia",
@@ -560,6 +590,21 @@
       "attribution": "See File history below for details.",
       "sha256": "3f91cba2fcc85eda0a6c8fa90bc123a308ef9409f87d10a382e5018e6843eead",
       "bytes": 297,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "cok",
+      "faction": "COK",
+      "name": "Cook Islands",
+      "file": "cok.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_the_Cook_Islands.svg",
+      "sourceFile": "File:Flag of the Cook Islands.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Wikimedia Commons",
+      "sha256": "4e4f7593b92a6b4cfd19ce44deccacdef58e7ba6487a9aa86efdb5969adfbfc8",
+      "bytes": 2386,
       "width": 64,
       "height": 42
     },
@@ -1070,6 +1115,21 @@
       "attribution": "K21edgo",
       "sha256": "ed628ad7e6901223dbb5691083c98b18aae00efc299f9b8131298908878c9190",
       "bytes": 589,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "gum",
+      "faction": "GUM",
+      "name": "Guam",
+      "file": "gum.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_Guam.svg",
+      "sourceFile": "File:Flag of Guam.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Xrmap",
+      "sha256": "828a7814f60c2546282d89a05ae2b77557a674b91efc7617f617e89e9a43c6c6",
+      "bytes": 934,
       "width": 64,
       "height": 42
     },
@@ -1629,6 +1689,21 @@
       "height": 42
     },
     {
+      "key": "mco",
+      "faction": "MCO",
+      "name": "Monaco",
+      "file": "mco.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_Monaco.svg",
+      "sourceFile": "File:Flag of Monaco.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Drawn by User:SKopp",
+      "sha256": "4ab0d59e9526f05872ecc7872572bb0e7d851f5dc0789a8963cf9d4df33d9482",
+      "bytes": 171,
+      "width": 64,
+      "height": 42
+    },
+    {
       "key": "mda",
       "faction": "MDA",
       "name": "Moldova",
@@ -1794,6 +1869,21 @@
       "height": 42
     },
     {
+      "key": "mnp",
+      "faction": "MNP",
+      "name": "Northern Mariana Islands",
+      "file": "mnp.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_the_Northern_Mariana_Islands.svg",
+      "sourceFile": "File:Flag of the Northern Mariana Islands.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Wikimedia Commons",
+      "sha256": "2667a8bd21245de7a6f03136967681bfab8beef53cada1b7105cce4c192fd910",
+      "bytes": 2016,
+      "width": 64,
+      "height": 42
+    },
+    {
       "key": "moz",
       "faction": "MOZ",
       "name": "Mozambique",
@@ -1899,6 +1989,21 @@
       "height": 42
     },
     {
+      "key": "nfk",
+      "faction": "NFK",
+      "name": "Norfolk Island",
+      "file": "nfk.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_Norfolk_Island.svg",
+      "sourceFile": "File:Flag of Norfolk Island.svg",
+      "licence": "CC0",
+      "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "openclipart.org",
+      "sha256": "887c7dbe1b771422d9d9d7ee9e80b0fc3bdbf6d656f02b0199fb2b2cc3af3115",
+      "bytes": 1132,
+      "width": 64,
+      "height": 42
+    },
+    {
       "key": "nga",
       "faction": "NGA",
       "name": "Nigeria",
@@ -1925,6 +2030,21 @@
       "attribution": "C records",
       "sha256": "e5f2d402dfdd40823093421cf2dddbd6137aa48926e472ecaabcdc41ed55af6e",
       "bytes": 388,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "niu",
+      "faction": "NIU",
+      "name": "Niue",
+      "file": "niu.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_Niue.svg",
+      "sourceFile": "File:Flag of Niue.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "SKopp",
+      "sha256": "ae8582b0c450001a2d39e0abfb9b1651dde25b47f9bb424612d9f9beae6913cc",
+      "bytes": 1415,
       "width": 64,
       "height": 42
     },
@@ -1970,6 +2090,21 @@
       "attribution": "Drawn by Pumbaa80 , Achim1999",
       "sha256": "28147c67b75aa25d840b8f59552ad1386dc912cf8dd8dc49d01ead765dcdf1ef",
       "bytes": 474,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "nru",
+      "faction": "NRU",
+      "name": "Nauru",
+      "file": "nru.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_Nauru.svg",
+      "sourceFile": "File:Flag of Nauru.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "User:Skimel",
+      "sha256": "f9611b98669f66223556d6afc7bc649e6cf92e94090687c87a33f31c605f053f",
+      "bytes": 558,
       "width": 64,
       "height": 42
     },
@@ -2030,6 +2165,21 @@
       "attribution": "Zscout370 et al.",
       "sha256": "6f513db5604149bfd14e5509b1c8425d435c430f4ab48db0891fddac1051d27c",
       "bytes": 310,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "pcn",
+      "faction": "PCN",
+      "name": "Pitcairn Islands",
+      "file": "pcn.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_the_Pitcairn_Islands.svg",
+      "sourceFile": "File:Flag of the Pitcairn Islands.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "User:Dbenbenn",
+      "sha256": "e6f7c260ab0ef1b36869bd847644357ff600526f03e9aa110549cf86ca95958a",
+      "bytes": 2573,
       "width": 64,
       "height": 42
     },
@@ -2169,6 +2319,21 @@
       "height": 42
     },
     {
+      "key": "pyf",
+      "faction": "PYF",
+      "name": "French Polynesia",
+      "file": "pyf.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_French_Polynesia.svg",
+      "sourceFile": "File:Flag of French Polynesia.svg",
+      "licence": "CC0",
+      "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attribution": "Nightstallion",
+      "sha256": "be6a1e15395883c36359bf4a783f53e5b5284d4ab7f85c83ce5f860142d3da16",
+      "bytes": 1274,
+      "width": 64,
+      "height": 42
+    },
+    {
       "key": "qat",
       "faction": "QAT",
       "name": "Qatar",
@@ -2300,6 +2465,21 @@
       "attribution": "Original: Government of Singapore Vector: Zscout370",
       "sha256": "ce0b8141650ba2e7b8c859e81164807c5d796d0ec87ba35772bfa6261317e3cd",
       "bytes": 337,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "shn",
+      "faction": "SHN",
+      "name": "Saint Helena",
+      "file": "shn.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_Saint_Helena.svg",
+      "sourceFile": "File:Flag of Saint Helena.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Patricia Fidi",
+      "sha256": "132ac3fee6e869517e8cdfc6af7f3594a8dc27343ad308f30edeaca3746e9591",
+      "bytes": 1683,
       "width": 64,
       "height": 42
     },
@@ -2484,6 +2664,21 @@
       "height": 42
     },
     {
+      "key": "sxm",
+      "faction": "SXM",
+      "name": "Sint Maarten",
+      "file": "sxm.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_Sint_Maarten.svg",
+      "sourceFile": "File:Flag of Sint Maarten.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "User:Shervinafshar, based on work of User:Washiucho. Earlier non-PD versions by User:SiBr4, User:Fry1989, and User:Andrwsc.",
+      "sha256": "9fc74ee71918d6bd9ee29fd4399f720cedb5b30bd94d31bf1e3ac7650928111e",
+      "bytes": 1714,
+      "width": 64,
+      "height": 42
+    },
+    {
       "key": "syc",
       "faction": "SYC",
       "name": "Seychelles",
@@ -2664,6 +2859,21 @@
       "height": 42
     },
     {
+      "key": "tuv",
+      "faction": "TUV",
+      "name": "Tuvalu",
+      "file": "tuv.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_Tuvalu.svg",
+      "sourceFile": "File:Flag of Tuvalu.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Unknown authorUnknown author",
+      "sha256": "d43d1cf5ac4c6f5acd2e4acae80588807de0138468070ee466bde891a8f9c291",
+      "bytes": 2193,
+      "width": 64,
+      "height": 42
+    },
+    {
       "key": "twn",
       "faction": "TWN",
       "name": "Taiwan",
@@ -2769,6 +2979,21 @@
       "height": 42
     },
     {
+      "key": "vat",
+      "faction": "VAT",
+      "name": "Vatican City",
+      "file": "vat.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_Vatican_City_(2023%E2%80%93present).svg",
+      "sourceFile": "File:Flag of Vatican City (2023–present).svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "Goran_tek-en",
+      "sha256": "87fb708b54e8893f99205e85884b2291503bc7d099060f2f043880bf50268ab6",
+      "bytes": 1100,
+      "width": 64,
+      "height": 42
+    },
+    {
       "key": "vct",
       "faction": "VCT",
       "name": "St. Vin. and Gren.",
@@ -2795,6 +3020,21 @@
       "attribution": "Various, see File history below for details.",
       "sha256": "534ddf657f97334b93a7f5466a3ff0e60a814214e2c1715017b1bef583d0bcb8",
       "bytes": 339,
+      "width": 64,
+      "height": 42
+    },
+    {
+      "key": "vgb",
+      "faction": "VGB",
+      "name": "British Virgin Islands",
+      "file": "vgb.png",
+      "source": "https://commons.wikimedia.org/wiki/File%3AFlag_of_the_British_Virgin_Islands.svg",
+      "sourceFile": "File:Flag of the British Virgin Islands.svg",
+      "licence": "Public domain",
+      "licenceUrl": "",
+      "attribution": "No machine-readable author provided. Dbenbenn assumed (based on copyright claims).",
+      "sha256": "66a2ff97105a915df8bb322db643a2a67b634c97c479f53f6366c86ec92e9b04",
+      "bytes": 2145,
       "width": 64,
       "height": 42
     },

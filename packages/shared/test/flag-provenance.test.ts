@@ -133,6 +133,63 @@ describe('spec 052 T4.1 licences: only PD and CC0; what is refused says which', 
   });
 });
 
+describe('spec 052 T4.9 catalogue CC BY / CC BY-SA entries', () => {
+  const BY_SA_URL = 'https://creativecommons.org/licenses/by-sa/4.0/';
+  const BY_URL = 'https://creativecommons.org/licenses/by/4.0/';
+  const attributed = (slot: number, licence = 'CC-BY-SA-4.0', licenceUrl = BY_SA_URL) => ({
+    slot,
+    origin: 'catalogue',
+    licence,
+    licenceUrl,
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Flag_of_X.svg',
+    author: 'Ana',
+    cellSha256: CELLS[slot],
+  });
+  const attributedFacts = (licence = 'CC-BY-SA-4.0'): FlagAtlasFacts => ({
+    descriptor: descriptor(1),
+    cellSha256: [CELLS[0]!],
+    isCatalogueFlag: (cell, declared) => cell === CELLS[0] && declared === licence,
+  });
+
+  it('a catalogue CC BY-SA or CC BY entry passes when the catalogue holds the cell under that licence', () => {
+    for (const [licence, licenceUrl] of [
+      ['CC-BY-SA-4.0', BY_SA_URL],
+      ['CC-BY-4.0', BY_URL],
+    ] as const) {
+      const entry = attributed(0, licence, licenceUrl);
+      expect(checkFlagProvenance({ atlasSha256: ATLAS_SHA, flags: [entry] }, attributedFacts(licence))).toStrictEqual({
+        ok: true,
+        value: { atlasSha256: ATLAS_SHA, flags: [entry] },
+      });
+    }
+  });
+
+  it('a catalogue attribution entry without author, canonical licence deed or Commons source is invalid-provenance', () => {
+    const factsWith = attributedFacts();
+    for (const broken of [
+      { ...attributed(0), author: undefined },
+      { ...attributed(0), author: '' },
+      { ...attributed(0), licenceUrl: undefined },
+      { ...attributed(0), licenceUrl: BY_URL },
+      { ...attributed(0), sourceUrl: undefined },
+      { ...attributed(0), sourceUrl: 'https://example.org/flag.svg' },
+    ]) {
+      expect(kindsOfWith(broken, factsWith), JSON.stringify(broken)).toStrictEqual(['invalid-provenance']);
+    }
+  });
+
+  it('CC BY and CC BY-SA remain refused outside the built-in catalogue', () => {
+    expect(errorsOf([{ ...external(0), licence: 'CC-BY-4.0' }])).toStrictEqual([{ kind: 'forbidden-flag-licence', slot: 0, marker: 'cc-by', licence: 'CC-BY-4.0' }]);
+    expect(errorsOf([{ ...commons(0), licence: 'CC-BY-SA-4.0' }])).toStrictEqual([{ kind: 'forbidden-flag-licence', slot: 0, marker: 'cc-by-sa', licence: 'CC-BY-SA-4.0' }]);
+    expect(errorsOf([{ ...ownWork(0), licence: 'CC-BY-4.0' }])).toStrictEqual([{ kind: 'forbidden-flag-licence', slot: 0, marker: 'cc-by', licence: 'CC-BY-4.0' }]);
+  });
+
+  const kindsOfWith = (entry: object, atlas: FlagAtlasFacts): string[] => {
+    const result = checkFlagProvenance({ atlasSha256: ATLAS_SHA, flags: [entry] }, atlas);
+    return result.ok ? [] : result.errors.map((e) => e.kind);
+  };
+});
+
 describe('spec 052 T4.1 the hardened Commons check', () => {
   const PD_TAGS = ['Category:Flags of X', 'Template:PD-old', 'Template:Information', 'Template:Cc-zero', 'Category:CC-Zero'];
 

@@ -1,11 +1,12 @@
 import type { MatchEvent } from '@mbrg/protocol';
 import { describe, expect, it } from 'vitest';
-import { buildAnnouncement, closedMessage, countdownMessage } from '../src/core/announce';
+import { buildAnnouncement, closedMessage, countdownMessage, flagCreditsUrl } from '../src/core/announce';
 import { PREDICT_ID } from '../src/core/custom-ids';
 import { EMBED_COLORS } from '../src/core/embeds';
 import { EMBED_LIMITS, fitEmbed } from '../src/core/limits';
 import type { EmbedSpec } from '../src/core/model';
-import { nameBook } from '../src/core/names';
+import { nameBook, readMapHasFlags } from '../src/core/names';
+import { STRINGS } from '../src/core/strings';
 import { summarizeWinners } from '../src/core/results';
 import { sendMode } from '../src/core/send-mode';
 import type { Followed } from '../src/core/state';
@@ -17,7 +18,12 @@ const names = nameBook([
   { id: 2, name: 'España' },
   { id: 3, name: 'Francia' },
 ]);
-const ctx = (over: Partial<Followed> = {}, viewerUrl?: string) => ({ follow: entry(over), names, ...(viewerUrl === undefined ? {} : { viewerUrl }) });
+const flaggedNames = nameBook([
+  { id: 1, name: 'Alemania' },
+  { id: 2, name: 'España' },
+  { id: 3, name: 'Francia' },
+], true);
+const ctx = (over: Partial<Followed> = {}, viewerUrl?: string, book = names) => ({ follow: entry(over), names: book, ...(viewerUrl === undefined ? {} : { viewerUrl }) });
 const hex = 'ab'.repeat(32);
 
 const schedule: MatchEvent = { type: 'schedule', seq: 2, stage: 'phase-1', reportedTime: 5 };
@@ -96,6 +102,33 @@ describe('FR-473 highlights', () => {
     expect(fieldOf(e, 'Ganadora')).toBe('**Francia**');
     expect(JSON.stringify(buildAnnouncement(finished, ctx()))).not.toContain(hex);
     expect(embedOf(halted)?.description).toContain('ronda 2');
+  });
+});
+
+describe('flag credits link on image announcements', () => {
+  it('links the round-applied and finished embeds to the credits page only when the map has a flag atlas', () => {
+    expect(flagCreditsUrl('https://viewer.example/')).toBe('https://viewer.example/credits.html');
+    expect(flagCreditsUrl('https://viewer.example')).toBe('https://viewer.example/credits.html');
+    expect(flagCreditsUrl('not a url')).toBeUndefined();
+    expect(flagCreditsUrl(undefined)).toBeUndefined();
+    const url = 'https://viewer.example/credits.html';
+    const flagged = (event: MatchEvent, extras = {}) => embedOf(event, extras, ctx({}, 'https://viewer.example/', flaggedNames));
+    // A map with flags: the field is on the round and final embeds.
+    const link = `[${STRINGS.embedFlagCreditsLink}](${url})`;
+    expect(fieldOf(flagged(applied, { left: 4 }), 'Banderas')).toBe(link);
+    expect(fieldOf(flagged(finished), 'Banderas')).toBe(link);
+    // A map without flags: no field even with a valid viewer address.
+    expect(fieldOf(embedOf(applied, { left: 4 }, ctx({}, 'https://viewer.example/')), 'Banderas')).toBeUndefined();
+    expect(fieldOf(embedOf(finished, {}, ctx({}, 'https://viewer.example/')), 'Banderas')).toBeUndefined();
+    // Without a configured viewer address, or on messages without round/final images, no extra field.
+    expect(fieldOf(embedOf(applied, { left: 4 }, ctx({}, undefined, flaggedNames)), 'Banderas')).toBeUndefined();
+    expect(fieldOf(embedOf(finished, {}, ctx({}, undefined, flaggedNames)), 'Banderas')).toBeUndefined();
+    expect(fieldOf(flagged(schedule), 'Banderas')).toBeUndefined();
+  });
+
+  it('reads whether a presentation declares a flag atlas', () => {
+    expect(readMapHasFlags({ factions: [], flags: { file: 'flags.png', width: 64, height: 42, columns: 16, count: 1, sha256: 'a'.repeat(64) } })).toBe(true);
+    for (const data of [undefined, null, {}, { flags: null }, { flags: undefined }, { flags: [] }, { flags: 'x' }]) expect(readMapHasFlags(data)).toBe(false);
   });
 });
 

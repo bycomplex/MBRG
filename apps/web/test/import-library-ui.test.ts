@@ -333,6 +333,7 @@ describe('map library UI: Históricos tab', () => {
       session,
       net: { uploadOwnMap: vi.fn((name: string) => Promise.resolve({ ok: true as const, value: fakeOwnMap(name) })) } as unknown as PlayNet,
       loadBytes: load,
+      catalogueLoader: () => Promise.resolve([]),
       onOpenAdvanced: vi.fn(),
       setBackAction: (action) => {
         volver = action;
@@ -528,6 +529,7 @@ describe('map library UI', () => {
       loadBytes,
       randomUint32: () => seeds[seedIdx++ % seeds.length]!,
       ownFileSlot: ownFileSlot as unknown as HTMLElement,
+      catalogueLoader: () => Promise.resolve([]),
       onOpenAdvanced,
     });
     return { parent, ownFileSlot, onOpenAdvanced, session, runCalls, cancel, uploadOwnMap, loadBytes, dispose };
@@ -945,6 +947,7 @@ describe('map library UI', () => {
       session: { run: vi.fn(), cancel: vi.fn(), running: () => false } as unknown as ImportSession,
       net: {} as PlayNet,
       loadBytes: () => Promise.resolve(null),
+      catalogueLoader: () => Promise.resolve([]),
       ownFileSlot: ownFileSlot as unknown as HTMLElement,
       onOpenAdvanced: (_handoff, back) => {
         resume = back;
@@ -1180,6 +1183,7 @@ describe('map library UI: Regiones tab', () => {
       session,
       net,
       loadBytes,
+      catalogueLoader: () => Promise.resolve([]),
       ownFileSlot: ownFileSlot as unknown as HTMLElement,
       onOpenAdvanced: vi.fn(),
       setBackAction: (action) => {

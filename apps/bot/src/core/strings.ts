@@ -17,6 +17,8 @@ export const STRINGS = {
   predictCountdown: 'Predecir · {n} s',
   predictClosed: 'Predecir · cerrado',
   viewerButton: 'Ver en el visor',
+  embedFlagCreditsField: 'Banderas',
+  embedFlagCreditsLink: 'Créditos de las banderas',
   roundOpened: 'Ronda {round} abierta. ¿Qué facción será eliminada?',
   victimRevealed: 'Ronda {round}: la víctima es **{victim}**. ¿Quién la absorberá?',
   victimForced: 'Ronda {round}: la víctima es **{victim}** y solo puede absorberla **{absorber}** (absorbente forzado).',

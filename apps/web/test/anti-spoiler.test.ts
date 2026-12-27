@@ -99,8 +99,8 @@ describe('FR-159 the rendering part takes no seed, round or sim', () => {
 const NETWORK_NAMES = /\b(XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|serviceWorker|SharedWorker|Worker|WebTransport|RTCPeerConnection)\b/;
 const NAVIGATION = /\b(?:location|window\s*\.\s*location)\s*\.\s*(?:assign|replace|reload|href\s*=(?!=)|search\s*=(?!=)|hash\s*=(?!=))|\bwindow\s*\.\s*open\b|\bnew\s+Image\b|\.\s*src\s*=(?!=)|\.\s*href\s*=(?!=)/;
 
-/** The only modules that may call `fetch(`: the debug loader and, by D30 of spec 008, the live transport. */
-const FETCH_FILES = ['ui/load.ts', 'ui/live-net.ts'];
+/** The only modules that may call `fetch(`: the debug loader, the live transport and the Commons flag client (spec 052). */
+const FETCH_FILES = ['ui/load.ts', 'ui/live-net.ts', 'ui/commons-flags.ts'];
 
 /** Spec 052 FR-961: the one module that may start a worker (the importer's, which sends nothing and holds no match). */
 const WORKER_FILE = 'ui/import-worker.ts';
@@ -177,6 +177,19 @@ describe('FR-161 the seed of the debug scene goes nowhere', () => {
     const source = stripComments(sources.find(([path]) => path === WORKER_FILE)![1]);
     expect(source).toContain("new Worker(new URL('./import-worker-main.ts', import.meta.url), { type: 'module' })");
     expect(/seed|round/i.test(source)).toBe(false);
+  });
+
+  it('spec 052 T4.5 flag sources load a detached blob image only, and image loading stays banned by the scan', () => {
+    const source = sources.find(([path]) => path === 'ui/flag-source.ts')?.[1];
+    expect(source).toBeDefined();
+    const text = stripComments(source!);
+    expect(text).toContain("createElement('img')");
+    expect(text).toContain("setAttribute('src', url)");
+    expect(/DOMParser/i.test(codeOnly(source!))).toBe(false);
+    expect(networkViolations('ui/flag-source.ts', source!)).toStrictEqual([]);
+    for (const planted of ["const i = new Image(); i.src = url;", 'img.src = url;', "document.createElement('img').src = url;"]) {
+      expect(networkViolations('ui/flag-source.ts', planted), planted).not.toStrictEqual([]);
+    }
   });
 
   it('FR-161 the scan lets plain code through', () => {

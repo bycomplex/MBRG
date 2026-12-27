@@ -75,6 +75,28 @@ export function viewerLink(base: string | undefined, matchId: string, round: num
 
 const withLink = (buttons: ButtonSpec[], url: string | undefined): ButtonSpec[] => (url === undefined ? buttons : [...buttons, { type: 'link', url, label: STRINGS.viewerButton }]);
 
+/** The viewer's public flag credits page (all CC BY / CC BY-SA catalogue flags), or undefined without a valid viewer address. */
+export function flagCreditsUrl(base: string | undefined): string | undefined {
+  if (base === undefined) return undefined;
+  try {
+    return new URL('credits.html', base.endsWith('/') ? base : `${base}/`).toString();
+  } catch {
+    return undefined;
+  }
+}
+
+/** The round and final image embeds carry a link to the flag credits page only when the map has a flag atlas. */
+const withFlagCredits = <T extends { readonly fields: readonly { readonly name: string; readonly value: string }[] }>(
+  embed: T,
+  base: string | undefined,
+  hasFlags: boolean,
+): T => {
+  if (!hasFlags) return embed;
+  const url = flagCreditsUrl(base);
+  if (url === undefined) return embed;
+  return { ...embed, fields: [...embed.fields, { name: STRINGS.embedFlagCreditsField, value: `[${STRINGS.embedFlagCreditsLink}](${url})` }] };
+};
+
 const predictButton: ButtonSpec = { type: 'custom', customId: PREDICT_ID, label: STRINGS.predictButton, style: 'primary' };
 
 /** The lobby link (spec 021 FR-527): only the match id, NOT spectator-marked, so the viewer shows its waiting screen. */
@@ -118,13 +140,13 @@ export function buildAnnouncement(event: MatchEvent, ctx: AnnounceContext, extra
       const victim = names.nameOf(event.record.eliminated);
       const absorber = names.nameOf(event.record.absorber);
       const text = fill(STRINGS.roundApplied, { round: event.round, victim, absorber, left });
-      return [{ text: text.trim(), embed: appliedEmbed(event.round, victim, absorber, extras.left), buttons: [] }];
+      return [{ text: text.trim(), embed: withFlagCredits(appliedEmbed(event.round, victim, absorber, extras.left), ctx.viewerUrl, names.hasFlags), buttons: [] }];
     }
     case 'results':
       return extras.winners === undefined ? [] : [{ text: winnersText(event.phase, extras.winners), embed: scoredEmbed(event.round, event.phase, extras.winners), buttons: [] }];
     case 'match-finished': {
       const name = names.nameOf(event.winner);
-      const winner: OutMessage = { text: fill(STRINGS.matchFinished, { winner: name }), embed: finishedEmbed(name), buttons: [] };
+      const winner: OutMessage = { text: fill(STRINGS.matchFinished, { winner: name }), embed: withFlagCredits(finishedEmbed(name), ctx.viewerUrl, names.hasFlags), buttons: [] };
       // The public leaderboard, page 1, follows the winner (FR-478): no asker, so each presser pages for themselves (FR-480).
       return extras.board === undefined ? [winner] : [winner, boardView(extras.board, 1, { matchId: follow.matchId, kind: 'final' }).message];
     }

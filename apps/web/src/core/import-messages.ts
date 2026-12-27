@@ -2,6 +2,7 @@
 // the main thread imports only types of the importer, so none of it is in the first page load.
 import type { CurationStageError, Extent, ImportError, ImportStage, SourceSummary, ViewerWarning } from '@mbrg/build-map/importer';
 import type { MapSourceId } from '@mbrg/shared';
+import type { FlagAtlasRequest, FlagAtlasResult } from './flag-atlas-layout';
 
 /** FR-965: the source caps, checked before the file is read (bytes) and while it is (features, positions). */
 export const BROWSER_CAPS = { bytes: 40 * 1024 * 1024, features: 50_000, positions: 2_000_000 } as const;
@@ -17,6 +18,9 @@ export type JobRequest =
   | { job: 'inspect'; file: Blob; name: string }
   | { job: 'prepare'; file: Blob; name: string; curation: string; context?: Blob }
   | { job: 'convert'; file: Blob; name: string; curation: string; context?: Blob; contextRotation?: number; source?: MapSourceId };
+
+/** What the worker receives: an import job or the flag atlas packing job (spec 052 FR-978). */
+export type WorkerRequest = JobRequest | FlagAtlasRequest;
 
 /** Why a job gave no result. */
 export type JobFailure =
@@ -74,10 +78,13 @@ export interface JobResults {
   inspect: InspectResult;
   prepare: PrepareResult;
   convert: ConvertResult;
+  'flag-atlas': FlagAtlasResult;
 }
 
 /** What the worker posts: any number of stages, then one result. */
-export type JobMessage = { type: 'stage'; stage: JobStage } | { type: 'done'; result: InspectResult | PrepareResult | ConvertResult };
+export type JobMessage =
+  | { type: 'stage'; stage: JobStage }
+  | { type: 'done'; result: InspectResult | PrepareResult | ConvertResult | FlagAtlasResult };
 
 const IMAGE_NAME = /\.(?:png|jpe?g|gif|webp|bmp|tiff?|svg|heic|avif)$/i;
 

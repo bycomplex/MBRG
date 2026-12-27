@@ -48,10 +48,10 @@ const presentation = JSON.parse(readFileSync(join(packageDir, 'presentation.json
 const map = JSON.parse(readFileSync(join(packageDir, 'map.json'), 'utf8')) as unknown;
 
 describe('FR-911 FR-924 the public-domain flag catalogue and its provenance', () => {
-  it('FR-911 manifest lists all 193 flags with key, source URL, PD/CC0 licence, attribution and SHA-256', () => {
+  it('FR-911 manifest lists all 209 flags with key, source URL, PD/CC0 licence, attribution and SHA-256', () => {
     expect(manifest.generated).toBe('2026-12-16');
-    expect(manifest.count).toBe(193);
-    expect(manifest.flags).toHaveLength(193);
+    expect(manifest.count).toBe(209);
+    expect(manifest.flags).toHaveLength(209);
     expect(manifest.source).toContain('Wikimedia Commons');
     expect(manifest.raster).toStrictEqual({ width: 64, height: 42, fit: 'contain, transparent padding, aspect preserved' });
     for (const entry of manifest.flags) {
@@ -66,9 +66,12 @@ describe('FR-911 FR-924 the public-domain flag catalogue and its provenance', ()
       expect(entry.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect([entry.width, entry.height]).toStrictEqual([64, 42]);
     }
-    expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(193);
+    expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(209);
+    for (const key of ['mco', 'vat', 'shn', 'asm', 'bmu', 'cok', 'gum', 'mnp', 'nfk', 'niu', 'nru', 'pcn', 'pyf', 'sxm', 'tuv', 'vgb']) {
+      expect(manifest.flags.some((e) => e.key === key), key).toBe(true);
+    }
     expect(manifest.flags.every((e) => existsSync(join(flagsDir, e.file)))).toBe(true);
-    expect(readdirSync(flagsDir).sort()).toStrictEqual(['PROVENANCE.md', 'manifest.json', ...manifest.flags.map((e) => e.file)].sort());
+    expect(readdirSync(flagsDir).sort()).toStrictEqual(['PROVENANCE.md', 'build-catalogue.mjs', 'manifest.json', ...manifest.flags.map((e) => e.file)].sort());
   });
 
   it('FR-911 every catalogue PNG exists, is a 64 x 42 RGBA PNG under 2 MiB and matches its manifest SHA-256', () => {
@@ -87,7 +90,7 @@ describe('FR-911 FR-924 the public-domain flag catalogue and its provenance', ()
 
   it('FR-911 PROVENANCE.md records the source, licence policy, preprocessing and manifest', () => {
     const note = readFileSync(join(flagsDir, 'PROVENANCE.md'), 'utf8');
-    for (const text of ['Wikimedia Commons', 'Public domain', 'manifest.json', '64 x 42', '193', 'world-countries', 'world-1815']) {
+    for (const text of ['Wikimedia Commons', 'Public domain', 'manifest.json', '64 x 42', '209', 'world-countries', 'world-1815']) {
       expect(note, text).toContain(text);
     }
   });

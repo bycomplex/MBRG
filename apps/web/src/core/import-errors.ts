@@ -1,6 +1,7 @@
 // Spec 052 FR-962, FR-966: plain-Spanish error and notice mapping for every error kind of the importer,
 // browser-prepare step, package check, worker session, and server upload protocol.
 // Plain explanation and fix come first; technical details go at the end.
+import { FLAG_ATLAS_MAX_BYTES } from '@mbrg/shared';
 import type { ViewerWarning } from '@mbrg/build-map/importer';
 import { formatBytes } from './import-form-model';
 import type { JobFailure, JobStage } from './import-messages';
@@ -227,13 +228,65 @@ export function importErrorItem(kind: string, data?: Readonly<Record<string, unk
       return { title: STRINGS.impErrTitleDisconnected, detail: STRINGS.impErrDetailDisconnected };
 
     // --- Flags ---
-    case 'flags-not-supported':
-    case 'empty-flag-atlas':
-    case 'flag-atlas-too-large':
+    case 'flag-too-large': {
+      const bytes = typeof data?.bytes === 'number' ? data.bytes : 0;
+      const cap = typeof data?.cap === 'number' ? data.cap : FLAG_ATLAS_MAX_BYTES;
+      return {
+        title: STRINGS.flagErrTooLargeTitle,
+        detail: fillTemplate(STRINGS.flagErrTooLargeDetail, { size: formatBytes(bytes), limit: formatBytes(cap) }),
+      };
+    }
     case 'flag-bad-format':
+      return { title: STRINGS.flagErrBadFormatTitle, detail: STRINGS.flagErrBadFormatDetail };
+    case 'flag-svg-no-size':
+      return { title: STRINGS.flagErrSvgNoSizeTitle, detail: STRINGS.flagErrSvgNoSizeDetail };
+    case 'flag-decode-failed':
+      return { title: STRINGS.flagErrDecodeTitle, detail: STRINGS.flagErrDecodeDetail };
+    case 'flag-tainted-canvas':
+      return { title: STRINGS.flagErrTaintedTitle, detail: STRINGS.flagErrTaintedDetail };
+    case 'invalid-flag-cell':
+      return { title: STRINGS.flagErrInvalidCellTitle, detail: STRINGS.flagErrInvalidCellDetail };
+    case 'invalid-stripe-flag':
+      return { title: STRINGS.flagErrStripeTitle, detail: STRINGS.flagErrStripeDetail };
+    case 'empty-flag-atlas':
+      return { title: STRINGS.flagErrAtlasEmptyTitle, detail: STRINGS.flagErrAtlasEmptyDetail };
+    case 'flag-too-many': {
+      const count = typeof data?.count === 'number' ? data.count : 0;
+      return {
+        title: STRINGS.flagErrAtlasTooManyTitle,
+        detail: fillTemplate(STRINGS.flagErrAtlasTooManyDetail, { count }),
+      };
+    }
+    case 'flag-atlas-too-large': {
+      const bytes = typeof data?.bytes === 'number' ? data.bytes : 0;
+      const cap = typeof data?.cap === 'number' ? data.cap : FLAG_ATLAS_MAX_BYTES;
+      return {
+        title: STRINGS.flagErrAtlasTooLargeTitle,
+        detail: fillTemplate(STRINGS.flagErrAtlasTooLargeDetail, { size: formatBytes(bytes), limit: formatBytes(cap) }),
+      };
+    }
+    case 'flag-atlas-encode-failed':
+      return { title: STRINGS.flagErrAtlasEncodeTitle, detail: STRINGS.flagErrAtlasEncodeDetail };
+    case 'commons-no-response':
+      return { title: STRINGS.commonsErrNoResponseTitle, detail: STRINGS.commonsErrNoResponseDetail };
+    case 'commons-rate-limited':
+      return { title: STRINGS.commonsErrRateTitle, detail: STRINGS.commonsErrRateDetail };
+    case 'commons-empty':
+      return { title: STRINGS.commonsErrEmptyTitle, detail: STRINGS.commonsErrEmptyDetail };
+    case 'commons-too-large':
+      return { title: STRINGS.commonsErrTooLargeTitle, detail: STRINGS.commonsErrTooLargeDetail };
+    case 'commons-unusable':
+      return { title: STRINGS.commonsErrUnusableTitle, detail: STRINGS.commonsErrUnusableDetail };
+    case 'own-flag-invalid-author':
+      return { title: STRINGS.ownFlagInvalidAuthorTitle, detail: STRINGS.ownFlagInvalidAuthorDetail };
+    case 'own-flag-invalid-url':
+      return { title: STRINGS.ownFlagInvalidUrlTitle, detail: STRINGS.ownFlagInvalidUrlDetail };
+    case 'own-flag-not-free':
+      return { title: STRINGS.ownFlagNotFreeTitle, detail: STRINGS.ownFlagNotFreeDetail };
+    case 'own-flag-commons-link':
+      return { title: STRINGS.ownFlagCommonsLinkTitle, detail: STRINGS.ownFlagCommonsLinkDetail };
+    case 'flags-not-supported':
     case 'flag-invalid-png':
-    case 'flag-too-large':
-    case 'flag-too-many':
     case 'invalid-flags':
     case 'invalid-flag':
     case 'flag-without-atlas':

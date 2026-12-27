@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkPackage } from '@mbrg/shared';
 import { runJob } from '../src/core/import-engine';
-import { BROWSER_CAPS, JOB_STAGES, type JobMessage, type JobRequest, type JobStage } from '../src/core/import-messages';
+import {
+  BROWSER_CAPS,
+  JOB_STAGES,
+  type JobMessage,
+  type JobRequest,
+  type JobStage,
+  type WorkerRequest,
+} from '../src/core/import-messages';
 import { createImportSession, type JobPort } from '../src/core/import-session';
 import { parsePackage } from '../src/core/package';
+import { runFlagAtlasJob } from '../src/ui/flag-atlas-pack';
 import { inflateStream } from '../src/ui/load';
 import { smallImport } from './helpers/import-fixture';
 
@@ -20,7 +28,7 @@ interface Fake {
   session: ReturnType<typeof createImportSession>;
   spawned: number;
   ended: number;
-  posted: JobRequest[];
+  posted: WorkerRequest[];
 }
 
 function fake(): Fake {
@@ -32,6 +40,12 @@ function fake(): Fake {
     return {
       post: (request) => {
         state.posted.push(request);
+        if (request.job === 'flag-atlas') {
+          void runFlagAtlasJob(request, (message) => {
+            if (!dead) deliver!(message);
+          });
+          return;
+        }
         void runJob(request, (message) => {
           if (!dead) deliver!(message);
         });

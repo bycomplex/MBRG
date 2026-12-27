@@ -1,13 +1,43 @@
 // The provenance rules of the flags of an uploaded map (spec 051 FR-928..FR-933, spec 052 FR-980, FR-982). Pure: the manifest, the
-// atlas facts and the Commons metadata come in, closed errors come out. Spec 052 accepts only public domain (`PD`), `CC0` and the
-// author's own work dedicated to CC0; `CC BY` waits for spec 053's credits panel. What cannot be told apart is refused.
+// atlas facts and the Commons metadata come in, closed errors come out. Direct uploads accept only public domain (`PD`), `CC0` and
+// the author's own work dedicated to CC0; built-in catalogue entries may also carry plain CC BY or CC BY-SA, credited on the public
+// credits page. What cannot be told apart is refused.
 import type { FlagsDescriptor } from './package-types';
 import type { Result } from './types';
 
 /** The one cell size of an uploaded atlas (spec 050 format, spec 052 FR-978). */
 export const FLAG_CELL = { width: 64, height: 42 } as const;
 
-export type FlagLicence = 'PD' | 'CC0';
+export const ATTRIBUTION_FLAG_LICENCES = [
+  'CC-BY-1.0',
+  'CC-BY-2.0',
+  'CC-BY-2.5',
+  'CC-BY-3.0',
+  'CC-BY-4.0',
+  'CC-BY-SA-1.0',
+  'CC-BY-SA-2.0',
+  'CC-BY-SA-2.5',
+  'CC-BY-SA-3.0',
+  'CC-BY-SA-4.0',
+] as const;
+export type AttributionFlagLicence = (typeof ATTRIBUTION_FLAG_LICENCES)[number];
+export type FlagLicence = 'PD' | 'CC0' | AttributionFlagLicence;
+export const FLAG_LICENCES: readonly FlagLicence[] = ['PD', 'CC0', ...ATTRIBUTION_FLAG_LICENCES];
+export const FLAG_LICENCE_URLS: Readonly<Record<AttributionFlagLicence, string>> = {
+  'CC-BY-1.0': 'https://creativecommons.org/licenses/by/1.0/',
+  'CC-BY-2.0': 'https://creativecommons.org/licenses/by/2.0/',
+  'CC-BY-2.5': 'https://creativecommons.org/licenses/by/2.5/',
+  'CC-BY-3.0': 'https://creativecommons.org/licenses/by/3.0/',
+  'CC-BY-4.0': 'https://creativecommons.org/licenses/by/4.0/',
+  'CC-BY-SA-1.0': 'https://creativecommons.org/licenses/by-sa/1.0/',
+  'CC-BY-SA-2.0': 'https://creativecommons.org/licenses/by-sa/2.0/',
+  'CC-BY-SA-2.5': 'https://creativecommons.org/licenses/by-sa/2.5/',
+  'CC-BY-SA-3.0': 'https://creativecommons.org/licenses/by-sa/3.0/',
+  'CC-BY-SA-4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',
+};
+export const isFlagLicence = (value: unknown): value is FlagLicence =>
+  typeof value === 'string' && (FLAG_LICENCES as readonly string[]).includes(value);
+export const isAttributionFlagLicence = (licence: FlagLicence): licence is AttributionFlagLicence => licence.startsWith('CC-BY');
 export const FLAG_ORIGINS = ['catalogue', 'wikimedia-commons', 'external-url', 'own-work'] as const;
 export type FlagOrigin = (typeof FLAG_ORIGINS)[number];
 
@@ -158,9 +188,9 @@ export interface FlagAtlasFacts {
   readonly isCatalogueFlag: (cellSha256: string, licence: FlagLicence) => boolean;
 }
 
-/** The declared licence of an entry: `PD` or `CC0`, else why it is refused (absent is unverified, another is forbidden). */
+/** The declared licence of an entry: a known `FlagLicence`, else why it is refused (absent is unverified, another is forbidden). */
 function declaredLicence(value: unknown): { licence: FlagLicence } | { refusal: FlagLicenceRefusal } {
-  if (value === 'PD' || value === 'CC0') return { licence: value };
+  if (isFlagLicence(value)) return { licence: value };
   if (typeof value !== 'string' || value.trim() === '') return { refusal: { kind: 'unverified-flag-licence' } };
   return { refusal: { kind: 'forbidden-flag-licence', marker: forbiddenLicenceMarker(value) ?? 'unknown', licence: value.slice(0, 60) } };
 }
@@ -175,9 +205,17 @@ function checkEntry(raw: Record<string, unknown>, slot: number, atlas: FlagAtlas
   const declared = declaredLicence(own('licence'));
   if ('refusal' in declared) return { error: { ...declared.refusal, slot } };
   const { licence } = declared;
+  const attribution = isAttributionFlagLicence(licence);
+  // CC BY/BY-SA entries are accepted only from the built-in catalogue: direct uploads stay PD/CC0 (spec 051 FR-932, 052).
+  if (attribution && origin !== 'catalogue') {
+    const marker = forbiddenLicenceMarker(licence) ?? 'unknown';
+    return { error: { kind: 'forbidden-flag-licence', slot, marker: marker.slice(0, 40), licence: licence.slice(0, 60) } };
+  }
 
   const licenceUrl = own('licenceUrl');
-  if (licenceUrl !== undefined && !(licenceUrl === '' && licence === 'PD')) {
+  if (attribution) {
+    if (licenceUrl !== FLAG_LICENCE_URLS[licence]) return invalid;
+  } else if (licenceUrl !== undefined && !(licenceUrl === '' && licence === 'PD')) {
     if (httpsHost(licenceUrl) === undefined) return invalid;
     // A licence deed of another licence next to `PD` or `CC0`: the claim is ambiguous.
     if (/creativecommons\.org\/licenses\//i.test(licenceUrl as string)) {
@@ -187,6 +225,7 @@ function checkEntry(raw: Record<string, unknown>, slot: number, atlas: FlagAtlas
 
   const author = own('author');
   if (author !== undefined && (typeof author !== 'string' || author.length < 1 || author.length > MAX_AUTHOR || CONTROL.test(author) || author.trim() === '')) return invalid;
+  if (attribution && author === undefined) return invalid;
 
   const sourceUrl = own('sourceUrl');
   const sourceSha1 = own('sourceSha1');
@@ -194,6 +233,7 @@ function checkEntry(raw: Record<string, unknown>, slot: number, atlas: FlagAtlas
   switch (origin) {
     case 'catalogue':
       if (sourceUrl !== undefined && httpsHost(sourceUrl) === undefined) return invalid;
+      if (attribution && commonsFileTitle(sourceUrl) === undefined) return invalid;
       break;
     case 'wikimedia-commons':
       if (commonsFileTitle(sourceUrl) === undefined || typeof sourceSha1 !== 'string' || !SHA1_HEX.test(sourceSha1)) return invalid;

@@ -414,6 +414,42 @@ export const IMPORT_LIBRARY_CSS = `
   flex-direction: column;
   gap: 8px;
 }
+.lib-flags-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lib-flags-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--hud-wood);
+  box-shadow: inset 0 0 0 1px var(--hud-gilt-dim);
+  color: var(--hud-text);
+  font: 14px/1.3 var(--hud-body, Spectral, Georgia, serif);
+  cursor: pointer;
+}
+.lib-flags-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--hud-gilt);
+  flex: none;
+}
+.lib-flags-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background: var(--hud-pill-bg);
+  border: 1px solid var(--hud-pill-edge);
+  color: var(--hud-ember);
+  font-size: 13px;
+  line-height: 1.35;
+}
 .lib-radio-card {
   padding: 10px 14px;
   border: 0;
@@ -597,6 +633,7 @@ export const IMPORT_LIBRARY_CSS = `
   .lib-inv-actions .hud-btn { width: 100%; min-height: 44px; }
   .lib-split { grid-template-columns: 1fr; }
   .lib-side { border-left: 0; border-top: 1px solid var(--hud-gilt-dim); padding: 14px 12px; }
+  .lib-flags-check { min-height: 44px; }
   .lib-guide-list { grid-template-columns: 1fr; }
   .lib-panel-footer { flex-direction: column; align-items: stretch; padding: 12px; }
   .lib-panel-footer .hud-btn { width: 100%; min-height: 44px; }

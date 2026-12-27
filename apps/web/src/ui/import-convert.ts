@@ -17,6 +17,8 @@ import { formatBytes } from '../core/import-form-model';
 import type { ConvertedPackage, JobStage } from '../core/import-messages';
 import type { ImportSession } from '../core/import-session';
 import { STRINGS, fillTemplate } from '../core/strings';
+import type { PreparedFlagEntry } from './import-flags';
+import { packageFlags, type FlagPackageFiles } from './flag-package';
 import type { PlayNet } from './live-net';
 import { button, h } from './play-dom';
 
@@ -25,6 +27,7 @@ export interface ImportConvertDeps {
   readonly net: PlayNet;
   readonly file: File;
   readonly state: ImportState;
+  readonly flags?: ReadonlyMap<string, PreparedFlagEntry>;
   readonly reimportMapId?: string;
   /** What the page "Volver" link does: back to the review on the error screen, the previous page otherwise. */
   readonly setBackAction?: (action: (() => void) | undefined) => void;
@@ -163,15 +166,20 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
     return { update };
   };
 
-  const renderPreview = (pkg: ConvertedPackage): void => {
+  const renderPreview = (pkg: ConvertedPackage, flagUpload?: FlagPackageFiles): void => {
     host.replaceChildren();
     deps.setBackAction?.(undefined);
     const decoder = new TextDecoder();
     const mapData = JSON.parse(decoder.decode(pkg.files['map.json'])) as MapData;
-    const pres = JSON.parse(decoder.decode(pkg.files['presentation.json'])) as BuiltPresentation;
+    const presBytes = flagUpload?.presentation ?? pkg.files['presentation.json'];
+    const pres = JSON.parse(decoder.decode(presBytes)) as BuiltPresentation;
 
     const seaEntries = mapData.territories.filter((t) => entryKind(t) === 'sea');
-    const totalBytes = pkg.files['map.json'].byteLength + pkg.files['presentation.json'].byteLength + pkg.files['ids.png'].byteLength;
+    const totalBytes =
+      pkg.files['map.json'].byteLength +
+      presBytes.byteLength +
+      pkg.files['ids.png'].byteLength +
+      (flagUpload?.atlas.byteLength ?? 0);
 
     const panel = h('main', 'import-panel', host);
     const layout = h('div', 'conv-prev-layout', panel);
@@ -228,11 +236,15 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
       backBtn.disabled = true;
       uploadBtn.textContent = STRINGS.convUploading;
       uploadErrBox.hidden = true;
-      const files = [
+      const files: { name: string; bytes: Uint8Array }[] = [
         { name: 'map.json', bytes: pkg.files['map.json'] },
         { name: 'ids.png', bytes: pkg.files['ids.png'] },
-        { name: 'presentation.json', bytes: pkg.files['presentation.json'] },
+        { name: 'presentation.json', bytes: presBytes },
       ];
+      if (flagUpload !== undefined) {
+        files.push({ name: 'flags.png', bytes: flagUpload.atlas });
+        files.push({ name: 'provenance.json', bytes: flagUpload.provenance });
+      }
       const name = deps.state.mapName.trim();
       const req =
         deps.reimportMapId !== undefined
@@ -245,7 +257,7 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
         if (!res.ok) {
           const items = uploadFailureItems(res.outcome, res.items, res.retryAfter);
           renderErrors(STRINGS.convUploadErrTitle, items, {
-            canRetryUpload: () => renderPreview(pkg),
+            canRetryUpload: () => renderPreview(pkg, flagUpload),
             uncertain: isUncertainUploadOutcome(res.outcome),
           });
           return;
@@ -274,13 +286,37 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
         if (!cancelled) progress.update(stage);
       },
     )
-    .then((res) => {
+    .then(async (res) => {
       if (cancelled) return;
       if (!res.ok) {
         renderErrors(STRINGS.convErrTitle, jobFailureItems(res));
         return;
       }
-      renderPreview(res.package);
+      const pkg = res.package;
+      const flagEntries = deps.flags;
+      if (flagEntries === undefined || flagEntries.size === 0) {
+        // FR-984: flagless maps send no atlas and no provenance manifest.
+        renderPreview(pkg);
+        return;
+      }
+      const packaged = await packageFlags({
+        session: deps.session,
+        pkg,
+        flags: flagEntries,
+        factions: deps.state.factions.map((f) => ({ key: f.key, name: f.name })),
+      });
+      if (cancelled) return;
+      if (!packaged.ok) {
+        renderErrors(STRINGS.convErrTitle, packaged.items);
+        return;
+      }
+      renderPreview(pkg, packaged.files);
+    })
+    .catch(() => {
+      if (cancelled) return;
+      renderErrors(STRINGS.convErrTitle, [
+        { title: STRINGS.flagErrAtlasEncodeTitle, detail: STRINGS.flagErrAtlasEncodeDetail },
+      ]);
     });
 }
 

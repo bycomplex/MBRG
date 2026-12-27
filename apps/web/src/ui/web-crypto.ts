@@ -12,13 +12,22 @@ export function digestAvailable(platform: DigestPlatform | undefined = globalThi
   return typeof platform?.subtle?.digest === 'function';
 }
 
-/** The SHA-256 of exactly the bytes of `bytes`, as lower case hex. Rejects when there is no digest function. */
-export async function sha256Hex(bytes: Uint8Array, platform: DigestPlatform | undefined = globalThis.crypto): Promise<string> {
+async function digestHex(algorithm: 'SHA-1' | 'SHA-256', bytes: Uint8Array, platform: DigestPlatform | undefined): Promise<string> {
   if (!digestAvailable(platform)) throw new Error('no digest function');
   const view = new Uint8Array(bytes.byteLength);
   view.set(bytes);
-  const hash = new Uint8Array(await (platform as Required<DigestPlatform>).subtle.digest('SHA-256', view));
+  const hash = new Uint8Array(await (platform as Required<DigestPlatform>).subtle.digest(algorithm, view));
   return [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** The SHA-256 of exactly the bytes of `bytes`, as lower case hex. Rejects when there is no digest function. */
+export async function sha256Hex(bytes: Uint8Array, platform: DigestPlatform | undefined = globalThis.crypto): Promise<string> {
+  return digestHex('SHA-256', bytes, platform);
+}
+
+/** The SHA-1 of exactly the bytes of `bytes`, as lower case hex (the original-file hash of Commons flags). */
+export async function sha1Hex(bytes: Uint8Array, platform: DigestPlatform | undefined = globalThis.crypto): Promise<string> {
+  return digestHex('SHA-1', bytes, platform);
 }
 
 /** The part of the platform object `requestId` uses. */

@@ -1,12 +1,16 @@
-// Spec 052 FR-961: the entry of the import worker. One request, its stages and its result.
+// Spec 052 FR-961, FR-978: the entry of the import worker. One request, its stages and its result (or the flag atlas job).
 import { runJob } from '../core/import-engine';
-import type { JobMessage, JobRequest } from '../core/import-messages';
+import type { JobMessage, WorkerRequest } from '../core/import-messages';
+import { runFlagAtlasJob } from './flag-atlas-pack';
 
 const scope = self as unknown as {
-  onmessage: ((event: MessageEvent<JobRequest>) => void) | null;
+  onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;
   postMessage(message: JobMessage, transfer: ArrayBuffer[]): void;
 };
 
 scope.onmessage = (event) => {
-  void runJob(event.data, (message, transfer) => scope.postMessage(message, transfer ?? []));
+  const request = event.data;
+  const post = (message: JobMessage, transfer?: ArrayBuffer[]): void => scope.postMessage(message, transfer ?? []);
+  if (request.job === 'flag-atlas') void runFlagAtlasJob(request, post);
+  else void runJob(request, post);
 };
