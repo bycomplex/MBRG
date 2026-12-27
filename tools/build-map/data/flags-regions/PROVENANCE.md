@@ -26,6 +26,14 @@ sovereign country.
   are included under that CC licence, never as PD/CC0. Everything on the credits page names the author, licence and
   Commons source; the 64 x 42 cells and the atlases that contain CC BY / CC BY-SA cells are distributed under the same
   licence (the rest of the game is not). Direct user uploads still accept only PD, CC0 and own-work CC0.
+- Spanish gallery review and P41 restores (2026-12-27, user decision): Spanish entries follow the Commons galleries
+  "Flags of provinces of Spain", "Flags of autonomous communities of Spain" and "Flags of municipalities of Spain"
+  (official flags with coat where that is the gallery flag; Andalucía and Extremadura stay without coat; six city flags
+  used for their provinces; unofficial Lleida; 62 of 62 Spanish jurisdictions). Outside Spain, the P41 file was restored
+  for Canada (Manitoba), Colombia (Risaralda, Norte de Santander, Casanare), France (Bourgogne-Franche-Comté, Bretagne,
+  Guadeloupe, Pays de la Loire) and Peru (Callao) because its CC BY / CC BY-SA licence now passes the audit; Tabasco's
+  P41 File:Flag of Tabasco.svg still fails (User:Heraldry/Attribution) and keeps Mexico stateflags Tabasco.svg. No logo or
+  French tricolour was re-added.
 - Each entry in `manifest.json` records: `key`, `id` (`region:<ISO3>:<slug>`), `country` (ISO3), `zoneCode` when the entry
   corresponds to a zone key of the library, `name` (Spanish name used by the library), `nameLocal`, `qid` (Wikidata item),
   `evidence`, `source` (Commons file page), `sourceFile`, `sourceSha1`, `sourceTimestamp`, `licence`, `licenceUrl`,
@@ -62,7 +70,7 @@ sovereign country.
 
 | ISO3 | Country / territory | Flags | Omitted |
 |---|---|---:|---:|
-| ESP | España | 56 | 6 |
+| ESP | España | 62 | 0 |
 | USA | Estados Unidos | 50 | 1 |
 | DEU | Alemania | 16 | 0 |
 | ITA | Italia | 20 | 0 |
@@ -106,12 +114,14 @@ sovereign country.
 | HKG | RAE de Hong Kong (China) | 1 | 0 |
 | MAC | Macao | 1 | 0 |
 | NCL | Nueva Caledonia | 1 | 0 |
-| **Total** | | **581** | **63** |
+| **Total** | | **587** | **57** |
 
-Licence breakdown of the 581 flags: 423 Public domain, 15 CC0, 143 CC BY / CC BY-SA (15 CC-BY-4.0, 8 CC-BY-2.5,
-3 CC-BY-3.0, 59 CC-BY-SA-4.0, 45 CC-BY-SA-3.0, 11 CC-BY-SA-2.5, 2 CC-BY-SA-1.0). All 56 Spanish entries for the 50
-provinces, Ceuta, Melilla and 17 communities are included: the 28 attribution flags are now in, and the 6 jurisdictions
-without an official provincial flag remain omitted.
+Licence breakdown of the 587 flags: 407 Public domain, 13 CC0, 167 CC BY / CC BY-SA (15 CC-BY-4.0, 9 CC-BY-2.5,
+3 CC-BY-3.0, 73 CC-BY-SA-4.0, 53 CC-BY-SA-3.0, 12 CC-BY-SA-2.5, 2 CC-BY-SA-1.0). All 62 Spanish entries (17 communities,
+Ceuta, Melilla and 50 provinces, merged where a uniprovincial community and its province share the same name, flag and
+zone) are included: city flags used for the province (Alicante, Cuenca, Girona, Castelló, A Coruña, Zamora), the unofficial
+Lleida flag, the Valencian Community flag used for Valencia and the remaining regional flags are stated in each entry's
+`evidence`.
 
 ## Omitted
 
@@ -119,9 +129,8 @@ Omitted entries have no current official flag in the cited source, no `P41` flag
 still carry a licence this catalogue does not accept (NC/ND, copyrighted, custom attribution restriction, or unknown). The
 manifest lists every one with its reason.
 
-- **No official flag / no separate flag / logo or repeated national flag**: Australia 3, Chile 1 (O'Higgins, logo), España 6
-  (Castellón, La Coruña, Lérida, Santa Cruz de Tenerife, Valencia, Zamora), Francia 5, Reino Unido 1 (Irlanda del Norte),
-  México 16, Perú 1 (Lima departamento, logo), Portugal 18 districts.
+- **No official flag / no separate flag / logo or repeated national flag**: Australia 3, Chile 1 (O'Higgins, logo), Francia 5,
+  Reino Unido 1 (Irlanda del Norte), México 16, Perú 1 (Lima departamento, logo), Portugal 18 districts.
 - **Licence still not accepted**: Bélgica 1 (Flandes, custom attribution), Japón 4 (Hiroshima missing licence; Shiga,
   Tochigi and Niigata marked copyrighted in the U.S.), México 6 (Chihuahua, Durango, Colima, Oaxaca, Guerrero, Querétaro:
   custom attribution), Estados Unidos 1 (Misisipi, Copyrighted free use).

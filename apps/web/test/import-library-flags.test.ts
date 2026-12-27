@@ -216,7 +216,7 @@ describe('spec 052 T4.9 regional flags in library maps (real data)', () => {
     const spain = readLibraryCountry(publicFile('/library/countries/ES.json'));
     if (!spain.ok) throw new Error(spain.error);
     const zones = libraryFlagMatches(spain.value, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue);
-    expect(zones).toHaveLength(46);
+    expect(zones).toHaveLength(52);
     expect(zones.every((m) => m.flagId.startsWith('region:esp:'))).toBe(true);
     const zonePairs = new Map(pairs(spain.value, 'zones', zones));
     expect(zonePairs.get('Álava')).toBe('region:esp:alava');
@@ -228,14 +228,7 @@ describe('spec 052 T4.9 regional flags in library maps (real data)', () => {
     expect(zonePairs.get('Madrid')).toBe('region:esp:madrid');
     expect(zonePairs.get('Vizcaya')).toBe('region:esp:vizcaya');
     expect(zonePairs.get('Zaragoza')).toBe('region:esp:zaragoza');
-    expect(libraryFactions(spain.value, 'zones').filter((f) => !zonePairs.has(f.name)).map((f) => f.name).sort()).toStrictEqual([
-      'Castellón',
-      'La Coruña',
-      'Lérida',
-      'Santa Cruz de Tenerife',
-      'Valencia',
-      'Zamora',
-    ]);
+    expect(libraryFactions(spain.value, 'zones').filter((f) => !zonePairs.has(f.name)).map((f) => f.name)).toStrictEqual([]);
 
     const regions = libraryFlagMatches(spain.value, { source: 'country', grouping: 'regions' }, catalogue, regionalCatalogue);
     expect(regions).toHaveLength(19);
@@ -298,7 +291,7 @@ describe('spec 052 T4.9 regional flags in library maps (real data)', () => {
 
     const south = regionLibraryMap(regionWithParts('europe-south'), 'europe-south', 'provinces');
     const southMatches = libraryFlagMatches(south, { source: 'region', grouping: 'zones' }, catalogue, regionalCatalogue);
-    expect(southMatches).toHaveLength(48);
+    expect(southMatches).toHaveLength(54);
     const southPairs = new Map(pairs(south, 'zones', southMatches));
     expect(southPairs.get('Barcelona')).toBe('region:esp:barcelona');
     expect(southPairs.get('Pontevedra')).toBe('region:esp:pontevedra');

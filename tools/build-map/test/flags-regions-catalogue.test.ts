@@ -76,7 +76,7 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
     expect(manifest.licenceAudit).toContain('Public domain, CC0, CC BY or CC BY-SA');
     expect(manifest.count).toBeGreaterThan(500);
     expect(manifest.flags.some((entry) => entry.licence.startsWith('CC-BY'))).toBe(true);
-    expect(manifest.flags.filter((entry) => entry.licence.startsWith('CC-BY')).length).toBe(143);
+    expect(manifest.flags.filter((entry) => entry.licence.startsWith('CC-BY')).length).toBe(167);
     expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(manifest.flags.length);
     expect(new Set(manifest.flags.map((e) => e.id)).size).toBe(manifest.flags.length);
     for (const entry of manifest.flags) {

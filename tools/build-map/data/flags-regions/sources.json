@@ -893,8 +893,8 @@
       "name": "Manitoba",
       "nameLocal": "Manitoba",
       "qid": "Q1948",
-      "file": "Flag of Manitoba.svg",
-      "evidence": "Commons description \"Flag of Manitoba.\" (provincial flag, red ensign with Union Jack canton; PD Canada); replaces rejected File:Flag of the Province of Manitoba.svg"
+      "file": "Flag of the Province of Manitoba.svg",
+      "evidence": "Wikidata Q1948 (Manitoba) P41 flag image"
     },
     {
       "key": "can-saskatchewan",
@@ -1673,8 +1673,8 @@
       "name": "Risaralda",
       "nameLocal": "Risaralda",
       "qid": "Q13993",
-      "file": "Flag of Risaralda Department.svg",
-      "evidence": "Commons description \"Flag of Risaralda department, Colombia\" / \"Bandera del departamento de Risaralda, Colombia\" (PD-ineligible); replaces rejected File:Flag of Risaralda.svg"
+      "file": "Flag of Risaralda.svg",
+      "evidence": "Wikidata Q13993 (Risaralda) P41 flag image"
     },
     {
       "key": "col-del-tolima",
@@ -1853,8 +1853,8 @@
       "name": "Norte de Santander",
       "nameLocal": "Norte de Santander",
       "qid": "Q233058",
-      "file": "Flag of Norte de Santander Department.svg",
-      "evidence": "Commons description \"Flag of Norte de Santander department, Colombia\" / \"Bandera del departamento de Norte de Santander, Colombia\" (PD-shape); replaces rejected File:Flag of Norte de Santander.svg"
+      "file": "Flag of Norte de Santander.svg",
+      "evidence": "Wikidata Q233058 (Norte de Santander) P41 flag image"
     },
     {
       "key": "col-casanare",
@@ -1865,8 +1865,8 @@
       "name": "Casanare",
       "nameLocal": "Casanare",
       "qid": "Q13984",
-      "file": "Flag of Casanare Department.svg",
-      "evidence": "Commons description \"Flag of Casanare department, Colombia\" / \"Bandera del departamento de Casanare, Colombia\" (PD-shape); replaces rejected File:Flag of Casanare.svg"
+      "file": "Flag of Casanare.svg",
+      "evidence": "Wikidata Q13984 (Casanare) P41 flag image"
     },
     {
       "key": "col-guaviare",
@@ -2151,7 +2151,7 @@
       "nameLocal": "Andalucía",
       "qid": "Q5783",
       "file": "Flag of Andalucía (no CoA).svg",
-      "evidence": "Commons description \"Flag of Andalucía without coat of arms.\" (SVG flags of Andalusia); no-coat version of rejected File:Flag of Andalucía.svg"
+      "evidence": "Bandera de Andalucía sin escudo, versión principal de la galería; Commons gallery \"Flags of autonomous communities of Spain\" (File:Flag of Andalucía (no CoA).svg); user decision 2026-12-27 (se queda sin escudo)"
     },
     {
       "key": "esp-aragon",
@@ -2161,8 +2161,8 @@
       "name": "Aragón",
       "nameLocal": "Aragón",
       "qid": "Q4040",
-      "file": "Bandera de Aragón.svg",
-      "evidence": "Commons page: Flag of Aragon built from Escudo de Aragón.svg, lists File:Flag of Aragon.svg as other version; PD-user recreation of the rejected P41 flag"
+      "file": "Flag of Aragon.svg",
+      "evidence": "Bandera de Aragón con escudo (Commons File:Flag of Aragon.svg, P41); Commons gallery \"Flags of autonomous communities of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "esp-canarias",
@@ -2228,7 +2228,7 @@
       "nameLocal": "Extremadura",
       "qid": "Q5777",
       "file": "Flag of Extremadura, Spain.svg",
-      "evidence": "Commons description \"Flag of Extremadura\" (green/white/black stripes, PD-shape); no-coat version of rejected File:Flag of Extremadura, Spain (with coat of arms).svg"
+      "evidence": "Bandera de Extremadura sin escudo, versión principal de la galería; Commons gallery \"Flags of autonomous communities of Spain\" (File:Flag of Extremadura, Spain.svg); user decision 2026-12-27 (se queda sin escudo)"
     },
     {
       "key": "esp-galicia",
@@ -2261,8 +2261,8 @@
       "name": "Álava",
       "nameLocal": "Araba",
       "qid": "Q81801",
-      "file": "Flag of Alava.png",
-      "evidence": "Commons page: \"Flag of Alava\", vectorised from Escudo alava.png and colour specs; tagged supersededSVG Álava.svg (the rejected P41 original)"
+      "file": "Flag of Álava.svg",
+      "evidence": "Bandera de Álava (Commons File:Flag of Álava.svg: \"Bandera de Álava (País Vasco, España)\", P41 de Wikidata); Commons gallery \"Flags of provinces of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "esp-albacete",
@@ -2285,8 +2285,8 @@
       "name": "Alicante",
       "nameLocal": "Alacant",
       "qid": "Q54936",
-      "file": "Alicante (provincia).svg",
-      "evidence": "es.wikipedia article \"Provincia de Alicante\" infobox flag; Wikidata Q54936 has no P41"
+      "file": "Flag of Alicante.svg",
+      "evidence": "Bandera de la ciudad de Alicante, usada para la provincia (no hay bandera provincial oficial); Commons gallery \"Flags of municipalities of Spain\" y Commons gallery \"Flags of provinces of Spain\" (File:Flag of Alicante.svg); user decision 2026-12-27"
     },
     {
       "key": "esp-almeria",
@@ -2357,8 +2357,8 @@
       "name": "Barcelona",
       "nameLocal": "Barcelona",
       "qid": "Q81949",
-      "file": "Flag of Barcelona province(official).svg",
-      "evidence": "Commons page \"Flag of Barcelona province(official).svg\": official flag of the Diputació de Barcelona (blazon: nine gold/red stripes, lozenge with cross); PD-self"
+      "file": "Flag of Barcelona (province).svg",
+      "evidence": "Bandera de la provincia de Barcelona (Commons File:Flag of Barcelona (province).svg, P41 de Wikidata); Commons gallery \"Flags of provinces of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "esp-burgos",
@@ -2369,8 +2369,8 @@
       "name": "Burgos",
       "nameLocal": "Burgos",
       "qid": "Q55271",
-      "file": "Provincia Burgos Flag.PNG",
-      "evidence": "Commons description \"Bandera de la provincia de Burgos, en España\" (PNG, PD-self); replaces rejected File:Flag Burgos Province.svg"
+      "file": "Flag Burgos Province.svg",
+      "evidence": "Bandera de la provincia de Burgos (Commons File:Flag Burgos Province.svg: \"Púrpura con el escudo de armas\"); Commons gallery \"Flags of provinces of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "esp-caceres",
@@ -2381,8 +2381,8 @@
       "name": "Cáceres",
       "nameLocal": "Cáceres",
       "qid": "Q81977",
-      "file": "Bandera de la provincia de Cáceres.png",
-      "evidence": "Commons description \"Flags of the province of Cáceres (Spain)\" (PNG, PD-self, vector version available); replaces rejected File:Flag of the province of Cáceres.svg"
+      "file": "Bandera de Cáceres.svg",
+      "evidence": "Bandera de la provincia de Cáceres; Commons gallery \"Flags of provinces of Spain\" (File:Bandera de Cáceres.svg, \"Bandera de Cáceres\"); user decision 2026-12-27"
     },
     {
       "key": "esp-cadiz",
@@ -2405,8 +2405,8 @@
       "name": "Cantabria",
       "nameLocal": "Cantabria",
       "qid": "Q3946",
-      "file": "Bandera de Cantabria (sin escudo).svg",
-      "evidence": "Commons description: white-over-red Cantabria flag \"Sin escudo, cuya incorporación es una posibilidad\"; no-coat variant; with-coat original File:Flag of Cantabria.svg"
+      "file": "Flag of Cantabria (Official).svg",
+      "evidence": "Bandera oficial de Cantabria con escudo (\"Con escudo, cuya incorporación es una posibilidad\", Commons File:Flag of Cantabria (Official).svg, P41); Commons gallery \"Flags of autonomous communities of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "esp-ceuta",
@@ -2417,8 +2417,8 @@
       "name": "Ceuta",
       "nameLocal": "Ceuta",
       "qid": "Q5823",
-      "file": "Flag of Ceuta without coa.svg",
-      "evidence": "Commons page \"Flag of Ceuta without coa\" (Bandera de Ceuta sin escudo), based on Flag of Ceuta.svg; no-coat version of the rejected original"
+      "file": "Flag of Ceuta.svg",
+      "evidence": "Bandera de Ceuta (Commons File:Flag of Ceuta.svg, P41); Commons gallery \"Flags of autonomous communities of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "esp-ciudad-real",
@@ -2453,8 +2453,8 @@
       "name": "Cuenca",
       "nameLocal": "Cuenca",
       "qid": "Q54888",
-      "file": "Flag Cuenca Province.svg",
-      "evidence": "Wikidata Q54888 (provincia de Cuenca) P41 flag image"
+      "file": "Bandera de Cuenca.svg",
+      "evidence": "Bandera de la ciudad de Cuenca, usada para la provincia (no hay bandera provincial oficial); Commons gallery \"Flags of municipalities of Spain\" (File:Bandera de Cuenca.svg); user decision 2026-12-27"
     },
     {
       "key": "esp-gerona",
@@ -2465,8 +2465,8 @@
       "name": "Gerona",
       "nameLocal": "Gerona",
       "qid": "Q7194",
-      "file": "Bandera de la provincia de Gerona.png",
-      "evidence": "Wikidata Q7194 (provincia de Gerona) P41 flag image"
+      "file": "Bandera de Girona.svg",
+      "evidence": "Bandera de la ciudad de Girona, usada para la provincia (no hay bandera provincial oficial); Commons gallery \"Flags of municipalities of Spain\" (File:Bandera de Girona.svg); user decision 2026-12-27"
     },
     {
       "key": "esp-granada",
@@ -2489,8 +2489,8 @@
       "name": "Guadalajara",
       "nameLocal": "Guadalajara",
       "qid": "Q54925",
-      "file": "Bandera provincia de Guadalajara, Castilla-La Mancha, España.png",
-      "evidence": "Commons description \"Bandera de la provincia de Guadalajara, en España\" (PNG, PD-self); replaces rejected File:Bandera de la Provincia de Guadalajara.svg"
+      "file": "Flag Guadalajara Province.svg",
+      "evidence": "Bandera de la provincia de Guadalajara (Commons File:Flag Guadalajara Province.svg: \"Bandera de la provincia de Guadalajara\"); Commons gallery \"Flags of provinces of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "esp-guipuzcoa",
@@ -2549,8 +2549,8 @@
       "name": "La Rioja",
       "nameLocal": "La Rioja",
       "qid": "Q5727",
-      "file": "Bandera de La Rioja.svg",
-      "evidence": "Commons page \"Bandera de La Rioja.svg\": Flag of La Rioja; its with-coat other version is File:Flag of La Rioja (with coat of arms).svg (the rejected original)"
+      "file": "Flag of La Rioja (with coat of arms).svg",
+      "evidence": "Bandera de La Rioja con escudo (Commons File:Flag of La Rioja (with coat of arms).svg, P41); Commons gallery \"Flags of autonomous communities of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "esp-las-palmas",
@@ -2585,8 +2585,8 @@
       "name": "Lugo",
       "nameLocal": "Lugo",
       "qid": "Q95027",
-      "file": "Flag of Lugo (no coat of arms).svg",
-      "evidence": "Commons description \"Flag of Province of Lugo, Spain (without coat of arms)\" / \"Bandera de la Provincia de Lugo sin escudo\"; PD-self"
+      "file": "Flag of Lugo province.svg",
+      "evidence": "Bandera de la provincia de Lugo (Commons File:Flag of Lugo province.svg: \"Bandera de la provincia de Lugo\"); Commons gallery \"Flags of provinces of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "esp-madrid",
@@ -2681,8 +2681,8 @@
       "name": "Pontevedra",
       "nameLocal": "Pontevedra",
       "qid": "Q95086",
-      "file": "Flag of the Province of Pontevedra.PNG",
-      "evidence": "Commons description \"Flag of the Province of Pontevedra, Spain (official)\" / \"Bandera de la provincia de Pontevedra (vigente)\"; PD-self; PNG"
+      "file": "Flag Pontevedra Province.svg",
+      "evidence": "Bandera de la provincia de Pontevedra (Commons File:Flag Pontevedra Province.svg; la descripción cita la Diputación de Pontevedra y FOTW); Commons gallery \"Flags of provinces of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "esp-salamanca",
@@ -2705,8 +2705,8 @@
       "name": "Segovia",
       "nameLocal": "Segovia",
       "qid": "Q55283",
-      "file": "Province of Segovia Flag.png",
-      "evidence": "Commons description \"Flag of the Province of Segovia\" (PNG, PD-self, vector version available); replaces rejected File:Flag Segovia province.svg"
+      "file": "Flag Segovia province.svg",
+      "evidence": "Bandera de la provincia de Segovia (Commons File:Flag Segovia province.svg: \"Bandera de la provincia de Segovia\"); Commons gallery \"Flags of provinces of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "esp-sevilla",
@@ -2801,8 +2801,8 @@
       "name": "Zaragoza",
       "nameLocal": "Zaragoza",
       "qid": "Q55180",
-      "file": "Bandera de la provincia de Zaragoza.svg",
-      "evidence": "Wikidata Q55180 (provincia de Zaragoza) P41 flag image"
+      "file": "Flag of Zaragoza province (with coat of arms).svg",
+      "evidence": "Bandera de la provincia de Zaragoza con escudo (Commons File:Flag of Zaragoza province (with coat of arms).svg, P41 de Wikidata); Commons gallery \"Flags of provinces of Spain\"; user decision 2026-12-27"
     },
     {
       "key": "flk-islas-malvinas",
@@ -2834,8 +2834,8 @@
       "name": "Borgoña-Franco Condado",
       "nameLocal": "Bourgogne-Franche-Comté",
       "qid": "Q18578267",
-      "file": "Flag of the Region of Bourgogne-Franche-Comté.svg",
-      "evidence": "Commons description \"Flag of Bourgogne-Franche-Comté, one of the regions of France\", own work from the region's official Facebook post, CC0; replaces rejected File:Flag of the region Bourgogne-Franche-Comté.svg"
+      "file": "Flag of the region Bourgogne-Franche-Comté.svg",
+      "evidence": "Wikidata Q18578267 (Borgoña-Franco Condado) P41 flag image"
     },
     {
       "key": "fra-bretana",
@@ -2845,8 +2845,8 @@
       "name": "Bretaña",
       "nameLocal": "Bretagne",
       "qid": "Q12130",
-      "file": "Flag of Brittany (Gwenn ha du).svg",
-      "evidence": "Commons page: \"Flag of Brittany (Gwenn ha du)\", public domain, category SVG flags of Région Bretagne; replaces rejected CC BY-SA File:Flag of Brittany.svg"
+      "file": "Flag of Brittany.svg",
+      "evidence": "Wikidata Q12130 (Bretaña) P41 flag image"
     },
     {
       "key": "fra-centro-valle-del-loira",
@@ -2889,8 +2889,8 @@
       "name": "Guadalupe",
       "nameLocal": "Guadeloupe",
       "qid": "Q17012",
-      "file": "Unofficial flag of Guadeloupe (local).svg",
-      "evidence": "Commons description \"Unofficial flag of Guadeloupe, from the xrmap flag collection 2.7. Original from FOTW\", PD-ineligible; documented common local flag; replaces rejected Regional Council CC BY-SA file"
+      "file": "Flag of Guadeloupe (Local).svg",
+      "evidence": "Wikidata Q17012 P41 preferred local flag; the French tricolour is also listed as the national flag"
     },
     {
       "key": "fra-martinica",
@@ -2944,8 +2944,8 @@
       "name": "Países del Loira",
       "nameLocal": "Pays de la Loire",
       "qid": "Q16994",
-      "file": "Cultural flag of Pays-de-la-Loire.svg",
-      "evidence": "Commons description \"Flag of the region Pays de la Loire in France (de facto)\" / \"Drapeau de la région Pays de la Loire (non officiel)\", CC0; replaces rejected File:Flag of Pays de la Loire.svg"
+      "file": "Flag of Pays de la Loire.svg",
+      "evidence": "Wikidata Q16994 P41 flag in force since 2022-09-01 (replaces the 2006-2022 flag)"
     },
     {
       "key": "fra-provenza-alpes-costa-azul",
@@ -3957,7 +3957,7 @@
       "nameLocal": "Tabasco",
       "qid": "Q80914",
       "file": "Mexico stateflags Tabasco.svg",
-      "evidence": "Commons page: \"Flag of the State of Tabasco, Mexico.\" (PD-MX-CoA), tagged superseded by File:Flag of Tabasco.svg (the rejected original)"
+      "evidence": "Commons page: \"Flag of the State of Tabasco, Mexico.\" (PD-MX-CoA), tagged superseded by File:Flag of Tabasco.svg (the rejected original); P41 File:Flag of Tabasco.svg does not pass the licence audit (tag User:Heraldry/Attribution)"
     },
     {
       "key": "mex-tlaxcala",
@@ -4266,8 +4266,8 @@
       "name": "Callao",
       "nameLocal": "Callao",
       "qid": "Q2634400",
-      "file": "Flag of Callao.png",
-      "evidence": "Commons description \"Flag of the Constitutional Province of Callao (Peru)\", source Municipalidad Provincial del Callao, PD-PE-insignia; PNG"
+      "file": "Bandera del Callao.png",
+      "evidence": "Wikidata Q2634400 (Provincia Constitucional del Callao) P41 flag image"
     },
     {
       "key": "per-lambayeque",
@@ -7048,6 +7048,78 @@
       "qid": "Q11703",
       "file": "Flag of the United States Virgin Islands.svg",
       "evidence": "Wikidata Q11703 (Islas Vírgenes de los Estados Unidos) P41 flag image"
+    },
+    {
+      "key": "esp-castellon",
+      "id": "region:esp:castellon",
+      "country": "ESP",
+      "countryName": "España",
+      "zoneCode": "ESP-5814",
+      "name": "Castellón",
+      "nameLocal": "Castelló",
+      "qid": "Q54942",
+      "file": "Bandera de Castelló de la Plana-2.svg",
+      "evidence": "Bandera de la ciudad de Castelló de la Plana, usada para la provincia (no hay bandera provincial oficial); Commons gallery \"Flags of municipalities of Spain\" (File:Bandera de Castelló de la Plana-2.svg); user decision 2026-12-27"
+    },
+    {
+      "key": "esp-la-coruna",
+      "id": "region:esp:la-coruna",
+      "country": "ESP",
+      "countryName": "España",
+      "zoneCode": "ESP-5827",
+      "name": "La Coruña",
+      "nameLocal": "A Coruña",
+      "qid": "Q82119",
+      "file": "Bandera de la ciudad de La Coruña.svg",
+      "evidence": "Bandera de la ciudad de A Coruña, usada para la provincia: \"A Coruña city and A Coruña province don't have any official flag\" (Commons File:Bandera de la ciudad de La Coruña.svg); Commons gallery \"Flags of municipalities of Spain\"; user decision 2026-12-27"
+    },
+    {
+      "key": "esp-lerida",
+      "id": "region:esp:lerida",
+      "country": "ESP",
+      "countryName": "España",
+      "zoneCode": "ESP-5831",
+      "name": "Lérida",
+      "nameLocal": "Lleida",
+      "qid": "Q13904",
+      "file": "Bandera de la provincia de Lérida.svg",
+      "evidence": "Bandera no oficial de la provincia de Lleida (\"Bandera no-official de la provincia de Lleida\", Commons File:Bandera de la provincia de Lérida.svg); Commons gallery \"Flags of provinces of Spain\"; user decision 2026-12-27"
+    },
+    {
+      "key": "esp-santa-cruz-de-tenerife",
+      "id": "region:esp:santa-cruz-de-tenerife",
+      "country": "ESP",
+      "countryName": "España",
+      "zoneCode": "ESP-5842",
+      "name": "Santa Cruz de Tenerife",
+      "nameLocal": "Santa Cruz de Tenerife",
+      "qid": "Q99976",
+      "file": "Bandera Provincial de Santa Cruz de Tenerife.svg",
+      "evidence": "Bandera de la provincia de Santa Cruz de Tenerife según \"Banderas y Escudos de las provincias de España\" (Ministerio de Administraciones Públicas; Commons File:Bandera Provincial de Santa Cruz de Tenerife.svg); Commons gallery \"Flags of provinces of Spain\"; user decision 2026-12-27"
+    },
+    {
+      "key": "esp-valencia",
+      "id": "region:esp:valencia",
+      "country": "ESP",
+      "countryName": "España",
+      "zoneCode": "ESP-5849",
+      "name": "Valencia",
+      "nameLocal": "València",
+      "qid": "Q54939",
+      "file": "Flag of the Valencian Community (2x3).svg",
+      "evidence": "Bandera de la Comunitat Valenciana, usada para la provincia (no hay bandera provincial oficial); Commons gallery \"Flags of provinces of Spain\" y Commons gallery \"Flags of autonomous communities of Spain\" (File:Flag of the Valencian Community (2x3).svg); user decision 2026-12-27"
+    },
+    {
+      "key": "esp-zamora",
+      "id": "region:esp:zamora",
+      "country": "ESP",
+      "countryName": "España",
+      "zoneCode": "ESP-5852",
+      "name": "Zamora",
+      "nameLocal": "Zamora",
+      "qid": "Q71113",
+      "file": "Bandera de Zamora.svg",
+      "evidence": "Bandera de la ciudad de Zamora, usada para la provincia (no hay bandera provincial oficial); Commons gallery \"Flags of municipalities of Spain\" (File:Bandera de Zamora.svg, \"Bandera de la ciudad de Zamora\"); user decision 2026-12-27"
     }
   ],
   "omitted": [
@@ -7076,48 +7148,6 @@
       "qid": "Q2133",
       "file": "Flag of O'Higgins Region, Chile.svg",
       "reason": "logo, not a flag (reviewed on the review sheet)"
-    },
-    {
-      "country": "ESP",
-      "zoneCode": "ESP-5814",
-      "name": "Castellón",
-      "qid": "Q54942",
-      "reason": "no official provincial flag (es.wikipedia article bandera=no; no P41)"
-    },
-    {
-      "country": "ESP",
-      "zoneCode": "ESP-5827",
-      "name": "La Coruña",
-      "qid": "Q82119",
-      "reason": "no official or unofficial provincial flag (es.wikipedia article; no P41)"
-    },
-    {
-      "country": "ESP",
-      "zoneCode": "ESP-5831",
-      "name": "Lérida",
-      "qid": "Q13904",
-      "reason": "no official provincial flag (es.wikipedia article bandera=no; P41 is the old historical flag)"
-    },
-    {
-      "country": "ESP",
-      "zoneCode": "ESP-5842",
-      "name": "Santa Cruz de Tenerife",
-      "qid": "Q99976",
-      "reason": "no official provincial flag identified (no P41; article has no flag)"
-    },
-    {
-      "country": "ESP",
-      "zoneCode": "ESP-5849",
-      "name": "Valencia",
-      "qid": "Q54939",
-      "reason": "no official provincial flag (es.wikipedia article bandera=no; no P41)"
-    },
-    {
-      "country": "ESP",
-      "zoneCode": "ESP-5852",
-      "name": "Zamora",
-      "qid": "Q71113",
-      "reason": "no official provincial flag (es.wikipedia article; no P41 on Wikidata)"
     },
     {
       "country": "FRA",
