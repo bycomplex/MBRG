@@ -762,7 +762,8 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
             wikiItems = [];
           } else {
             wikiStatus = 'error';
-            wikiError = commonsErrorMessage(kind);
+            // A failed search never blames a licence; only an explicit rate limit has its own message.
+            wikiError = kind === 'commons-rate-limited' ? STRINGS.flagWikiErrorRate : STRINGS.flagWikiNoResponse;
           }
           if (activeTab === 'wikimedia') renderBody();
           return;

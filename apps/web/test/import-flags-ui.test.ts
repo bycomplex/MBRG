@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FlagCell } from '../src/ui/flag-source';
-import type { CommonsFlags, CommonsResolvedFlag } from '../src/ui/commons-flags';
+import { createCommonsFlags, type CommonsFlags, type CommonsResolvedFlag } from '../src/ui/commons-flags';
 import type { CommonsOutcome, CommonsSearchItem } from '../src/core/commons-search';
 import { regionalFlagCountryName, type CatalogueFlag, type RegionalCatalogueFlag } from '../src/core/flag-catalogue';
 import { emptyImportState } from '../src/core/import-curation';
@@ -451,6 +452,86 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     });
     await flush();
     expect(firstWithClass(root, 'flag-modal-backdrop')).toBeUndefined();
+  });
+
+  it('shows Wikimedia thumbnails from the recorded real search reply', async () => {
+    const { root } = setupDom();
+    const reply = readFileSync(new URL('./fixtures/commons-search-asturias.json', import.meta.url), 'utf8');
+    const commons = createCommonsFlags({
+      fetch: (async () => new Response(reply, { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch,
+    });
+    openFlagModal({
+      parent: root as unknown as HTMLElement,
+      faction: { key: 'ast', name: 'Asturias', color: '#c45b4d' },
+      factions: [{ key: 'ast', name: 'Asturias', color: '#c45b4d' }],
+      currentFlags: new Map(),
+      authorName: 'Alex',
+      initialTab: 'wikimedia',
+      commons,
+      catalogueLoader: async () => [],
+      onApply: () => {},
+      onRemove: () => {},
+    });
+    await flush();
+    const cards = allWithClass(root, 'flag-cat-card');
+    expect(cards).toHaveLength(3);
+    for (const card of cards) {
+      const img = card.children.find((child) => child.tagName === 'IMG');
+      expect(img?.getAttribute('src')?.startsWith('https://thumb.wikimedia.org/')).toBe(true);
+    }
+    expect(root.textContent).not.toContain(STRINGS.flagWikiErrorUnusable);
+  });
+
+  it('shows the no-response text, never a licence error, when the real search reply is busy', async () => {
+    const { root } = setupDom();
+    const reply = readFileSync(new URL('./fixtures/commons-search-busy.json', import.meta.url), 'utf8');
+    const commons = createCommonsFlags({
+      fetch: (async () => new Response(reply, { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch,
+    });
+    openFlagModal({
+      parent: root as unknown as HTMLElement,
+      faction: { key: 'ast', name: 'Asturias', color: '#c45b4d' },
+      factions: [{ key: 'ast', name: 'Asturias', color: '#c45b4d' }],
+      currentFlags: new Map(),
+      authorName: 'Alex',
+      initialTab: 'wikimedia',
+      commons,
+      catalogueLoader: async () => [],
+      onApply: () => {},
+      onRemove: () => {},
+    });
+    await flush();
+    expect(root.textContent).toContain(STRINGS.flagWikiNoResponse);
+    expect(root.textContent).not.toContain(STRINGS.flagWikiErrorUnusable);
+    expect(findButton(root, STRINGS.flagWikiRetryBtn)).toBeDefined();
+  });
+
+  it('shows the no-response text for any other failed Wikimedia search', async () => {
+    const { root } = setupDom();
+    const commons: CommonsFlags = {
+      async search() {
+        return { ok: false, errors: [{ kind: 'commons-unusable' }] };
+      },
+      async choose() {
+        return { ok: false, errors: [{ kind: 'commons-unusable' }] };
+      },
+      cancel() {},
+    };
+    openFlagModal({
+      parent: root as unknown as HTMLElement,
+      faction: { key: 'ast', name: 'Asturias', color: '#c45b4d' },
+      factions: [{ key: 'ast', name: 'Asturias', color: '#c45b4d' }],
+      currentFlags: new Map(),
+      authorName: 'Alex',
+      initialTab: 'wikimedia',
+      commons,
+      catalogueLoader: async () => [],
+      onApply: () => {},
+      onRemove: () => {},
+    });
+    await flush();
+    expect(root.textContent).toContain(STRINGS.flagWikiNoResponse);
+    expect(root.textContent).not.toContain(STRINGS.flagWikiErrorUnusable);
   });
 
   it('FR-984 sends no flags.png and no provenance.json for a flagless map', async () => {

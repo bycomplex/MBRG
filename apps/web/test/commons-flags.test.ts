@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkFlagProvenanceFields } from '../src/core/flag-provenance-fields';
 import type { CommonsSearchItem } from '../src/core/commons-search';
@@ -21,6 +22,7 @@ const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 const searchPayload = (pages: Record<string, unknown>) => ({ batchcomplete: true, query: { pages } });
+const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')) as unknown;
 
 function searchItem(over: Partial<CommonsSearchItem> = {}): CommonsSearchItem {
   return {
@@ -203,6 +205,17 @@ describe('spec 052 Commons browser search', () => {
     cancellable.cancel();
     expect(await pending).toStrictEqual({ ok: false, cancelled: true });
     expect(pendingSignal?.aborted).toBe(true);
+  });
+
+  it('keeps thumbnails from a recorded real search reply and reports its busy error as commons-no-response', async () => {
+    const real = createCommonsFlags({ fetch: (async () => json(fixture('commons-search-asturias.json'))) as unknown as typeof fetch });
+    const outcome = await real.search('Asturias');
+    if (!outcome.ok || 'cancelled' in outcome) throw new Error(JSON.stringify(outcome));
+    expect(outcome.value).toHaveLength(3);
+    for (const item of outcome.value) expect(item.thumbUrl?.startsWith('https://thumb.wikimedia.org/')).toBe(true);
+
+    const busy = createCommonsFlags({ fetch: (async () => json(fixture('commons-search-busy.json'))) as unknown as typeof fetch });
+    expect(await busy.search('Asturias')).toStrictEqual({ ok: false, errors: [{ kind: 'commons-no-response' }] });
   });
 
   it('times out a request with commons-no-response', async () => {

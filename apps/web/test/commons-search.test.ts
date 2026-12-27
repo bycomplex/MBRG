@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   commonsContinuationOf,
@@ -86,6 +87,73 @@ describe('spec 052 parseCommonsSearch: search reply as plain data', () => {
       ok: false,
       errors: [{ kind: 'commons-empty' }],
     });
+  });
+});
+
+const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')) as unknown;
+
+describe('spec 052 real Wikimedia replies (recorded 2026-12-28)', () => {
+  it('keeps thumbnails from thumb.wikimedia.org and refuses other thumbnail hosts and a thumb. original', () => {
+    const result = parseCommonsSearch(fixture('commons-search-asturias.json'));
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    expect(result.value.map((item) => item.title)).toStrictEqual([
+      'File:Flag of Asturias.svg',
+      'File:Flag of Asturias (indoor).svg',
+      'File:Flag of Asturias (gala).svg',
+    ]);
+    for (const item of result.value) {
+      expect(item.url.startsWith('https://upload.wikimedia.org/')).toBe(true);
+      expect(item.thumbUrl?.startsWith('https://thumb.wikimedia.org/')).toBe(true);
+    }
+    expect(result.value[0]!.sha1).toBe('caefb74c9ba07d45bc1548887a6d38c5625d0634');
+    expect(result.value[0]!.licenceSummary).toBe('Public domain');
+    expect(result.value[0]!.author).toBe('Banderas');
+
+    const withThumb = (thumburl: string) => {
+      const payload = structuredClone(fixture('commons-search-asturias.json')) as { query: { pages: Record<string, { imageinfo: Array<Record<string, unknown>> }> } };
+      for (const page of Object.values(payload.query.pages)) page.imageinfo[0]!.thumburl = thumburl;
+      return parseCommonsSearch(payload);
+    };
+    const kept = withThumb('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.svg/120px.png');
+    if (!kept.ok) throw new Error(JSON.stringify(kept.errors));
+    expect(kept.value[0]!.thumbUrl).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.svg/120px.png');
+    for (const bad of [
+      'https://evil.example/thumb.png',
+      'http://thumb.wikimedia.org/thumb.png',
+      'https://thumb.wikimedia.org:8443/thumb.png',
+      'https://user:pass@thumb.wikimedia.org/thumb.png',
+    ]) {
+      const refused = withThumb(bad);
+      if (!refused.ok) throw new Error(JSON.stringify(refused.errors));
+      expect(refused.value[0]!.thumbUrl).toBeUndefined();
+    }
+
+    const originalFromThumb = structuredClone(fixture('commons-search-asturias.json')) as { query: { pages: Record<string, { imageinfo: Array<Record<string, unknown>> }> } };
+    for (const page of Object.values(originalFromThumb.query.pages)) {
+      page.imageinfo[0]!.url = 'https://thumb.wikimedia.org/wikipedia/commons/3/3e/Flag_of_Asturias.svg';
+    }
+    expect(parseCommonsSearch(originalFromThumb)).toStrictEqual({ ok: false, errors: [{ kind: 'commons-empty' }] });
+  });
+
+  it('accepts the real file-info reply with its categories and templates', () => {
+    const info = interpretCommonsFile('File:Flag of Asturias.svg', [fixture('commons-fileinfo-asturias.json')]);
+    expect(info).toStrictEqual({
+      ok: true,
+      value: {
+        title: 'File:Flag of Asturias.svg',
+        sha1: 'caefb74c9ba07d45bc1548887a6d38c5625d0634',
+        licence: 'PD',
+        licenceSummary: 'Public domain',
+        author: 'Banderas',
+      },
+    });
+  });
+
+  it('maps the real busy error and other transient API errors to commons-no-response', () => {
+    expect(parseCommonsSearch(fixture('commons-search-busy.json'))).toStrictEqual({ ok: false, errors: [{ kind: 'commons-no-response' }] });
+    for (const code of ['maxlag', 'readonly', 'internal_api_error_DBQueryError']) {
+      expect(parseCommonsSearch({ error: { code } })).toStrictEqual({ ok: false, errors: [{ kind: 'commons-no-response' }] });
+    }
   });
 });
 
