@@ -14,11 +14,6 @@ const root = join(here, '..', '..', '..');
 const catalogueDir = join(root, 'tools', 'build-map', 'data', 'flags-regions');
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const CC0_URL = 'https://creativecommons.org/publicdomain/zero/1.0/';
-const ISO2_BY_ISO3: Readonly<Record<string, string>> = {
-  ESP: 'ES', USA: 'US', DEU: 'DE', ITA: 'IT', FRA: 'FR', GBR: 'GB', PRT: 'PT', CHE: 'CH', AUT: 'AT',
-  NLD: 'NL', BEL: 'BE', POL: 'PL', UKR: 'UA', RUS: 'RU', CAN: 'CA', MEX: 'MX', BRA: 'BR', ARG: 'AR',
-  COL: 'CO', VEN: 'VE', CHL: 'CL', PER: 'PE', AUS: 'AU', JPN: 'JP',
-};
 
 interface Entry {
   key: string;
@@ -62,9 +57,12 @@ interface Manifest {
 
 const manifest = JSON.parse(readFileSync(join(catalogueDir, 'manifest.json'), 'utf8')) as Manifest;
 const zoneKeys = new Map<string, Set<string>>();
-for (const [iso3, iso2] of Object.entries(ISO2_BY_ISO3)) {
-  const file = join(root, 'apps', 'web', 'public', 'library', 'countries', `${iso2}.json`);
-  const json = JSON.parse(readFileSync(file, 'utf8')) as { zones: { k: string }[] };
+for (const file of readdirSync(join(root, 'apps', 'web', 'public', 'library', 'countries'))) {
+  const json = JSON.parse(readFileSync(join(root, 'apps', 'web', 'public', 'library', 'countries', file), 'utf8')) as {
+    id: string;
+    zones: { k: string }[];
+  };
+  const iso3 = json.zones[0]?.k?.slice(0, 3) ?? json.id;
   zoneKeys.set(iso3, new Set(json.zones.map((z) => z.k)));
 }
 
@@ -77,7 +75,7 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
     expect(manifest.licenceAudit).toContain('Public domain, CC0, CC BY or CC BY-SA');
     expect(manifest.count).toBeGreaterThan(500);
     expect(manifest.flags.some((entry) => entry.licence.startsWith('CC-BY'))).toBe(true);
-    expect(manifest.flags.filter((entry) => entry.licence.startsWith('CC-BY')).length).toBe(184);
+    expect(manifest.flags.filter((entry) => entry.licence.startsWith('CC-BY')).length).toBe(586);
     expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(manifest.flags.length);
     expect(new Set(manifest.flags.map((e) => e.id)).size).toBe(manifest.flags.length);
     for (const entry of manifest.flags) {
@@ -113,7 +111,7 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
         const keys = zoneKeys.get(entry.country);
         expect(keys, entry.key).toBeDefined();
         expect(keys!.has(entry.zoneCode), `${entry.key} zone ${entry.zoneCode}`).toBe(true);
-      } else if (ISO2_BY_ISO3[entry.country] !== undefined) {
+      } else {
         // A first-level region that is not a single zone (community, nation, region or department group).
         expect(entry.id, entry.key).toMatch(/^region:[a-z]{3}:/);
       }
@@ -191,7 +189,8 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
       const facts = { descriptor, cellSha256: [cellSha256], isCatalogueFlag };
       expect(checkFlagProvenance({ atlasSha256, flags: [provenanceEntry] }, facts), entry.key).toStrictEqual({ ok: true, value: { atlasSha256, flags: [provenanceEntry] } });
     }
-  });
+  }, 60_000);
+
 
   it('holds exactly the manifest, sources, provenance note, builder and rasters; the data stays compact', () => {
     const files = readdirSync(catalogueDir).sort();
@@ -201,6 +200,178 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
     expect(manifest.flags.every((e) => existsSync(join(catalogueDir, e.file)))).toBe(true);
     expect(readFileSync(join(catalogueDir, 'PROVENANCE.md'), 'utf8')).toContain('flags-regions');
     const totalBytes = manifest.flags.reduce((sum, e) => sum + statSync(join(catalogueDir, e.file)).size, 0);
-    expect(totalBytes).toBeLessThan(900 * 1024);
+    expect(totalBytes).toBeLessThan(2.5 * 1024 * 1024);
   });
+  it('pins the per-country totals table and checks every new country matches at least one library zone or region', () => {
+    const totals: Readonly<Record<string, number>> = {
+    ABW: 1,
+    AIA: 1,
+    ALA: 1,
+    ALB: 10,
+    ARE: 3,
+    ARG: 24,
+    ARM: 1,
+    AUS: 8,
+    AUT: 9,
+    AZE: 1,
+    BEL: 3,
+    BIH: 9,
+    BLR: 5,
+    BOL: 9,
+    BRA: 27,
+    BWA: 2,
+    CAN: 13,
+    CHE: 26,
+    CHL: 14,
+    COD: 1,
+    COL: 33,
+    CPV: 11,
+    CRI: 6,
+    CUW: 1,
+    CYM: 1,
+    CZE: 14,
+    DEU: 16,
+    DOM: 1,
+    ECU: 23,
+    EGY: 21,
+    ESP: 62,
+    EST: 14,
+    ETH: 10,
+    FIN: 15,
+    FLK: 1,
+    FRA: 14,
+    FRO: 1,
+    FSM: 3,
+    GAB: 1,
+    GBR: 3,
+    GEO: 2,
+    GGY: 1,
+    GHA: 2,
+    GIB: 1,
+    GMB: 1,
+    GNB: 1,
+    GRL: 1,
+    GTM: 16,
+    HKG: 1,
+    HND: 9,
+    HRV: 18,
+    HUN: 41,
+    IDN: 28,
+    IMN: 1,
+    IND: 1,
+    ITA: 20,
+    JEY: 1,
+    JPN: 44,
+    KAZ: 2,
+    KGZ: 7,
+    LBR: 15,
+    LIE: 11,
+    LKA: 5,
+    LTU: 6,
+    LVA: 11,
+    MAC: 1,
+    MDA: 30,
+    MEX: 32,
+    MKD: 64,
+    MLT: 63,
+    MMR: 13,
+    MNE: 16,
+    MNG: 20,
+    MOZ: 4,
+    MSR: 1,
+    MUS: 1,
+    MYS: 16,
+    NCL: 1,
+    NGA: 9,
+    NIC: 14,
+    NLD: 15,
+    NOR: 10,
+    NZL: 3,
+    PAK: 5,
+    PAN: 9,
+    PER: 25,
+    PHL: 52,
+    PLW: 15,
+    PNG: 18,
+    POL: 16,
+    PRI: 1,
+    PRT: 2,
+    PRY: 18,
+    ROU: 9,
+    RUS: 85,
+    SDN: 5,
+    SDS: 9,
+    SGS: 1,
+    SLB: 10,
+    SLV: 11,
+    SMR: 9,
+    SUR: 1,
+    SVK: 8,
+    SVN: 9,
+    SWE: 14,
+    TCA: 1,
+    THA: 64,
+    TTO: 2,
+    UKR: 25,
+    UMI: 1,
+    URY: 17,
+    USA: 51,
+    UZB: 1,
+    VEN: 25,
+    VIR: 1,
+    VUT: 6,
+    ZAF: 2,
+    };
+    const actual: Record<string, number> = {};
+    for (const entry of manifest.flags) actual[entry.country] = (actual[entry.country] ?? 0) + 1;
+    expect(actual).toStrictEqual(totals);
+    expect(manifest.count).toBe(1506);
+    expect(manifest.omitted).toHaveLength(143);
+    expect(manifest.flags.filter((entry) => entry.attributionRequested === true && entry.licence === 'Public domain')).toHaveLength(1);
+
+    const original = new Set(["ABW","AIA","ALA","ARG","AUS","AUT","BEL","BRA","CAN","CHE","CHL","COL","CUW","CYM","DEU","ESP","FLK","FRA","FRO","GBR","GGY","GIB","GRL","HKG","IMN","ITA","JEY","JPN","MAC","MEX","MSR","NCL","NLD","PER","POL","PRI","PRT","RUS","SGS","TCA","UKR","USA","VEN","VIR"]);
+    const newCountries = Object.keys(totals).filter((country) => !original.has(country));
+    expect(newCountries).toHaveLength(73);
+    const namesByIso3 = new Map<string, Set<string>>();
+    for (const file of readdirSync(join(root, 'apps', 'web', 'public', 'library', 'countries'))) {
+      const json = JSON.parse(readFileSync(join(root, 'apps', 'web', 'public', 'library', 'countries', file), 'utf8')) as {
+        id: string;
+        zones: { k: string; n: string; r?: string }[];
+      };
+      const iso3 = json.zones[0]?.k?.slice(0, 3) ?? json.id;
+      const names = new Set<string>();
+      for (const zone of json.zones) {
+        names.add(zone.n);
+        if (zone.r !== undefined) names.add(zone.r);
+      }
+      namesByIso3.set(iso3, names);
+    }
+    for (const country of newCountries) {
+      const list = manifest.flags.filter((entry) => entry.country === country);
+      expect(list.length, country).toBeGreaterThan(0);
+      const keys = zoneKeys.get(country);
+      const names = namesByIso3.get(country);
+      expect(keys, country).toBeDefined();
+      expect(names, country).toBeDefined();
+      const matches = list.filter(
+        (entry) => (entry.zoneCode !== undefined && keys!.has(entry.zoneCode)) || names!.has(entry.name) || names!.has(entry.nameLocal),
+      );
+      expect(matches.length, country).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps ambiguous and rejected Wikidata rows in the omitted list, never the catalogue', () => {
+    for (const name of ['Ajman', 'Dub\u00e1i']) {
+      expect(manifest.flags.some((entry) => entry.name === name), name).toBe(false);
+      expect(manifest.omitted.some((entry) => entry.name === name && /ambiguous/i.test(entry.reason)), name).toBe(true);
+    }
+    for (const country of ['DNK', 'KOR', 'TWN', 'BHR']) {
+      expect(manifest.flags.some((entry) => entry.country === country), country).toBe(false);
+      expect(manifest.omitted.some((entry) => entry.country === country), country).toBe(true);
+    }
+    for (const file of ['Flag of Gombe State.svg', 'Flag of Borno State.svg', 'Kano State flag official.png', 'Niger state flag.png', 'Beni Suef Governorate New Flag.svg', 'Flag Sal Cape Verde.png', 'Flag of Sarangani.png']) {
+      expect(manifest.flags.some((entry) => entry.sourceFile.endsWith(file)), file).toBe(false);
+    }
+  });
+
 });

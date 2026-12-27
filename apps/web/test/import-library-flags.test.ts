@@ -298,7 +298,7 @@ describe('spec 052 T4.9 regional flags in library maps (real data)', () => {
 
     const south = regionLibraryMap(regionWithParts('europe-south'), 'europe-south', 'provinces');
     const southMatches = libraryFlagMatches(south, { source: 'region', grouping: 'zones' }, catalogue, regionalCatalogue);
-    expect(southMatches).toHaveLength(54);
+    expect(southMatches).toHaveLength(114);
     const southPairs = new Map(pairs(south, 'zones', southMatches));
     expect(southPairs.get('Barcelona')).toBe('region:esp:barcelona');
     expect(southPairs.get('Pontevedra')).toBe('region:esp:pontevedra');
@@ -336,10 +336,10 @@ describe('spec 052 T4.9 regional flags in library maps (real data)', () => {
     expect(libraryFlagMatches(invented, { source: 'invented', grouping: 'zones' }, catalogue, regionalCatalogue)).toStrictEqual([]);
     expect(libraryNeedsRegionalCatalogue(invented, { source: 'invented', grouping: 'zones' }, (code) => code === 'ESP')).toBe(false);
 
-    const nicaragua = readLibraryCountry(publicFile('/library/countries/NI.json'));
-    if (!nicaragua.ok) throw new Error(nicaragua.error);
-    expect(libraryFlagMatches(nicaragua.value, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue)).toStrictEqual([]);
-    expect(libraryNeedsRegionalCatalogue(nicaragua.value, { source: 'country', grouping: 'zones' }, (code) => code === 'ESP')).toBe(false);
+    const mali = readLibraryCountry(publicFile('/library/countries/ML.json'));
+    if (!mali.ok) throw new Error(mali.error);
+    expect(libraryFlagMatches(mali.value, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue)).toStrictEqual([]);
+    expect(libraryNeedsRegionalCatalogue(mali.value, { source: 'country', grouping: 'zones' }, (code) => code === 'ESP')).toBe(false);
 
     const spain = readLibraryCountry(publicFile('/library/countries/ES.json'));
     if (!spain.ok) throw new Error(spain.error);
@@ -1154,15 +1154,16 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     expect(atlasReq.flags.every((flag) => flag.key.startsWith('region:fra:'))).toBe(true);
   });
 
-  it('T4.9 does not ask for the regional catalogue on a map whose countries have none', async () => {
+  it('T4.9 does not ask for the regional catalogue on a map with no regional flags', async () => {
     const worldLoader = vi.fn(() => Promise.resolve(catalogue));
     const regionalLoader = vi.fn(() => Promise.resolve(regionalCatalogue));
     const h = mount({ catalogueLoader: worldLoader, regionalCatalogueLoader: regionalLoader });
-    await openRegionReview(h.parent, 'África', 'africa-central');
-    await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'flags checkbox');
+    await openCountryReview(h.parent, 'ML');
+    await waitFor(() => worldLoader.mock.calls.length === 1, 'world load');
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(worldLoader).toHaveBeenCalledTimes(1);
     expect(regionalLoader).not.toHaveBeenCalled();
-    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 9, total: 9 }));
+    expect(flagsCheckbox(h.parent)).toBeUndefined();
   });
 
   it('T4.9 packages more than 50 real regional flags and the result passes the shared server validation', async () => {
@@ -1232,7 +1233,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     const worldLoader = vi.fn(() => worldPromise);
     const regionalLoader = vi.fn(() => Promise.resolve(regionalCatalogue));
     const h = mount({ catalogueLoader: worldLoader, regionalCatalogueLoader: regionalLoader });
-    await openCountryReview(h.parent, 'NI');
+    await openCountryReview(h.parent, 'ML');
     await waitFor(() => worldLoader.mock.calls.length === 1, 'world load started');
     // Back to choose and open Spain before the world catalogue answers.
     click(h.parent, (el) => el.id === 'lib-back-choose' || el.textContent === STRINGS.libBackChooseBtn);

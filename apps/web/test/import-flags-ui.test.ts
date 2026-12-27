@@ -231,7 +231,8 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     convBtn.dispatch('click');
     expect(savedFlags?.size).toBe(1);
     expect(savedFlags?.get('esp')?.id).toBe('stripe:manual');
-  });
+  }, 30_000);
+
 
   it('keeps red and amber banners separate and removes only red flags', async () => {
     const { root } = setupDom();

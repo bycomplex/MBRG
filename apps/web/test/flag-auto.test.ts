@@ -318,7 +318,7 @@ describe('spec 052 T4.9 autoAssignFlags: regional flags in the wizard', () => {
       { id: 'f1', name: 'Segovia' },
     ];
     expect(autoAssignFlags(withExisting, all)).toStrictEqual([{ factionId: 'f1', flagId: 'region:esp:segovia' }]);
-  });
+  }, 30_000);
 
   it('assigns territory entries on a countries map, but no subnational regions of countries with a world flag', async () => {
     const all = await loadAll();
@@ -353,12 +353,12 @@ describe('spec 052 T4.9 autoAssignFlags: regional flags in the wizard', () => {
     const mostlyCountriesMatches = autoAssignFlags(mostlyCountries, all);
     expect(mostlyCountriesMatches.some((m) => m.flagId.startsWith('region:'))).toBe(false);
     expect(byName(mostlyCountries, mostlyCountriesMatches).get('Suecia')).toBe('world:swe');
-  });
+  }, 30_000);
 
   it('never uses regional flags with the historical option or for an era year', async () => {
     const all = await loadAll();
     const factions = factionsOf(spainRegions);
     expect(autoAssignFlags(factions, all, { historical: true }).filter((m) => m.flagId.startsWith('region:'))).toStrictEqual([]);
     expect(autoAssignFlags(factions, all, { year: 1815 }).filter((m) => m.flagId.startsWith('region:'))).toStrictEqual([]);
-  });
+  }, 30_000);
 });

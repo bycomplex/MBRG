@@ -117,8 +117,14 @@ function cleanAuthor(raw) {
   text = text.replace(/<\/?[a-z][^>]*>/gi, '');
   text = text.replace(/\s+/g, ' ').trim();
   text = text.replace(/\[\s*\d+\s*\]/g, ' ');
-  text = text.replace(/This W3C-unspecified vector image was created with Inkscape\s*\.?/gi, ' ');
-  text = text.replace(/This image was created with Inkscape\b[^.]*\.?/gi, ' ');
+  text = text.replace(/\s*,?\s*\bown work\b/gi, ' ');
+  text = text.replace(/\biThe source code of this SVG/gi, 'The source code of this SVG');
+  text = text.replace(/\s*The source code of this SVG is valid\s*\.?/gi, ' ');
+  text = text.replace(/\s*This W3C-unspecified vector image was created with [^.]+\.?/gi, ' ');
+  text = text.replace(/\s*This vector image was created with [^.]+\.?/gi, ' ');
+  text = text.replace(/\s*This image was created with [^.]+\.?/gi, ' ');
+  text = text.replace(/\s+with Inkscape\b/gi, ' ');
+  text = text.replace(/\s*\bby v\b/gi, ' ');
   text = text.replace(/\s*Autorizaci[oó]n:\s*[\s\S]*$/i, ' ');
   text = text.replace(/\s*\(this image was originally loaded[\s\S]*$/i, ' ');
   text = text.replace(/\s*\.?\s*Base:\s*.*$/i, ' ');
@@ -135,7 +141,7 @@ function cleanAuthor(raw) {
   text = text.replace(/\s*\(Image:[^)]*\)/gi, ' ');
   text = text.replace(/^diese Datei:\s*/i, '').replace(/^this file:\s*/i, '');
   text = text.replace(/\s+([,.;:)]+)/g, '$1').replace(/\(\s+/g, '(').replace(/\s+/g, ' ').trim();
-  text = text.replace(/[.,;:\s]+$/g, '');
+  text = text.replace(/[.,;:\s\u2026]+$/g, '');
   while ((text.match(/\(/g)?.length ?? 0) < (text.match(/\)/g)?.length ?? 0)) text = text.replace(/\)([^)]*)$/, '$1').trim();
   text = text.replace(/\s+([,.;:)]+)/g, '$1').replace(/\(\s+/g, '(').replace(/\s+/g, ' ').trim();
   for (let i = 0; i < 4; i++) text = text.replace(/(\bderivative work:\s*[^,;]+?)(?:\s+\1(?=\s*$|$))$/i, '$1');
@@ -148,7 +154,7 @@ function capAuthor(text, max = 200) {
   if (text.length <= max) return text;
   const cut = text.slice(0, max - 1);
   const at = cut.lastIndexOf(' ');
-  return `${(at > 0 ? cut.slice(0, at) : cut).replace(/[.,;:\s]+$/g, '')}…`;
+  return (at > 0 ? cut.slice(0, at) : cut).replace(/[.,;:\s]+$/g, '');
 }
 /** Author shown in the credits and provenance: Attribution-required files get clean text and the uploader fallback. */
 function attributionOf(licenceInfo, meta, ii) {
@@ -404,13 +410,29 @@ function fitCell(raster) {
   return PNG.sync.write(cell);
 }
 
+/** Commons thumbnails on thumb.wikimedia.org (500 px is an accepted bucket; upload.wikimedia.org rate-limits originals). */
+function rasterThumbUrl(title, ii) {
+  const raw = ii.thumburl ?? ii.url ?? null;
+  if (raw !== null) {
+    const u = new URL(raw);
+    if (u.hostname === 'thumb.wikimedia.org') return raw;
+    const parts = u.pathname.split('/');
+    if (parts.length >= 6 && parts[1] === 'wikipedia' && parts[2] === 'commons') {
+      const name = parts[parts.length - 1];
+      const suffix = /\.svg$/i.test(name) ? '.png' : '';
+      return `https://thumb.wikimedia.org/wikipedia/commons/thumb/${parts[3]}/${parts[4]}/${name}/500px-${name}${suffix}`;
+    }
+  }
+  return (
+    'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(title.replace(/^File:/, '').replace(/ /g, '_')) + '?width=640'
+  );
+}
+
 async function downloadRaster(title, thumbUrl) {
   const key = createHash('sha1').update(title).digest('hex');
   const cacheFile = join(rasterDir, key + '.png');
   if (existsSync(cacheFile)) return readFileSync(cacheFile);
-  const url =
-    thumbUrl ??
-    'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(title.replace(/^File:/, '').replace(/ /g, '_')) + '?width=640';
+  const url = thumbUrl ?? rasterThumbUrl(title, {});
   const res = await fetchWithRetry(url);
   if (res.status !== 200) throw new Error(`raster download ${res.status}`);
   const bytes = Buffer.from(await res.arrayBuffer());
@@ -477,7 +499,7 @@ for (let i = 0; i < selected.length; i += BATCH) {
     }
     let rasterBytes;
     try {
-      rasterBytes = await downloadRaster(title, ii.thumburl);
+      rasterBytes = await downloadRaster(title, rasterThumbUrl(title, ii));
     } catch (err) {
       refuse(String(err.message ?? err));
       continue;

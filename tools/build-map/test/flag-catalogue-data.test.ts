@@ -56,9 +56,9 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     expect(regional.credits).not.toMatch(/&lt;|&gt;|\[\d+\]|\bOwn work\b|<\/?ref/i);
     expect(regional.countriesData).toContain('"ESP"');
     const countryList = JSON.parse(regional.countriesData.slice(regional.countriesData.indexOf('= ') + 2).replace(/;\s*$/, '')) as Record<string, string>;
-    expect(Object.keys(countryList).length).toBeLessThan(60);
-    expect(Object.keys(countryList).length).toBeGreaterThan(20);
-  }, 30_000);
+    expect(Object.keys(countryList).length).toBeLessThan(150);
+    expect(Object.keys(countryList).length).toBeGreaterThan(100);
+  }, 120_000);
 
   it('FR-979.1 T4.9 the world and 1815 digest sets stay byte-identical; only the regional sets are appended', () => {
     const out = generateFlagCatalogue(inputs());
@@ -70,7 +70,7 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     expect(combined.slice(oldPrefix.length)).not.toBe('');
     expect(combined).toContain('REGIONAL_PD');
     expect(combined).toContain('REGIONAL_CC0');
-  }, 30_000);
+  }, 120_000);
 
   it('T4.9 the regional data is split into small per-country modules', () => {
     const dir = join(root, REGIONS_DIR_PATH);
