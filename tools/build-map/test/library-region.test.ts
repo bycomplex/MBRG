@@ -8,6 +8,8 @@ import { applyZoneOverrides, type RawZone } from '../src/library/zones';
 interface RegionGroups {
   v: number;
   excludeCountries?: Record<string, string>;
+  dependencies?: Record<string, string>;
+  excludeZones?: string[];
   zoneOverrides?: Record<string, { zones: string[]; adm0: string; note?: string }>;
   continents: {
     id: string;
@@ -132,12 +134,15 @@ describe('spec 052 map library regions: reviewed region table', () => {
     expect(sub('africa-north').aliases).toEqual(expect.arrayContaining(['Magreb']));
     expect(sub('europe-south').aliases).toEqual(expect.arrayContaining(['Balcanes']));
     expect(sub('europe-north').aliases).toEqual(expect.arrayContaining(['Escandinavia']));
-    // Reviewed exclusions: remote territories the readability rule keeps out, listed in each map's leftOut.
+    // Reviewed exclusions: uninhabited territories stay out silently; European dependencies belong to their sovereign.
     expect(groups.excludeCountries).toMatchObject({
       TF: 'Territorios Australes Franceses',
-      IO: 'Territorio Británico del Océano Índico',
-      SH: 'Santa Elena',
+      IO: 'Territorio Brit\u00e1nico del Oc\u00e9ano \u00cdndico',
+      UM: 'Islas menores alejadas de EE. UU.',
     });
+    expect(groups.excludeCountries).not.toHaveProperty('SH');
+    expect(groups.dependencies).toStrictEqual({ AX: 'FI', GG: 'GB', JE: 'GB', GI: 'GB' });
+    expect(groups.excludeZones).toContain('NO:BVT+00?');
     // Crimea stays with Russia by user decision (2026-12-23); it is not part of a country filter.
     expect(groups.zoneOverrides?.crimea?.zones).toEqual(['RUS-283', 'RUS-5482']);
     expect(groups.zoneOverrides?.crimea?.adm0).toMatch(/^[A-Z]{2}$/);

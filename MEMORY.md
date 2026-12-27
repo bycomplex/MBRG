@@ -2,8 +2,8 @@
 Durable decisions, limits and lessons (`specs/<id>/PROGRESS.md`; `docs/board.md`; `docs/lessons/{web,bot,server,map}.md`). <= 4 KB.
 
 ## State
-Specs 001-050 done. PRs target `main`. Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api`+bot, allowlist): `docs/deployment.md`.
-Spec 052: M1-M4, #145 library, #146 Volver, #147 source, historical + short names live; M4 flags on `feat/052-regional-flags`. Next: V3, painted importer, replay (`docs/board.md`).
+Specs 001–050 done. PRs target `main`. Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api` + bot, 5 maps, IP allowlist): `docs/deployment.md`.
+Spec 052: M1-M4, #145 library, #146 Volver, #147 source, #148 historical + short names, #157 tiny territories live; M4 flags on `feat/052-regional-flags`. Next: V3, painted importer, replay (`docs/board.md`).
 
 ## Game
 Spectator battle royale on EU4/RISK maps: rounds eliminate a faction, a neighbor absorbs it; players predict only.
@@ -20,7 +20,7 @@ Spectator battle royale on EU4/RISK maps: rounds eliminate a faction, a neighbor
 - Discord UX (041/045): round post waits <=6 s for image, else edits; 26-250 = menus, >250 = search + closest (`bot.md`).
 - Accounts (048/049): Discord OAuth2 PKCE, `mbrg_session` cookie (`MBRG_DISCORD_*`+`MBRG_VIEWER_ORIGIN`); player `discord:<id>`; avatar hash; `/account/profile`.
 - Private maps (052): schema v8 + `.pre-v8` copy (7-day delete); child-process validator; quota on success only; off = same bytes; matches bind version, link-only, edits pend while running.
-- Map library (052): 200 countries, 25 regions, 10 historical maps from the CLI generator (byte-reproducible); grey context, auto sea, no bridges; readability 40; optional `params.crop` (absent = same bytes); `source` closed code; short names hand-written.
+- Map library (052): 200 countries, 25 regions, 10 historical maps from the CLI generator (byte-reproducible); grey context, auto sea, no bridges; readability 40; optional `params.crop` (absent = same bytes); `source` closed code; short names hand-written. Tiny zones grow to 40 px in stored geometry, European deps GI/GG/JE->GB and AX->FI join their sovereign, uninhabited TF/IO/UM/BV stay out silently, province thumbs added (#157).
 - Flags (050, 052 T4.9): atlas in `presentation.json` (64x42, <=2 MiB, SHA-256); `map.json`/`ids.png` unchanged; Option 3 frame/swatch. World/1815 + per-country regional modules (`flags-regions`: 1506 flags, 143 omitted, 117 countries; Spain 62/62, Mexico 32/32, US 51/51, France 14/18): PD/CC0 + CC BY/BY-SA with `credits.html` (587 rows incl. PD-attributed Querétaro), linked from map credit and bot; cells/atlas share licence; uploads PD/CC0 only; matched in own country by zone code/name. 73 new countries from Wikidata matched to library zones (ambiguous/rejected omitted); audited attribution templates; logos removed; de facto flags marked. Library "Con banderas" and picker `Regiones` load only their countries; failed country retried alone; 1815 era only, invented never.
 - Labels/captures (032-042): in-land tiers, dashed `<=1.2%` islands; annexed `>=3%` white-outlined + `<absorber> anexa <annexed>`.
 

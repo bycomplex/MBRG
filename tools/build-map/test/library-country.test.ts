@@ -142,17 +142,18 @@ describe('spec 052 library country generation', () => {
     expect(failed.report.error).toBe('duplicate-zone-name:Valmiera');
   });
 
-  it('leaves a zone that cannot convert in exclude with its name in the file and reports it', () => {
+  it('grows a tiny zone to the minimum instead of excluding it', () => {
     const zones = sampleZones();
-    zones.push(square('I0', 'Pequena', 'Isla', 8.2, 0, 8.20001, 0.00001));
+    zones.push(square('I0', 'Pequena', 'Isla', 2.2, 2.2, 2.20001, 2.20001));
     const out = buildCountry({ id: 'ZX', name: 'Pais Minusculo', zones }, { side: 512, margin: 0.05, minPieceSize: 20 });
     expect(out.ok).toBe(true);
     if (!out.ok) return;
-    expect(out.report.excluded).toStrictEqual([{ key: 'I0', name: 'Pequena' }]);
-    expect(out.file.exclude).toStrictEqual(['I0']);
+    expect(out.report.excluded).toStrictEqual([]);
+    expect(out.file.exclude).toStrictEqual([]);
     expect(out.file.zones.find((z) => z.k === 'I0')?.n).toBe('Pequena');
-    expect(out.report.playable).toBe(5);
+    expect(out.report.playable).toBe(6);
     expect(out.report.regions).toBe(3);
+    expect(out.report.params.minPieceSize).toBe(20);
   });
 
   it('omits region from the stored file unless every playable zone has a region and 2..zones-1 groups exist', () => {
