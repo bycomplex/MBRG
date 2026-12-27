@@ -35,7 +35,7 @@ Affected tests are run with `npx vitest run <files>`. **[hand]** marks a test th
   - Spain's provinces and communities, US states and the regions of large countries, each checked file by file (source, licence, digest) as in spec 051. `PD` or `CC0` only; a region whose flag is anything else gets none.
   - Done when: each new entry has its provenance, the digests and data are regenerated, and the picker shows them.
   - Run: `map/{flag-catalogue,flag-catalogue-data}`, `web/{flag-catalogue,build-output}`, **[hand]** shared pins. Regression: the flags already in the catalogue and the predefined atlases byte-identical.
-- [ ] **T4.7 End-to-end and visual review.** `medium-ui`
+- [x] **T4.7 End-to-end and visual review.** `medium-ui`
   - Upload with one flag from each source, played by link; screenshots at 1280 and 390 px.
   - Run: that test, `web/{live-panel-flags,capture-flags}`. Regression: M3's flagless end-to-end test.
 - [ ] **T4.8 Close the spec.** `mechanical`
