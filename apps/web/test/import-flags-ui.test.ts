@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FlagCell } from '../src/ui/flag-source';
 import type { CommonsFlags, CommonsResolvedFlag } from '../src/ui/commons-flags';
 import type { CommonsOutcome, CommonsSearchItem } from '../src/core/commons-search';
-import type { CatalogueFlag, RegionalCatalogueFlag } from '../src/core/flag-catalogue';
+import { regionalFlagCountryName, type CatalogueFlag, type RegionalCatalogueFlag } from '../src/core/flag-catalogue';
 import { emptyImportState } from '../src/core/import-curation';
 import type { ConvertedPackage, PreparedMap } from '../src/core/import-messages';
 import { prepareState } from '../src/core/import-prepare';
@@ -979,25 +979,25 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     expect(searchCalls).toBe(1);
   });
 
-  it('T4.9 catalogue filter offers Regiones, loads lazily, searches local names and shows the country on duplicates', async () => {
+  it('T4.9 Regiones loads one selected country, searches local names and shows country on duplicates in all', async () => {
     const { root } = setupDom();
-    const cat = [await makeCatalogueEntry('world:esp', 'España', 200, 30, 30)];
+    const cat = [await makeCatalogueEntry('world:esp', 'Espana', 200, 30, 30)];
     const regional = [
-      await makeRegionalEntry('region:arg:cordoba', 'Córdoba', 'ARG', 'Córdoba', 100, 30, 30),
-      await makeRegionalEntry('region:esp:cordoba', 'Córdoba', 'ESP', 'Córdoba', 130, 30, 30),
-      await makeRegionalEntry('region:esp:pais-vasco', 'País Vasco', 'ESP', 'Euskadi', 30, 100, 30),
+      await makeRegionalEntry('region:arg:cordoba', 'Cordoba', 'ARG', 'Cordoba', 100, 30, 30),
+      await makeRegionalEntry('region:esp:cordoba', 'Cordoba', 'ESP', 'Cordoba', 130, 30, 30),
+      await makeRegionalEntry('region:esp:pais-vasco', 'Pais Vasco', 'ESP', 'Euskadi', 30, 100, 30),
     ];
     let resolveRegional!: (items: readonly RegionalCatalogueFlag[]) => void;
     const loader = vi.fn(
-      () =>
+      (_countries: readonly string[]) =>
         new Promise<readonly RegionalCatalogueFlag[]>((resolve) => {
           resolveRegional = resolve;
         }),
     );
     openFlagModal({
       parent: root as unknown as HTMLElement,
-      faction: { key: 'esp', name: 'España', color: '#c45b4d' },
-      factions: [{ key: 'esp', name: 'España', color: '#c45b4d' }],
+      faction: { key: 'esp', name: 'Espana', color: '#c45b4d' },
+      factions: [{ key: 'esp', name: 'Espana', color: '#c45b4d' }],
       currentFlags: new Map(),
       authorName: 'Alex',
       catalogueLoader: async () => cat,
@@ -1007,36 +1007,65 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     });
     await flush();
     expect(loader).not.toHaveBeenCalled();
-    const select = root.all().find((el) => el.tagName === 'SELECT')!;
-    expect(select.children.map((o) => o.textContent)).toContain(STRINGS.flagCatGroupRegions);
-    select.value = 'region';
-    select.dispatch('change');
+    const groupSelect = root.all().find((el) => el.tagName === 'SELECT')!;
+    expect(groupSelect.children.map((o) => o.textContent)).toContain(STRINGS.flagCatGroupRegions);
+    groupSelect.value = 'region';
+    groupSelect.dispatch('change');
+    await flush();
+    // Opening Regiones does not download any country until one is chosen.
+    expect(loader).not.toHaveBeenCalled();
+    expect(allWithClass(root, 'flag-hint').map((el) => el.textContent)).toContain(STRINGS.flagCatRegionPickCountry);
+    const countryOf = () => root.all().find((el) => el.tagName === 'SELECT' && el.className.split(/\s+/).includes('flag-cat-country-select'))!;
+    const spain = countryOf();
+    expect(spain.children.map((o) => o.textContent)).toContain(regionalFlagCountryName('ESP'));
+    spain.value = 'ESP';
+    spain.dispatch('change');
     expect(loader).toHaveBeenCalledTimes(1);
+    expect(loader.mock.calls[0]![0]).toStrictEqual(['ESP']);
     await flush();
     expect(allWithClass(root, 'flag-loading-text').map((el) => el.textContent)).toContain(STRINGS.flagCatRegionsLoading);
     resolveRegional(regional);
     await flush();
-    expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Córdoba', 'Córdoba', 'País Vasco']);
-    expect(allWithClass(root, 'flag-cat-country').map((el) => el.textContent).sort()).toStrictEqual(['Argentina', 'España']);
+    expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Cordoba', 'Pais Vasco']);
+    expect(allWithClass(root, 'flag-cat-country')).toStrictEqual([]);
     const search = root.all().find((el) => el.tagName === 'INPUT' && el.type === 'search')!;
     search.value = 'euskadi';
     search.dispatch('input');
-    expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['País Vasco']);
+    expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Pais Vasco']);
+    // Another country only loads that country, and the "all" filter shows the loaded countries with their labels.
+    const argentina = countryOf();
+    argentina.value = 'ARG';
+    argentina.dispatch('change');
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(loader.mock.calls[1]![0]).toStrictEqual(['ARG']);
+    await flush();
+    resolveRegional(regional);
+    await flush();
+    expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Cordoba']);
+    const search2 = root.all().find((el) => el.tagName === 'INPUT' && el.type === 'search')!;
+    search2.value = '';
+    search2.dispatch('input');
+    const group2 = root.all().find((el) => el.tagName === 'SELECT' && el.className === 'import-select')!;
+    group2.value = 'all';
+    group2.dispatch('change');
+    await flush();
+    expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Cordoba', 'Cordoba', displayCatalogueName(cat[0]!), 'Pais Vasco']);
+    expect(allWithClass(root, 'flag-cat-country').map((el) => el.textContent).sort()).toStrictEqual([regionalFlagCountryName('ARG'), regionalFlagCountryName('ESP')]);
   });
 
-  it('T4.9 Regiones failure shows an error and Retry asks the regional loader again', async () => {
+  it('T4.9 a country failure shows an error and Retry asks the loader for that country again', async () => {
     const { root } = setupDom();
     const regional = [await makeRegionalEntry('region:esp:madrid', 'Madrid', 'ESP', 'Madrid', 130, 30, 30)];
     let calls = 0;
-    const loader = vi.fn(async () => {
+    const loader = vi.fn(async (_countries: readonly string[]) => {
       calls++;
       if (calls === 1) throw new Error('offline');
       return regional;
     });
     openFlagModal({
       parent: root as unknown as HTMLElement,
-      faction: { key: 'esp', name: 'España', color: '#c45b4d' },
-      factions: [{ key: 'esp', name: 'España', color: '#c45b4d' }],
+      faction: { key: 'esp', name: 'Espana', color: '#c45b4d' },
+      factions: [{ key: 'esp', name: 'Espana', color: '#c45b4d' }],
       currentFlags: new Map(),
       authorName: 'Alex',
       catalogueLoader: async () => [],
@@ -1045,14 +1074,19 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onRemove: () => {},
     });
     await flush();
-    const select = root.all().find((el) => el.tagName === 'SELECT')!;
-    select.value = 'region';
-    select.dispatch('change');
+    const group = root.all().find((el) => el.tagName === 'SELECT')!;
+    group.value = 'region';
+    group.dispatch('change');
+    const country = root.all().find((el) => el.tagName === 'SELECT' && el.className.split(/\s+/).includes('flag-cat-country-select'))!;
+    country.value = 'ESP';
+    country.dispatch('change');
     await flush();
+    expect(loader).toHaveBeenCalledTimes(1);
     expect(root.textContent).toContain(STRINGS.flagCatRegionsError);
     findButton(root, STRINGS.flagWikiRetryBtn)!.dispatch('click');
     await flush();
     expect(loader).toHaveBeenCalledTimes(2);
+    expect(loader.mock.calls[1]![0]).toStrictEqual(['ESP']);
     expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Madrid']);
   });
 });

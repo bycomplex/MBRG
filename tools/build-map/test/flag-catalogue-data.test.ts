@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   CATALOGUE_FOLDERS,
@@ -10,7 +9,8 @@ import {
   DATA_PATH,
   DIGESTS_PATH,
   REGIONS_COUNTRIES_PATH,
-  REGIONS_DATA_PATH,
+  REGIONS_DIR_PATH,
+  REGIONS_LOADERS_PATH,
   REGIONS_FOLDER,
   generateFlagCatalogue,
   generateRegionalFlagCatalogue,
@@ -40,7 +40,10 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     const regional = generateRegionalFlagCatalogue(regionalInput());
     expect(out.data).toBe(lf(join(root, DATA_PATH)));
     expect(withRegionalDigests(out.digests, regional)).toBe(lf(join(root, DIGESTS_PATH)));
-    expect(regional.data).toBe(lf(join(root, REGIONS_DATA_PATH)));
+    expect(regional.loadersData).toBe(lf(join(root, REGIONS_LOADERS_PATH)));
+    const countryFiles = readdirSync(join(root, REGIONS_DIR_PATH)).sort();
+    expect(countryFiles).toStrictEqual(Object.keys(regional.countryFiles).map((code) => `${code.toLowerCase()}.ts`).sort());
+    for (const [code, text] of Object.entries(regional.countryFiles)) expect(text, code).toBe(lf(join(root, REGIONS_DIR_PATH, `${code.toLowerCase()}.ts`)));
     expect(regional.countriesData).toBe(lf(join(root, REGIONS_COUNTRIES_PATH)));
     expect(regional.credits).toBe(lf(join(root, CREDITS_PATH)));
     expect(regional.credits).toContain('CC BY-SA');
@@ -67,10 +70,18 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     expect(combined).toContain('REGIONAL_CC0');
   }, 30_000);
 
-  it('T4.9 the regional catalogue data file stays under the 1 MiB uncompressed budget', () => {
-    const bytes = readFileSync(join(root, REGIONS_DATA_PATH));
-    expect(bytes.length).toBeLessThan(1024 * 1024);
-    expect(gzipSync(bytes).length).toBeLessThan(bytes.length);
+  it('T4.9 the regional data is split into small per-country modules', () => {
+    const dir = join(root, REGIONS_DIR_PATH);
+    const files = readdirSync(dir).filter((file) => file.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(30);
+    let total = 0;
+    for (const file of files) {
+      const size = readFileSync(join(dir, file)).length;
+      total += size;
+      expect(size, file).toBeLessThan(256 * 1024);
+    }
+    expect(total).toBeGreaterThan(0);
+    expect(readdirSync(join(root, 'apps/web/src/core')).filter((file) => file === 'flag-catalogue-regions-data.ts')).toStrictEqual([]);
   });
 
   it('FR-931 a catalogue flag under another licence stops the generator (world/1815 stays PD/CC0; regional also accepts CC BY and CC BY-SA)', () => {

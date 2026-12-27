@@ -1,16 +1,28 @@
 // The built-in flag catalogues (spec 052 FR-979): loaded only when the flag picker asks, so the viewer's main chunk does not carry them.
 import type { CatalogueFlag as GeneratedCatalogueFlagData } from './flag-catalogue-data';
 import { REGIONAL_FLAG_COUNTRIES } from './flag-catalogue-regions-countries';
-import type { RegionalCatalogueFlag } from './flag-catalogue-regions-data';
+import type { RegionalCatalogueFlag, RegionalCatalogueModule } from './flag-catalogue-regions-types';
+import { regionalFlagsFromModule } from './flag-catalogue-regions-types';
 import { FLAG_CATALOGUE_ALIASES } from './flag-aliases';
 
-export type { RegionalCatalogueFlag };
+export type { RegionalCatalogueFlag, RegionalCatalogueModule };
 
 /** Whether this ISO 3166-1 alpha-3 country/territory has regional flags in the catalogue. */
 export const hasRegionalFlagCountry = (country: string): boolean => Object.hasOwn(REGIONAL_FLAG_COUNTRIES, country);
 
 /** Spanish display name of a country/territory with regional flags (falls back to the code). */
 export const regionalFlagCountryName = (country: string): string => REGIONAL_FLAG_COUNTRIES[country] ?? country;
+
+/** Countries/territories with regional flags, sorted by Spanish name, for the picker's country filter. */
+export const regionalFlagCountries = (): readonly { readonly code: string; readonly name: string }[] =>
+  Object.entries(REGIONAL_FLAG_COUNTRIES)
+    .map(([code, name]) => ({ code, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es') || a.code.localeCompare(b.code));
+
+export interface RegionalCatalogueOutcome {
+  readonly flags: readonly RegionalCatalogueFlag[];
+  readonly failed: readonly string[];
+}
 
 /** One catalogue entry: the world and 1815 catalogues, or a regional flag (`group: 'region'`). */
 export type CatalogueFlagData = Omit<GeneratedCatalogueFlagData, 'group'> & {
@@ -162,29 +174,87 @@ async function expandIndexedPng(base64: string): Promise<string> {
   return bytesToBase64(joinBytes(parts, parts.reduce((sum, part) => sum + part.length, 0)));
 }
 
-let regionalCatalogue: Promise<readonly RegionalCatalogueFlag[]> | undefined;
-
-/** The regional catalogue (spec 052 T4.9): a separate lazy chunk, only downloaded when needed. */
-export const loadRegionalFlagCatalogue = (): Promise<readonly RegionalCatalogueFlag[]> => {
-  if (regionalCatalogue === undefined) {
-    const pending = import('./flag-catalogue-regions-data').then(async ({ REGIONAL_CATALOGUE_FLAGS }) => {
-      const out: RegionalCatalogueFlag[] = new Array(REGIONAL_CATALOGUE_FLAGS.length);
-      let next = 0;
-      const worker = async (): Promise<void> => {
-        for (;;) {
-          const index = next++;
-          if (index >= REGIONAL_CATALOGUE_FLAGS.length) return;
-          const flag = REGIONAL_CATALOGUE_FLAGS[index]!;
-          out[index] = { ...flag, png: await expandIndexedPng(flag.png) };
-        }
-      };
-      await Promise.all(Array.from({ length: 16 }, worker));
-      return out;
-    });
-    regionalCatalogue = pending;
+type RegionalLoaders = typeof import('./flag-catalogue-regions-loaders');
+let regionalLoadersPromise: Promise<RegionalLoaders> | undefined;
+const regionalLoaders = (): Promise<RegionalLoaders> => {
+  if (regionalLoadersPromise === undefined) {
+    const pending = import('./flag-catalogue-regions-loaders');
+    regionalLoadersPromise = pending;
     void pending.catch(() => {
-      if (regionalCatalogue === pending) regionalCatalogue = undefined;
+      if (regionalLoadersPromise === pending) regionalLoadersPromise = undefined;
     });
   }
-  return regionalCatalogue;
+  return regionalLoadersPromise;
+};
+
+const regionalCountryCache = new Map<string, Promise<readonly RegionalCatalogueFlag[]>>();
+
+async function expandCountryModule(module: RegionalCatalogueModule): Promise<readonly RegionalCatalogueFlag[]> {
+  const flags = regionalFlagsFromModule(module);
+  const out: RegionalCatalogueFlag[] = new Array(flags.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const index = next++;
+      if (index >= flags.length) return;
+      const flag = flags[index]!;
+      out[index] = { ...flag, png: await expandIndexedPng(flag.png) };
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
+  return out;
+}
+
+/**
+ * One country's regional flags in its own lazy chunk. Success is cached; a failure is forgotten so the next call retries.
+ * Unknown codes load nothing; other countries are independent.
+ */
+export const loadRegionalFlagCountry = (country: string): Promise<readonly RegionalCatalogueFlag[]> => {
+  const code = country.toUpperCase();
+  if (!hasRegionalFlagCountry(code)) return Promise.resolve([]);
+  let pending = regionalCountryCache.get(code);
+  if (pending === undefined) {
+    pending = regionalLoaders().then(async ({ REGIONAL_FLAG_LOADERS }) => {
+      const load = REGIONAL_FLAG_LOADERS[code];
+      if (load === undefined) throw new Error(`unknown regional flag country: ${code}`);
+      return expandCountryModule(await load());
+    });
+    regionalCountryCache.set(code, pending);
+    void pending.catch(() => {
+      if (regionalCountryCache.get(code) === pending) regionalCountryCache.delete(code);
+    });
+  }
+  return pending;
+};
+
+/**
+ * Loads several countries independently: a failed country appears in `failed` and never blocks the others. Calling it
+ * again retries only the countries whose earlier load was not cached.
+ */
+export const loadRegionalFlagCountries = async (countries: readonly string[]): Promise<RegionalCatalogueOutcome> => {
+  const codes = [...new Set(countries.map((country) => country.toUpperCase()).filter((country) => hasRegionalFlagCountry(country)))];
+  const results = await Promise.all(
+    codes.map(async (code) => {
+      try {
+        return { code, flags: await loadRegionalFlagCountry(code), failed: false };
+      } catch {
+        return { code, flags: [] as readonly RegionalCatalogueFlag[], failed: true };
+      }
+    }),
+  );
+  return {
+    flags: results.flatMap((result) => result.flags),
+    failed: results.filter((result) => result.failed).map((result) => result.code),
+  };
+};
+
+/**
+ * Regional catalogue (spec 052 T4.9): every country lazily, or only the requested ISO3 countries. With a country list
+ * the promise rejects if any requested country failed (use loadRegionalFlagCountries for partial failures).
+ */
+export const loadRegionalFlagCatalogue = async (countries?: readonly string[]): Promise<readonly RegionalCatalogueFlag[]> => {
+  const codes = countries === undefined ? Object.keys(REGIONAL_FLAG_COUNTRIES) : countries;
+  const outcome = await loadRegionalFlagCountries(codes);
+  if (outcome.failed.length > 0) throw new Error(`regional flags failed: ${outcome.failed.join(', ')}`);
+  return outcome.flags;
 };

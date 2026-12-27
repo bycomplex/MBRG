@@ -4,7 +4,7 @@ import { FLAG_CELL, checkFlagProvenance } from '@mbrg/shared';
 import type { CommonsErrorKind, CommonsSearchItem } from '../core/commons-search';
 import { FLAG_CATALOGUE_ALIASES } from '../core/flag-aliases';
 import { normalizeFlagName } from '../core/flag-auto';
-import { loadFlagCatalogue, loadRegionalFlagCatalogue, regionalFlagCountryName, type CatalogueFlag, type CatalogueFlagData, type RegionalCatalogueFlag } from '../core/flag-catalogue';
+import { loadFlagCatalogue, loadRegionalFlagCountries, regionalFlagCountries, regionalFlagCountryName, type CatalogueFlag, type CatalogueFlagData, type RegionalCatalogueFlag, type RegionalCatalogueOutcome } from '../core/flag-catalogue';
 import { checkFlagProvenanceFields, type FlagProvenanceFields } from '../core/flag-provenance-fields';
 import type { StripeFlagSpec } from '../core/flag-stripe';
 import { importErrorItem } from '../core/import-errors';
@@ -41,7 +41,7 @@ export interface FlagModalOptions {
   readonly initialTab?: FlagPickerTab;
   readonly commons?: CommonsFlags;
   readonly catalogueLoader?: () => Promise<readonly CatalogueFlag[]>;
-  readonly regionalCatalogueLoader?: () => Promise<readonly RegionalCatalogueFlag[]>;
+  readonly regionalCatalogueLoader?: (countries: readonly string[]) => Promise<RegionalCatalogueOutcome | readonly RegionalCatalogueFlag[]>;
   readonly onApply: (entry: PreparedFlagEntry, targetKeys: readonly string[]) => void;
   readonly onRemove: () => void;
   readonly onClose?: () => void;
@@ -181,7 +181,8 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
       : null;
   const commons = options.commons ?? createCommonsFlags();
   const loadCatalogue = options.catalogueLoader ?? loadFlagCatalogue;
-  const loadRegionalCatalogue = options.regionalCatalogueLoader ?? loadRegionalFlagCatalogue;
+  const loadRegionalCatalogue = options.regionalCatalogueLoader ?? loadRegionalFlagCountries;
+  const regionalCountries = regionalFlagCountries();
   const author = safeAuthor(options.authorName);
 
   let closed = false;
@@ -196,11 +197,10 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
   let catLoading = false;
   let catFailed = false;
   let catItems: readonly CatalogueFlag[] = [];
-  let regionalItems: readonly CatalogueFlag[] = [];
-  let regionalLoaded = false;
-  let regionalLoading = false;
-  let regionalFailed = false;
-  let regionalRunId = 0;
+  const regionalByCountry = new Map<string, readonly RegionalCatalogueFlag[]>();
+  const regionalLoading = new Set<string>();
+  const regionalFailed = new Set<string>();
+  let regionalCountry: string | undefined;
   let catSearch = '';
   let catGroup: 'all' | 'world' | '1815' | 'region' = 'all';
   let catRunId = 0;
@@ -503,57 +503,71 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
       });
   }
 
-  function ensureRegionalLoaded(): void {
-    if (regionalLoaded || regionalLoading) return;
-    regionalLoading = true;
-    regionalFailed = false;
-    const run = ++regionalRunId;
-    void loadRegionalCatalogue()
-      .then((items) => {
-        if (closed || run !== regionalRunId) return;
-        regionalItems = items;
-        regionalLoaded = true;
-        regionalLoading = false;
-        if (activeTab === 'catalogue') renderBody();
+  function ensureRegionalCountry(country: string): void {
+    if (closed || regionalByCountry.has(country) || regionalLoading.has(country)) return;
+    regionalFailed.delete(country);
+    regionalLoading.add(country);
+    void loadRegionalCatalogue([country])
+      .then((result) => {
+        regionalLoading.delete(country);
+        if (closed) return;
+        const outcome: RegionalCatalogueOutcome = Array.isArray(result)
+          ? { flags: result as readonly RegionalCatalogueFlag[], failed: [] }
+          : (result as RegionalCatalogueOutcome);
+        if (outcome.failed.includes(country)) {
+          regionalFailed.add(country);
+        } else {
+          regionalFailed.delete(country);
+          regionalByCountry.set(country, outcome.flags.filter((flag) => flag.country === country));
+        }
+        if (activeTab === 'catalogue' && ((catGroup === 'region' && regionalCountry === country) || catGroup === 'all')) renderBody();
       })
       .catch(() => {
-        if (closed || run !== regionalRunId) return;
-        regionalLoading = false;
-        regionalFailed = true;
-        if (activeTab === 'catalogue') renderBody();
+        regionalLoading.delete(country);
+        if (closed) return;
+        regionalFailed.add(country);
+        if (activeTab === 'catalogue' && ((catGroup === 'region' && regionalCountry === country) || catGroup === 'all')) renderBody();
       });
   }
 
   function renderCatGrid(grid: HTMLElement): void {
     grid.replaceChildren();
-    if (catGroup === 'region' && regionalFailed) {
-      const er = h('div', 'flag-inline-err', grid);
-      h('span', '', er).textContent = STRINGS.flagCatRegionsError;
-      button(
-        er,
-        STRINGS.flagWikiRetryBtn,
-        () => {
-          regionalFailed = false;
-          ensureRegionalLoaded();
-          renderBody();
-        },
-        'hud-btn sm',
-      );
-      return;
-    }
-    if (catGroup === 'region' && !regionalLoaded) {
-      const box = h('div', 'flag-loading-box', grid);
-      h('p', 'flag-loading-text', box).textContent = STRINGS.flagCatRegionsLoading;
-      const skel = h('div', 'flag-skel-grid', box);
-      for (let i = 0; i < 8; i++) h('div', 'flag-skel-cell', skel);
-      return;
+    if (catGroup === 'region') {
+      if (regionalCountry === undefined) {
+        h('p', 'flag-hint', grid).textContent = STRINGS.flagCatRegionPickCountry;
+        return;
+      }
+      if (regionalFailed.has(regionalCountry)) {
+        const er = h('div', 'flag-inline-err', grid);
+        h('span', '', er).textContent = STRINGS.flagCatRegionsError;
+        button(
+          er,
+          STRINGS.flagWikiRetryBtn,
+          () => {
+            const retry = regionalCountry;
+            if (retry === undefined) return;
+            regionalFailed.delete(retry);
+            ensureRegionalCountry(retry);
+            renderBody();
+          },
+          'hud-btn sm',
+        );
+        return;
+      }
+      if (regionalLoading.has(regionalCountry) || !regionalByCountry.has(regionalCountry)) {
+        const box = h('div', 'flag-loading-box', grid);
+        h('p', 'flag-loading-text', box).textContent = STRINGS.flagCatRegionsLoading;
+        const skel = h('div', 'flag-skel-grid', box);
+        for (let i = 0; i < 8; i++) h('div', 'flag-skel-cell', skel);
+        return;
+      }
     }
     const normQ = normalizeFlagName(catSearch);
     const items =
       catGroup === 'region'
-        ? regionalItems
+        ? regionalByCountry.get(regionalCountry!) ?? []
         : catGroup === 'all'
-          ? [...catItems, ...(regionalLoaded ? regionalItems : [])]
+          ? [...catItems, ...Array.from(regionalByCountry.values()).flat()]
           : catItems;
     const entries = items
       .filter((item) => catGroup === 'all' || catGroup === 'region' || item.group === catGroup)
@@ -687,6 +701,28 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
       o.textContent = label;
       if (catGroup === val) o.selected = true;
     }
+    if (catGroup === 'region') {
+      const countrySel = h('select', 'import-select flag-cat-country-select', controls) as HTMLSelectElement;
+      countrySel.style.width = 'auto';
+      countrySel.setAttribute('aria-label', STRINGS.flagCatRegionCountryLabel);
+      const noneOption = h('option', '', countrySel) as HTMLOptionElement;
+      noneOption.value = '';
+      noneOption.textContent = STRINGS.flagCatRegionCountryPlaceholder;
+      noneOption.disabled = true;
+      noneOption.selected = regionalCountry === undefined;
+      for (const country of regionalCountries) {
+        const option = h('option', '', countrySel) as HTMLOptionElement;
+        option.value = country.code;
+        option.textContent = country.name;
+        if (regionalCountry === country.code) option.selected = true;
+      }
+      countrySel.addEventListener('change', () => {
+        regionalCountry = countrySel.value === '' ? undefined : countrySel.value;
+        catSearch = '';
+        if (regionalCountry !== undefined) ensureRegionalCountry(regionalCountry);
+        renderBody();
+      });
+    }
 
     const grid = h('div', 'flag-cat-grid', body);
     search.addEventListener('input', () => {
@@ -695,8 +731,8 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
     });
     grp.addEventListener('change', () => {
       catGroup = grp.value as 'all' | 'world' | '1815' | 'region';
-      if (catGroup === 'region') ensureRegionalLoaded();
-      renderCatGrid(grid);
+      if (catGroup === 'region' && regionalCountry !== undefined) ensureRegionalCountry(regionalCountry);
+      renderBody();
     });
 
     renderCatGrid(grid);

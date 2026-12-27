@@ -35,7 +35,8 @@ const LICENCES: Readonly<Record<string, 'PD' | 'CC0'>> = { 'Public domain': 'PD'
 export const DIGESTS_PATH = 'packages/shared/src/flag-catalogue-digests.ts';
 export const DATA_PATH = 'apps/web/src/core/flag-catalogue-data.ts';
 export const REGIONS_FOLDER = 'flags-regions';
-export const REGIONS_DATA_PATH = 'apps/web/src/core/flag-catalogue-regions-data.ts';
+export const REGIONS_DIR_PATH = 'apps/web/src/core/flag-catalogue-regions';
+export const REGIONS_LOADERS_PATH = 'apps/web/src/core/flag-catalogue-regions-loaders.ts';
 export const REGIONS_COUNTRIES_PATH = 'apps/web/src/core/flag-catalogue-regions-countries.ts';
 export const CREDITS_PATH = 'apps/web/public/credits.html';
 
@@ -105,8 +106,10 @@ interface RegionalManifestFlag extends ManifestFlag {
 }
 
 export interface GeneratedRegionalCatalogue {
-  /** `apps/web/src/core/flag-catalogue-regions-data.ts`: the regional cells of the flag picker, a separate lazy chunk. */
-  readonly data: string;
+  /** `apps/web/src/core/flag-catalogue-regions/<iso3>.ts`: one lazy module per country with its regional rows. */
+  readonly countryFiles: Readonly<Record<string, string>>;
+  /** `apps/web/src/core/flag-catalogue-regions-loaders.ts`: ISO3 -> lazy import map (no cell data). */
+  readonly loadersData: string;
   /** `apps/web/src/core/flag-catalogue-regions-countries.ts`: the small list of countries with regional flags. */
   readonly countriesData: string;
   /** `apps/web/public/credits.html`: the public attribution page for CC BY / CC BY-SA flags. */
@@ -263,7 +266,7 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
     cells.set(licence, set);
   };
   const countryNames: Record<string, string> = {};
-  const rows: (readonly [string, string | null, string, string, FlagLicence, string, string, string])[] = [];
+  const rowsByCountry = new Map<string, (readonly [string, string | null, string, string, FlagLicence, string, string, string])[]>();
   const credits: { name: string; country: string; author: string; licence: AttributionFlagLicence; source: string }[] = [];
   for (const flag of manifest.flags) {
     const licence = regionalLicence(flag.licence);
@@ -280,7 +283,7 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
     if (flag.countryName !== undefined && countryNames[flag.country] === undefined) countryNames[flag.country] = flag.countryName;
     addCell(licence.id, sha256Hex(decoded.value.rgba));
     const author = flag.attribution.trim();
-    rows.push([
+    const row = [
       flag.key,
       flag.zoneCode ?? null,
       flag.name,
@@ -289,7 +292,10 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
       flag.sourceFile.replace(/^File:/, ''),
       author,
       Buffer.from(encodeIndexedPng(decoded.value.width, decoded.value.height, decoded.value.rgba)).toString('base64'),
-    ]);
+    ] as const;
+    const countryRows = rowsByCountry.get(flag.country);
+    if (countryRows === undefined) rowsByCountry.set(flag.country, [row]);
+    else countryRows.push(row);
     if (isAttributionFlagLicence(licence.id)) {
       credits.push({
         name: flag.name,
@@ -306,33 +312,29 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
     `${REGIONS_HEADER}// ISO 3166-1 alpha-3 codes and Spanish names of the countries/territories with regional flags: lets the app\n` +
     `// skip downloading the regional chunk for maps whose countries have none (spec 052 T4.9).\n` +
     `export const REGIONAL_FLAG_COUNTRIES: Readonly<Record<string, string>> = ${literal(sortedCountries)};\n`;
-  const usedAttributionUrls = Object.fromEntries(
-    Object.entries(FLAG_LICENCE_URLS).filter(([id]) => cells.has(id as FlagLicence)),
-  );
-  const data =
-    `${REGIONS_HEADER}// The regional catalogue cells for the flag picker: each one is its committed PNG in base64, decoded with the shared decoder\n` +
-    `// so that the pixels, and so the digest the server checks, are exactly the catalogue's. Rows are compact to keep this lazy\n` +
-    `// chunk small: [key, zoneCode, name, nameLocal, licence, commonsFile, author, png].\n` +
-    `import type { FlagLicence } from '@mbrg/shared';\n\n` +
-    `export interface RegionalCatalogueFlag {\n  readonly id: string;\n  readonly group: 'region';\n  readonly country: string;\n` +
-    `  readonly zoneCode?: string;\n  readonly name: string;\n  readonly nameLocal: string;\n  readonly licence: FlagLicence;\n` +
-    `  readonly licenceUrl?: string;\n  readonly sourceUrl?: string;\n  readonly author: string;\n  readonly png: string;\n}\n\n` +
-    `const CC0_URL = '${CC0_URL}';\n` +
-    `const LICENCE_URLS: Readonly<Record<string, string>> = ${literal(usedAttributionUrls)};\n` +
-    `type Row = readonly [string, string | null, string, string, FlagLicence, string, string, string];\n` +
-    `const ROWS: readonly Row[] = ${literal(rows)};\n` +
-    `export const REGIONAL_CATALOGUE_FLAGS: readonly RegionalCatalogueFlag[] = ROWS.map(([key, zoneCode, name, nameLocal, licence, file, author, png]) => ({\n` +
-    `  id: \`region:\${key.slice(0, 3)}:\${key.slice(4)}\`,\n` +
-    `  group: 'region',\n` +
-    `  country: key.slice(0, 3).toUpperCase(),\n` +
-    `  ...(zoneCode === null ? {} : { zoneCode }),\n` +
-    `  name,\n  nameLocal,\n` +
-    `  licence,\n` +
-    `  ...(licence === 'PD' ? {} : { licenceUrl: licence === 'CC0' ? CC0_URL : LICENCE_URLS[licence] }),\n` +
-    `  sourceUrl: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(file.replace(/ /g, '_')),\n` +
-    `  author,\n  png,\n}));\n`;
+  const sortedCodes = [...rowsByCountry.keys()].sort();
+  const countryFiles: Record<string, string> = {};
+  for (const code of sortedCodes) {
+    const rows = rowsByCountry.get(code)!;
+    const licences = new Set<AttributionFlagLicence>();
+    for (const row of rows) if (isAttributionFlagLicence(row[4])) licences.add(row[4]);
+    const urls = Object.fromEntries(Object.entries(FLAG_LICENCE_URLS).filter(([id]) => licences.has(id as AttributionFlagLicence)));
+    countryFiles[code] =
+      `${REGIONS_HEADER}// Regional catalogue rows for ${code}: compact tuples [key, zoneCode, name, nameLocal, licence, commonsFile, author, indexedPng].\n` +
+      `// Mapped into catalogue flags by \`flag-catalogue.ts\` when this country is requested (one lazy chunk per country).\n` +
+      `import type { RegionalCatalogueRow } from '../flag-catalogue-regions-types';\n\n` +
+      `export const LICENCE_URLS: Readonly<Record<string, string>> = ${literal(urls)};\n` +
+      `export const REGIONAL_CATALOGUE_ROWS: readonly RegionalCatalogueRow[] = ${literal(rows)};\n`;
+  }
+  const loadersData =
+    `${REGIONS_HEADER}// Per-country lazy loaders: each country is its own chunk; no cell data lives here.\n` +
+    `import type { RegionalCatalogueModule } from './flag-catalogue-regions-types';\n\n` +
+    `export const REGIONAL_FLAG_LOADERS: Readonly<Record<string, () => Promise<RegionalCatalogueModule>>> = {\n` +
+    `${sortedCodes.map((code) => `  ${code}: () => import('./flag-catalogue-regions/${code.toLowerCase()}'),`).join('\n')}\n` +
+    `};\n`;
   return {
-    data,
+    countryFiles,
+    loadersData,
     countriesData,
     credits: creditsPage(credits),
     cells: Object.fromEntries([...cells.entries()].map(([licence, set]) => [licence, [...set].sort()])),

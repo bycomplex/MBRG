@@ -3,7 +3,13 @@ import { encodeUpload } from '@mbrg/protocol';
 import { validatePackage, type ValidationLimits } from '../../server/src/service/package-validation';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OwnMap } from '@mbrg/protocol';
-import { loadFlagCatalogue, loadRegionalFlagCatalogue, type CatalogueFlag, type RegionalCatalogueFlag } from '../src/core/flag-catalogue';
+import {
+  loadFlagCatalogue,
+  loadRegionalFlagCatalogue,
+  type CatalogueFlag,
+  type RegionalCatalogueFlag,
+  type RegionalCatalogueOutcome,
+} from '../src/core/flag-catalogue';
 import { isHistoricalFlagYear } from '../src/core/flag-auto';
 import { libraryFlagMatches, libraryFlagsAllowed, libraryNeedsRegionalCatalogue } from '../src/core/library-flags';
 import { readHistoricalIndex, readHistoricalMap } from '../src/core/historical-library';
@@ -539,7 +545,9 @@ interface UploadCapture {
 interface HarnessOptions {
   readonly loadBytes?: (url: string) => Promise<Uint8Array | null>;
   readonly catalogueLoader?: () => Promise<readonly CatalogueFlag[]>;
-  readonly regionalCatalogueLoader?: () => Promise<readonly RegionalCatalogueFlag[]>;
+  readonly regionalCatalogueLoader?: (
+    countries: readonly string[],
+  ) => Promise<RegionalCatalogueOutcome | readonly RegionalCatalogueFlag[]>;
   readonly sessionRun?: (request: any, onStage?: any) => Promise<any>;
   readonly sessionCancel?: () => void;
 }
@@ -1051,9 +1059,9 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     }
   });
 
-  it('T4.9 shows a notice when the regional load fails and Retry loads it', async () => {
+  it('T4.9 shows a notice when the regional load fails, keeps the other flags and Retry loads it', async () => {
     let calls = 0;
-    const regionalLoader = vi.fn(() => {
+    const regionalLoader = vi.fn((_countries: readonly string[]) => {
       calls++;
       return calls === 1 ? Promise.reject(new Error('offline')) : Promise.resolve(regionalCatalogue);
     });
@@ -1063,11 +1071,86 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     const note = byClass(h.parent, 'lib-flags-note')[0]!;
     expect(allText(note)).toContain(STRINGS.libFlagsLoadFail);
     expect(note.getAttribute('role')).toBe('alert');
-    expect(flagsCheckbox(h.parent)).toBeUndefined();
+    // The failed regional load must not hide the 41 world flags Europe already has.
+    expect(flagsCheckbox(h.parent)).toBeDefined();
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 41, total: 43 }));
     click(note, (el) => el.tagName === 'BUTTON' && el.textContent === STRINGS.createRetry);
+    await waitFor(() => byClass(h.parent, 'lib-flags-note').length === 0, 'notice gone after retry');
     await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'flags after retry');
     expect(regionalLoader).toHaveBeenCalledTimes(2);
+    expect(regionalLoader.mock.calls[0]![0]).toContain('ESP');
     expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 43, total: 43 }));
+  });
+
+  it('T4.9 one failed regional country keeps the other countries and Retry asks only for the failed one', async () => {
+    let first = true;
+    const regionalLoader = vi.fn(async (countries: readonly string[]): Promise<RegionalCatalogueOutcome> => {
+      if (first) {
+        first = false;
+        return { flags: regionalCatalogue.filter((flag) => flag.country !== 'FRO'), failed: ['FRO'] };
+      }
+      return {
+        flags: regionalCatalogue.filter((flag) => flag.country !== undefined && countries.includes(flag.country)),
+        failed: [],
+      };
+    });
+    const h = mount({ regionalCatalogueLoader: regionalLoader });
+    await openRegionReview(h.parent, 'Europa', 'europe');
+    await waitFor(() => byClass(h.parent, 'lib-flags-note').length === 1, 'partial regional notice');
+    expect(byClass(h.parent, 'lib-flags-note')).toHaveLength(1);
+    expect(flagsCheckbox(h.parent)).toBeDefined();
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 42, total: 43 }));
+    expect(regionalLoader.mock.calls[0]![0]).toContain('FRO');
+    click(byClass(h.parent, 'lib-flags-note')[0]!, (el) => el.tagName === 'BUTTON' && el.textContent === STRINGS.createRetry);
+    await waitFor(() => byClass(h.parent, 'lib-flags-note').length === 0, 'notice gone after retry');
+    await waitFor(
+      () => allText(flagsCheckbox(h.parent) ?? new FakeEl('div')).includes(fillTemplate(STRINGS.libFlagsOption, { count: 43, total: 43 })),
+      'all flags after partial retry',
+    );
+    expect(regionalLoader).toHaveBeenCalledTimes(2);
+    expect(regionalLoader.mock.calls[1]![0]).toStrictEqual(['FRO']);
+  });
+
+  it('T4.9 asks the regional loader only for the countries of the reviewed map', async () => {
+    const regionalLoader = vi.fn((_countries: readonly string[]) => Promise.resolve(regionalCatalogue));
+    const h = mount({ regionalCatalogueLoader: regionalLoader });
+    await openCountryReview(h.parent, 'ES');
+    await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'flags checkbox');
+    expect(regionalLoader).toHaveBeenCalledTimes(1);
+    expect(regionalLoader.mock.calls[0]![0]).toStrictEqual(['ESP']);
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 19, total: 19 }));
+  });
+
+  it('T4.9 a late regional answer from an earlier map does not mix into the new map', async () => {
+    const pending = new Map<string, (items: readonly RegionalCatalogueFlag[]) => void>();
+    const regionalLoader = vi.fn(
+      (countries: readonly string[]) =>
+        new Promise<readonly RegionalCatalogueFlag[]>((resolve) => {
+          for (const country of countries) pending.set(country, resolve);
+        }),
+    );
+    const h = mount({ regionalCatalogueLoader: regionalLoader });
+    await openCountryReview(h.parent, 'ES');
+    await waitFor(() => pending.has('ESP'), 'Spain regional request');
+    expect(flagsCheckbox(h.parent)).toBeUndefined();
+    click(h.parent, (el) => el.id === 'lib-back-choose' || el.textContent === STRINGS.libBackChooseBtn);
+    await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-tab-countries') !== undefined, 'picker');
+    click(h.parent, (el) => el.dataset.countryId === 'FR');
+    await waitFor(() => findOne(h.parent, (el) => el.id === 'lib-map-name') !== undefined, 'France review');
+    await waitFor(() => pending.has('FRA'), 'France regional request');
+    expect(regionalLoader.mock.calls[1]![0]).toStrictEqual(['FRA']);
+    expect(flagsCheckbox(h.parent)).toBeUndefined();
+    pending.get('ESP')!(regionalCatalogue.filter((flag) => flag.country === 'ESP'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(flagsCheckbox(h.parent)).toBeUndefined();
+    pending.get('FRA')!(regionalCatalogue.filter((flag) => flag.country === 'FRA'));
+    await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'France flags');
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 13, total: 18 }));
+    click(h.parent, (el) => el.textContent === STRINGS.libCreateBtn);
+    await waitFor(() => h.uploads.length === 1, 'upload with France flags', 15_000);
+    const atlasReq = h.runCalls[1] as { flags: { key: string }[] };
+    expect(atlasReq.flags).toHaveLength(13);
+    expect(atlasReq.flags.every((flag) => flag.key.startsWith('region:fra:'))).toBe(true);
   });
 
   it('T4.9 does not ask for the regional catalogue on a map whose countries have none', async () => {

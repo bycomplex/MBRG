@@ -9,9 +9,10 @@ import { distinctFactionColors } from '../core/colors';
 import {
   hasRegionalFlagCountry,
   loadFlagCatalogue,
-  loadRegionalFlagCatalogue,
+  loadRegionalFlagCountries,
   type CatalogueFlag,
   type RegionalCatalogueFlag,
+  type RegionalCatalogueOutcome,
 } from '../core/flag-catalogue';
 import { suggestImportState } from '../core/import-form-model';
 import type { ImportState } from '../core/import-curation';
@@ -52,7 +53,7 @@ import {
   readHistoricalMap,
   type HistoricalIndexEntry,
 } from '../core/historical-library';
-import { libraryFlagMatches, libraryFlagsAllowed, libraryNeedsRegionalCatalogue, type LibraryFlagSource } from '../core/library-flags';
+import { libraryFlagMatches, libraryFlagsAllowed, libraryRegionalCountries, type LibraryFlagOptions, type LibraryFlagSource } from '../core/library-flags';
 import { libraryCreditParts } from '../core/map-credit';
 import { STRINGS, fillTemplate } from '../core/strings';
 import { dropCurrentScreenFromTrail } from './back-nav';
@@ -154,8 +155,8 @@ export interface ImportLibraryDeps {
   readonly setBackAction?: (action: (() => void) | undefined) => void;
   /** Spec 052 FR-990: loads the built-in flag catalogue lazily, only when the review asks for it. */
   readonly catalogueLoader?: () => Promise<readonly CatalogueFlag[]>;
-  /** Spec 052 T4.9: loads the regional catalogue lazily, only when the map has countries with regional flags. */
-  readonly regionalCatalogueLoader?: () => Promise<readonly RegionalCatalogueFlag[]>;
+  /** Spec 052 T4.9: loads only the requested countries' regional flags lazily, at review. */
+  readonly regionalCatalogueLoader?: (countries: readonly string[]) => Promise<RegionalCatalogueOutcome | readonly RegionalCatalogueFlag[]>;
 }
 
 interface ProjectedBox {
@@ -743,20 +744,30 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   let flagsChoice = true;
   let flagsCatalogue: readonly CatalogueFlag[] | undefined;
   let flagsRegionalCatalogue: readonly RegionalCatalogueFlag[] | undefined;
-  let flagsPending: { readonly needsRegional: boolean; readonly promise: Promise<readonly CatalogueFlag[] | undefined> } | undefined;
+  let flagsPending: { readonly countries: readonly string[]; readonly promise: Promise<readonly CatalogueFlag[] | undefined> } | undefined;
   let flagsAttempt = 0;
   let flagsCatalogueFailed = false;
   let flagsViewId = 0;
+  const flagsRegionalLoaded = new Set<string>();
+  const flagsRegionalFailed = new Set<string>();
   const loadCatalogue = deps.catalogueLoader ?? loadFlagCatalogue;
-  const loadRegionalCatalogue = deps.regionalCatalogueLoader ?? loadRegionalFlagCatalogue;
+  const loadRegionalCatalogue = deps.regionalCatalogueLoader ?? loadRegionalFlagCountries;
   const combinedCatalogue = (): readonly CatalogueFlag[] => [...(flagsCatalogue ?? []), ...(flagsRegionalCatalogue ?? [])];
-  const ensureCatalogue = (needsRegional: boolean): Promise<readonly CatalogueFlag[] | undefined> => {
-    if (flagsCatalogue !== undefined && (!needsRegional || flagsRegionalCatalogue !== undefined)) {
-      return Promise.resolve(combinedCatalogue());
+  const regionalCountriesOf = (map: LibraryMap, options: LibraryFlagOptions): string[] =>
+    libraryRegionalCountries(map, options).filter((country) => hasRegionalFlagCountry(country));
+  const regionalDone = (countries: readonly string[]): boolean =>
+    countries.every((country) => flagsRegionalLoaded.has(country) || flagsRegionalFailed.has(country));
+  const ensureCatalogue = (requested: readonly string[]): Promise<readonly CatalogueFlag[] | undefined> => {
+    const countries = [...new Set(requested.map((country) => country.toUpperCase()).filter((country) => hasRegionalFlagCountry(country)))];
+    if (flagsCatalogue !== undefined && regionalDone(countries)) return Promise.resolve(combinedCatalogue());
+    if (flagsPending !== undefined) {
+      const covered = countries.every(
+        (country) => flagsPending!.countries.includes(country) || flagsRegionalLoaded.has(country) || flagsRegionalFailed.has(country),
+      );
+      if (covered) return flagsPending.promise;
     }
-    if (flagsPending !== undefined && (!needsRegional || flagsPending.needsRegional)) return flagsPending.promise;
-    // A caller that needs regional flags cannot reuse a world-only load in flight: it must wait for that load,
-    // load again if it fails, and then load the regional chunk. Only the latest attempt owns the failure notice.
+    // A caller that needs more regional countries cannot reuse a narrower load in flight: wait for it, reload the world
+    // catalogue if it failed, then load the missing countries. Only the latest attempt owns the failure state.
     const token = ++flagsAttempt;
     const prior = flagsPending;
     const pending = (async (): Promise<readonly CatalogueFlag[] | undefined> => {
@@ -771,18 +782,34 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
           }
         }
       }
-      if (needsRegional && flagsRegionalCatalogue === undefined) {
+      const missing = countries.filter((country) => !flagsRegionalLoaded.has(country) && !flagsRegionalFailed.has(country));
+      if (missing.length > 0) {
         try {
-          flagsRegionalCatalogue = await loadRegionalCatalogue();
+          const raw = await loadRegionalCatalogue(missing);
+          const outcome: RegionalCatalogueOutcome = Array.isArray(raw)
+            ? { flags: raw as readonly RegionalCatalogueFlag[], failed: [] }
+            : (raw as RegionalCatalogueOutcome);
+          const failed = new Set(outcome.failed.map((country) => country.toUpperCase()));
+          const wanted = new Set(missing);
+          const known = new Set((flagsRegionalCatalogue ?? []).map((flag) => flag.id));
+          const additions = outcome.flags.filter(
+            (flag) => flag.group === 'region' && flag.country !== undefined && wanted.has(flag.country) && !known.has(flag.id),
+          );
+          if (additions.length > 0) flagsRegionalCatalogue = [...(flagsRegionalCatalogue ?? []), ...additions];
+          for (const country of missing) {
+            if (failed.has(country)) flagsRegionalFailed.add(country);
+            else flagsRegionalLoaded.add(country);
+          }
         } catch {
-          if (flagsAttempt === token) flagsCatalogueFailed = true;
-          return undefined;
+          // One failed country must not hide the others: the caller loads each requested country independently.
+          // A legacy all-or-nothing loader rejects the whole call; mark only this request's countries as failed.
+          for (const country of missing) flagsRegionalFailed.add(country);
         }
       }
       if (flagsAttempt === token) flagsCatalogueFailed = false;
       return combinedCatalogue();
     })();
-    const entry = { needsRegional, promise: pending };
+    const entry = { countries, promise: pending };
     flagsPending = entry;
     void pending.then(() => {
       if (flagsPending === entry) flagsPending = undefined;
@@ -1458,9 +1485,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         source: chosenFlagsSource,
         ...(chosenYear === undefined ? {} : { year: chosenYear }),
       });
-    const needsRegional = flagsWanted && libraryNeedsRegionalCatalogue(chosenMap, flagOptions, hasRegionalFlagCountry);
-    const catalogueReady =
-      flagsCatalogue !== undefined && (!needsRegional || flagsRegionalCatalogue !== undefined);
+    const regionalCountries = flagsWanted ? regionalCountriesOf(chosenMap, flagOptions) : [];
+    const catalogueReady = flagsCatalogue !== undefined && regionalDone(regionalCountries);
 
     let cancelled = false;
     const progress = renderProgress(trimmed);
@@ -1600,7 +1626,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     if (flagsWanted && !catalogueReady && !flagsCatalogueFailed) {
       // FR-990: Create waits for the catalogue; a failed load returns to the review with a clear notice.
       progress.setStageText(STRINGS.libFlagsLoading);
-      void ensureCatalogue(needsRegional).then((items) => {
+      void ensureCatalogue(regionalCountries).then((items) => {
         if (cancelled || disposed) return;
         if (items === undefined) {
           creating = false;
@@ -2558,7 +2584,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       const year = flagsSource === 'historical' ? selectedHistoricalYear : undefined;
       if (!libraryFlagsAllowed({ source: flagsSource, ...(year === undefined ? {} : { year }) })) return;
       const flagOptions = { source: flagsSource, grouping: activeGrouping, ...(year === undefined ? {} : { year }) };
-      const needsRegional = libraryNeedsRegionalCatalogue(currentMap, flagOptions, hasRegionalFlagCountry);
+      const countries = regionalCountriesOf(currentMap, flagOptions);
       if (flagsCatalogueFailed) {
         const note = h('div', 'lib-flags-note', flagsBox);
         note.setAttribute('role', 'alert');
@@ -2574,24 +2600,41 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         );
         return;
       }
-      if (flagsCatalogue === undefined || (needsRegional && flagsRegionalCatalogue === undefined)) {
-        void ensureCatalogue(needsRegional).then(() => {
+      const pendingCountries = countries.filter((country) => !flagsRegionalLoaded.has(country) && !flagsRegionalFailed.has(country));
+      if (flagsCatalogue === undefined || pendingCountries.length > 0) {
+        void ensureCatalogue(countries).then(() => {
           if (disposed || step !== 2 || flagsView !== flagsViewId) return;
           refreshFlags();
         });
         return;
       }
       const matches = libraryFlagMatches(currentMap, flagOptions, combinedCatalogue());
-      if (matches.length === 0) return;
-      const total = libraryFactions(currentMap, activeGrouping).length;
-      const row = h('label', 'lib-flags-check', flagsBox);
-      const checkbox = h('input', '', row) as HTMLInputElement;
-      checkbox.type = 'checkbox';
-      checkbox.checked = flagsChoice;
-      checkbox.addEventListener('change', () => {
-        flagsChoice = checkbox.checked;
-      });
-      h('span', '', row).textContent = fillTemplate(STRINGS.libFlagsOption, { count: matches.length, total });
+      const failedCountries = countries.filter((country) => flagsRegionalFailed.has(country));
+      if (matches.length > 0) {
+        const total = libraryFactions(currentMap, activeGrouping).length;
+        const row = h('label', 'lib-flags-check', flagsBox);
+        const checkbox = h('input', '', row) as HTMLInputElement;
+        checkbox.type = 'checkbox';
+        checkbox.checked = flagsChoice;
+        checkbox.addEventListener('change', () => {
+          flagsChoice = checkbox.checked;
+        });
+        h('span', '', row).textContent = fillTemplate(STRINGS.libFlagsOption, { count: matches.length, total });
+      }
+      if (failedCountries.length > 0) {
+        const note = h('div', 'lib-flags-note', flagsBox);
+        note.setAttribute('role', 'alert');
+        h('span', '', note).textContent = STRINGS.libFlagsLoadFail;
+        button(
+          note,
+          STRINGS.createRetry,
+          () => {
+            for (const country of failedCountries) flagsRegionalFailed.delete(country);
+            refreshFlags();
+          },
+          'hud-btn sm',
+        );
+      }
     };
     refreshFlags();
 

@@ -4,7 +4,7 @@
 // sea-zones.html, and live prepareErrors warnings before conversion.
 import { windowOf } from '../core/board-window';
 import { autoAssignFlags } from '../core/flag-auto';
-import { loadFlagCatalogue, loadRegionalFlagCatalogue, type CatalogueFlag, type RegionalCatalogueFlag } from '../core/flag-catalogue';
+import { loadFlagCatalogue, loadRegionalFlagCountries, regionalFlagCountries, type CatalogueFlag, type RegionalCatalogueFlag, type RegionalCatalogueOutcome } from '../core/flag-catalogue';
 import { encodeCuration, type ImportState } from '../core/import-curation';
 import type { PreparedMap, PreparedTerritory } from '../core/import-messages';
 import {
@@ -54,7 +54,7 @@ export interface ImportPrepareDeps {
   readonly authorName?: string;
   readonly commons?: CommonsFlags;
   readonly catalogueLoader?: () => Promise<readonly CatalogueFlag[]>;
-  readonly regionalCatalogueLoader?: () => Promise<readonly RegionalCatalogueFlag[]>;
+  readonly regionalCatalogueLoader?: (countries: readonly string[]) => Promise<RegionalCatalogueOutcome | readonly RegionalCatalogueFlag[]>;
   readonly onBack: (state: ImportState, flags?: ReadonlyMap<string, PreparedFlagEntry>) => void;
   readonly onConvert: (state: ImportState, flags?: ReadonlyMap<string, PreparedFlagEntry>) => void;
 }
@@ -85,7 +85,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
   let seaBad = false;
   let hoveredText: string = STRINGS.prepHoverHint;
   const loadCatalogue = deps.catalogueLoader ?? loadFlagCatalogue;
-  const loadRegionalCatalogue = deps.regionalCatalogueLoader ?? loadRegionalFlagCatalogue;
+  const loadRegionalCatalogue = deps.regionalCatalogueLoader ?? loadRegionalFlagCountries;
   const authorName = deps.authorName ?? '';
 
   const frame = previewFrame(deps.prepared.extent, CANVAS_W, CANVAS_H);
@@ -344,7 +344,13 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     try {
       let catalogue: readonly CatalogueFlag[];
       try {
-        const [world, regional] = await Promise.all([loadCatalogue(), loadRegionalCatalogue()]);
+        const [world, loadedRegional] = await Promise.all([
+          loadCatalogue(),
+          loadRegionalCatalogue(regionalFlagCountries().map((country) => country.code)),
+        ]);
+        const regional = Array.isArray(loadedRegional)
+          ? (loadedRegional as readonly RegionalCatalogueFlag[])
+          : (loadedRegional as RegionalCatalogueOutcome).flags;
         catalogue = [...world, ...regional];
       } catch {
         if (disposed) return;

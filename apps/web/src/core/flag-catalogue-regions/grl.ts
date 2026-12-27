@@ -1,0 +1,7 @@
+// GENERATED from tools/build-map/data/flags-regions by `npm run flag-catalogue -w @mbrg/build-map`. Do not edit.
+// Regional catalogue rows for GRL: compact tuples [key, zoneCode, name, nameLocal, licence, commonsFile, author, indexedPng].
+// Mapped into catalogue flags by `flag-catalogue.ts` when this country is requested (one lazy chunk per country).
+import type { RegionalCatalogueRow } from '../flag-catalogue-regions-types';
+
+export const LICENCE_URLS: Readonly<Record<string, string>> = {};
+export const REGIONAL_CATALOGUE_ROWS: readonly RegionalCatalogueRow[] = [["grl-groenlandia",null,"Groenlandia","Kalaallit Nunaat","PD","Flag of Greenland.svg","Jeffrey Connell (IceKarma)","iVBORw0KGgoAAAANSUhEUgAAAEAAAAAqCAMAAAA02K3QAAAA1VBMVEX///8AAAD+/f366ezonKnaX3PQNE3KGjfJFDHQM03aXnLonKj66Ov33OHcZXjJFTLIEC7JFDLbZHj33ODljJrJFjPki5r99fbYV2z9+PnWTWTdbH7us73++frPL0nrprHVSmHVS2H77/HJEzH78PHwvsbki5njhJPfc4Xfc4TXUWfMIDz+/PzMHzvyxMzxxMzcaXzcaXv44OTZXHDqo6/KFzTxwsnvuMHJEjDig5L++fnjg5PQM0zrqrT++vv++/vsqrXNJkHtsLr32+D++/ztsbvNJkKe4NcDAAAAR3RSTlP/AP///////////////////////////////////////////////////////////////////////////////////////////yeQh9AAAAEHSURBVHja7dLZTgJBFIThYURGGYVSHIYdFZFV2RfZEeH9H8kLgqLM6VRD4Ir/uutLTtKGcVg+4wwcETAPAC78lwHryroO2jf7ALehMDbd3Ud0AfPBwXZO1NQC3Bj+F3M1gHgCuyXiPJCEV0kaSMG7FAmkMwKQSXNAFlJZDngUgScKeM6JQO6FAfKQyzOArQBsBnhVAFEZ+H1UUPyXgiRvA0UFUGKAsgIoM0ClKu6rbwyAdxGogQLqItDgAKcp7JsOB6AlAC2QANqe+zZooNP12Hc7PACrt7PvWdAA0P8Y/JkPhn1oAcBoPPmZT2cjQBcA5qXPhfvlRpbFFbAPsL4FVDKAM3A64BtN/F4O7/FukQAAAABJRU5ErkJggg=="]];
