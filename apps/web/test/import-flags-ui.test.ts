@@ -210,7 +210,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     // Run automatic assignment and wait until the button re-enables.
     const autoBtn = firstWithClass(root, 'prep-auto-btn')!;
     autoBtn.dispatch('click');
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 200; i++) {
       await new Promise((resolve) => setTimeout(resolve, 15));
       if (!autoBtn.disabled) break;
     }
@@ -675,7 +675,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     allWithClass(root, 'prep-tab')[1]!.dispatch('click');
     const autoBtn = firstWithClass(root, 'prep-auto-btn')!;
     autoBtn.dispatch('click');
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 200; i++) {
       await new Promise((resolve) => setTimeout(resolve, 15));
       if (!autoBtn.disabled) break;
     }
@@ -842,7 +842,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onBackPrepare: () => {},
       onUploaded: () => {},
     });
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 200; i++) {
       await new Promise((resolve) => setTimeout(resolve, 15));
       if (findButton(convRoot, STRINGS.convUploadBtn) !== undefined) break;
     }

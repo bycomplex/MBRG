@@ -84,6 +84,16 @@ describe('spec 052 FR-988 the words of a source', () => {
     });
   });
 
+  it('adds a relative flag credits link when the presentation declares a flag atlas', () => {
+    const flags = { file: 'flags.png', width: 64, height: 42, columns: 1, count: 1, sha256: 'a'.repeat(64) };
+    expect(mapCreditOf({ source: 'natural-earth', flags })?.rows.at(-1)).toStrictEqual({
+      label: 'Banderas',
+      text: 'Créditos de las banderas',
+      href: 'credits.html',
+    });
+    expect(mapCreditOf({ source: 'natural-earth' })?.rows.some((row) => row.label === 'Banderas')).toBe(false);
+  });
+
   it('FR-988 nothing for data without a known code; the review screen line comes from the same table', () => {
     for (const data of [undefined, {}, { source: 'mi-fuente' }, { source: 3 }]) expect(mapCreditOf(data)).toBeUndefined();
     expect(libraryCreditLine('natural-earth')).toBe('Datos: Natural Earth (dominio público).');

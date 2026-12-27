@@ -48,7 +48,23 @@ export { readPngHeader, withinPngLimits, decodeIdPng, decodeRgbaPng } from './pn
 export type { PackageError } from './package-check';
 export { checkPackage } from './package-check';
 
-export type { FlagLicence, FlagOrigin, FlagProvenanceEntry, FlagProvenance, FlagLicenceRefusal, FlagProvenanceError, FlagAtlasFacts } from './flag-provenance';
+export type {
+  AttributionFlagLicence,
+  FlagLicence,
+  FlagOrigin,
+  FlagProvenanceEntry,
+  FlagProvenance,
+  FlagLicenceRefusal,
+  FlagProvenanceError,
+  FlagAtlasFacts,
+} from './flag-provenance';
+export {
+  ATTRIBUTION_FLAG_LICENCES,
+  FLAG_LICENCES,
+  FLAG_LICENCE_URLS,
+  isAttributionFlagLicence,
+  isFlagLicence,
+} from './flag-provenance';
 export {
   FLAG_CELL,
   FLAG_ORIGINS,

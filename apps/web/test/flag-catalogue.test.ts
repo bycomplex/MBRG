@@ -67,7 +67,7 @@ describe('spec 052 T4.9 the regional catalogue chunk of the viewer', () => {
 
   it('a regional entry written as `catalogue` passes checkFlagProvenance', async () => {
     const flags = await loadRegionalFlagCatalogue();
-    for (const id of ['region:esp:cataluna', 'region:usa:texas', 'region:deu:berlin']) {
+    for (const id of ['region:esp:cataluna', 'region:esp:albacete', 'region:usa:texas', 'region:deu:berlin']) {
       const flag = flags.find((f) => f.id === id)!;
       const decoded = await decodeRgbaPng(Uint8Array.from(atob(flag.png), (c) => c.charCodeAt(0)), inflate);
       if (!decoded.ok) throw new Error(id);
@@ -80,6 +80,19 @@ describe('spec 052 T4.9 the regional catalogue chunk of the viewer', () => {
         { descriptor: { file: 'flags.png', width: 64, height: 42, columns: 1, count: 1, sha256: atlasSha256 }, cellSha256: [cellSha256], isCatalogueFlag },
       );
       expect(result.ok, id).toBe(true);
+    }
+  });
+
+  it('offers CC BY / CC BY-SA regional flags with author, licence deed and Commons source', async () => {
+    const flags = await loadRegionalFlagCatalogue();
+    const attributed = flags.filter((f) => f.licence.startsWith('CC-BY'));
+    expect(attributed.length).toBeGreaterThan(100);
+    const spain = attributed.filter((f) => f.country === 'ESP');
+    expect(spain.length).toBeGreaterThanOrEqual(28);
+    for (const flag of spain) {
+      expect(flag.licenceUrl, flag.id).toMatch(/^https:\/\/creativecommons\.org\/licenses\/(by|by-sa)\/\d\.\d\/$/);
+      expect(flag.sourceUrl, flag.id).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+      expect(flag.author.length, flag.id).toBeGreaterThan(0);
     }
   });
 });

@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   CATALOGUE_FOLDERS,
+  CREDITS_PATH,
   DATA_PATH,
   DIGESTS_PATH,
   REGIONS_COUNTRIES_PATH,
@@ -41,6 +42,10 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     expect(withRegionalDigests(out.digests, regional)).toBe(lf(join(root, DIGESTS_PATH)));
     expect(regional.data).toBe(lf(join(root, REGIONS_DATA_PATH)));
     expect(regional.countriesData).toBe(lf(join(root, REGIONS_COUNTRIES_PATH)));
+    expect(regional.credits).toBe(lf(join(root, CREDITS_PATH)));
+    expect(regional.credits).toContain('CC BY-SA');
+    expect(regional.credits).toContain('Redimensionada a 64');
+    expect(regional.credits).toContain('creativecommons.org/licenses/by-sa/');
     expect(regional.countriesData).toContain('"ESP"');
     const countryList = JSON.parse(regional.countriesData.slice(regional.countriesData.indexOf('= ') + 2).replace(/;\s*$/, '')) as Record<string, string>;
     expect(Object.keys(countryList).length).toBeLessThan(60);
@@ -59,20 +64,23 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     expect(combined).toContain('REGIONAL_CC0');
   }, 30_000);
 
-  it('T4.9 the regional catalogue data file stays under the 600 KB uncompressed budget', () => {
+  it('T4.9 the regional catalogue data file stays under the 1 MiB uncompressed budget', () => {
     const bytes = readFileSync(join(root, REGIONS_DATA_PATH));
-    expect(bytes.length).toBeLessThan(600 * 1024);
+    expect(bytes.length).toBeLessThan(1024 * 1024);
     expect(gzipSync(bytes).length).toBeLessThan(bytes.length);
   });
 
-  it('FR-931 a catalogue flag under another licence stops the generator (world/1815 and regional)', () => {
+  it('FR-931 a catalogue flag under another licence stops the generator (world/1815 stays PD/CC0; regional also accepts CC BY and CC BY-SA)', () => {
     const [world, ...rest] = inputs();
     const broken = { ...world!, manifest: world!.manifest.replace('"Public domain"', '"CC BY-SA 4.0"') };
     expect(() => generateFlagCatalogue([broken, ...rest])).toThrow(/not public domain or CC0/);
     const regional = regionalInput();
     expect(() =>
-      generateRegionalFlagCatalogue({ ...regional, manifest: regional.manifest.replace('"Public domain"', '"CC BY-SA 4.0"') }),
-    ).toThrow(/not public domain or CC0/);
+      generateRegionalFlagCatalogue({ ...regional, manifest: regional.manifest.replace('"Public domain"', '"MIT"') }),
+    ).toThrow(/not Public domain, CC0, CC BY or CC BY-SA/);
+    expect(() =>
+      generateRegionalFlagCatalogue({ ...regional, manifest: regional.manifest.replace('"Public domain"', '"CC BY-NC 4.0"') }),
+    ).toThrow(/not Public domain, CC0, CC BY or CC BY-SA/);
   });
 
   it('FR-983 the world/1815 catalogue folders stay byte-identical: generating reads them and writes elsewhere', () => {

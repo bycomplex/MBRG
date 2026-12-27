@@ -832,6 +832,8 @@ export const STRINGS = {
   mapCreditDoi: 'DOI',
   mapCreditLicence: 'Licencia',
   mapCreditChanges: 'Cambios',
+  mapCreditFlags: 'Banderas',
+  mapCreditFlagsLink: 'Créditos de las banderas',
   mapLicencePublicDomain: 'Dominio público',
   mapLicenceCcBy: 'CC BY 4.0',
   mapChangesSimplified: 'Formas simplificadas',

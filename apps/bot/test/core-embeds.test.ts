@@ -1,6 +1,6 @@
 import type { MatchEvent } from '@mbrg/protocol';
 import { describe, expect, it } from 'vitest';
-import { buildAnnouncement, closedMessage, countdownMessage } from '../src/core/announce';
+import { buildAnnouncement, closedMessage, countdownMessage, flagCreditsUrl } from '../src/core/announce';
 import { PREDICT_ID } from '../src/core/custom-ids';
 import { EMBED_COLORS } from '../src/core/embeds';
 import { EMBED_LIMITS, fitEmbed } from '../src/core/limits';
@@ -96,6 +96,22 @@ describe('FR-473 highlights', () => {
     expect(fieldOf(e, 'Ganadora')).toBe('**Francia**');
     expect(JSON.stringify(buildAnnouncement(finished, ctx()))).not.toContain(hex);
     expect(embedOf(halted)?.description).toContain('ronda 2');
+  });
+});
+
+describe('flag credits link on image announcements', () => {
+  it('links the round-applied and finished embeds to the public credits page when the viewer address is valid', () => {
+    expect(flagCreditsUrl('https://viewer.example/')).toBe('https://viewer.example/credits.html');
+    expect(flagCreditsUrl('https://viewer.example')).toBe('https://viewer.example/credits.html');
+    expect(flagCreditsUrl('not a url')).toBeUndefined();
+    expect(flagCreditsUrl(undefined)).toBeUndefined();
+    const url = 'https://viewer.example/credits.html';
+    expect(fieldOf(embedOf(applied, { left: 4 }, ctx({}, 'https://viewer.example/')), 'Banderas')).toBe(`[Créditos de las banderas](${url})`);
+    expect(fieldOf(embedOf(finished, {}, ctx({}, 'https://viewer.example/')), 'Banderas')).toBe(`[Créditos de las banderas](${url})`);
+    // Without a configured viewer address, or on messages without round/final images, no extra field.
+    expect(fieldOf(embedOf(applied, { left: 4 }), 'Banderas')).toBeUndefined();
+    expect(fieldOf(embedOf(finished), 'Banderas')).toBeUndefined();
+    expect(fieldOf(embedOf(schedule, {}, ctx({}, 'https://viewer.example/')), 'Banderas')).toBeUndefined();
   });
 });
 

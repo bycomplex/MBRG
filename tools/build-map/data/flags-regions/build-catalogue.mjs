@@ -5,9 +5,10 @@
 // Every candidate comes from `sources.json` (Wikidata item and its P41 flag image, or an explicit omission reason).
 // The Commons API metadata for up to 50 titles is read in one request at a time, respecting Retry-After, with a generic
 // User-Agent (no user data, no project name); raw replies and downloaded rasters are cached in a temporary folder
-// outside the repository (`os.tmpdir()/flag-regions-data/commons` by default). A file is accepted only when its licence
-// summary is Public domain or CC0 AND none of its Commons categories or templates names CC BY(-SA), GFDL, GPL, OGL or a
-// similar licence (same audit as flags-1815). A file that fails or is missing is left out and recorded in `omitted`.
+// outside the repository (`os.tmpdir()/flag-regions-data/commons` by default). A file is accepted when its licence
+// summary is Public domain, CC0, CC BY or CC BY-SA (not NC/ND) AND, for PD/CC0, no category or template carries another
+// licence, and for CC BY/BY-SA no category or template carries NC/ND, OGL, GPL, copyrighted, fair use or a custom
+// attribution restriction. Files missing an eligible licence are left out and recorded in `omitted`.
 // Each SVG/PNG is rasterised by Commons through the API's 640 px thumbnail URL (`iiurlwidth=640`; the API may return a
 // standard larger bucket), fitted into a 64 x 42 RGBA cell (contain, aspect preserved, transparent padding, area-averaged
 // downscale), reduced to at most 160 colours with a median cut when needed and written as `<key>.png`.
@@ -26,6 +27,48 @@ const CELL_W = 64;
 const CELL_H = 42;
 const BATCH = 50;
 const NOT_FREE = /cc[- ]?by|cc[- ]?sa|gfdl|\bgpl\b|ogl|attribution|share ?alike|free art|copyrighted|fair use|non-?free/i;
+// For CC BY/BY-SA files, CC-BY-SA and GFDL tags are the selected licence itself (often dual-licensed); only licences
+// with extra restrictions or unknown custom attribution terms are refused.
+const EXTRA_RESTRICTIONS = /cc[- ]?by[- ]?(?:nc|nd)|non ?commercial|no ?deriv|\bgpl\b|\bk?ogl\b|free art|copyrighted|fair use|non-?free|\/attribution\b/i;
+const SUPPORTED_CC_VERSIONS = new Set(['1.0', '2.0', '2.5', '3.0', '4.0']);
+
+const ccLicence = (family, version) => ({
+  label: `${family}-${version}`,
+  cc: true,
+  licenceUrl: `https://creativecommons.org/licenses/${family === 'CC-BY' ? 'by' : 'by-sa'}/${version}/`,
+});
+
+/** Canonical manifest licence of a Commons summary: PD/CC0 keep their old label; CC BY/BY-SA become `CC-BY[-SA]-x.y`. */
+function licenceOf(summary) {
+  const text = summary.trim();
+  if (/^Public domain/i.test(text)) return { label: 'Public domain', cc: false };
+  if (/^CC0/i.test(text)) return { label: 'CC0', cc: false };
+  const match = /^CC[ -]BY(?:[ -](SA))?[ -](\d(?:\.\d)?)(?:[ -][a-z]{2,3})?$/i.exec(text);
+  if (match === null || !SUPPORTED_CC_VERSIONS.has(match[2])) return null;
+  return ccLicence(match[1] === undefined ? 'CC-BY' : 'CC-BY-SA', match[2]);
+}
+
+/**
+ * Files may carry a PD template for an old design next to the CC BY/BY-SA licence of the modern drawing, and the API
+ * summary then reports "Public domain". Look for the CC version in the categories and templates, preferring plain CC BY
+ * over CC BY-SA and the newest supported version. Returns undefined when no attribution licence is named there.
+ */
+function ccLicenceFromTags(tags) {
+  const plain = new Set();
+  const shareAlike = new Set();
+  for (const tag of tags) {
+    const text = tag.toLowerCase().replace(/[_]+/g, ' ');
+    for (const match of text.matchAll(/\bcc[- ]?by(?:[- ]?(sa))?[- ]?(\d(?:\.\d)?)/gi)) {
+      if (!SUPPORTED_CC_VERSIONS.has(match[2])) continue;
+      (match[1] === undefined ? plain : shareAlike).add(match[2]);
+    }
+  }
+  const newest = (versions) => [...versions].sort((a, b) => Number(b) - Number(a))[0];
+  const plainVersion = newest(plain);
+  if (plainVersion !== undefined) return ccLicence('CC-BY', plainVersion);
+  const saVersion = newest(shareAlike);
+  return saVersion === undefined ? undefined : ccLicence('CC-BY-SA', saVersion);
+}
 const cacheDir = join(tmpdir(), 'flag-regions-data', 'commons');
 const rasterDir = join(cacheDir, 'rasters');
 const metaDir = join(cacheDir, 'meta');
@@ -327,14 +370,25 @@ for (let i = 0; i < selected.length; i += BATCH) {
       continue;
     }
     const meta = ii.extmetadata ?? {};
-    const licence = meta.LicenseShortName?.value ?? '';
-    if (!/^(Public domain|CC0)/.test(licence)) {
-      refuse(`licence "${licence}" is not Public domain or CC0`);
+    const rawLicence = meta.LicenseShortName?.value ?? '';
+    const allTags = [...(page.categories ?? []).map((c) => c.title), ...(page.templates ?? []).map((c) => c.title)];
+    let licenceInfo = licenceOf(rawLicence);
+    if (licenceInfo === null) {
+      refuse(`licence "${rawLicence}" is not Public domain, CC0, CC BY or CC BY-SA`);
       continue;
     }
-    const tags = [...(page.categories ?? []).map((c) => c.title), ...(page.templates ?? []).map((c) => c.title)].filter((x) => NOT_FREE.test(x));
+    if (!licenceInfo.cc) {
+      // A PD template for the design next to the CC licence of the drawing: use the CC licence named in the tags.
+      const fromTags = ccLicenceFromTags(allTags);
+      if (fromTags !== undefined) licenceInfo = fromTags;
+    }
+    const tags = allTags.filter((x) => (licenceInfo.cc ? EXTRA_RESTRICTIONS : NOT_FREE).test(x));
     if (tags.length > 0) {
-      refuse(`also carries a non-PD/CC0 licence (${tags.slice(0, 4).join(', ')})`);
+      refuse(
+        licenceInfo.cc
+          ? `also carries a restricted licence (${tags.slice(0, 4).join(', ')})`
+          : `also carries a non-PD/CC0 licence (${tags.slice(0, 4).join(', ')})`,
+      );
       continue;
     }
     let rasterBytes;
@@ -369,15 +423,15 @@ for (let i = 0; i < selected.length; i += BATCH) {
       sourceFile: 'File:' + canonical,
       sourceSha1: ii.sha1,
       sourceTimestamp: ii.timestamp,
-      licence,
-      licenceUrl: meta.LicenseUrl?.value ?? '',
+      licence: licenceInfo.label,
+      licenceUrl: licenceInfo.cc ? licenceInfo.licenceUrl : (meta.LicenseUrl?.value ?? ''),
       attribution: (plain(meta.Artist?.value) || plain(meta.Credit?.value) || 'Wikimedia Commons').slice(0, 200),
       sha256: createHash('sha256').update(bytes).digest('hex'),
       bytes: bytes.length,
       width: CELL_W,
       height: CELL_H,
     });
-    console.log('OK', entry.key, licence, bytes.length);
+    console.log('OK', entry.key, licenceInfo.label, bytes.length);
   }
 }
 
@@ -390,7 +444,7 @@ writeFileSync(
       source: 'Wikimedia Commons (https://commons.wikimedia.org/); flags resolved from Wikidata P41 and licence metadata from the Commons API',
       raster: { width: CELL_W, height: CELL_H, fit: 'contain, transparent padding, aspect preserved' },
       licenceAudit:
-        'licence summary Public domain/CC0 AND no CC BY(-SA), GFDL, GPL or OGL category or template on any file (Commons API categories and templates); all entries are rasterised from the current flag file',
+        'licence summary Public domain, CC0, CC BY or CC BY-SA (not NC/ND), plus the hardened category/template audit (no extra restricted licence, no CC BY-SA/GFDL on PD/CC0 files); all entries are rasterised from the current flag file',
       count: manifestFlags.length,
       flags: manifestFlags,
       omitted,

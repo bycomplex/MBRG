@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkFlagProvenance, isCatalogueFlag } from '@mbrg/shared';
+import { FLAG_LICENCE_URLS, checkFlagProvenance, isAttributionFlagLicence, isCatalogueFlag } from '@mbrg/shared';
+import type { FlagLicence } from '@mbrg/shared';
 import { describe, expect, it } from 'vitest';
 import { pngRgbaCodec } from '../src/io/png-codec';
 
@@ -72,8 +73,9 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
     expect(manifest.source).toContain('Wikimedia Commons');
     expect(manifest.source).toContain('Wikidata');
     expect(manifest.raster).toStrictEqual({ width: 64, height: 42, fit: 'contain, transparent padding, aspect preserved' });
-    expect(manifest.licenceAudit).toContain('Public domain/CC0');
-    expect(manifest.count).toBeGreaterThan(400);
+    expect(manifest.licenceAudit).toContain('Public domain, CC0, CC BY or CC BY-SA');
+    expect(manifest.count).toBeGreaterThan(500);
+    expect(manifest.flags.some((entry) => entry.licence.startsWith('CC-BY'))).toBe(true);
     expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(manifest.flags.length);
     expect(new Set(manifest.flags.map((e) => e.id)).size).toBe(manifest.flags.length);
     for (const entry of manifest.flags) {
@@ -89,8 +91,11 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
       expect(entry.source, entry.key).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
       expect(entry.sourceFile, entry.key).toMatch(/^File:/);
       expect(entry.sourceSha1, entry.key).toMatch(/^[0-9a-f]{40}$/);
-      expect(entry.licence, entry.key).toMatch(/^(Public domain|CC0)/);
-      expect(entry.licence).not.toMatch(/CC BY|OGL|GFDL|GPL/i);
+      expect(entry.licence, entry.key).toMatch(/^(Public domain|CC0|CC-BY-(1\.0|2\.0|2\.5|3\.0|4\.0)|CC-BY-SA-(1\.0|2\.0|2\.5|3\.0|4\.0))$/);
+      expect(entry.licence).not.toMatch(/NC|ND|OGL|GFDL|GPL/i);
+      if (entry.licence.startsWith('CC-BY')) {
+        expect(entry.licenceUrl, entry.key).toMatch(/^https:\/\/creativecommons\.org\/licenses\/(by|by-sa)\/\d\.\d\/$/);
+      }
       expect(entry.attribution.length, entry.key).toBeGreaterThan(0);
       expect(entry.sha256, entry.key).toMatch(/^[0-9a-f]{64}$/);
       expect([entry.width, entry.height], entry.key).toStrictEqual([64, 42]);
@@ -125,13 +130,15 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
       expect([decoded.value.width, decoded.value.height], entry.key).toStrictEqual([64, 42]);
       expect(decoded.value.rgba.length, entry.key).toBe(64 * 42 * 4);
       const cellSha256 = sha256(decoded.value.rgba);
-      const licence = entry.licence === 'CC0' ? 'CC0' : 'PD';
+      const licence: FlagLicence = entry.licence === 'Public domain' ? 'PD' : entry.licence === 'CC0' ? 'CC0' : (entry.licence as FlagLicence);
       expect(isCatalogueFlag(cellSha256, licence), entry.key).toBe(true);
+      const licenceUrl = licence === 'PD' ? undefined : licence === 'CC0' ? CC0_URL : isAttributionFlagLicence(licence) ? FLAG_LICENCE_URLS[licence] : undefined;
+      if (isAttributionFlagLicence(licence)) expect(entry.licenceUrl, entry.key).toBe(licenceUrl);
       const provenanceEntry = {
         slot: 0,
         origin: 'catalogue',
         licence,
-        ...(licence === 'CC0' ? { licenceUrl: CC0_URL } : {}),
+        ...(licenceUrl === undefined ? {} : { licenceUrl }),
         sourceUrl: entry.source,
         author: entry.attribution,
         cellSha256,
@@ -149,6 +156,6 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
     expect(manifest.flags.every((e) => existsSync(join(catalogueDir, e.file)))).toBe(true);
     expect(readFileSync(join(catalogueDir, 'PROVENANCE.md'), 'utf8')).toContain('flags-regions');
     const totalBytes = manifest.flags.reduce((sum, e) => sum + statSync(join(catalogueDir, e.file)).size, 0);
-    expect(totalBytes).toBeLessThan(600 * 1024);
+    expect(totalBytes).toBeLessThan(900 * 1024);
   });
 });

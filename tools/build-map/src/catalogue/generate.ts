@@ -2,6 +2,7 @@
 // every cell for the server, and the cells themselves for the viewer, both written as TypeScript (the viewer's build emits no `.png`
 // or `.json`). Pure: manifest texts and PNG bytes come in, the two file texts come out. Regenerate with `npm run flag-catalogue -w @mbrg/build-map`.
 import { deflateSync } from 'node:zlib';
+import { FLAG_LICENCE_URLS, isAttributionFlagLicence, isFlagLicence, type AttributionFlagLicence, type FlagLicence } from '@mbrg/shared';
 import { sha256Hex } from '../importer/sha256';
 import { pngRgbaCodec } from '../io/png-codec';
 
@@ -36,6 +37,7 @@ export const DATA_PATH = 'apps/web/src/core/flag-catalogue-data.ts';
 export const REGIONS_FOLDER = 'flags-regions';
 export const REGIONS_DATA_PATH = 'apps/web/src/core/flag-catalogue-regions-data.ts';
 export const REGIONS_COUNTRIES_PATH = 'apps/web/src/core/flag-catalogue-regions-countries.ts';
+export const CREDITS_PATH = 'apps/web/public/credits.html';
 
 const HEADER = '// GENERATED from tools/build-map/data/flags and flags-1815 by `npm run flag-catalogue -w @mbrg/build-map`. Do not edit.\n';
 const REGIONS_HEADER = '// GENERATED from tools/build-map/data/flags-regions by `npm run flag-catalogue -w @mbrg/build-map`. Do not edit.\n';
@@ -107,8 +109,83 @@ export interface GeneratedRegionalCatalogue {
   readonly data: string;
   /** `apps/web/src/core/flag-catalogue-regions-countries.ts`: the small list of countries with regional flags. */
   readonly countriesData: string;
+  /** `apps/web/public/credits.html`: the public attribution page for CC BY / CC BY-SA flags. */
+  readonly credits: string;
   /** The SHA-256 of the raw RGBA bytes of every regional catalogue cell, by licence. */
-  readonly cells: Readonly<Record<'PD' | 'CC0', readonly string[]>>;
+  readonly cells: Readonly<Record<string, readonly string[]>>;
+}
+
+/** The catalogue licence of a regional manifest entry (PD/CC0, or attribution CC BY / CC BY-SA). */
+function regionalLicence(raw: string): { readonly id: FlagLicence; readonly url?: string } | undefined {
+  if (raw === 'Public domain') return { id: 'PD' };
+  if (raw === 'CC0' || raw === 'CC0 (own work)') return { id: 'CC0', url: CC0_URL };
+  if (isFlagLicence(raw) && isAttributionFlagLicence(raw)) return { id: raw, url: FLAG_LICENCE_URLS[raw] };
+  return undefined;
+}
+
+const escapeHtml = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+interface CreditEntry {
+  readonly name: string;
+  readonly country: string;
+  readonly author: string;
+  readonly licence: AttributionFlagLicence;
+  readonly source: string;
+}
+
+/** The static Spanish credits page: every catalogue flag that asks for attribution, with author, licence and source. */
+function creditsPage(entries: readonly CreditEntry[]): string {
+  const groups = new Map<string, CreditEntry[]>();
+  for (const entry of entries) {
+    const list = groups.get(entry.country) ?? [];
+    list.push(entry);
+    groups.set(entry.country, list);
+  }
+  const sections = [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, 'es'))
+    .map(([country, list]) => {
+      const items = list
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+        .map(
+          (e) =>
+            `<li><span class="flag-name">${escapeHtml(e.name)}</span><span class="flag-author">${escapeHtml(e.author)}</span>` +
+            `<span class="flag-licence"><a href="${escapeHtml(FLAG_LICENCE_URLS[e.licence])}" rel="license noopener noreferrer">${escapeHtml(e.licence)}</a></span>` +
+            `<span class="flag-source"><a href="${escapeHtml(e.source)}" rel="noopener noreferrer">Wikimedia Commons</a></span>` +
+            `<span class="flag-change">Redimensionada a 64\u00d742 px</span></li>`,
+        )
+        .join('\n');
+      return `<section><h2>${escapeHtml(country)}</h2><ul>${items}</ul></section>`;
+    })
+    .join('\n');
+  return `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cr\u00e9ditos de banderas \u2014 FactionFall</title>
+<style>
+:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#f5f3ec;color:#1d1b16;font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 18px 56px}h1{font-size:1.7rem;margin:0 0 10px}h2{font-size:1.05rem;margin:26px 0 8px;border-bottom:1px solid #d8d2c2;padding-bottom:4px}
+p{margin:8px 0;max-width:78ch}a{color:#8a3b18;text-underline-offset:2px}ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(140px,1.6fr) auto auto;gap:2px 12px;align-items:baseline;padding:7px 0;border-bottom:1px solid #e6e0d0}
+.flag-name{font-weight:600}.flag-author{color:#4a453b}.flag-licence a{font-weight:600}.flag-source,.flag-change{font-size:.82rem;color:#6a6457}
+.flag-change{grid-column:2 / -1}.top{font-size:.9rem;margin-bottom:16px}.note{background:#ebe6d8;border:1px solid #d8d2c2;border-radius:8px;padding:12px 14px;margin:16px 0 22px;font-size:.9rem}
+@media (max-width:640px){li{grid-template-columns:1fr auto}.flag-author{grid-column:1 / -1}.flag-change{grid-column:1 / -1}}
+</style>
+</head>
+<body>
+<main>
+<p class="top"><a href="/">\u2190 Volver al visor</a></p>
+<h1>Cr\u00e9ditos de banderas</h1>
+<p>Banderas del cat\u00e1logo regional de FactionFall que piden atribuci\u00f3n. Cada bandera se ha redimensionado a una celda de 64\u00d742 px; el autor, la licencia y el enlace al archivo original de Wikimedia Commons son los que figuran abajo.</p>
+<div class="note"><strong>Licencias.</strong> Las banderas con licencia CC BY o CC BY-SA se distribuyen bajo su licencia correspondiente. Las celdas de 64\u00d742 px y los atlas que las incluyen se distribuyen bajo esa misma licencia; el resto del juego no queda cubierto por ella. Las banderas de dominio p\u00fablico o CC0 no necesitan cr\u00e9dito y no aparecen en esta lista.</div>
+${sections}
+</main>
+</body>
+</html>
+`;
 }
 
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -180,12 +257,20 @@ function encodeIndexedPng(width: number, height: number, rgba: Uint8Array): Uint
 /** Builds the regional catalogue data (a separate lazy viewer file) and the cell digests for the server. */
 export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): GeneratedRegionalCatalogue {
   const manifest = JSON.parse(input.manifest) as { flags: RegionalManifestFlag[] };
-  const cells: Record<'PD' | 'CC0', Set<string>> = { PD: new Set(), CC0: new Set() };
+  const cells = new Map<FlagLicence, Set<string>>();
+  const addCell = (licence: FlagLicence, digest: string): void => {
+    const set = cells.get(licence) ?? new Set<string>();
+    set.add(digest);
+    cells.set(licence, set);
+  };
   const countryNames: Record<string, string> = {};
-  const rows: (readonly [string, string | null, string, string, 0 | 1, string, string, string])[] = [];
+  const rows: (readonly [string, string | null, string, string, FlagLicence, string, string, string])[] = [];
+  const credits: { name: string; country: string; author: string; licence: AttributionFlagLicence; source: string }[] = [];
   for (const flag of manifest.flags) {
-    const licence = LICENCES[flag.licence];
-    if (licence === undefined) throw new Error(`${flag.key}: licence "${flag.licence}" is not public domain or CC0`);
+    const licence = regionalLicence(flag.licence);
+    if (licence === undefined) {
+      throw new Error(`${flag.key}: licence "${flag.licence}" is not Public domain, CC0, CC BY or CC BY-SA`);
+    }
     const bytes = input.png(flag.file);
     const decoded = pngRgbaCodec.decode(bytes);
     if (!decoded.ok || decoded.value.width !== 64 || decoded.value.height !== 42) throw new Error(`${flag.key}: not a 64 x 42 PNG`);
@@ -194,17 +279,27 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
     }
     if (flag.id !== `region:${flag.key.slice(0, 3)}:${flag.key.slice(4)}`) throw new Error(`${flag.key}: id must be region:<iso3>:<slug>`);
     if (flag.countryName !== undefined && countryNames[flag.country] === undefined) countryNames[flag.country] = flag.countryName;
-    cells[licence].add(sha256Hex(decoded.value.rgba));
+    addCell(licence.id, sha256Hex(decoded.value.rgba));
+    const author = flag.attribution.slice(0, 200).trim();
     rows.push([
       flag.key,
       flag.zoneCode ?? null,
       flag.name,
       flag.nameLocal,
-      licence === 'CC0' ? 1 : 0,
+      licence.id,
       flag.sourceFile.replace(/^File:/, ''),
-      flag.attribution.slice(0, 200).trim(),
+      author,
       Buffer.from(encodeIndexedPng(decoded.value.width, decoded.value.height, decoded.value.rgba)).toString('base64'),
     ]);
+    if (isAttributionFlagLicence(licence.id)) {
+      credits.push({
+        name: flag.name,
+        country: flag.countryName ?? flag.country,
+        author,
+        licence: licence.id,
+        source: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(flag.sourceFile.replace(/^File:/, '').replace(/ /g, '_')),
+      });
+    }
   }
   for (const flag of manifest.flags) if (countryNames[flag.country] === undefined) countryNames[flag.country] = flag.country;
   const sortedCountries = Object.fromEntries(Object.entries(countryNames).sort(([a], [b]) => a.localeCompare(b)));
@@ -212,31 +307,36 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
     `${REGIONS_HEADER}// ISO 3166-1 alpha-3 codes and Spanish names of the countries/territories with regional flags: lets the app\n` +
     `// skip downloading the regional chunk for maps whose countries have none (spec 052 T4.9).\n` +
     `export const REGIONAL_FLAG_COUNTRIES: Readonly<Record<string, string>> = ${literal(sortedCountries)};\n`;
+  const usedAttributionUrls = Object.fromEntries(
+    Object.entries(FLAG_LICENCE_URLS).filter(([id]) => cells.has(id as FlagLicence)),
+  );
   const data =
     `${REGIONS_HEADER}// The regional catalogue cells for the flag picker: each one is its committed PNG in base64, decoded with the shared decoder\n` +
     `// so that the pixels, and so the digest the server checks, are exactly the catalogue's. Rows are compact to keep this lazy\n` +
-    `// chunk under 600 KB uncompressed: [key, zoneCode, name, nameLocal, cc0, commonsFile, author, png].\n` +
+    `// chunk small: [key, zoneCode, name, nameLocal, licence, commonsFile, author, png].\n` +
     `import type { FlagLicence } from '@mbrg/shared';\n\n` +
     `export interface RegionalCatalogueFlag {\n  readonly id: string;\n  readonly group: 'region';\n  readonly country: string;\n` +
     `  readonly zoneCode?: string;\n  readonly name: string;\n  readonly nameLocal: string;\n  readonly licence: FlagLicence;\n` +
     `  readonly licenceUrl?: string;\n  readonly sourceUrl?: string;\n  readonly author: string;\n  readonly png: string;\n}\n\n` +
     `const CC0_URL = '${CC0_URL}';\n` +
-    `type Row = readonly [string, string | null, string, string, 0 | 1, string, string, string];\n` +
+    `const LICENCE_URLS: Readonly<Record<string, string>> = ${literal(usedAttributionUrls)};\n` +
+    `type Row = readonly [string, string | null, string, string, FlagLicence, string, string, string];\n` +
     `const ROWS: readonly Row[] = ${literal(rows)};\n` +
-    `export const REGIONAL_CATALOGUE_FLAGS: readonly RegionalCatalogueFlag[] = ROWS.map(([key, zoneCode, name, nameLocal, cc0, file, author, png]) => ({\n` +
+    `export const REGIONAL_CATALOGUE_FLAGS: readonly RegionalCatalogueFlag[] = ROWS.map(([key, zoneCode, name, nameLocal, licence, file, author, png]) => ({\n` +
     `  id: \`region:\${key.slice(0, 3)}:\${key.slice(4)}\`,\n` +
     `  group: 'region',\n` +
     `  country: key.slice(0, 3).toUpperCase(),\n` +
     `  ...(zoneCode === null ? {} : { zoneCode }),\n` +
     `  name,\n  nameLocal,\n` +
-    `  licence: cc0 === 1 ? 'CC0' : 'PD',\n` +
-    `  ...(cc0 === 1 ? { licenceUrl: CC0_URL } : {}),\n` +
+    `  licence,\n` +
+    `  ...(licence === 'PD' ? {} : { licenceUrl: licence === 'CC0' ? CC0_URL : LICENCE_URLS[licence] }),\n` +
     `  sourceUrl: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(file.replace(/ /g, '_')),\n` +
     `  author,\n  png,\n}));\n`;
   return {
     data,
     countriesData,
-    cells: { PD: [...cells.PD].sort(), CC0: [...cells.CC0].sort() },
+    credits: creditsPage(credits),
+    cells: Object.fromEntries([...cells.entries()].map(([licence, set]) => [licence, [...set].sort()])),
   };
 }
 
@@ -251,13 +351,23 @@ export function withRegionalDigests(baseDigests: string, regional: GeneratedRegi
   if (at < 0) throw new Error('unexpected digest file: export marker not found');
   const list = (name: string, set: readonly string[]): string =>
     `const ${name}: ReadonlySet<string> = new Set([\n${set.map((d) => `  '${d}',\n`).join('')}]);\n`;
+  const setOf = (licence: string): readonly string[] => regional.cells[licence] ?? [];
+  const attribution = Object.keys(regional.cells)
+    .filter((licence) => isAttributionFlagLicence(licence as FlagLicence))
+    .sort();
+  const attributionSets = attribution
+    .map((licence) => `  '${licence}': new Set([\n${setOf(licence).map((d) => `    '${d}',\n`).join('')}  ]),\n`)
+    .join('');
   const prefix = baseDigests.slice(0, at);
   return (
     prefix +
     `// Regional catalogue cells (tools/build-map/data/flags-regions).\n` +
-    `${list('REGIONAL_PD', regional.cells.PD)}${list('REGIONAL_CC0', regional.cells.CC0)}\n` +
+    `${list('REGIONAL_PD', setOf('PD'))}${list('REGIONAL_CC0', setOf('CC0'))}\n` +
+    `const REGIONAL_ATTRIBUTION: Readonly<Record<string, ReadonlySet<string>>> = {\n${attributionSets}};\n\n` +
     `${EXPORT_MARKER}\n` +
     `export const isCatalogueFlag = (cellSha256: string, licence: FlagLicence): boolean =>\n` +
-    `  (licence === 'PD' ? PD : CC0).has(cellSha256) || (licence === 'PD' ? REGIONAL_PD : REGIONAL_CC0).has(cellSha256);\n`
+    `  licence === 'PD' ? PD.has(cellSha256) || REGIONAL_PD.has(cellSha256)\n` +
+    `  : licence === 'CC0' ? CC0.has(cellSha256) || REGIONAL_CC0.has(cellSha256)\n` +
+    `  : REGIONAL_ATTRIBUTION[licence]?.has(cellSha256) === true;\n`
   );
 }

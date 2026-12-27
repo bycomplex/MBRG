@@ -42,6 +42,10 @@ export function libraryCreditParts(id: MapSourceId): readonly { readonly text: s
   ];
 }
 
+/** Whether the presentation declares a flag atlas (the map may use catalogue flags that ask for attribution). */
+const hasFlagAtlas = (presentation: unknown): boolean =>
+  typeof presentation === 'object' && presentation !== null && Object.hasOwn(presentation, 'flags') && (presentation as { flags?: unknown }).flags !== undefined;
+
 /** Undefined when the presentation data names no source this version knows: then nothing is shown. */
 export function mapCreditOf(presentation: unknown): MapCredit | undefined {
   const id = mapSourceIdOf(presentation);
@@ -57,6 +61,7 @@ export function mapCreditOf(presentation: unknown): MapCredit | undefined {
       ...(source.doi === undefined ? [] : [{ label: STRINGS.mapCreditDoi, text: source.doi, href: source.url }]),
       { label: STRINGS.mapCreditLicence, text: licence, ...(source.licenceUrl === undefined ? {} : { href: source.licenceUrl }) },
       { label: STRINGS.mapCreditChanges, text: changesText(source) },
+      ...(hasFlagAtlas(presentation) ? [{ label: STRINGS.mapCreditFlags, text: STRINGS.mapCreditFlagsLink, href: 'credits.html' }] : []),
     ],
   };
 }

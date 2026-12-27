@@ -216,33 +216,43 @@ describe('spec 052 T4.9 regional flags in library maps (real data)', () => {
     const spain = readLibraryCountry(publicFile('/library/countries/ES.json'));
     if (!spain.ok) throw new Error(spain.error);
     const zones = libraryFlagMatches(spain.value, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue);
-    expect(zones).toHaveLength(20);
+    expect(zones).toHaveLength(46);
     expect(zones.every((m) => m.flagId.startsWith('region:esp:'))).toBe(true);
     const zonePairs = new Map(pairs(spain.value, 'zones', zones));
     expect(zonePairs.get('Álava')).toBe('region:esp:alava');
+    expect(zonePairs.get('Albacete')).toBe('region:esp:albacete');
     expect(zonePairs.get('Barcelona')).toBe('region:esp:barcelona');
     expect(zonePairs.get('La Rioja')).toBe('region:esp:la-rioja');
     expect(zonePairs.get('Navarra')).toBe('region:esp:navarra');
     expect(zonePairs.get('Ceuta')).toBe('region:esp:ceuta');
     expect(zonePairs.get('Madrid')).toBe('region:esp:madrid');
+    expect(zonePairs.get('Vizcaya')).toBe('region:esp:vizcaya');
+    expect(zonePairs.get('Zaragoza')).toBe('region:esp:zaragoza');
+    expect(libraryFactions(spain.value, 'zones').filter((f) => !zonePairs.has(f.name)).map((f) => f.name).sort()).toStrictEqual([
+      'Castellón',
+      'La Coruña',
+      'Lérida',
+      'Santa Cruz de Tenerife',
+      'Valencia',
+      'Zamora',
+    ]);
 
     const regions = libraryFlagMatches(spain.value, { source: 'country', grouping: 'regions' }, catalogue, regionalCatalogue);
-    expect(regions).toHaveLength(16);
+    expect(regions).toHaveLength(19);
     const regionPairs = new Map(pairs(spain.value, 'regions', regions));
     expect(regionPairs.get('Andalucía')).toBe('region:esp:andalucia');
     expect(regionPairs.get('Aragón')).toBe('region:esp:aragon');
     expect(regionPairs.get('Extremadura')).toBe('region:esp:extremadura');
     expect(regionPairs.get('Asturias')).toBe('region:esp:asturias');
     expect(regionPairs.get('Cantabria')).toBe('region:esp:cantabria');
+    expect(regionPairs.get('Castilla y León')).toBe('region:esp:castilla-y-leon');
     expect(regionPairs.get('Cataluña')).toBe('region:esp:cataluna');
     expect(regionPairs.get('Galicia')).toBe('region:esp:galicia');
     expect(regionPairs.get('La Rioja')).toBe('region:esp:la-rioja');
     expect(regionPairs.get('Ceuta')).toBe('region:esp:ceuta');
-    expect([...new Set(libraryFactions(spain.value, 'regions').map((f) => f.name))].filter((name) => !regionPairs.has(name)).sort()).toStrictEqual([
-      'Castilla y León',
-      'Melilla',
-      'País Vasco',
-    ]);
+    expect(regionPairs.has('Melilla')).toBe(true);
+    expect(regionPairs.has('País Vasco')).toBe(true);
+    expect([...new Set(libraryFactions(spain.value, 'regions').map((f) => f.name))].filter((name) => !regionPairs.has(name))).toStrictEqual([]);
 
     // Same names on both sides of the Atlantic resolve within their own country only: Argentina and Spain both have La Rioja.
     const argentina = readLibraryCountry(publicFile('/library/countries/AR.json'));
@@ -288,10 +298,11 @@ describe('spec 052 T4.9 regional flags in library maps (real data)', () => {
 
     const south = regionLibraryMap(regionWithParts('europe-south'), 'europe-south', 'provinces');
     const southMatches = libraryFlagMatches(south, { source: 'region', grouping: 'zones' }, catalogue, regionalCatalogue);
-    expect(southMatches).toHaveLength(22);
+    expect(southMatches).toHaveLength(48);
     const southPairs = new Map(pairs(south, 'zones', southMatches));
     expect(southPairs.get('Barcelona')).toBe('region:esp:barcelona');
     expect(southPairs.get('Pontevedra')).toBe('region:esp:pontevedra');
+    expect(southPairs.get('Sevilla')).toBe('region:esp:sevilla');
     expect(southPairs.get('Liguria')).toBe('region:ita:liguria');
   });
 
@@ -1119,7 +1130,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     });
     await openRegionReview(parent, 'América', 'america-north', 'provinces');
     await waitFor(() => flagsCheckbox(parent) !== undefined, 'flags checkbox');
-    expect(allText(flagsCheckbox(parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 69, total: 100 }));
+    expect(allText(flagsCheckbox(parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 72, total: 100 }));
     click(parent, (el) => el.textContent === STRINGS.libCreateBtn);
     await waitFor(() => uploads.length === 1, 'real regional upload', 60_000);
     const uploaded = uploads[0]!;
@@ -1132,7 +1143,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     expect(verdict.flags?.sha256).toMatch(/^[0-9a-f]{64}$/);
     const provenance = JSON.parse(verdict.flags!.provenanceJson) as { flags: { origin: string }[] };
     expect(provenance.flags.length).toBeGreaterThan(50);
-    expect(provenance.flags).toHaveLength(69);
+    expect(provenance.flags).toHaveLength(72);
     expect(provenance.flags.every((f) => f.origin === 'catalogue')).toBe(true);
   }, 120_000);
 
@@ -1162,14 +1173,14 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     expect(regionalLoader).toHaveBeenCalledTimes(1);
     expect(h.runCalls.map((r) => r.job)).toStrictEqual(['convert', 'flag-atlas']);
     const atlasReq = h.runCalls[1] as { flags: { key: string }[] };
-    expect(atlasReq.flags).toHaveLength(16);
+    expect(atlasReq.flags).toHaveLength(19);
     expect(atlasReq.flags.every((f) => f.key.startsWith('region:esp:'))).toBe(true);
     const pres = JSON.parse(new TextDecoder().decode(h.uploads[0]!.files.find((f) => f.name === 'presentation.json')!.bytes)) as {
       flags: { count: number };
       factions: { name: string; flag?: number }[];
     };
-    expect(pres.flags.count).toBe(16);
-    expect(pres.factions.filter((f) => f.flag !== undefined)).toHaveLength(16);
+    expect(pres.flags.count).toBe(19);
+    expect(pres.factions.filter((f) => f.flag !== undefined)).toHaveLength(19);
   });
 
   it('T4.9 a late failure of the first world-only load does not mark the second load as failed', async () => {
@@ -1196,7 +1207,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     expect(worldLoader).toHaveBeenCalledTimes(2);
     expect(regionalLoader).toHaveBeenCalledTimes(1);
     expect(byClass(h.parent, 'lib-flags-note')).toStrictEqual([]);
-    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 16, total: 19 }));
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 19, total: 19 }));
   });
 });
 export {};

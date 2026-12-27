@@ -14,7 +14,7 @@ import { ANA, BEN, browser, signInAs } from './helpers/account-flow';
 import { fakeClock } from './helpers/fake-clock';
 import { fakeCommons, jsonResponse, pageReply } from './helpers/fake-commons';
 import type { FakeCommons } from './helpers/fake-commons';
-import { CC0_URL, ORIGINAL_SHA1, atlasOf, catalogueCell, cellOf, commonsFlag, externalFlag, flaggedPackage, ownFlag, rgbaPng } from './helpers/flagged-kit';
+import { CC0_URL, ORIGINAL_SHA1, atlasOf, catalogueCell, cellOf, commonsFlag, externalFlag, flaggedPackage, ownFlag, regionalCatalogueCell, rgbaPng } from './helpers/flagged-kit';
 import type { FlaggedPackage } from './helpers/flagged-kit';
 import { request } from './helpers/http-client';
 import type { ClientReply } from './helpers/http-client';
@@ -97,6 +97,25 @@ describe('spec 052 T4.4 the checks of the child on a flagged package', () => {
     expect(await verdictOf(pkg.frame())).toStrictEqual(['forbidden-flag-licence', 'flag-0-cc-by', 'flag-1-mit']);
     const unclaimed = flaggedPackage([{ cell: cellOf(9), entry: { origin: 'catalogue', licence: 'PD' } }]);
     expect(await verdictOf(unclaimed.frame())).toStrictEqual(['unknown-catalogue-flag', 'flag-0-catalogue']);
+  });
+
+  it('T4.9 a regional catalogue CC BY-SA cell passes with author, canonical licence deed and Commons source, and fails without them', async () => {
+    const cell = await regionalCatalogueCell('esp-albacete');
+    const entry = {
+      origin: 'catalogue',
+      licence: 'CC-BY-SA-4.0',
+      licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Bandera_provincia_Albacete.svg',
+      author: 'HansenBCN',
+    };
+    expect(await verdictOf(flaggedPackage([{ cell, entry }]).frame())).toBe('ok');
+    expect(await verdictOf(flaggedPackage([{ cell, entry: { ...entry, author: undefined } }]).frame())).toStrictEqual(['invalid-provenance', 'flag-0-provenance']);
+    expect(await verdictOf(flaggedPackage([{ cell, entry: { ...entry, licenceUrl: 'https://creativecommons.org/licenses/by/4.0/' } }]).frame())).toStrictEqual([
+      'invalid-provenance',
+      'flag-0-provenance',
+    ]);
+    // The same licence declared for a non-catalogue origin is still forbidden in 052 uploads.
+    expect(await verdictOf(flaggedPackage([externalFlag(1, { licence: 'CC-BY-SA-4.0' })]).frame())).toStrictEqual(['forbidden-flag-licence', 'flag-0-cc-by-sa']);
   });
 
   it('FR-982 the atlas, the manifest and the descriptor come together or not at all', async () => {
