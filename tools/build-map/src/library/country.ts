@@ -1,4 +1,4 @@
-// Spec 052 map library: turns one country's Natural Earth admin-1 zones into the compact library file,
+﻿// Spec 052 map library: turns one country's Natural Earth admin-1 zones into the compact library file,
 // planning insets and really converting the result with the importer until it succeeds or a zone is excluded.
 // Pure and deterministic: no file system, no clock, no randomness.
 
@@ -20,7 +20,7 @@ import { assignLibraryColors, convertedTouching, type ColorFaction, type Convert
 import { LIBRARY_CROP_MARGIN_SHARE, contentBoxOfOutcome, convertLibraryWithCrop } from './crop';
 import { planAutoSea, type ContextPolygons } from './sea';
 import { bboxOf, cleanName, clusterZones, dropFarPieces, type DroppedPiece, type RawPolygon, type RawZone } from './zones';
-import { gridRingValid, growZoneGeometry, growZonesInList, growthView, provisionalGridRing, punchNeighbours, viewOfOutcome } from './grow';
+import { GROW_SAFETY, gridRingValid, growZonesPacked, growthView, provisionalGridRing, viewsOfCuration, type GrowEntry } from './grow';
 
 /** The fixed import parameters of a library map before per-country adjustments. */
 export const LIBRARY_DEFAULTS: Params = { side: 2048, margin: 0.02, minPieceSize: 40, projection: 'laea', exclaveReach: 1024, tiling: false };
@@ -1634,7 +1634,7 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
   const rawByKey = new Map(rawZones.map((zone) => [zone.key, zone.polygons]));
 
   // 2. Quantize every zone to that grid, removing repeated points. Shared borders stay identical.
-  const zones: WZone[] = filtered.map((zone) => {
+  const baseZones: WZone[] = filtered.map((zone) => {
     const polygons: QPolygon[] = [];
     for (const polygon of zone.polygons) {
       let gridOuter = quantizeRing(polygon.outer, step);
@@ -1657,12 +1657,22 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
       clusterPolygons: rawByKey.get(zone.key) ?? [],
     };
   });
+  const cloneZones = (input: readonly WZone[]): WZone[] =>
+    input.map((zone) => ({
+      ...zone,
+      polygons: zone.polygons.map((polygon) => ({
+        gridOuter: polygon.gridOuter.map(([x, y]) => [x, y] as GridPoint),
+        gridHoles: polygon.gridHoles.map((hole) => hole.map(([x, y]) => [x, y] as GridPoint)),
+        outer: polygon.outer.map(([lon, lat]) => [lon, lat] as LonLat),
+        holes: polygon.holes.map((hole) => hole.map(([lon, lat]) => [lon, lat] as LonLat)),
+      })),
+    }));
+  let zones: WZone[] = cloneZones(baseZones);
 
-  const growthParams = { ...params };
-  const preView = growthView(zones, growthParams);
-  if (preView !== null) growZonesInList(zones, preView, params.minPieceSize, step, { onlyBelow: true });
   let { features, geojson } = featuresOf(zones);
   let sourceBytes = new TextEncoder().encode(JSON.stringify(geojson));
+  const growDesired = new Map<string, number>();
+  const mustGrow = new Set<string>();
   const rebuild = (): void => {
     const built = featuresOf(zones);
     features = built.features;
@@ -1738,6 +1748,7 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
     };
   };
 
+  let insetReplans = 0;
   for (let attempt = 1; attempt <= 48; attempt++) {
     const prepared = prepareLibraryConversion(features, zones, excluded, params, insets, context);
     if (!prepared.ok) return fail(prepared.error, [], attempt);
@@ -1881,35 +1892,37 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
       if (below.length > 0) {
         const positive = below.filter((e) => !excluded.has(e.territory));
         if (positive.length > 0) {
-          const keys = new Set(positive.map((e) => e.territory));
-          const list = zones.filter((z) => keys.has(z.key));
-          const outlines: { zone: WZone; rings: GridPoint[][] }[] = [];
-          const measured = convertMap({
-            curation: { ...curation, params: { ...curation.params, minPieceSize: 0 } },
-            primary: { file: 'country.geojson', bytes: sourceBytes },
-            context: prepared.value.contextInput,
-          });
-          if (measured.ok) {
-            const views = viewOfOutcome(measured);
-            const mainView = views.get(list[0]?.key ?? '');
-            for (const zone of list) {
-              const view = views.get(zone.key) ?? mainView;
+          // Growth is always reapplied from the pristine geometry to every zone that was ever
+          // reported below the minimum (with its latest desired size), so retries never stack
+          // blobs, lose an earlier growth, or keep holes punched by an earlier layout.
+          for (const e of positive) mustGrow.add(e.territory);
+          for (const key of mustGrow) if (excluded.has(key)) mustGrow.delete(key);
+          const largestOf = new Map(positive.map((e) => [e.territory, e.largest]));
+          for (const e of positive) {
+            const previous = growDesired.get(e.territory);
+            const desired =
+              previous === undefined
+                ? params.minPieceSize * GROW_SAFETY
+                : Math.min(56, Math.max(previous * 1.1, previous * 44 / Math.max(1, e.largest)));
+            growDesired.set(e.territory, desired);
+          }
+          zones = cloneZones(baseZones);
+          rebuild();
+          const views = viewsOfCuration(features, curation);
+          let grew = false;
+          if (views !== null) {
+            const entries: GrowEntry[] = [];
+            for (const zone of zones) {
+              if (!mustGrow.has(zone.key)) continue;
+              const view = views.get(zone.key);
               if (view === undefined) continue;
-              const result = growZoneGeometry(zone, view, params.minPieceSize, step, { force: true, others: zones });
-              if (result.grew) outlines.push({ zone, rings: result.outlines });
+              const desired = growDesired.get(zone.key) ?? params.minPieceSize * GROW_SAFETY;
+              growDesired.set(zone.key, desired);
+              entries.push({ zone, view, desired });
             }
+            if (entries.length > 0) grew = growZonesPacked(zones, entries, step);
           }
-          if (outlines.length === 0) {
-            const fallbackView = preView ?? growthView(zones, params);
-            if (fallbackView !== null) {
-              for (const zone of list) {
-                const result = growZoneGeometry(zone, fallbackView, params.minPieceSize, step, { force: true, others: zones });
-                if (result.grew) outlines.push({ zone, rings: result.outlines });
-              }
-            }
-          }
-          if (outlines.length > 0) {
-            for (const entry of outlines) punchNeighbours(zones, entry.zone, entry.rings, step);
+          if (grew) {
             rebuild();
           } else {
             for (const e of positive) excluded.add(e.territory);
@@ -1939,6 +1952,31 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
       if (tooWide.length > 0) {
         for (const e of tooWide) excluded.add(e.unit);
         changed = true;
+      }
+      if (!changed && insetReplans < 2) {
+        // A grown tiny-zone blob can land under a previously planned inset rectangle. Re-plan the
+        // insets against the grown geometry instead of excluding the inset zone for that.
+        const hints = errors as unknown as { kind: string }[];
+        if (hints.some((e) => e.kind === 'inset-hides-land' || e.kind === 'inset-outside-image' || e.kind === 'empty-inset')) {
+          let replanned = planInsets(zones, features, excluded, params, {
+            ...(context === undefined ? {} : { context }),
+            minInsetPiecePixels: 1,
+            compact: false,
+          });
+          if (replanned.error === undefined) {
+            const compacted = planInsets(zones, features, excluded, params, {
+              ...(context === undefined ? {} : { context }),
+              minInsetPiecePixels: 1,
+            });
+            if (compacted.error === undefined) replanned = compacted;
+          }
+          if (replanned.error === undefined && JSON.stringify(replanned.insets) !== JSON.stringify(insets)) {
+            for (const key of replanned.excluded) excluded.add(key);
+            insets = replanned.insets;
+            insetReplans++;
+            changed = true;
+          }
+        }
       }
       if (!changed) {
         // An inset geometry error: exclude the zones of the named inset(s) and let the next attempt re-plan.
@@ -1980,3 +2018,5 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
   }
   return fail('too-many-attempts');
 }
+
+

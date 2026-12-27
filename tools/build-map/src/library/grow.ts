@@ -1,26 +1,23 @@
 // Spec 052 map library: grow tiny zone geometry so every playable territory has a visible,
 // touchable piece instead of being excluded. Growth happens in the stored grid geometry.
-// Islands and coastal pieces grow as a compact blob in open sea without touching other land;
-// landlocked enclaves scale their largest cluster and punch the grown outline out of every
-// overlapping neighbour, so they eat exactly the piece they need and stay surrounded by land.
-// Pure and deterministic.
+// A tiny zone gets one compact blob around its own centre: islands grow it in open sea; coastal and
+// landlocked zones grow it over their own land and their neighbours, and the exact blob outline is
+// punched out of every neighbour (no neighbour is scaled or moved, and no gap is left behind).
+// Existing polygons of the zone stay, so no playable pixel is lost. Pure and deterministic.
 
 import { gridToClosedLonLat, gridToLonLat, type GridPoint, type LonLat } from './encoding';
-import type { Params } from '../importer/curation';
-import type { Unit } from '../importer/units';
-import type { View } from '../importer/views';
-import { buildMainView } from '../importer/views';
+import { checkCuration } from '../importer/check-curation';
+import type { Curation, Params } from '../importer/curation';
 import type { Converted } from '../importer/import';
 import type { ImportFeature } from '../importer/types';
+import type { Unit } from '../importer/units';
+import { buildMainView, buildViews, type View, type ViewItem } from '../importer/views';
 import type { QPolygon, WZone } from './country';
 
 /** Area safety factor over the requested minimum pixels (raster area is a little under its polygon area). */
-export const GROW_SAFETY = 1.25;
+export const GROW_SAFETY = 1;
 
 const BLOB_SIDES = 16;
-
-/** Zones that already grew in this build: other zones never punch holes into them (no mutual cuts). */
-const grownZones = new WeakSet<WZone>();
 
 interface Box {
   west: number;
@@ -52,7 +49,7 @@ function zoneUnits(zones: readonly WZone[]): Unit[] {
   return units;
 }
 
-/** The main view of a set of zones with the given params, used to estimate pixel scale and grow geometry. */
+/** The main view of a set of zones with the given params, used in tests and historical helpers. */
 export function growthView(zones: readonly WZone[], params: Params): View | null {
   const units = zoneUnits(zones);
   if (units.length === 0) return null;
@@ -65,6 +62,19 @@ export function viewOfOutcome(outcome: Converted): Map<string, View> {
   const out = new Map<string, View>();
   for (const unit of outcome.details.views.mainUnits) out.set(unit.key, outcome.details.views.main);
   for (const inset of outcome.details.views.insets) for (const unit of inset.units) out.set(unit.key, inset);
+  return out;
+}
+
+/** Views (main and insets) planned from a curation without needing a pixel conversion to succeed. */
+export function viewsOfCuration(features: readonly ImportFeature[], curation: Curation): Map<string, View> | null {
+  const checked = checkCuration(features, curation);
+  if (!checked.ok) return null;
+  const others: ViewItem[] = checked.value.selection.other.map((unit) => ({ origin: { unit: unit.key }, polygons: unit.polygons }));
+  const built = buildViews({ selected: checked.value.selection.selected, others, params: curation.params, insets: curation.insets });
+  if (!built.ok) return null;
+  const out = new Map<string, View>();
+  for (const unit of built.value.mainUnits) out.set(unit.key, built.value.main);
+  for (const inset of built.value.insets) for (const unit of inset.units) out.set(unit.key, inset);
   return out;
 }
 
@@ -210,55 +220,10 @@ function refreshPolygon(polygon: QPolygon, step: number): void {
   polygon.holes = polygon.gridHoles.map((hole) => gridToClosedLonLat(hole, step));
 }
 
-function clusterGeometry(zone: WZone, cluster: PolyCluster): { cx: number; cy: number; points: GridPoint[] } {
+function clusterBox(zone: WZone, cluster: PolyCluster): Box | null {
   const points: GridPoint[] = [];
   for (const index of cluster.indices) for (const p of zone.polygons[index]!.gridOuter) points.push(p);
-  if (points.length === 0) return { cx: 0, cy: 0, points: [] };
-  let sx = 0;
-  let sy = 0;
-  for (const [x, y] of points) {
-    sx += x;
-    sy += y;
-  }
-  return { cx: sx / points.length, cy: sy / points.length, points };
-}
-
-function scaleCluster(zone: WZone, cluster: PolyCluster, factor: number, step: number, center?: { cx: number; cy: number }): boolean {
-  const c = center ?? clusterGeometry(zone, cluster);
-  const cx = c.cx;
-  const cy = c.cy;
-  const maxX = Math.floor(180 / step);
-  const maxY = Math.floor(90 / step);
-  const scaleRing = (ring: readonly GridPoint[]): GridPoint[] | null => {
-    const scaled: GridPoint[] = [];
-    for (const [x, y] of ring) {
-      const nx = Math.round(cx + (x - cx) * factor);
-      const ny = Math.round(cy + (y - cy) * factor);
-      if (Math.abs(nx) > maxX || Math.abs(ny) > maxY) return null;
-      scaled.push([nx, ny]);
-    }
-    const clean = cleanGridRing(scaled);
-    return clean.length === 0 ? null : clean;
-  };
-  const updates: { index: number; outer: GridPoint[]; holes: GridPoint[][] }[] = [];
-  for (const index of cluster.indices) {
-    const polygon = zone.polygons[index]!;
-    const outer = scaleRing(polygon.gridOuter);
-    if (outer === null) return false;
-    const holes: GridPoint[][] = [];
-    for (const hole of polygon.gridHoles) {
-      const scaled = scaleRing(hole);
-      if (scaled !== null) holes.push(scaled);
-    }
-    updates.push({ index, outer, holes });
-  }
-  for (const update of updates) {
-    const polygon = zone.polygons[update.index]!;
-    polygon.gridOuter = update.outer;
-    polygon.gridHoles = update.holes;
-    refreshPolygon(polygon, step);
-  }
-  return true;
+  return gridBox(points);
 }
 
 function pointInRing(x: number, y: number, ring: readonly GridPoint[]): boolean {
@@ -381,8 +346,9 @@ function hasLandNeighbour(zone: WZone, others: readonly OtherInfo[]): boolean {
   for (const other of others) {
     for (const entry of other.polys) {
       for (const mine of own) {
-        if (boxesGap(mine.box, entry.box) > 3) continue;
-        if (ringsNear(mine.polygon.gridOuter, entry.polygon.gridOuter, 2)) return true;
+        if (boxesGap(mine.box, entry.box) > 3 && !boxesOverlap(mine.box, entry.box)) continue;
+        if (ringsNear(mine.polygon.gridOuter, entry.polygon.gridOuter, 0.25)) return true;
+        if (ringOverlapsPolygon(mine.polygon.gridOuter, entry.polygon)) return true;
       }
     }
   }
@@ -400,28 +366,40 @@ function makeBlobRing(cx: number, cy: number, rx: number, ry: number): GridPoint
 
 /** Radius (grid cells) of a regular blob around (cx,cy) whose projected area reaches `desired` pixels. */
 function blobRingAt(view: View, cx: number, cy: number, desired: number, step: number): { ring: GridPoint[]; rx: number; ry: number } | null {
-  let rx = 4;
-  let ry = 4;
-  let ring = makeBlobRing(cx, cy, rx, ry);
-  let area = gridRingProjectedArea(view, ring, step);
-  let guard = 0;
-  while (area < 1e-9 && guard++ < 8) {
-    rx *= 2;
-    ry *= 2;
-    ring = makeBlobRing(cx, cy, rx, ry);
-    area = gridRingProjectedArea(view, ring, step);
+  // The grid quantization rounds every vertex to a whole cell, so scaling a continuous radius can
+  // overshoot the projected area badly on coarse grids. Scan the discrete radii around the estimate
+  // and keep the ring whose projected area is closest to the desired one.
+  const cellArea = Math.max(1e-9, gridRingProjectedArea(view, squareRing(cx, cy, 2), step) / 4);
+  const estimate = Math.sqrt(desired / (Math.PI * cellArea));
+  const stepR = estimate > 20 ? 0.5 : 0.25;
+  const first = Math.max(1, Math.floor((estimate * 0.55) / stepR) * stepR);
+  const last = Math.max(first + stepR, Math.ceil((estimate * 1.75 + 2) / stepR) * stepR);
+  let best: { ring: GridPoint[]; rx: number; ry: number; area: number } | null = null;
+  let bestDiff = Infinity;
+  const candidate = (r: number): { ring: GridPoint[]; rx: number; ry: number; area: number } | null => {
+    const ring = makeBlobRing(cx, cy, r, r);
+    if (ring.length < 3 || !gridRingValid(ring)) return null;
+    const area = gridRingProjectedArea(view, ring, step);
+    if (!(area > 0)) return null;
+    return { ring, rx: r, ry: r, area };
+  };
+  const scan = (from: number, to: number): boolean => {
+    for (let r = from; r <= to + 1e-9; r += stepR) {
+      const cand = candidate(Number(r.toFixed(4)));
+      if (cand === null) continue;
+      const diff = Math.abs(cand.area - desired);
+      if (best === null || diff < bestDiff - 1e-9 || (Math.abs(diff - bestDiff) <= 1e-9 && cand.area > best.area)) {
+        best = cand;
+        bestDiff = diff;
+      }
+    }
+    return best !== null;
+  };
+  if (!scan(first, last)) {
+    // Very coarse grids can jump over the scan window; widen the search upward.
+    scan(last, last * 4 + 8);
   }
-  for (let pass = 0; pass < 5; pass++) {
-    if (ring.length < 3) break;
-    const factor = Math.sqrt(desired / Math.max(area, 1e-9));
-    if (Math.abs(factor - 1) < 0.03 && area >= desired) break;
-    rx = Math.max(1, rx * factor);
-    ry = Math.max(1, ry * factor);
-    ring = makeBlobRing(cx, cy, rx, ry);
-    area = gridRingProjectedArea(view, ring, step);
-  }
-  if (ring.length < 3 || area <= 0) return null;
-  return { ring, rx, ry };
+  return best === null ? null : { ring: (best as { ring: GridPoint[] }).ring, rx: (best as { rx: number }).rx, ry: (best as { ry: number }).ry };
 }
 
 function nearestAwayAngle(zone: WZone, cx: number, cy: number, others: readonly OtherInfo[]): number {
@@ -442,26 +420,45 @@ function nearestAwayAngle(zone: WZone, cx: number, cy: number, others: readonly 
   return angle;
 }
 
+function ringOverlapsZone(ring: readonly GridPoint[], zone: WZone): boolean {
+  for (const polygon of zone.polygons) {
+    const box = gridBox(polygon.gridOuter);
+    if (box === null) continue;
+    const rbox = gridBox(ring);
+    if (rbox === null || !boxesOverlap(box, rbox)) continue;
+    if (ringOverlapsPolygon(ring, polygon)) return true;
+  }
+  return false;
+}
+
 function tryOpenBlob(
   zone: WZone,
   view: View,
-  targetPixels: number,
+  desired: number,
   step: number,
   others: readonly OtherInfo[],
   center: { cx: number; cy: number },
-  desired: number,
 ): GridPoint[] | null {
   const cx0 = Math.round(center.cx);
   const cy0 = Math.round(center.cy);
   const base = blobRingAt(view, cx0, cy0, desired, step);
   if (base === null) return null;
   const away = nearestAwayAngle(zone, center.cx, center.cy, others);
-  const offsets = [0, 0.5, 1.0, 1.6, 2.3];
-  const angleSteps = [0, 1, -1, 2, -2, 3, -3, 4, -4];
+  const offsets = [0, 0.4, 0.8, 1.2, 1.6];
+  const angleSteps = [0, 1, -1, 2, -2, 3, -3, 4];
+  const side = view.side;
+  const fitsView = (ring: readonly GridPoint[]): boolean => {
+    for (const [gx, gy] of ring) {
+      const [lon, lat] = gridToLonLat([[gx, gy]], step)[0]!;
+      const [u, v] = view.toUV(lon, lat);
+      if (u < 0 || v < 0 || u >= side || v >= side) return false;
+    }
+    return true;
+  };
   for (const factor of offsets) {
     const order = factor === 0 ? [0] : angleSteps;
     for (const stepAngle of order) {
-      const angle = away + (stepAngle * Math.PI) / (BLOB_SIDES / 2);
+      const angle = away + (stepAngle * Math.PI) / 4;
       const radius = Math.max(base.rx, base.ry);
       const cx = Math.round(center.cx + Math.cos(angle) * factor * radius);
       const cy = Math.round(center.cy + Math.sin(angle) * factor * radius);
@@ -470,114 +467,137 @@ function tryOpenBlob(
       const box = gridBox(ring);
       if (box === null) continue;
       const hit = ringOverlapAny(ring, box, others);
-      if (hit === null) return ring;
-      if (factor === 0 && angleSteps.length > 1 && stepAngle === 0 && hit !== null) {
-        // Keep searching around this point in all directions.
-      }
+      if (hit === null && fitsView(ring) && ringOverlapsZone(ring, zone)) return ring;
     }
   }
   return null;
 }
 
+/** True when sample points inside `ring` lie on land of the zone itself or its neighbours. */
+function blobOnLand(zone: WZone, ring: readonly GridPoint[], center: { cx: number; cy: number }, others: readonly OtherInfo[]): boolean {
+  const ownPolys = zone.polygons.map((polygon) => ({ polygon, box: gridBox(polygon.gridOuter) }));
+  const covered = (px: number, py: number): boolean => {
+    for (const own of ownPolys) {
+      if (own.box === null || px < own.box.west || px > own.box.east || py < own.box.south || py > own.box.north) continue;
+      if (pointInPolygonSet(px, py, own.polygon.gridOuter, own.polygon.gridHoles)) return true;
+    }
+    for (const other of others) {
+      for (const entry of other.polys) {
+        if (px < entry.box.west || px > entry.box.east || py < entry.box.south || py > entry.box.north) continue;
+        if (pointInPolygonSet(px, py, entry.polygon.gridOuter, entry.polygon.gridHoles)) return true;
+      }
+    }
+    return false;
+  };
+  if (!covered(center.cx, center.cy)) return false;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % ring.length]!;
+    if (!covered(center.cx + (a[0] - center.cx) * 0.96, center.cy + (a[1] - center.cy) * 0.96)) return false;
+    const mx = (a[0] + b[0]) / 2;
+    const my = (a[1] + b[1]) / 2;
+    if (!covered(center.cx + (mx - center.cx) * 0.96, center.cy + (my - center.cy) * 0.96)) return false;
+  }
+  return true;
+}
+
+function findCompactBlob(
+  zone: WZone,
+  view: View,
+  desired: number,
+  step: number,
+  others: readonly OtherInfo[],
+  center: { cx: number; cy: number },
+): { ring: GridPoint[]; enclosed: boolean } | null {
+  const base = blobRingAt(view, Math.round(center.cx), Math.round(center.cy), desired, step);
+  if (base === null) return null;
+  const radius = Math.max(base.rx, base.ry);
+  const offsets = [0.35, 0.7, 1];
+  const dirs = 8;
+  const candidates: { cx: number; cy: number }[] = [{ cx: Math.round(center.cx), cy: Math.round(center.cy) }];
+  for (const factor of offsets) {
+    for (let d = 0; d < dirs; d++) {
+      const angle = (Math.PI * 2 * d) / dirs;
+      candidates.push({
+        cx: Math.round(center.cx + Math.cos(angle) * factor * radius),
+        cy: Math.round(center.cy + Math.sin(angle) * factor * radius),
+      });
+    }
+  }
+  for (const candidate of candidates) {
+    if (candidate.cx === Math.round(center.cx) && candidate.cy === Math.round(center.cy)) {
+      if (blobOnLand(zone, base.ring, center, others) && ringOverlapsZone(base.ring, zone)) return { ring: base.ring, enclosed: true };
+      continue;
+    }
+    const ring = blobRingAt(view, candidate.cx, candidate.cy, desired, step)?.ring;
+    if (ring === undefined || ring.length < 3) continue;
+    const point = { cx: candidate.cx, cy: candidate.cy };
+    if (blobOnLand(zone, ring, point, others) && ringOverlapsZone(ring, zone)) return { ring, enclosed: true };
+  }
+  return { ring: base.ring, enclosed: false };
+}
+
 export interface GrowResult {
   grew: boolean;
-  /** Outline rings (grid space) of the grown cluster, for punching neighbours when it overlaps land. */
+  /** Outline rings (grid space) of the newly added blob, for cutting neighbours when it overlaps land. */
   outlines: GridPoint[][];
 }
 
 /**
- * Grows the largest contiguous cluster of `zone` so its projected area reaches `targetPixels * GROW_SAFETY`
- * in `view`. First tries an open-sea blob that overlaps no other zone's land; if there is no open spot
- * (landlocked enclave), it scales the cluster in place and returns its outlines so the caller can cut it
- * out of the overlapping neighbours.
+ * Grows `zone` by adding one compact blob whose projected area reaches `targetPixels * safety`
+ * around the zone's main cluster. Island zones first look for open water; coastal and landlocked zones
+ * place the blob over their own land and neighbouring land when possible, and return its outline so
+ * neighbours can lose exactly that piece.
  */
 export function growZoneGeometry(
   zone: WZone,
   view: View,
   targetPixels: number,
   step: number,
-  options: { onlyBelow?: boolean; force?: boolean; safety?: number; minFactor?: number; others?: readonly WZone[] } = {},
+  options: { onlyBelow?: boolean; force?: boolean; safety?: number; minFactor?: number; desiredPixels?: number; others?: readonly WZone[] } = {},
 ): GrowResult {
   if (zone.polygons.length === 0) return { grew: false, outlines: [] };
   const safety = options.safety ?? GROW_SAFETY;
-  const desired = targetPixels * safety;
+  const desired = options.desiredPixels ?? targetPixels * safety * Math.max(1, options.minFactor ?? 1);
   const clusters = polygonClusters(view, zone);
   const main = clusters[0];
   if (main === undefined) return { grew: false, outlines: [] };
   if (options.onlyBelow === true && main.area >= targetPixels * 0.95) return { grew: false, outlines: [] };
   const othersRaw = (options.others ?? []).filter((z) => z !== zone);
   const others = prepareOthers(othersRaw);
-  const center = clusterGeometry(zone, main);
+  const box = clusterBox(zone, main);
+  if (box === null) return { grew: false, outlines: [] };
+  const center = { cx: (box.west + box.east) / 2, cy: (box.south + box.north) / 2 };
 
-  // 1. Islands (no land neighbour) grow as an open-sea blob without touching other land.
   const island = others.length === 0 || !hasLandNeighbour(zone, others);
-  const blob = island ? tryOpenBlob(zone, view, targetPixels, step, others, center, desired) : null;
-  if (blob !== null && !options.force) {
-    const newPolygon: QPolygon = {
-      gridOuter: blob,
-      gridHoles: [],
-      outer: gridToClosedLonLat(blob, step),
-      holes: [],
-    };
-    zone.polygons.push(newPolygon);
-    grownZones.add(zone);
-    return { grew: true, outlines: [] };
-  }
-  if (options.force) {
-    // Forced growth after a real measurement: still only use open sea, with a larger blob on retries.
-    const scale = options.minFactor ?? 1;
-    const forcedBlob = scale > 1 ? tryOpenBlob(zone, view, targetPixels, step, others, center, desired * scale) : blob;
-    if (forcedBlob !== null) {
-      const newPolygon: QPolygon = {
-        gridOuter: forcedBlob,
-        gridHoles: [],
-        outer: gridToClosedLonLat(forcedBlob, step),
-        holes: [],
-      };
-      zone.polygons.push(newPolygon);
-      grownZones.add(zone);
-      return { grew: true, outlines: [] };
-    }
-  }
-
-  // 2. Landlocked: scale the cluster around its centre; the grown outline will be punched out of donors.
-  let area = main.area;
-  let grew = false;
-  for (let pass = 0; pass < 4; pass++) {
-    let factor: number;
-    if (!grew) {
-      if (area <= 0) factor = 4;
-      else factor = Math.sqrt(desired / area);
-      if (options.force === true) factor = Math.max(factor, options.minFactor ?? 1.35);
-      if (factor <= 1.02) break;
-    } else {
-      if (area >= targetPixels) break;
-      factor = Math.max(1.25, Math.sqrt(desired / Math.max(area, 1e-9)));
-    }
-    if (!scaleCluster(zone, main, factor, step, center)) break;
-    if (!gridRingValid(zone.polygons[main.indices[0]!]?.gridOuter ?? [])) break;
-    const newArea = polygonClusters(view, zone)[0]?.area ?? 0;
-    if (newArea <= area + 1e-9 && grew) break;
-    area = newArea;
-    grew = true;
-  }
-  if (!grew) return { grew: false, outlines: [] };
-  const outlines: GridPoint[][] = [];
-  for (const index of main.indices) {
-    const polygon = zone.polygons[index];
-    if (polygon !== undefined && polygon.gridOuter.length >= 3) outlines.push(polygon.gridOuter);
-  }
-  if (grew) grownZones.add(zone);
-  return { grew, outlines };
+  let ring = island ? tryOpenBlob(zone, view, desired, step, others, center) : null;
+  if (ring === null) ring = findCompactBlob(zone, view, desired, step, others, center)?.ring ?? null;
+  if (ring === null || !gridRingValid(ring)) return { grew: false, outlines: [] };
+  const newPolygon: QPolygon = {
+    gridOuter: ring,
+    gridHoles: [],
+    outer: gridToClosedLonLat(ring, step),
+    holes: [],
+  };
+  zone.polygons.push(newPolygon);
+  return { grew: true, outlines: [ring] };
 }
 
-/** Punches the grown outline rings out of every overlapping polygon of the other zones in `zones`. */
-export function punchNeighbours(zones: readonly WZone[], source: WZone, outlines: readonly (readonly GridPoint[])[], step: number): void {
+/** Punches the grown blob outline rings out of every overlapping polygon of the other zones. */
+export function punchNeighbours(
+  zones: readonly WZone[],
+  source: WZone,
+  outlines: readonly (readonly GridPoint[])[],
+  step: number,
+  skip?: ReadonlySet<WZone>,
+  skipPolygons?: ReadonlySet<QPolygon>,
+): void {
   if (outlines.length === 0) return;
   const outlineBoxes = outlines.map((ring) => gridBox(ring)).map((box) => box!);
   for (const zone of zones) {
-    if (zone === source || grownZones.has(zone)) continue;
+    if (zone === source || skip?.has(zone) === true) continue;
     for (const polygon of zone.polygons) {
+      if (skipPolygons?.has(polygon) === true) continue;
       const box = gridBox(polygon.gridOuter);
       if (box === null) continue;
       let touched = false;
@@ -592,6 +612,291 @@ export function punchNeighbours(zones: readonly WZone[], source: WZone, outlines
       }
     }
   }
+}
+
+function squareRing(cx: number, cy: number, side: number): GridPoint[] {
+  const x0 = Math.round(cx - side / 2);
+  const y0 = Math.round(cy - side / 2);
+  return [
+    [x0, y0],
+    [x0 + side, y0],
+    [x0 + side, y0 + side],
+    [x0, y0 + side],
+  ];
+}
+
+export interface GrowEntry {
+  zone: WZone;
+  view: View;
+  /** Projected area in map pixels that this zone's compact blob should reach. */
+  desired: number;
+}
+
+/** Side length (grid cells) of a square at (cx,cy) whose projected area reaches `desired` pixels. */
+function squareSideFor(view: View, cx: number, cy: number, desired: number, step: number): number {
+  const cellArea = Math.max(1e-9, gridRingProjectedArea(view, squareRing(cx, cy, 2), step) / 4);
+  let side = Math.max(1, Math.ceil(Math.sqrt(desired / cellArea)));
+  let guard = 0;
+  while (gridRingProjectedArea(view, squareRing(cx, cy, side), step) < desired && guard++ < 2000) side++;
+  return side;
+}
+
+/**
+ * Lays out one disjoint square cell per entry on a square lattice, choosing the lattice phase
+ * that keeps every cell as close as possible to its zone's real centre. Unlike a single grid
+ * collapsed around the average, the lattice extends across scattered clusters (Caribbean/Pacific
+ * islands), so an isolated island gets a cell at its own position and dense neighbours share
+ * adjacent lattice cells. Cells keep their own requested pixel area and never overlap.
+ */
+function layoutCells(view: View, entries: readonly GrowEntry[], step: number): { zone: WZone; ring: GridPoint[] }[] {
+  const info: { entry: GrowEntry; cx: number; cy: number; side: number }[] = [];
+  for (const entry of entries) {
+    if (entry.zone.polygons.length === 0) continue;
+    const main = polygonClusters(view, entry.zone)[0];
+    const box = main === undefined ? null : clusterBox(entry.zone, main);
+    if (box === null) continue;
+    const cx = (box.west + box.east) / 2;
+    const cy = (box.south + box.north) / 2;
+    info.push({ entry, cx, cy, side: squareSideFor(view, cx, cy, entry.desired, step) });
+  }
+  if (info.length === 0) return [];
+  const slot = info.reduce((max, item) => Math.max(max, item.side), 1);
+  const n = info.length;
+  const avgX = info.reduce((sum, item) => sum + item.cx, 0) / n;
+  const avgY = info.reduce((sum, item) => sum + item.cy, 0) / n;
+  // 8x8 lattice phases let a cell boundary pass between two close island centres (distance 0),
+  // while most isolated centres keep a cell containing their real position.
+  const phases = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875];
+  const radius = Math.max(3, Math.ceil(Math.sqrt(n)) + 1);
+  let best: { rings: { zone: WZone; ring: GridPoint[] }[]; maxD: number; sumD: number; spread: number } | null = null;
+  const bboxDistance = (cx: number, cy: number, ring: GridPoint[]): number => {
+    const box = gridBox(ring)!;
+    const dx = Math.max(box.west - cx, 0, cx - box.east);
+    const dy = Math.max(box.south - cy, 0, cy - box.north);
+    return Math.hypot(dx, dy);
+  };
+  for (const phaseX of phases) {
+    for (const phaseY of phases) {
+      interface Pair {
+        i: number;
+        key: string;
+        sx: number;
+        sy: number;
+        d: number;
+        centre: number;
+      }
+      const pairs: Pair[] = [];
+      for (let i = 0; i < n; i++) {
+        const item = info[i]!;
+        const col0 = Math.round((item.cx - avgX) / slot - phaseX);
+        const row0 = Math.round((item.cy - avgY) / slot - phaseY);
+        for (let dRow = -radius; dRow <= radius; dRow++) {
+          for (let dCol = -radius; dCol <= radius; dCol++) {
+            const col = col0 + dCol;
+            const row = row0 + dRow;
+            const sx = avgX + (col + phaseX) * slot;
+            const sy = avgY + (row + phaseY) * slot;
+            const ring = squareRing(sx, sy, item.side);
+            if (!gridRingValid(ring)) continue;
+            const d = bboxDistance(item.cx, item.cy, ring);
+            const centre = Math.hypot(item.cx - sx, item.cy - sy);
+            pairs.push({ i, key: `${col},${row}`, sx, sy, d, centre });
+          }
+        }
+      }
+      pairs.sort((a, b) => a.d - b.d || a.centre - b.centre || a.i - b.i || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      const assign = new Array<Pair | null>(n).fill(null);
+      const taken = new Set<string>();
+      let matched = 0;
+      for (const pair of pairs) {
+        if (assign[pair.i] !== null || taken.has(pair.key)) continue;
+        assign[pair.i] = pair;
+        taken.add(pair.key);
+        matched++;
+        if (matched === n) break;
+      }
+      if (matched !== n) continue;
+      let maxD = 0;
+      let sumD = 0;
+      const rings: { zone: WZone; ring: GridPoint[] }[] = [];
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const pair = assign[i]!;
+        const item = info[i]!;
+        const ring = squareRing(pair.sx, pair.sy, item.side);
+        const d = bboxDistance(item.cx, item.cy, ring);
+        if (d > maxD) maxD = d;
+        sumD += d;
+        const box = gridBox(ring)!;
+        if (box.west < minX) minX = box.west; if (box.south < minY) minY = box.south;
+        if (box.east > maxX) maxX = box.east; if (box.north > maxY) maxY = box.north;
+        rings.push({ zone: item.entry.zone, ring });
+      }
+      const spread = (maxX - minX) * (maxY - minY);
+      if (
+        best === null || maxD < best.maxD - 1e-9 ||
+        (Math.abs(maxD - best.maxD) <= 1e-9 && (sumD < best.sumD - 1e-9 ||
+          (Math.abs(sumD - best.sumD) <= 1e-9 && spread < best.spread - 1e-9)))
+      ) {
+        best = { rings, maxD, sumD, spread };
+      }
+    }
+  }
+  return best?.rings ?? [];
+}
+
+function ringsConflict(a: readonly GridPoint[], b: readonly GridPoint[]): boolean {
+  const boxA = gridBox(a);
+  const boxB = gridBox(b);
+  if (boxA === null || boxB === null) return false;
+  if (boxesGap(boxA, boxB) >= 1) return false;
+  const ringPolygon = (ring: readonly GridPoint[]): QPolygon => ({
+    gridOuter: ring.map(([x, y]) => [x, y] as GridPoint),
+    gridHoles: [],
+    outer: [],
+    holes: [],
+  });
+  return ringOverlapsPolygon(a, ringPolygon(b)) || ringOverlapsPolygon(b, ringPolygon(a));
+}
+
+interface PlacedBlob {
+  entry: GrowEntry;
+  ring: GridPoint[];
+}
+
+function addPolygon(zone: WZone, ring: GridPoint[], step: number): QPolygon {
+  const polygon: QPolygon = {
+    gridOuter: ring,
+    gridHoles: [],
+    outer: gridToClosedLonLat(ring, step),
+    holes: [],
+  };
+  zone.polygons.push(polygon);
+  return polygon;
+}
+
+/**
+ * Grows every listed zone from the current (pristine) geometry. Each zone is probed alone first
+ * (islands get an open-sea blob, land zones a compact blob at their own place and punch their
+ * outline out of neighbours). Zones whose individual blobs would overlap or touch form connected
+ * clusters; only those clusters are packed into disjoint cells around their common centre, so
+ * isolated microstates keep their own spot. Packed cells never punch each other.
+ */
+export function growZonesPacked(
+  zones: readonly WZone[],
+  entries: readonly GrowEntry[],
+  step: number,
+): boolean {
+  const byView = new Map<View, GrowEntry[]>();
+  for (const entry of entries) {
+    const list = byView.get(entry.view);
+    if (list === undefined) byView.set(entry.view, [entry]);
+    else list.push(entry);
+  }
+  let anyGrew = false;
+  for (const [view, group] of byView) {
+    // Probe each zone at its own place without mutating the scene.
+    const placed: PlacedBlob[] = [];
+    for (const entry of group) {
+      const probe: WZone = { ...entry.zone, polygons: entry.zone.polygons.slice() };
+      const result = growZoneGeometry(probe, view, Math.max(1, entry.desired), step, {
+        force: true,
+        desiredPixels: entry.desired,
+        others: zones,
+      });
+      if (result.grew && result.outlines.length > 0) placed.push({ entry, ring: result.outlines[0]! });
+    }
+    type BlobChoice = { entry: GrowEntry; ring: GridPoint[]; cell: boolean };
+    let finalBlobs: BlobChoice[] = [];
+    const packAll = (): void => {
+      const cells = layoutCells(view, group, step);
+      if (cells.length === group.length) {
+        finalBlobs = group.map((entry, i) => ({ entry, ring: cells[i]!.ring, cell: true }));
+      } else {
+        finalBlobs = placed.map((item) => ({ entry: item.entry, ring: item.ring, cell: false }));
+      }
+    };
+    if (placed.length === group.length && placed.length > 0) {
+      // Connected components of clashing individual blobs.
+      const parent = placed.map((_, index) => index);
+      const find = (i: number): number => {
+        let root = i;
+        while (parent[root] !== root) root = parent[root]!;
+        while (parent[i] !== root) {
+          const next = parent[i]!;
+          parent[i] = root;
+          i = next;
+        }
+        return root;
+      };
+      for (let i = 0; i < placed.length; i++) {
+        for (let j = i + 1; j < placed.length; j++) {
+          if (ringsConflict(placed[i]!.ring, placed[j]!.ring)) parent[find(i)] = find(j);
+        }
+      }
+      const groups = new Map<number, PlacedBlob[]>();
+      for (let i = 0; i < placed.length; i++) {
+        const root = find(i);
+        const list = groups.get(root);
+        if (list === undefined) groups.set(root, [placed[i]!]);
+        else list.push(placed[i]!);
+      }
+      const components = [...groups.values()].sort((a, b) => a[0]!.entry.zone.key.localeCompare(b[0]!.entry.zone.key));
+      const componentOf = new Map<GrowEntry, number>();
+      let usable = true;
+      for (let ci = 0; ci < components.length && usable; ci++) {
+        const component = components[ci]!;
+        if (component.length === 1) {
+          finalBlobs.push({ entry: component[0]!.entry, ring: component[0]!.ring, cell: false });
+          componentOf.set(component[0]!.entry, -1);
+          continue;
+        }
+        const cells = layoutCells(view, component.map((item) => item.entry), step);
+        if (cells.length !== component.length) {
+          usable = false;
+          break;
+        }
+        for (let k = 0; k < cells.length; k++) {
+          finalBlobs.push({ entry: component[k]!.entry, ring: cells[k]!.ring, cell: true });
+          componentOf.set(component[k]!.entry, ci);
+        }
+      }
+      // A packed cell must not cover another component's blob or another component's cell.
+      if (usable) {
+        for (let i = 0; i < finalBlobs.length && usable; i++) {
+          const a = finalBlobs[i]!;
+          for (let j = i + 1; j < finalBlobs.length; j++) {
+            const b = finalBlobs[j]!;
+            if (!a.cell && !b.cell) continue;
+            if (a.cell && b.cell && componentOf.get(a.entry) === componentOf.get(b.entry)) continue;
+            if (ringsConflict(a.ring, b.ring)) {
+              usable = false;
+              break;
+            }
+          }
+        }
+      }
+      if (!usable) {
+        finalBlobs = [];
+        packAll();
+      }
+    } else if (group.length > 0) {
+      packAll();
+    }
+    if (finalBlobs.length > 0) {
+      const cellPolygons = new Set<QPolygon>();
+      for (const blob of finalBlobs) {
+        const polygon = addPolygon(blob.entry.zone, blob.ring, step);
+        if (blob.cell) cellPolygons.add(polygon);
+      }
+      // Punch every blob outline from other polygons, but never from a packed cell (cells may touch).
+      for (const blob of finalBlobs) {
+        punchNeighbours(zones, blob.entry.zone, [blob.ring], step, undefined, cellPolygons);
+      }
+      anyGrew = true;
+    }
+  }
+  return anyGrew;
 }
 
 /** Grows one zone (if needed) and punches its grown outline out of its neighbours in the same zone list. */
@@ -609,10 +914,7 @@ export function growZoneInList(
   return true;
 }
 
-/**
- * Grows several zones against one view. Grown zones are never cut by each other (overlap goes
- * to the map draw order); every static zone still loses the exact pieces the tiny zones took.
- */
+/** Grows several zones against one view, then cuts every blob outline out of the remaining zones. */
 export function growZonesInList(
   zones: readonly WZone[],
   view: View,
@@ -652,4 +954,3 @@ export function provisionalGridRing(outer: readonly LonLat[], step: number): Gri
     [cx, cy + 1],
   ];
 }
-
