@@ -103,6 +103,8 @@ interface RegionalManifestFlag extends ManifestFlag {
   readonly nameLocal: string;
   readonly sourceFile: string;
   readonly zoneCode?: string;
+  /** The Commons page carries an attribution-only user template (audited); listed on the credits page. */
+  readonly attributionRequested?: boolean;
 }
 
 export interface GeneratedRegionalCatalogue {
@@ -133,7 +135,8 @@ interface CreditEntry {
   readonly name: string;
   readonly country: string;
   readonly author: string;
-  readonly licence: AttributionFlagLicence;
+  readonly licence: string;
+  readonly licenceUrl?: string;
   readonly source: string;
 }
 
@@ -151,12 +154,17 @@ function creditsPage(entries: readonly CreditEntry[]): string {
       const items = list
         .slice()
         .sort((a, b) => a.name.localeCompare(b.name, 'es'))
-        .map(
-          (e) =>
+        .map((e) => {
+          const licence =
+            e.licenceUrl === undefined
+              ? `<span class="flag-licence">${escapeHtml(e.licence)}</span>`
+              : `<span class="flag-licence"><a href="${escapeHtml(e.licenceUrl)}" rel="license noopener noreferrer">${escapeHtml(e.licence)}</a></span>`;
+          return (
             `<li><span class="flag-name">${escapeHtml(e.name)}</span><span class="flag-author">${escapeHtml(e.author)}</span>` +
-            `<span class="flag-licence"><a href="${escapeHtml(FLAG_LICENCE_URLS[e.licence])}" rel="license noopener noreferrer">${escapeHtml(e.licence)}</a></span>` +
-            `<span class="flag-source"><a href="${escapeHtml(e.source)}" rel="noopener noreferrer">Wikimedia Commons</a></span></li>`,
-        )
+            `${licence}` +
+            `<span class="flag-source"><a href="${escapeHtml(e.source)}" rel="noopener noreferrer">Wikimedia Commons</a></span></li>`
+          );
+        })
         .join('\n');
       return `<section><h2>${escapeHtml(country)}</h2><ul>${items}</ul></section>`;
     })
@@ -182,7 +190,7 @@ li{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(140px,1.6fr) au
 <p class="top"><a href="/">\u2190 Volver al visor</a></p>
 <h1>Cr\u00e9ditos de banderas</h1>
 <p>Banderas del cat\u00e1logo regional de FactionFall que piden atribuci\u00f3n. Cada bandera se ha redimensionado a una celda de 64\u00d742 px; el autor, la licencia y el enlace al archivo original de Wikimedia Commons son los que figuran abajo.</p>
-<div class="note"><strong>Licencias.</strong> Las banderas con licencia CC BY o CC BY-SA se distribuyen bajo su licencia correspondiente. Las celdas de 64\u00d742 px y los atlas que las incluyen se distribuyen bajo esa misma licencia; el resto del juego no queda cubierto por ella. Las banderas de dominio p\u00fablico o CC0 no necesitan cr\u00e9dito y no aparecen en esta lista.</div>
+<div class="note"><strong>Licencias.</strong> Las banderas con licencia CC BY o CC BY-SA se distribuyen bajo su licencia correspondiente. Las celdas de 64\u00d742 px y los atlas que las incluyen se distribuyen bajo esa misma licencia; el resto del juego no queda cubierto por ella. Las banderas de dominio p\u00fablico o CC0 no necesitan cr\u00e9dito y no aparecen en esta lista, salvo que su autor pida atribuci\u00f3n.</div>
 ${sections}
 </main>
 </body>
@@ -267,7 +275,7 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
   };
   const countryNames: Record<string, string> = {};
   const rowsByCountry = new Map<string, (readonly [string, string | null, string, string, FlagLicence, string, string, string])[]>();
-  const credits: { name: string; country: string; author: string; licence: AttributionFlagLicence; source: string }[] = [];
+  const credits: { name: string; country: string; author: string; licence: string; licenceUrl?: string; source: string }[] = [];
   for (const flag of manifest.flags) {
     const licence = regionalLicence(flag.licence);
     if (licence === undefined) {
@@ -296,14 +304,20 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
     const countryRows = rowsByCountry.get(flag.country);
     if (countryRows === undefined) rowsByCountry.set(flag.country, [row]);
     else countryRows.push(row);
-    if (isAttributionFlagLicence(licence.id)) {
-      credits.push({
-        name: flag.name,
-        country: flag.countryName ?? flag.country,
-        author,
-        licence: licence.id,
-        source: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(flag.sourceFile.replace(/^File:/, '').replace(/ /g, '_')),
-      });
+    if (isAttributionFlagLicence(licence.id) || flag.attributionRequested === true) {
+      const source =
+        'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(flag.sourceFile.replace(/^File:/, '').replace(/ /g, '_'));
+      if (isAttributionFlagLicence(licence.id)) {
+        credits.push({ name: flag.name, country: flag.countryName ?? flag.country, author, licence: licence.id, licenceUrl: FLAG_LICENCE_URLS[licence.id], source });
+      } else {
+        credits.push({
+          name: flag.name,
+          country: flag.countryName ?? flag.country,
+          author,
+          licence: licence.id === 'PD' ? 'Dominio p\u00fablico (atribuci\u00f3n)' : 'CC0 (atribuci\u00f3n)',
+          source,
+        });
+      }
     }
   }
   for (const flag of manifest.flags) if (countryNames[flag.country] === undefined) countryNames[flag.country] = flag.country;

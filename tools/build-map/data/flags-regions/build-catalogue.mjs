@@ -30,6 +30,11 @@ const NOT_FREE = /cc[- ]?by|cc[- ]?sa|gfdl|\bgpl\b|ogl|attribution|share ?alike|
 // For CC BY/BY-SA files, CC-BY-SA and GFDL tags are the selected licence itself (often dual-licensed); only licences
 // with extra restrictions or unknown custom attribution terms are refused.
 const EXTRA_RESTRICTIONS = /cc[- ]?by[- ]?(?:nc|nd)|non ?commercial|no ?deriv|\bgpl\b|\bk?ogl\b|free art|copyrighted|fair use|non-?free|\/attribution\b/i;
+// Audited user attribution templates (2026-12-27): User:Tom-L/attribution is only a link to the author and a category,
+// with no condition; User:Heraldry/Attribution says the file may be shared and derived if the author is attributed, an
+// attribution-only condition compatible with the catalogue credits page (no NC/ND/share-alike/extra restriction).
+const HERALDRY_ATTRIBUTION = 'user:heraldry/attribution';
+const PLAIN_AUTHOR_TEMPLATE = 'user:tom-l/attribution';
 const SUPPORTED_CC_VERSIONS = new Set(['1.0', '2.0', '2.5', '3.0', '4.0']);
 
 const ccLicence = (family, version) => ({
@@ -442,7 +447,11 @@ for (let i = 0; i < selected.length; i += BATCH) {
     const allTags = [...(page.categories ?? []).map((c) => c.title), ...(page.templates ?? []).map((c) => c.title)];
     let licenceInfo = licenceOf(rawLicence);
     if (licenceInfo === null) {
-      refuse(`licence "${rawLicence}" is not Public domain, CC0, CC BY or CC BY-SA`);
+      refuse(
+        rawLicence.trim() === ''
+          ? 'no machine-readable licence on Commons (none of Public domain, CC0, CC BY or CC BY-SA)'
+          : `licence "${rawLicence}" is not Public domain, CC0, CC BY or CC BY-SA`,
+      );
       continue;
     }
     if (!licenceInfo.cc) {
@@ -450,7 +459,14 @@ for (let i = 0; i < selected.length; i += BATCH) {
       const fromTags = ccLicenceFromTags(allTags);
       if (fromTags !== undefined) licenceInfo = fromTags;
     }
-    const tags = allTags.filter((x) => (licenceInfo.cc ? EXTRA_RESTRICTIONS : NOT_FREE).test(x));
+    const attributionRequested = allTags.some((x) => x.toLowerCase() === HERALDRY_ATTRIBUTION);
+    const auditedAttribution = (tag) => {
+      const key = tag.toLowerCase();
+      return key === PLAIN_AUTHOR_TEMPLATE || key === HERALDRY_ATTRIBUTION;
+    };
+    const tags = allTags.filter(
+      (x) => !auditedAttribution(x) && (licenceInfo.cc ? EXTRA_RESTRICTIONS : NOT_FREE).test(x),
+    );
     if (tags.length > 0) {
       refuse(
         licenceInfo.cc
@@ -494,6 +510,7 @@ for (let i = 0; i < selected.length; i += BATCH) {
       licence: licenceInfo.label,
       licenceUrl: licenceInfo.cc ? licenceInfo.licenceUrl : (meta.LicenseUrl?.value ?? ''),
       attribution: attributionOf(licenceInfo, meta, ii),
+      ...(attributionRequested ? { attributionRequested: true } : {}),
       sha256: createHash('sha256').update(bytes).digest('hex'),
       bytes: bytes.length,
       width: CELL_W,

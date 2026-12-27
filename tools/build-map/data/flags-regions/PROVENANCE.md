@@ -12,88 +12,97 @@ sovereign country.
   United Kingdom (four nations), Portugal, Switzerland, Austria, the Netherlands, Belgium, Poland, Ukraine, Russia, Canada,
   Mexico, Brazil, Argentina, Colombia, Venezuela, Chile, Peru, Australia and Japan as represented by zones/regions of
   `apps/web/public/library/countries/*.json`, and the territories that appear without a flag in the countries-by-region maps.
-- Every selected entry was checked against its Wikidata item and its current flag image property `P41`, not merely a
-  Commons file name. Where `P41` was absent but the current flag is documented in the Spanish Wikipedia infobox, that file
-  is used and recorded in `evidence`; historical P41 statements were not used.
-- Second Commons search (2026-12-27): the 182 entries whose original `P41` file was refused by the licence audit were
-  searched again by Commons categories and title tokens. 27 were replaced with PD/CC0 files of the same jurisdiction,
-  recording in `evidence` the Commons description or page relation used to keep the design (no-coat variants, documented de
-  facto flags, vectorisations or parent files, official versions); candidates that were incorrect, historical, proposals,
-  logos or another jurisdiction were rejected.
-- Attribution pass (2026-12-27, user decision): the catalogue now also accepts plain CC BY and CC BY-SA flags, which ask
-  for attribution but not for a non-commercial, no-derivatives or other restricted use. Files whose API summary said
-  `Public domain` or `CC0` for an old design while the modern drawing is CC BY / CC BY-SA in its categories or templates
-  are included under that CC licence, never as PD/CC0. Everything on the credits page names the author, licence and
-  Commons source; the 64 x 42 cells and the atlases that contain CC BY / CC BY-SA cells are distributed under the same
-  licence (the rest of the game is not). Direct user uploads still accept only PD, CC0 and own-work CC0.
-- Spanish gallery review and P41 restores (2026-12-27, user decision): Spanish entries follow the Commons galleries
-  "Flags of provinces of Spain", "Flags of autonomous communities of Spain" and "Flags of municipalities of Spain"
-  (official flags with coat where that is the gallery flag; Andalucía and Extremadura stay without coat; six city flags
-  used for their provinces; unofficial Lleida; 62 of 62 Spanish jurisdictions). Outside Spain, the P41 file was restored
-  for Canada (Manitoba), Colombia (Risaralda, Norte de Santander, Casanare), France (Bourgogne-Franche-Comté, Bretagne,
-  Guadeloupe, Pays de la Loire) and Peru (Callao) because its CC BY / CC BY-SA licence now passes the audit; Tabasco's
-  P41 File:Flag of Tabasco.svg still fails (User:Heraldry/Attribution) and keeps Mexico stateflags Tabasco.svg. No logo or
-  French tricolour was re-added.
-- Each entry in `manifest.json` records: `key`, `id` (`region:<ISO3>:<slug>`), `country` (ISO3), `zoneCode` when the entry
+- Every selected entry was checked against its Wikidata item and its current flag image property `P41`, not merely a Commons
+  file name. Where `P41` was absent but the current flag is documented in the Spanish Wikipedia infobox or a Commons gallery,
+  that file is used and recorded in `evidence`; historical P41 statements were not used.
+- Second Commons search (2026-12-27): 27 of the entries whose original file was refused by the licence audit were replaced
+  with PD/CC0 or attributed files of the same jurisdiction, recording in `evidence` the Commons description, gallery or page
+  relation used to keep the design. Candidates that were incorrect, historical, proposals, logos or another jurisdiction were
+  rejected.
+- Attribution user templates audited (2026-12-27): `User:Tom-L/attribution` (Flanders) is only an author link and category,
+  with no condition, so `File:Flag of Flanders.svg` is accepted as CC0. `User:Heraldry/Attribution` only asks for attribution
+  of the author when the file is shared or derived (no NC/ND/share-alike or other restriction): it is accepted with the
+  file's real licence, CC-BY-SA-3.0 for the GFDL-self migrated Heraldry files (Chihuahua, Durango, Colima, Oaxaca, Guerrero,
+  Aguascalientes, Baja California, Campeche, Coahuila, Hidalgo, Michoacán, Morelos, Nayarit, Nuevo León, Puebla, San Luis
+  Potosí, Sinaloa, Tabasco and the gallery states) and Public domain for Querétaro, whose attribution request is shown on
+  `credits.html` even though it is PD.
+- Gallery pass (2026-12-27): Mexico follows the Commons gallery "Flags of states of Mexico" and each file page note
+  ("used by the government ... though not adopted by law" or Category:De facto flags). The 16 omitted states and the five
+  attribution files (Chihuahua, Durango, Colima, Oaxaca, Guerrero; Querétaro with its PD attribution row) complete all 32
+  Mexican states; every non-official one is marked unofficial/de facto in `evidence`, and files tagged fictitious by Commons
+  are kept out when no real use is documented. Tabasco uses its P41 `File:Flag of Tabasco.svg`; Tamaulipas keeps the 2024
+  official coat-of-arms flag under the Ley sobre el Escudo y el Himno de Tamaulipas. Portugal's gallery "Flags of districts of
+  Portugal" lists municipality flags (the file descriptions say municipality), so its 18 districts stay omitted. In Chile,
+  Arica y Parinacota is only the regional government logo with institution name and is now omitted.
+- Logos and alternates (2026-12-27): Guadalupe and Países del Loira no longer use their Regional Council logos with text:
+  they use the documented local/de facto flags (Unofficial flag of Guadeloupe (local), FOTW/xrmap; Cultural flag of
+  Pays-de-la-Loire, CC0, target of Unofficial flag of Pays-de-la-Loire). Occitania uses the official symbol flag
+  (`File:Flag of Occitanie.svg` -> `File:Flag of Région Occitanie (symbol only).svg`); Lazio uses the textless version of
+  its regional flag; Gran Este, the logos of Hauts-de-France and Île-de-France and the proposed designs of Réunion stay
+  omitted. French Guiana uses its local flag adopted by the General Council on 29 January 2010; Mayotte uses the local
+  unofficial representative flag (marked unofficial). Niigata uses the PD-ineligible 600x400 PNG, Mississippi the CC0
+  255x153 PNG (current 2021 flag); Hiroshima (no machine-readable licence) and Shiga/Tochigi (PD-Japan-organization with
+  Category:Works copyrighted in the U.S.) have no other free file on Commons and stay omitted.
+- Every entry in `manifest.json` records: `key`, `id` (`region:<ISO3>:<slug>`), `country` (ISO3), `zoneCode` when the entry
   corresponds to a zone key of the library, `name` (Spanish name used by the library), `nameLocal`, `qid` (Wikidata item),
   `evidence`, `source` (Commons file page), `sourceFile`, `sourceSha1`, `sourceTimestamp`, `licence`, `licenceUrl`,
-  `attribution`, `sha256` of the committed 64 x 42 PNG, `bytes`, `width` and `height`. `sources.json` holds the complete
-  candidate list and the pre-audit omissions.
+  `attribution`, `attributionRequested` when the Commons page only asks for attribution, `sha256` of the committed 64 x 42
+  PNG, `bytes`, `width` and `height`. `sources.json` holds the complete candidate list and the pre-audit omissions.
 
 ## Licence audit and preprocessing
 
 - Accepted Wikimedia Commons files: licence summary `Public domain`, `CC0`, plain `CC BY` or `CC BY-SA` (not NC/ND,
-  including dual GFDL + CC BY-SA). As in `flags-1815`, the builder also reads all Commons categories and templates of each
-  file. A PD/CC0 file carrying CC BY(-SA), GFDL, GPL, OGL, attribution, share-alike, copyrighted, fair use or non-free
-  wording is refused; a CC BY / CC BY-SA file carrying NC/ND, GPL, OGL, copyrighted, fair use, non-free or a custom
-  attribution restriction is refused. Files whose summary is PD/CC0 but whose tags name a CC BY / CC BY-SA licence are
-  accepted under the CC licence found in the tags (plain CC BY preferred, newest version). Uncertain files are left out and
-  listed under `omitted` with the reason; no flag is drawn or invented here. A logo is not a flag.
+  including dual GFDL + CC BY-SA). As in `flags-1815`, the builder also reads every category and template of each file. A
+  PD/CC0 file carrying CC BY(-SA), GFDL, GPL, OGL, attribution, share-alike, copyrighted, fair use or non-free wording is
+  refused, except the two audited attribution templates above; a CC BY / CC BY-SA file carrying NC/ND, GPL, OGL,
+  copyrighted, fair use, non-free or a custom attribution restriction is refused. Files whose summary is PD/CC0 but whose
+  tags name a CC BY / CC BY-SA licence are accepted under the CC licence found in the tags (plain CC BY preferred, newest
+  version). Uncertain files are left out and listed under `omitted` with the reason; no flag is drawn or invented here. A
+  logo with an institution name is not a flag; non-official flags are accepted only when real use is documented and they
+  are explicitly marked as unofficial/de facto in `evidence`.
 - `node tools/build-map/data/flags-regions/build-catalogue.mjs` queries the Commons API in batches of at most 50 titles, one
   request at a time, respecting `Retry-After`, with a generic User-Agent without user data or the project name. Raw replies
   and downloaded rasters are cached in a temporary folder outside the repository (`os.tmpdir()/flag-regions-data/commons`).
 - Each SVG/PNG is rasterised by Commons through the API 640 px thumbnail URL (`iiurlwidth=640`; Commons may return a
   standard larger bucket), then fitted into a 64 x 42 RGBA PNG: contain fit, aspect ratio preserved, transparent padding,
-  area-averaged downscale. Eight earlier replacements were rasterised locally from the original Commons file bytes (PNG
-  originals directly; SVGs in headless Chrome at 960 px wide); the API metadata and original SHA-1 are unchanged. Cells
-  with more than 160 colours are reduced to a 160-colour median-cut palette (most cells have fewer colours and stay
-  exact); the committed PNGs are RGBA (`<key>.png`). The generated regional lazy chunk stores each cell as an
-  indexed-colour PNG with that palette (and expands it to the RGBA PNG in `loadRegionalFlagCatalogue`); no third-party SVG
-  reaches the viewer package.
-- Regenerate the viewer and server outputs with `npm run flag-catalogue -w @mbrg/build-map`. That writes
-  `apps/web/src/core/flag-catalogue-regions-data.ts` (compact rows reconstructed into `RegionalCatalogueFlag` objects and
-  loaded lazily), `apps/web/src/core/flag-catalogue-regions-countries.ts`, `apps/web/public/credits.html` (the static
-  attribution page with author, licence, Commons source and the 64 x 42 resize notice), appends the regional raw RGBA
-  digests to `packages/shared/src/flag-catalogue-digests.ts` and keeps the world and 1815 data blocks byte-identical.
+  area-averaged downscale. Cells with more than 160 colours are reduced to a 160-colour median-cut palette (most cells
+  have fewer colours and stay exact); the committed PNGs are RGBA (`<key>.png`). The generated per-country regional modules
+  store each cell as an indexed-colour PNG with that palette (expanded back to an RGBA PNG by the viewer loader); no
+  third-party SVG reaches the viewer package.
+- Regenerate the viewer and server outputs with `npm run flag-catalogue -w @mbrg/build-map`. That writes one lazy module
+  per country under `apps/web/src/core/flag-catalogue-regions/`, the generated loader map and country list,
+  `apps/web/public/credits.html` (attribution flags, including the PD Querétaro attribution row), and appends the regional
+  raw RGBA digests to `packages/shared/src/flag-catalogue-digests.ts`; the world and 1815 data and digest blocks stay
+  byte-identical.
 
 ## Counts by country
 
 | ISO3 | Country / territory | Flags | Omitted |
 |---|---|---:|---:|
 | ESP | España | 62 | 0 |
-| USA | Estados Unidos | 50 | 1 |
+| USA | Estados Unidos | 51 | 0 |
 | DEU | Alemania | 16 | 0 |
 | ITA | Italia | 20 | 0 |
-| FRA | Francia | 13 | 5 |
+| FRA | Francia | 14 | 4 |
 | GBR | Reino Unido | 3 | 1 |
 | PRT | Portugal | 2 | 18 |
 | CHE | Suiza | 26 | 0 |
 | AUT | Austria | 9 | 0 |
 | NLD | Países Bajos | 15 | 0 |
-| BEL | Bélgica | 2 | 1 |
+| BEL | Bélgica | 3 | 0 |
 | POL | Polonia | 16 | 0 |
 | UKR | Ucrania | 25 | 0 |
 | RUS | Rusia | 85 | 0 |
 | CAN | Canadá | 13 | 0 |
-| MEX | México | 10 | 22 |
+| MEX | México | 32 | 0 |
 | BRA | Brasil | 27 | 0 |
 | ARG | Argentina | 24 | 0 |
 | COL | Colombia | 33 | 0 |
 | VEN | Venezuela | 25 | 0 |
-| CHL | Chile | 15 | 1 |
+| CHL | Chile | 14 | 2 |
 | PER | Perú | 25 | 1 |
 | AUS | Australia | 8 | 3 |
-| JPN | Japón | 43 | 4 |
+| JPN | Japón | 44 | 3 |
 | FRO | Islas Feroe | 1 | 0 |
 | IMN | Isla de Man | 1 | 0 |
 | GRL | Groenlandia | 1 | 0 |
@@ -114,35 +123,32 @@ sovereign country.
 | HKG | RAE de Hong Kong (China) | 1 | 0 |
 | MAC | Macao | 1 | 0 |
 | NCL | Nueva Caledonia | 1 | 0 |
-| **Total** | | **587** | **57** |
+| **Total** | | **612** | **32** |
 
-Licence breakdown of the 587 flags: 407 Public domain, 13 CC0, 167 CC BY / CC BY-SA (15 CC-BY-4.0, 9 CC-BY-2.5,
-3 CC-BY-3.0, 73 CC-BY-SA-4.0, 53 CC-BY-SA-3.0, 12 CC-BY-SA-2.5, 2 CC-BY-SA-1.0). All 62 Spanish entries (17 communities,
-Ceuta, Melilla and 50 provinces, merged where a uniprovincial community and its province share the same name, flag and
-zone) are included: city flags used for the province (Alicante, Cuenca, Girona, Castelló, A Coruña, Zamora), the unofficial
-Lleida flag, the Valencian Community flag used for Valencia and the remaining regional flags are stated in each entry's
-`evidence`.
+Licence breakdown of the 612 flags: 412 Public domain, 9 CC-BY-2.5, 4 CC-BY-3.0, 14 CC-BY-4.0, 2 CC-BY-SA-1.0, 12 CC-BY-SA-2.5, 73 CC-BY-SA-3.0, 70 CC-BY-SA-4.0, 16 CC0. Attribution entries on `credits.html`: 185 (184 CC BY / CC BY-SA and 1 public-domain attribution request).
 
 ## Omitted
 
-Omitted entries have no current official flag in the cited source, no `P41` flag image, are a logo / not a distinct flag, or
-still carry a licence this catalogue does not accept (NC/ND, copyrighted, custom attribution restriction, or unknown). The
-manifest lists every one with its reason.
+Omitted regions have no current official flag in the cited source, no `P41` flag image, no distinct documented flag in
+use, or a file refused by the licence audit.
 
-- **No official flag / no separate flag / logo or repeated national flag**: Australia 3, Chile 1 (O'Higgins, logo), Francia 5,
-  Reino Unido 1 (Irlanda del Norte), México 16, Perú 1 (Lima departamento, logo), Portugal 18 districts.
-- **Licence still not accepted**: Bélgica 1 (Flandes, custom attribution), Japón 4 (Hiroshima missing licence; Shiga,
-  Tochigi and Niigata marked copyrighted in the U.S.), México 6 (Chihuahua, Durango, Colima, Oaxaca, Guerrero, Querétaro:
-  custom attribution), Estados Unidos 1 (Misisipi, Copyrighted free use).
+- **Francia (FRA)**: Altos de Francia (regional logo with institution name (Région Hauts-de-France), not a flag (reviewed 2026-12-27); Commons gallery lists no official flag); Isla de Francia (regional logo with institution name (Région Île-de-France), not a flag (reviewed 2026-12-27); Commons gallery lists no official flag); Reunión (no distinct official or documented-in-use regional flag; Commons gallery lists only proposed designs (VAR/ARF), not adopted (reviewed 2026-12-27)); Gran Este (regional logo with text (La Région Grand Est), not a flag (reviewed 2026-12-27); Commons gallery lists no official flag, only logo or proposed designs).
+- **Reino Unido (GBR)**: Irlanda del Norte (no current official flag since 1972 (no P41 on Wikidata)).
+- **Portugal (PRT)**: Aveiro (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Beja (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Braga (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Braganza (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Castelo Branco (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Coímbra (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Évora (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Faro (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Guarda (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Leiría (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Lisboa (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Oporto (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Portalegre (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Santarém (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Setúbal (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Viana do Castelo (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Vila Real (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)); Viseu (no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)).
+- **Chile (CHL)**: O'Higgins (logo, not a flag (reviewed on the review sheet)); Arica y Parinacota (regional government logo with institution name (GOBIERNO REGIONAL / ARICA Y PARINACOTA), not a flag (reviewed 2026-12-27); other Commons file is an undocumented textless derivative).
+- **Perú (PER)**: Lima (departamento) (logo, not a flag (reviewed on the review sheet)).
+- **Australia (AUS)**: Isla de Lord Howe (no separate official flag (no P41 on Wikidata)); Isla Macquarie (no separate official flag (no P41 on Wikidata)); Territorio de Jervis Bay (no separate official flag (no P41 on Wikidata)).
+- **Japón (JPN)**: Hiroshima (no machine-readable licence on Commons (none of Public domain, CC0, CC BY or CC BY-SA)); Shiga (also carries a non-PD/CC0 licence (Category:Works copyrighted in the U.S., Category:Works copyrighted in the U.S., Category:Works copyrighted in the U.S., Category:Works copyrighted in the U.S.)); Tochigi (also carries a non-PD/CC0 licence (Category:Works copyrighted in the U.S., Category:Works copyrighted in the U.S., Category:Works copyrighted in the U.S., Category:Works copyrighted in the U.S.)).
 
 ## Tests
 
-- `tools/build-map/test/flags-regions-catalogue.test.ts` verifies the manifest, every raster SHA-256 and 64 x 42 cell,
-  licences and canonical licence URLs, the raw RGBA digest accepted by the server, `checkFlagProvenance`, unique ids,
-  names, country/zone keys and the size budget.
-- `tools/build-map/test/flag-catalogue-data.test.ts` regenerates the regional data, generated credits page, combined
-  digests and keeps the world/1815 data and digest blocks byte-identical.
-- `apps/web/test/flag-catalogue.test.ts` decodes every regional cell, checks the lazy loader and checks attribution
-  metadata and catalogue provenance; `importer-bundle` confirms the regional chunk is not part of the initial page load.
+- `tools/build-map/test/flags-regions-catalogue.test.ts` verifies the manifest, every raster SHA-256 and 64 x 42 cell, the
+  raw RGBA digest accepted by the server, `checkFlagProvenance`, unique ids, names, country/zone keys, the audited
+  attribution/gallery decisions and the size budget.
+- `tools/build-map/test/flag-catalogue-data.test.ts` regenerates the regional data, combined digests and credits, and keeps
+  the world/1815 data and digest blocks byte-identical.
+- `apps/web/test/flag-catalogue.test.ts` decodes every regional cell and checks the per-country lazy loader;
+  `import-library-flags`, `import-flags-ui` and `flag-catalogue-retry` cover the viewer loading/retry/race paths;
+  `importer-bundle` confirms that no regional module is part of the initial page load.
 
 Generated: 2026-12-27.

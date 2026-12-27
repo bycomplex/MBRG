@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-26",
+  "generated": "2026-12-27",
   "note": "Candidate flags for tools/build-map/data/flags-regions/build-catalogue.mjs: each selected entry records the Wikidata item and P41 flag file (or the translated Wikipedia article flag where P41 is absent); build-catalogue.mjs audits the file licence on Commons and may move it to omitted.",
   "flags": [
     {
@@ -536,7 +536,7 @@
       "nameLocal": "Vlaams Gewest",
       "qid": "Q9337",
       "file": "Flag of Flanders.svg",
-      "evidence": "Wikidata Q9337 (Región Flamenca) P41 flag image"
+      "evidence": "Wikidata Q9337 (Región Flamenca) P41 flag image; File:Flag of Flanders.svg CC0; its User:Tom-L/attribution template is only an author link and category, with no condition (audited 2026-12-27)"
     },
     {
       "key": "bel-region-de-bruselas-capital",
@@ -1399,18 +1399,6 @@
       "qid": "Q2114",
       "file": "Flag of Tarapaca, Chile.svg",
       "evidence": "Wikidata Q2114 (Región de Tarapacá) P41 flag image"
-    },
-    {
-      "key": "chl-arica-y-parinacota",
-      "id": "region:chl:arica-y-parinacota",
-      "country": "CHL",
-      "countryName": "Chile",
-      "zoneCode": "CHL-2694",
-      "name": "Arica y Parinacota",
-      "nameLocal": "Arica y Parinacota",
-      "qid": "Q2109",
-      "file": "Flag of Arica y Parinacota, Chile.svg",
-      "evidence": "Wikidata Q2109 (Región de Arica y Parinacota) P41 flag image"
     },
     {
       "key": "chl-antofagasta",
@@ -2871,17 +2859,6 @@
       "evidence": "Wikidata Q14112 (Córcega) P41 flag image"
     },
     {
-      "key": "fra-gran-este",
-      "id": "region:fra:gran-este",
-      "country": "FRA",
-      "countryName": "Francia",
-      "name": "Gran Este",
-      "nameLocal": "Grand Est",
-      "qid": "Q18677983",
-      "file": "Flag of Grand Est (2022-present).svg",
-      "evidence": "es.wikipedia article \"Gran Este\" infobox flag (2022-present); Wikidata Q18677983 has no P41"
-    },
-    {
       "key": "fra-guadalupe",
       "id": "region:fra:guadalupe",
       "country": "FRA",
@@ -2889,8 +2866,8 @@
       "name": "Guadalupe",
       "nameLocal": "Guadeloupe",
       "qid": "Q17012",
-      "file": "Flag of Guadeloupe (Local).svg",
-      "evidence": "Wikidata Q17012 P41 preferred local flag; the French tricolour is also listed as the national flag"
+      "file": "Unofficial flag of Guadeloupe (local).svg",
+      "evidence": "Commons gallery Flags of regions of France (Local Flag); File:Unofficial flag of Guadeloupe (local).svg (FOTW/xrmap), unofficial local flag of Guadeloupe (marked); replaces the Regional Council logo with text (reviewed 2026-12-27)"
     },
     {
       "key": "fra-martinica",
@@ -2933,8 +2910,8 @@
       "name": "Occitania",
       "nameLocal": "Occitanie",
       "qid": "Q18678265",
-      "file": "Flag of Région Occitanie Perpinyà variation.svg",
-      "evidence": "Wikidata Q18678265 (Occitania) P41 flag image"
+      "file": "Flag of Occitanie.svg",
+      "evidence": "Commons gallery Flags of regions of France (official flag); File:Flag of Occitanie.svg (redirects to File:Flag of R?gion Occitanie (symbol only).svg), CC-BY-SA-4.0; replaces the regional logo with institution name (R?gion Occitanie) reviewed 2026-12-27"
     },
     {
       "key": "fra-paises-del-loira",
@@ -2944,8 +2921,8 @@
       "name": "Países del Loira",
       "nameLocal": "Pays de la Loire",
       "qid": "Q16994",
-      "file": "Flag of Pays de la Loire.svg",
-      "evidence": "Wikidata Q16994 P41 flag in force since 2022-09-01 (replaces the 2006-2022 flag)"
+      "file": "Cultural flag of Pays-de-la-Loire.svg",
+      "evidence": "Commons gallery Flags of regions of France (Unofficial flag of Pays-de-la-Loire.svg, which redirects here); CC0 de facto flag of Pays de la Loire (unofficial, marked); replaces the regional logo with text (reviewed 2026-12-27)"
     },
     {
       "key": "fra-provenza-alpes-costa-azul",
@@ -3153,8 +3130,8 @@
       "name": "Lacio",
       "nameLocal": "Lazio",
       "qid": "Q1282",
-      "file": "Flag of Lazio.svg",
-      "evidence": "Wikidata Q1282 (Lacio) P41 flag image"
+      "file": "Flag of Lazio (textless).svg",
+      "evidence": "Commons file Flag of Lazio (textless).svg (PD-self, coat of arms on blue field, no institution name); replaces File:Flag of Lazio.svg whose REGIONE LAZIO logo inscription was reviewed and removed 2026-12-27"
     },
     {
       "key": "ita-liguria",
@@ -3789,8 +3766,8 @@
       "name": "Niigata",
       "nameLocal": "新潟県",
       "qid": "Q132705",
-      "file": "Flag of Niigata Prefecture.svg",
-      "evidence": "Wikidata Q132705 (Prefectura de Niigata) P41 flag image"
+      "file": "Flag of Niigata Prefecture.png",
+      "evidence": "Commons Category:Flags of prefectures of Japan; File:Flag of Niigata Prefecture.png (600x400, PD-ineligible, official prefectural flag); the SVG version is PD-Japan-organization with Category:Works copyrighted in the U.S."
     },
     {
       "key": "jpn-yamagata",
@@ -3885,7 +3862,7 @@
       "nameLocal": "Chihuahua",
       "qid": "Q655",
       "file": "Flag of Chihuahua.svg",
-      "evidence": "Wikidata Q655 (Chihuahua) P41 flag image"
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); File:Flag of Chihuahua.svg GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution is attribution-only (audited 2026-12-27)"
     },
     {
       "key": "mex-durango",
@@ -3897,7 +3874,7 @@
       "nameLocal": "Durango",
       "qid": "Q79918",
       "file": "Flag of Durango.svg",
-      "evidence": "Wikidata Q79918 (Durango) P41 flag image"
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV normal; File:Flag of Durango.svg GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution is attribution-only (audited 2026-12-27)"
     },
     {
       "key": "mex-tamaulipas",
@@ -3909,7 +3886,7 @@
       "nameLocal": "Tamaulipas",
       "qid": "Q80007",
       "file": "Bandera del Estado de Tamaulipas 2024.png",
-      "evidence": "es.wikipedia article \"Tamaulipas\" infobox flag (2024); Wikidata Q80007 has no P41"
+      "evidence": "Ley sobre el Escudo y el Himno de Tamaulipas (reforma 11-dic-2024): coat of arms in flag mode, official state flag; Commons file Bandera del Estado de Tamaulipas 2024.png (PD-Coa-Mexico); Commons gallery Flags of states of Mexico"
     },
     {
       "key": "mex-colima",
@@ -3921,7 +3898,7 @@
       "nameLocal": "Colima",
       "qid": "Q61309",
       "file": "Flag of Colima.svg",
-      "evidence": "Wikidata Q61309 (Colima) P41 flag image"
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); File:Flag of Colima.svg tagged fictitious/unofficial and GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution is attribution-only (audited 2026-12-27)"
     },
     {
       "key": "mex-jalisco",
@@ -3945,7 +3922,7 @@
       "nameLocal": "Oaxaca",
       "qid": "Q34110",
       "file": "Flag of Oaxaca.svg",
-      "evidence": "Wikidata Q34110 (Estado de Oaxaca) P41 flag image"
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); File:Flag of Oaxaca.svg (state flag) GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution is attribution-only (audited 2026-12-27)"
     },
     {
       "key": "mex-tabasco",
@@ -3956,8 +3933,8 @@
       "name": "Tabasco",
       "nameLocal": "Tabasco",
       "qid": "Q80914",
-      "file": "Mexico stateflags Tabasco.svg",
-      "evidence": "Commons page: \"Flag of the State of Tabasco, Mexico.\" (PD-MX-CoA), tagged superseded by File:Flag of Tabasco.svg (the rejected original); P41 File:Flag of Tabasco.svg does not pass the licence audit (tag User:Heraldry/Attribution)"
+      "file": "Flag of Tabasco.svg",
+      "evidence": "Commons gallery Flags of states of Mexico (FIAV defacto); page note: used by the government of Tabasco though not adopted by law (unofficial, marked); File:Flag of Tabasco.svg GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution is attribution-only (audited 2026-12-27); P41 restored"
     },
     {
       "key": "mex-tlaxcala",
@@ -4005,7 +3982,7 @@
       "nameLocal": "Guerrero",
       "qid": "Q60158",
       "file": "Flag of Guerrero.svg",
-      "evidence": "Wikidata Q60158 (Guerrero) P41 flag image"
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV normal; File:Flag of Guerrero.svg GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution is attribution-only (audited 2026-12-27)"
     },
     {
       "key": "mex-queretaro",
@@ -4017,7 +3994,7 @@
       "nameLocal": "Querétaro",
       "qid": "Q79754",
       "file": "Flag of Queretaro.svg",
-      "evidence": "Wikidata Q79754 (Querétaro) P41 flag image"
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV normal; File:Flag of Queretaro.svg PD-Coa-Mexico; User:Heraldry/Attribution only asks attribution (audited 2026-12-27; shown on the credits page)"
     },
     {
       "key": "mex-estado-de-veracruz",
@@ -6507,8 +6484,8 @@
       "name": "Misisipi",
       "nameLocal": "Mississippi",
       "qid": "Q1494",
-      "file": "Flag of Mississippi.svg",
-      "evidence": "Wikidata Q1494 (Misisipi) P41 flag image"
+      "file": "Mississippi flag.png",
+      "evidence": "Commons File:Mississippi flag.png (CC0, 255x153, current 2021 New Magnolia flag); the SVG Flag of Mississippi.svg is Copyrighted free use and not accepted; Commons category State flag of Mississippi"
     },
     {
       "key": "usa-carolina-del-sur",
@@ -7120,6 +7097,220 @@
       "qid": "Q71113",
       "file": "Bandera de Zamora.svg",
       "evidence": "Bandera de la ciudad de Zamora, usada para la provincia (no hay bandera provincial oficial); Commons gallery \"Flags of municipalities of Spain\" (File:Bandera de Zamora.svg, \"Bandera de la ciudad de Zamora\"); user decision 2026-12-27"
+    },
+    {
+      "key": "fra-guayana-francesa",
+      "id": "region:fra:guayana-francesa",
+      "country": "FRA",
+      "countryName": "Francia",
+      "name": "Guayana Francesa",
+      "nameLocal": "Guyane",
+      "qid": "Q3769",
+      "file": "Flag of French Guiana.svg",
+      "evidence": "Commons gallery Flags of regions of France (Local Flag); File:Flag of French Guiana.svg: regional flag adopted by the General Council on 29 January 2010 (Commons description); not the French national tricolour"
+    },
+    {
+      "key": "fra-mayotte",
+      "id": "region:fra:mayotte",
+      "country": "FRA",
+      "countryName": "Francia",
+      "name": "Mayotte",
+      "nameLocal": "Mayotte",
+      "qid": "Q17063",
+      "file": "Flag of Mayotte (local).svg",
+      "evidence": "Commons gallery Flags of regions of France (Local Flag); File:Flag of Mayotte (local).svg described as local, unofficial representative flag of Mayotte (unofficial, marked); replaces the departmental logo with institution name (reviewed 2026-12-27)"
+    },
+    {
+      "key": "mex-aguascalientes",
+      "id": "region:mex:aguascalientes",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2717",
+      "name": "Aguascalientes",
+      "nameLocal": "Aguascalientes",
+      "qid": "Q79952",
+      "file": "Flag of Aguascalientes.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Aguascalientes though not adopted by law (unofficial, marked); GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-baja-california",
+      "id": "region:mex:baja-california",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2706",
+      "name": "Baja California",
+      "nameLocal": "Baja California",
+      "qid": "Q58731",
+      "file": "Flag of Baja California.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Baja California though not adopted by law (unofficial, marked); file tagged fictitious/unofficial; GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-campeche",
+      "id": "region:mex:campeche",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2722",
+      "name": "Campeche",
+      "nameLocal": "Campeche",
+      "qid": "Q80908",
+      "file": "Flag of Campeche.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Campeche though not adopted by law (unofficial, marked); GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-chiapas",
+      "id": "region:mex:chiapas",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2735",
+      "name": "Chiapas",
+      "nameLocal": "Chiapas",
+      "qid": "Q60123",
+      "file": "Flag of Chiapas.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Chiapas though not adopted by law; page description: De facto flag (unofficial, marked); GFDL-self migrated to CC-BY-SA-3.0"
+    },
+    {
+      "key": "mex-coahuila-de-zaragoza",
+      "id": "region:mex:coahuila-de-zaragoza",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2708",
+      "name": "Coahuila de Zaragoza",
+      "nameLocal": "Coahuila de Zaragoza",
+      "qid": "Q53079",
+      "file": "Flag of Coahuila.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); Category:De facto flags (unofficial, marked); file tagged fictitious/unofficial; GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-estado-de-mexico",
+      "id": "region:mex:estado-de-mexico",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2731",
+      "name": "Estado de México",
+      "nameLocal": "Estado de México",
+      "qid": "Q82112",
+      "file": "Flag of the State of Mexico.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of the State of Mexico though not adopted by law (unofficial, marked); File:Flag of the State of Mexico.svg CC-BY-3.0 from its self licence"
+    },
+    {
+      "key": "mex-hidalgo",
+      "id": "region:mex:hidalgo",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2730",
+      "name": "Hidalgo",
+      "nameLocal": "Hidalgo",
+      "qid": "Q80903",
+      "file": "Flag of Hidalgo.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Hidalgo though not adopted by law (unofficial, marked); GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-michoacan",
+      "id": "region:mex:michoacan",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2720",
+      "name": "Michoacán",
+      "nameLocal": "Michoacán",
+      "qid": "Q79861",
+      "file": "Flag of Michoacan.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Michoacan though not adopted by law (unofficial, marked); GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-morelos",
+      "id": "region:mex:morelos",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2732",
+      "name": "Morelos",
+      "nameLocal": "Morelos",
+      "qid": "Q66117",
+      "file": "Flag of Morelos.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Morelos though not adopted by law (unofficial, marked); GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-nayarit",
+      "id": "region:mex:nayarit",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2721",
+      "name": "Nayarit",
+      "nameLocal": "Nayarit",
+      "qid": "Q79920",
+      "file": "Flag of Nayarit.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Nayarit though not adopted by law; Category:De facto flags (unofficial, marked); GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-nuevo-leon",
+      "id": "region:mex:nuevo-leon",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2714",
+      "name": "Nuevo León",
+      "nameLocal": "Nuevo León",
+      "qid": "Q15282",
+      "file": "Flag of Nuevo Leon.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Nuevo León though not adopted by law; Category:De facto flags (unofficial, marked); GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-puebla",
+      "id": "region:mex:puebla",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2724",
+      "name": "Puebla",
+      "nameLocal": "Puebla",
+      "qid": "Q79923",
+      "file": "Flag of Puebla.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Puebla though not adopted by law (unofficial, marked); GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-san-luis-potosi",
+      "id": "region:mex:san-luis-potosi",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2715",
+      "name": "San Luis Potosí",
+      "nameLocal": "San Luis Potosí",
+      "qid": "Q78980",
+      "file": "Flag of San Luis Potosi.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of San Luis Potosí though not adopted by law; Category:De facto flags (unofficial, marked); GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-sinaloa",
+      "id": "region:mex:sinaloa",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2711",
+      "name": "Sinaloa",
+      "nameLocal": "Sinaloa",
+      "qid": "Q80252",
+      "file": "Flag of Sinaloa.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Sinaloa though not adopted by law (unofficial, marked); GFDL-self migrated to CC-BY-SA-3.0; User:Heraldry/Attribution attribution-only (audited 2026-12-27)"
+    },
+    {
+      "key": "mex-sonora",
+      "id": "region:mex:sonora",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2712",
+      "name": "Sonora",
+      "nameLocal": "Sonora",
+      "qid": "Q46422",
+      "file": "Flag of Sonora.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); page note: used by the government of Sonora though not adopted by law; Category:De facto flags (unofficial, marked); PD-Coa-Mexico"
+    },
+    {
+      "key": "mex-zacatecas",
+      "id": "region:mex:zacatecas",
+      "country": "MEX",
+      "countryName": "México",
+      "zoneCode": "MEX-2713",
+      "name": "Zacatecas",
+      "nameLocal": "Zacatecas",
+      "qid": "Q80269",
+      "file": "Flag of Zacatecas.svg",
+      "evidence": "Commons gallery Flags of states of Mexico marks it FIAV de facto (unofficial, marked); Category:De facto flags (unofficial, marked); file tagged fictitious/unofficial; self CC-BY-SA-3.0; PD-Coa-Mexico"
     }
   ],
   "omitted": [
@@ -7154,153 +7345,27 @@
       "name": "Altos de Francia",
       "qid": "Q18677767",
       "file": "Flag of the Region of Hauts-de-France.svg",
-      "reason": "logo, not a flag (reviewed on the review sheet)"
-    },
-    {
-      "country": "FRA",
-      "name": "Guayana Francesa",
-      "qid": "Q3769",
-      "file": "Flag of France.svg",
-      "reason": "French tricolour, not a distinct regional flag (reviewed on the review sheet)"
+      "reason": "regional logo with institution name (Région Hauts-de-France), not a flag (reviewed 2026-12-27); Commons gallery lists no official flag"
     },
     {
       "country": "FRA",
       "name": "Isla de Francia",
       "qid": "Q13917",
       "file": "IDF flag.svg",
-      "reason": "logo, not a flag (reviewed on the review sheet)"
-    },
-    {
-      "country": "FRA",
-      "name": "Mayotte",
-      "qid": "Q17063",
-      "file": "Flag of Mayotte (Local).svg",
-      "reason": "logo, not a flag (reviewed on the review sheet)"
+      "reason": "regional logo with institution name (Région Île-de-France), not a flag (reviewed 2026-12-27); Commons gallery lists no official flag"
     },
     {
       "country": "FRA",
       "name": "Reunión",
       "qid": "Q17070",
       "file": "Flag of France.svg",
-      "reason": "French tricolour, not a distinct regional flag (reviewed on the review sheet)"
+      "reason": "no distinct official or documented-in-use regional flag; Commons gallery lists only proposed designs (VAR/ARF), not adopted (reviewed 2026-12-27)"
     },
     {
       "country": "GBR",
       "name": "Irlanda del Norte",
       "qid": "Q26",
       "reason": "no current official flag since 1972 (no P41 on Wikidata)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2717",
-      "name": "Aguascalientes",
-      "qid": "Q79952",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2706",
-      "name": "Baja California",
-      "qid": "Q58731",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2722",
-      "name": "Campeche",
-      "qid": "Q80908",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2735",
-      "name": "Chiapas",
-      "qid": "Q60123",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2708",
-      "name": "Coahuila de Zaragoza",
-      "qid": "Q53079",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2731",
-      "name": "Estado de México",
-      "qid": "Q82112",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2730",
-      "name": "Hidalgo",
-      "qid": "Q80903",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2720",
-      "name": "Michoacán",
-      "qid": "Q79861",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2732",
-      "name": "Morelos",
-      "qid": "Q66117",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2721",
-      "name": "Nayarit",
-      "qid": "Q79920",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2714",
-      "name": "Nuevo León",
-      "qid": "Q15282",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2724",
-      "name": "Puebla",
-      "qid": "Q79923",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2715",
-      "name": "San Luis Potosí",
-      "qid": "Q78980",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2711",
-      "name": "Sinaloa",
-      "qid": "Q80252",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2712",
-      "name": "Sonora",
-      "qid": "Q46422",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
-    },
-    {
-      "country": "MEX",
-      "zoneCode": "MEX-2713",
-      "name": "Zacatecas",
-      "qid": "Q80269",
-      "reason": "no official state flag identified (no P41 on Wikidata; es.wikipedia article has no flag)"
     },
     {
       "country": "PER",
@@ -7315,126 +7380,141 @@
       "zoneCode": "PRT-739",
       "name": "Aveiro",
       "qid": "Q210527",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-743",
       "name": "Beja",
       "qid": "Q321455",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-749",
       "name": "Braga",
       "qid": "Q326203",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-750",
       "name": "Braganza",
       "qid": "Q373528",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-751",
       "name": "Castelo Branco",
       "qid": "Q273529",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-752",
       "name": "Coímbra",
       "qid": "Q244517",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-744",
       "name": "Évora",
       "qid": "Q274118",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-745",
       "name": "Faro",
       "qid": "Q244521",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-753",
       "name": "Guarda",
       "qid": "Q273533",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-740",
       "name": "Leiría",
       "qid": "Q244512",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-746",
       "name": "Lisboa",
       "qid": "Q207199",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-754",
       "name": "Oporto",
       "qid": "Q322792",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-747",
       "name": "Portalegre",
       "qid": "Q225189",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-748",
       "name": "Santarém",
       "qid": "Q244510",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-5498",
       "name": "Setúbal",
       "qid": "Q274109",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-741",
       "name": "Viana do Castelo",
       "qid": "Q326214",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-756",
       "name": "Vila Real",
       "qid": "Q379372",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
     },
     {
       "country": "PRT",
       "zoneCode": "PRT-755",
       "name": "Viseu",
       "qid": "Q273525",
-      "reason": "Portuguese district has no official flag (no P41 on Wikidata)"
+      "reason": "no official district flag (no P41 on Wikidata); Commons gallery Flags of districts of Portugal lists municipality flags (the file descriptions say municipality), not documented district flags (reviewed 2026-12-27)"
+    },
+    {
+      "country": "FRA",
+      "name": "Gran Este",
+      "qid": "Q18677983",
+      "file": "Flag of Grand Est (2022-present).svg",
+      "reason": "regional logo with text (La Région Grand Est), not a flag (reviewed 2026-12-27); Commons gallery lists no official flag, only logo or proposed designs"
+    },
+    {
+      "country": "CHL",
+      "zoneCode": "CHL-2694",
+      "name": "Arica y Parinacota",
+      "qid": "Q2109",
+      "file": "Flag of Arica y Parinacota, Chile.svg",
+      "reason": "regional government logo with institution name (GOBIERNO REGIONAL / ARICA Y PARINACOTA), not a flag (reviewed 2026-12-27); other Commons file is an undocumented textless derivative"
     }
   ]
 }

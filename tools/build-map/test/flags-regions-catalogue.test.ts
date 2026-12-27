@@ -37,6 +37,7 @@ interface Entry {
   licence: string;
   licenceUrl: string;
   attribution: string;
+  attributionRequested?: boolean;
   sha256: string;
   bytes: number;
   width: number;
@@ -76,7 +77,7 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
     expect(manifest.licenceAudit).toContain('Public domain, CC0, CC BY or CC BY-SA');
     expect(manifest.count).toBeGreaterThan(500);
     expect(manifest.flags.some((entry) => entry.licence.startsWith('CC-BY'))).toBe(true);
-    expect(manifest.flags.filter((entry) => entry.licence.startsWith('CC-BY')).length).toBe(167);
+    expect(manifest.flags.filter((entry) => entry.licence.startsWith('CC-BY')).length).toBe(184);
     expect(new Set(manifest.flags.map((e) => e.key)).size).toBe(manifest.flags.length);
     expect(new Set(manifest.flags.map((e) => e.id)).size).toBe(manifest.flags.length);
     for (const entry of manifest.flags) {
@@ -124,6 +125,41 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
       expect(omitted.name.length).toBeGreaterThan(0);
       expect(omitted.reason.length, omitted.name).toBeGreaterThan(10);
     }
+  });
+
+  it('includes the audited attribution, alternate and gallery files and omits logos with institution names', () => {
+    const byKey = new Map(manifest.flags.map((entry) => [entry.key, entry]));
+    // Attribution-only user templates keep the file's real licence: CC0 for Flanders, CC-BY-SA for the Heraldry files.
+    expect(byKey.get('bel-flandes')?.licence).toBe('CC0');
+    expect(byKey.get('bel-flandes')?.sourceFile).toBe('File:Flag of Flanders.svg');
+    for (const key of ['mex-chihuahua', 'mex-durango', 'mex-colima', 'mex-oaxaca', 'mex-guerrero']) {
+      expect(byKey.get(key)?.licence, key).toBe('CC-BY-SA-3.0');
+      expect(byKey.get(key)?.attribution, key).toBe('Heraldry');
+    }
+    // A PD file whose author only asks for attribution keeps its PD status and is credited on credits.html.
+    expect(byKey.get('mex-queretaro')?.licence).toBe('Public domain');
+    expect(byKey.get('mex-queretaro')?.attribution).toBe('Heraldry');
+    expect(byKey.get('mex-queretaro')?.attributionRequested).toBe(true);
+    expect(manifest.flags.filter((entry) => entry.country === 'MEX')).toHaveLength(32);
+    // Gallery replacements and alternates.
+    expect(byKey.get('mex-tabasco')?.sourceFile).toBe('File:Flag of Tabasco.svg');
+    expect(byKey.get('mex-tabasco')?.licence).toBe('CC-BY-SA-3.0');
+    expect(byKey.get('jpn-niigata')?.sourceFile).toBe('File:Flag of Niigata Prefecture.png');
+    expect(byKey.get('usa-misisipi')?.sourceFile).toBe('File:Mississippi flag.png');
+    expect(byKey.get('usa-misisipi')?.licence).toBe('CC0');
+    expect(byKey.get('fra-guadalupe')?.sourceFile).toBe('File:Unofficial flag of Guadeloupe (local).svg');
+    expect(byKey.get('fra-paises-del-loira')?.sourceFile).toBe('File:Cultural flag of Pays-de-la-Loire.svg');
+    expect(byKey.get('fra-guayana-francesa')?.sourceFile).toBe('File:Flag of French Guiana.svg');
+    expect(byKey.get('fra-mayotte')?.sourceFile).toBe('File:Flag of Mayotte (local).svg');
+    expect(byKey.get('fra-occitania')?.sourceFile).toBe('File:Flag of R\u00e9gion Occitanie (symbol only).svg');
+    expect(byKey.get('ita-lacio')?.sourceFile).toBe('File:Flag of Lazio (textless).svg');
+    // Logos with institution names and flags without an accepted free file stay omitted.
+    expect(byKey.get('fra-gran-este')).toBeUndefined();
+    expect(byKey.get('chl-arica-y-parinacota')).toBeUndefined();
+    expect(manifest.omitted.find((o) => o.country === 'FRA' && o.name === 'Gran Este')?.reason).toContain('logo');
+    expect(manifest.omitted.find((o) => o.country === 'CHL' && o.name === 'Arica y Parinacota')?.reason).toContain('logo');
+    expect(manifest.omitted.filter((o) => o.country === 'JPN').map((o) => o.name).sort()).toStrictEqual(['Hiroshima', 'Shiga', 'Tochigi']);
+    expect(manifest.omitted.filter((o) => o.country === 'FRA').map((o) => o.name).sort()).toStrictEqual(['Altos de Francia', 'Gran Este', 'Isla de Francia', 'Reuni\u00f3n']);
   });
 
   it('every regional PNG is a 64 x 42 RGBA cell whose raw digest the server accepts and whose provenance passes checkFlagProvenance', () => {

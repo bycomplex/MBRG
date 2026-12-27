@@ -48,6 +48,8 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     expect(regional.credits).toBe(lf(join(root, CREDITS_PATH)));
     expect(regional.credits).toContain('CC BY-SA');
     expect(regional.credits).toContain('creativecommons.org/licenses/by-sa/');
+    expect(regional.credits).toContain('Flag_of_Queretaro.svg');
+    expect(regional.credits).toContain('atribuci');
     expect(regional.credits).toContain('64×42 px');
     expect(regional.credits).not.toContain('Redimensionada a 64×42 px');
     expect(regional.credits).not.toContain('flag-change');

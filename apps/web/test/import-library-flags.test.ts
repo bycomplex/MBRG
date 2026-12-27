@@ -282,16 +282,17 @@ describe('spec 052 T4.9 regional flags in library maps (real data)', () => {
     expect(libraryFlagMatches(wrongName, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue)).toStrictEqual([]);
   });
 
-  it('matches US states (50 of 51; Misisipi has none) and Europe South provinces from real data', () => {
+  it('matches all US states (51 of 51) and Europe South provinces from real data', () => {
     const us = readLibraryCountry(publicFile('/library/countries/US.json'));
     if (!us.ok) throw new Error(us.error);
     const usMatches = libraryFlagMatches(us.value, { source: 'country', grouping: 'zones' }, catalogue, regionalCatalogue);
-    expect(usMatches).toHaveLength(50);
+    expect(usMatches).toHaveLength(51);
     expect(usMatches.every((m) => m.flagId.startsWith('region:usa:'))).toBe(true);
     const usPairs = new Map(pairs(us.value, 'zones', usMatches));
     expect(usPairs.get('Texas')).toBe('region:usa:texas');
     expect(usPairs.get('Washington D. C.')).toBe('region:usa:washington-d-c');
-    expect(libraryFactions(us.value, 'zones').filter((f) => !usPairs.has(f.name)).map((f) => f.name)).toStrictEqual(['Misisipi']);
+    expect(usPairs.get('Misisipi')).toBe('region:usa:misisipi');
+    expect(libraryFactions(us.value, 'zones').filter((f) => !usPairs.has(f.name)).map((f) => f.name)).toStrictEqual([]);
     // US regions (Census divisions) get no regional flags: regional matching is by zone code or subnational name, not group.
     expect(libraryFlagMatches(us.value, { source: 'country', grouping: 'regions' }, catalogue, regionalCatalogue)).toStrictEqual([]);
 
@@ -1145,11 +1146,11 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     expect(flagsCheckbox(h.parent)).toBeUndefined();
     pending.get('FRA')!(regionalCatalogue.filter((flag) => flag.country === 'FRA'));
     await waitFor(() => flagsCheckbox(h.parent) !== undefined, 'France flags');
-    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 13, total: 18 }));
+    expect(allText(flagsCheckbox(h.parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 14, total: 18 }));
     click(h.parent, (el) => el.textContent === STRINGS.libCreateBtn);
     await waitFor(() => h.uploads.length === 1, 'upload with France flags', 15_000);
     const atlasReq = h.runCalls[1] as { flags: { key: string }[] };
-    expect(atlasReq.flags).toHaveLength(13);
+    expect(atlasReq.flags).toHaveLength(14);
     expect(atlasReq.flags.every((flag) => flag.key.startsWith('region:fra:'))).toBe(true);
   });
 
@@ -1206,7 +1207,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     });
     await openRegionReview(parent, 'América', 'america-north', 'provinces');
     await waitFor(() => flagsCheckbox(parent) !== undefined, 'flags checkbox');
-    expect(allText(flagsCheckbox(parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 72, total: 100 }));
+    expect(allText(flagsCheckbox(parent)!)).toContain(fillTemplate(STRINGS.libFlagsOption, { count: 95, total: 100 }));
     click(parent, (el) => el.textContent === STRINGS.libCreateBtn);
     await waitFor(() => uploads.length === 1, 'real regional upload', 60_000);
     const uploaded = uploads[0]!;
@@ -1219,7 +1220,7 @@ describe('spec 052 FR-990 library review "Con banderas"', () => {
     expect(verdict.flags?.sha256).toMatch(/^[0-9a-f]{64}$/);
     const provenance = JSON.parse(verdict.flags!.provenanceJson) as { flags: { origin: string }[] };
     expect(provenance.flags.length).toBeGreaterThan(50);
-    expect(provenance.flags).toHaveLength(72);
+    expect(provenance.flags).toHaveLength(95);
     expect(provenance.flags.every((f) => f.origin === 'catalogue')).toBe(true);
   }, 120_000);
 
