@@ -156,24 +156,28 @@ export function runTiling(input: TilingStepInput): Result<TilingStepOutput, Tili
     dominant = dominantFeatures(labels, tiles.length, raster.ranks, features.length);
   }
   let named = 0;
+  const englishBases: string[] = [];
   const bases = tiles.map((tile, t) => {
     const basinName = basinNames[tile.basin]!;
-    if (perBasin[tile.basin] === 1) return basinName;
-    const rank = dominant === undefined ? -1 : dominant[t]!;
+    const rank = perBasin[tile.basin] === 1 || dominant === undefined ? -1 : dominant[t]!;
     if (rank >= 0) {
       named++;
+      englishBases.push(features[rank]!.name);
       return features[rank]!.name;
     }
+    englishBases.push(numbering.sea[tile.basin]!.nameEn ?? basinName);
     return basinName;
   });
   const names = numberRepeatedNames(bases);
+  // Repeated English names are numbered by the same rule; without any English name both lists are the same.
+  const namesEn = numberRepeatedNames(englishBases);
   const tooLong = names.filter((n) => codePoints(n) > NAME_MAX_CODE_POINTS).map((name): TileNameTooLong => ({ kind: 'tile-name-too-long', name, length: codePoints(name) }));
   if (tooLong.length > 0) return { ok: false, errors: tooLong };
 
   // The raster with the tile ids (FR-678).
   const pixels = input.pixels.slice();
   for (let i = 0; i < labels.length; i++) if (labels[i]! >= 0) pixels[i] = firstId + labels[i]!;
-  const tiled = tileNumbering(numbering, names.map((name) => ({ name })));
+  const tiled = tileNumbering(numbering, names.map((name, t) => (namesEn[t] === name ? { name } : { name, nameEn: namesEn[t]! })));
 
   const firstTile = new Array<number>(basins.length).fill(-1);
   tiles.forEach((tile, t) => {

@@ -59,6 +59,8 @@ sovereign country.
   `evidence`, `source` (Commons file page), `sourceFile`, `sourceSha1`, `sourceTimestamp`, `licence`, `licenceUrl`,
   `attribution`, `attributionRequested` when the Commons page only asks for attribution, `sha256` of the committed 64 x 42
   PNG, `bytes`, `width` and `height`. `sources.json` holds the complete candidate list and the pre-audit omissions.
+- `names-en.json` holds the English name of every entry and country (hand-reviewed): the `name_en` of its Natural Earth
+  zone (public domain), written by hand where there is no zone or the source label is unclear or repeated.
 
 ## Licence audit and preprocessing
 

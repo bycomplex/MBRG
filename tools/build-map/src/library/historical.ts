@@ -5,7 +5,8 @@
 // Reuses the region machinery: shared grey context, automatic sea, compact grid, colours, far pieces and insets.
 // Pure and deterministic: no file system, no clock, no randomness.
 
-import { isValidName } from '@mbrg/shared';
+import { isValidName, uniqueEnglishNames } from '@mbrg/shared';
+import { differing } from './english';
 import type { Curation, CropRect, InsetEntry, Params, SeaEntry } from '../importer/curation';
 import type { ImportError, ImportFailure } from '../importer/import';
 import { convertMap, type Converted } from '../importer/import';
@@ -122,7 +123,9 @@ export interface StoredHistorical {
   v: 1;
   id: string;
   name: string;
-  zones: { k: string; n: string; sn?: string; col?: string }[];
+  nameEn?: string;
+  /** `ne` only where the English name differs from `n`; `sne` wherever there is an English short label worth keeping. */
+  zones: { k: string; n: string; ne?: string; sn?: string; sne?: string; col?: string }[];
   grid: number;
   geometry: [number, string[][]][];
   params: Params;
@@ -168,6 +171,8 @@ export type HistoricalOutcome =
   | { ok: false; report: HistoricalReport; errors: ImportError[] };
 
 export interface HistoricalBuildOptions {
+  /** English zone name, faction names and short labels of this map, by zone key. */
+  english?: { zoneName: string; names: Readonly<Record<string, string>>; shortNames: Readonly<Record<string, string>> };
   /** Image side; 2048 scaled by the clip margin in the real library, smaller only in tests. */
   side?: number;
   margin?: number;
@@ -1284,12 +1289,19 @@ export function buildHistoricalMap(
   const emptyTouch: ConvertedTouching = { landPairs: [], coastal: new Set<string>() };
   const colors = assignLibraryColors(zoneFactions(playableZones), result.touching ?? emptyTouch, { distinctEverywhere: true }).colors;
   const colorByKey = new Map(playableZones.map((zone, index) => [zone.key, colors[index]!]));
-  const storedZones = zones.map((zone) => {
+  const englishNames = uniqueEnglishNames(zones.map((zone) => zone.name), zones.map((zone) => options.english?.names[zone.key]));
+  const storedZones = zones.map((zone, index) => {
     const shortName = spec.shortNames[zone.key];
+    const englishNameOfZone = englishNames[index];
+    const shortEn = shortName === undefined ? undefined : options.english?.shortNames[zone.key];
+    // A label that is the whole English name adds nothing; one equal to the Spanish label is only needed beside an English name.
+    const keepShortEn = shortEn !== undefined && shortEn !== (englishNameOfZone ?? zone.name) && (englishNameOfZone !== undefined || shortEn !== shortName);
     return {
       k: zone.key,
       n: zone.name,
+      ...(englishNameOfZone === undefined ? {} : { ne: englishNameOfZone }),
       ...(shortName === undefined ? {} : { sn: shortName }),
+      ...(keepShortEn ? { sne: shortEn } : {}),
       ...(colorByKey.has(zone.key) ? { col: colorByKey.get(zone.key)! } : {}),
     };
   });
@@ -1304,6 +1316,7 @@ export function buildHistoricalMap(
     v: 1,
     id: spec.id,
     name: spec.name,
+    ...differing('nameEn', options.english === undefined ? undefined : `${options.english.zoneName} ${spec.year}`, spec.name),
     zones: storedZones,
     grid: step,
     geometry,

@@ -91,11 +91,15 @@ export interface FactionEntry {
   name: string;
   /** Spec 052 FR-989: the name drawn on the map instead of `name`. */
   shortName?: string;
+  /** The English names the source has (the library); a name written by hand has none, so it is shown in both languages. */
+  nameEn?: string;
+  shortNameEn?: string;
   color?: string;
 }
 
 export interface SeaEntry {
   name: string;
+  nameEn?: string;
   lon: number;
   lat: number;
 }
@@ -126,6 +130,8 @@ export interface Curation {
   units: Map<string, UnitEntry>;
   territoryBy?: GroupBy;
   territoryNames: Map<string, string>;
+  /** English territory names by territory key, for the keys the source has one for. */
+  territoryNamesEn?: Map<string, string>;
   factions: FactionEntry[];
   factionBy?: GroupBy;
   seas: SeaEntry[];
@@ -450,7 +456,7 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
   if (!isObject(root)) return whole;
 
   const problems = new Problems();
-  noUnknown(root, ['primary', 'context', 'columns', 'select', 'exclude', 'params', 'units', 'territoryBy', 'territoryNames', 'factions', 'factionBy', 'seas', 'insets', 'flags'], '', problems);
+  noUnknown(root, ['primary', 'context', 'columns', 'select', 'exclude', 'params', 'units', 'territoryBy', 'territoryNames', 'territoryNamesEn', 'factions', 'factionBy', 'seas', 'insets', 'flags'], '', problems);
   const primary = text(root, 'primary', '', problems);
   const context = Object.hasOwn(root, 'context') ? textList(own(root, 'context'), 'context', problems, 0, 8) : [];
 
@@ -500,18 +506,22 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
   }
 
   const territoryBy = Object.hasOwn(root, 'territoryBy') ? readGroupBy(own(root, 'territoryBy'), 'territoryBy', problems) : undefined;
-  const territoryNames = new Map<string, string>();
-  if (Object.hasOwn(root, 'territoryNames')) {
-    const raw = own(root, 'territoryNames');
-    if (!isObject(raw)) problems.add('territoryNames');
+  const readNames = (member: 'territoryNames' | 'territoryNamesEn'): Map<string, string> => {
+    const names = new Map<string, string>();
+    if (!Object.hasOwn(root, member)) return names;
+    const raw = own(root, member);
+    if (!isObject(raw)) problems.add(member);
     else {
       for (const key of Object.keys(raw)) {
         const value = raw[key];
-        if (typeof value === 'string') territoryNames.set(key, value);
-        else problems.add(at('territoryNames', key));
+        if (typeof value === 'string') names.set(key, value);
+        else problems.add(at(member, key));
       }
     }
-  }
+    return names;
+  };
+  const territoryNames = readNames('territoryNames');
+  const territoryNamesEn = readNames('territoryNamesEn');
 
   const factions: FactionEntry[] = [];
   if (Object.hasOwn(root, 'factions')) {
@@ -526,13 +536,16 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
           return;
         }
         const before = problems.paths.length;
-        noUnknown(entry, ['key', 'name', 'shortName', 'color'], path, problems);
+        noUnknown(entry, ['key', 'name', 'shortName', 'nameEn', 'shortNameEn', 'color'], path, problems);
         const key = text(entry, 'key', path, problems);
         const name = text(entry, 'name', path, problems);
         const shortName = optionalText(entry, 'shortName', path, problems);
+        const nameEn = optionalText(entry, 'nameEn', path, problems);
+        const shortNameEn = optionalText(entry, 'shortNameEn', path, problems);
         const color = optionalText(entry, 'color', path, problems);
         if (problems.paths.length === before && key !== undefined && name !== undefined) {
-          factions.push({ key, name, ...(shortName === undefined ? {} : { shortName }), ...(color === undefined ? {} : { color }) });
+          const optional = { shortName, nameEn, shortNameEn, color };
+          factions.push({ key, name, ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)) });
         }
       });
     }
@@ -552,13 +565,14 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
           return;
         }
         const before = problems.paths.length;
-        noUnknown(entry, ['name', 'lon', 'lat'], path, problems);
+        noUnknown(entry, ['name', 'nameEn', 'lon', 'lat'], path, problems);
         const name = text(entry, 'name', path, problems);
+        const nameEn = optionalText(entry, 'nameEn', path, problems);
         const lon = own(entry, 'lon');
         const lat = own(entry, 'lat');
         if (!isFinite_(lon)) problems.add(at(path, 'lon'));
         if (!isFinite_(lat)) problems.add(at(path, 'lat'));
-        if (problems.paths.length === before) seas.push({ name: name!, lon: lon as number, lat: lat as number });
+        if (problems.paths.length === before) seas.push({ name: name!, ...(nameEn === undefined ? {} : { nameEn }), lon: lon as number, lat: lat as number });
       });
     }
   }
@@ -609,6 +623,7 @@ export function parseCuration(bytes: Uint8Array, file: string): Result<Curation,
   }
   const curation: Curation = { primary, context, columns, select, exclude, params, units, territoryNames, factions, seas, insets };
   if (territoryBy !== undefined) curation.territoryBy = territoryBy;
+  if (Object.hasOwn(root, 'territoryNamesEn')) curation.territoryNamesEn = territoryNamesEn;
   if (factionBy !== undefined) curation.factionBy = factionBy;
   if (flagsCuration !== undefined) curation.flags = flagsCuration;
   return { ok: true, value: curation };

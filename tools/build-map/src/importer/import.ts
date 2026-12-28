@@ -1,4 +1,4 @@
-import type { MapData } from '@mbrg/shared';
+import { withoutBadEnglishNames, type MapData } from '@mbrg/shared';
 import { buildMapData } from '../core/adjacency';
 import { formatJson } from '../core/json';
 import type { CleanupError, Reassignment } from '../core/pieces';
@@ -235,7 +235,7 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
     if (!names.ok) return fail('sources', names.errors);
     namesRead = names.value;
   }
-  const baseNumbering = numberMap({ territories: plan.territories, factions: plan.factions, factionOf: plan.factionOf, seas: curation.seas });
+  const baseNumbering = numberMap({ territories: plan.territories, factions: plan.factions, factionOf: plan.factionOf, seas: curation.seas, ...(curation.territoryNamesEn === undefined ? {} : { territoryNamesEn: curation.territoryNamesEn }) });
   let numbering: ImportNumbering = baseNumbering;
   /** FR-610: the preview of the last assignment computed; the piece entries are in map order. */
   const previewOf = (pixels: Uint32Array, width: number = params.side, height: number = params.side): PreviewSource => ({
@@ -443,12 +443,14 @@ export function convertMap(input: ConvertInput): Converted | ImportFailure {
       numbering = outNumbering;
     }
   }
+  // An English name the server would refuse on upload is left out: the original one is shown instead.
+  const named = withoutBadEnglishNames(outNumbering.presentation);
   const presentation: BuiltPresentation =
     flagAtlas === undefined
-      ? outNumbering.presentation
+      ? named
       : {
-          ...outNumbering.presentation,
-          factions: outNumbering.presentation.factions.map((entry) => {
+          ...named,
+          factions: named.factions.map((entry) => {
             const faction = outNumbering.factions.find((f) => f.id === entry.id);
             const flag = faction === undefined ? undefined : flagSlots.get(faction.key);
             return flag === undefined ? entry : { ...entry, flag };

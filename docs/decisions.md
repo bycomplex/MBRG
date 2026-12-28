@@ -247,6 +247,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Bot cost:** two catalogues, the language passed to every message builder, a language map and community keys in the state file, and language-specific capture cache entries. Names stay untranslated.
 - **Bot where:** `apps/bot/src/core/strings.ts`, `apps/bot/src/core/language.ts`, `apps/bot/src/core/state.ts`, `apps/bot/src/io/state-file.ts`, `apps/bot/src/io/handler.ts`, `apps/bot/src/io/follower.ts`, `apps/bot/src/core/capture.ts`, `apps/bot/src/discord/translate.ts`, `apps/bot/src/discord/shell.ts`, `apps/bot/test/core-language.test.ts`, `apps/bot/test/bot-language.test.ts`, `apps/bot/test/discord-commands-i18n.test.ts`.
 
+### 37. English map names travel as optional data beside the original ones (December 2026)
+- **Problem:** country, province and region names were Spanish only, and the user asked for the names of maps and provinces in English too. Changing any of `map.json`, `ids.png` or `presentation.json` of a built-in map changes its digest and halts its running matches.
+- **Decision:** packages may hold `nameEn` (and `shortNameEn` for factions); a missing one falls back to the original name, and an English name never stops a map from loading (an upload refuses an invalid or repeated one). Built-in maps keep their three files byte-identical and take their English names from `names-en.json` beside them, outside the digest, matched by id and original name. The library stores both names from reviewed tables and Natural Earth `name_en`, so new maps carry both; a name the author types by hand is shown in both languages. Maps already saved or uploaded stay as they are. A repeated English name is numbered, also when it repeats an original one, because Discord predictions will accept either. This data ships before anything displays it.
+- **Rejected:** writing the English names into the built-in packages; updating maps already stored.
+- **Cost:** a second name per entry to keep reviewed, larger library files, and no rollback of the viewer or server past this change while maps with English names are in use (`docs/deployment.md`).
+- **Where:** `packages/shared/src/english-names.ts`, `apps/server/src/service/maps.ts`, `maps/*/names-en.json`, `tools/build-map/data/library/english.json`, `tools/build-map/data/flags-regions/names-en.json`, this PR.
+
 ## Adding a decision
 
 Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.

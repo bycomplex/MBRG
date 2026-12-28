@@ -12,6 +12,8 @@ export interface RawPolygon {
 export interface RawZone {
   key: string;
   name: string;
+  /** English name of the source (`name_en`), when it has a usable one. */
+  nameEn?: string;
   region?: string;
   /** Source `name` and `type_en` properties, kept to disambiguate repeated names. */
   sourceName?: string;
@@ -410,10 +412,12 @@ export function extractZones(source: unknown, minZones = 4): Map<string, RawZone
     const regionRaw = properties.region;
     const region = typeof regionRaw === 'string' && regionRaw.trim() !== '' ? cleanName(regionRaw, '') : '';
     const sourceName = typeof properties.name === 'string' ? cleanName(properties.name, '') : '';
+    const nameEn = typeof properties.name_en === 'string' ? cleanName(properties.name_en, '') : '';
     const typeEn = typeof properties.type_en === 'string' ? cleanName(properties.type_en, '') : '';
     const zone: RawZone = {
       key,
       name,
+      ...(nameEn === '' ? {} : { nameEn }),
       ...(region === '' ? {} : { region }),
       ...(sourceName === '' ? {} : { sourceName }),
       ...(typeEn === '' ? {} : { typeEn }),

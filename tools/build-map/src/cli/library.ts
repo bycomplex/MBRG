@@ -32,6 +32,7 @@ import {
   type RegionCountry,
   type RegionReport,
 } from '../library/region';
+import { historicalEnglishOf, parseEnglishTable, englishName, type EnglishTable } from '../library/english';
 import { applyZoneOverrides, extractZones, type RawZone } from '../library/zones';
 
 export interface LibraryCliDeps {
@@ -74,6 +75,16 @@ interface RegionIndexEntry {
   bytes: number;
   aliases?: string[];
   countries?: string[];
+  nameEn?: string;
+  continentEn?: string;
+  aliasesEn?: string[];
+  countriesEn?: string[];
+}
+
+/** The reviewed English names next to a table file; without the file the library has Spanish names only. */
+function englishTableOf(tablePath: string): EnglishTable | undefined {
+  const path = join(dirname(tablePath), 'english.json');
+  return existsSync(path) ? parseEnglishTable(JSON.parse(readFileSync(path, 'utf8')) as unknown) : undefined;
 }
 
 const DEFAULT_OUT = 'apps/web/public/library';
@@ -145,6 +156,7 @@ function provenanceText(sourceSha256: string, date: string): string {
     `- SHA-256 of the source file: ${sourceSha256}`,
     '- Licence: Public domain (Natural Earth; https://www.naturalearthdata.com/about/terms-of-use/)',
     '- Country names: stored in tools/build-map/data/library/countries.json',
+    '- English names: `name_en` of the source for zones; countries, regions and groups from tools/build-map/data/library/english.json',
     '- Generator: tools/build-map/src/cli/library.ts (generated files; do not edit by hand)',
     '',
   ].join('\n');
@@ -167,7 +179,7 @@ function historicalProvenanceSection(table: HistoricalTable, date: string): stri
     `- DOI: ${s.doi}`,
     `- Attribution: ${s.credit}`,
     '- Changes: discarded Type=RELATION rows and parent aggregate POLITY rows in parentheses targeted by MemberOf; kept active leaf polities for each map year; clipped them to the reviewed frame; dropped small far pieces; rounded geometry to a per-map grid; converted with the map importer (automatic sea, grey context, insets and crop); absorbed small coastal context-land slivers touching or near a faction into that faction (historical option); Spanish faction names, short labels (stored as sn), source-row ignores/merges and notes from tools/build-map/data/library/historical.json; PNG thumbnails rendered from the converted raster.',
-    '- Table: tools/build-map/data/library/historical.json',
+    '- Table: tools/build-map/data/library/historical.json (English names: english.json)',
     '- Generator: tools/build-map/src/cli/library.ts historical (generated files; do not edit by hand)',
     '',
   ].join('\n');
@@ -204,7 +216,7 @@ function sortKey(name: string): string {
 }
 
 export function indexText(
-  entries: readonly { id: string; name: string; zones: number; regions: number; bytes: number }[],
+  entries: readonly { id: string; name: string; nameEn?: string; zones: number; regions: number; bytes: number }[],
   regions: readonly RegionIndexEntry[] = [],
 ): string {
   const sorted = [...entries].sort((a, b) => {
@@ -214,7 +226,14 @@ export function indexText(
     if (a.name !== b.name) return a.name < b.name ? -1 : 1;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
-  const countries = sorted.map((e) => ({ id: e.id, name: e.name, zones: e.zones, regions: e.regions, bytes: e.bytes }));
+  const countries = sorted.map((e) => ({
+    id: e.id,
+    name: e.name,
+    ...(e.nameEn === undefined || e.nameEn === e.name ? {} : { nameEn: e.nameEn }),
+    zones: e.zones,
+    regions: e.regions,
+    bytes: e.bytes,
+  }));
   const sortedRegions = [...regions].sort((a, b) => {
     const ka = sortKey(a.name);
     const kb = sortKey(b.name);
@@ -248,6 +267,7 @@ async function runWorkerSelf(args: string[], root: string): Promise<number> {
   const contextPath = join(parsed.out, LIBRARY_CONTEXT_FILE);
   const contextBytes = existsSync(contextPath) ? new Uint8Array(readFileSync(contextPath)) : undefined;
   const context: LibraryContext | undefined = contextBytes === undefined ? undefined : { bytes: contextBytes, polygons: readContextPolygons(contextBytes) };
+  const english = englishTableOf(parsed.names);
   const ids = parsed.ids ?? Object.keys(names).sort();
   const countriesDir = join(parsed.out, 'countries');
   mkdirSync(countriesDir, { recursive: true });
@@ -281,7 +301,14 @@ async function runWorkerSelf(args: string[], root: string): Promise<number> {
       continue;
     }
     try {
-      const outcome = buildCountry({ id, name, zones }, { regions: regionsTable[id] ?? {}, ...(context === undefined ? {} : { context }) });
+      const outcome = buildCountry(
+        { id, name, zones, ...(english === undefined ? {} : { nameEn: englishName(english.countries, id, 'country') }) },
+        {
+          regions: regionsTable[id] ?? {},
+          ...(english === undefined ? {} : { regionsEn: english.regions[id] ?? {} }),
+          ...(context === undefined ? {} : { context }),
+        },
+      );
       const ms = Date.now() - started;
       if (!outcome.ok) {
         emit({ kind: 'country', report: outcome.report, ms });
@@ -377,12 +404,26 @@ function runRegionWorker(opts: Options & { continent: string }): number {
       },
     });
   };
-  // Prepare each subregion's zones (prefixed keys, unique Spanish names, far pieces dropped).
+  const english = englishTableOf(opts.names);
+  const countryEn = (iso: string): string | undefined => (english === undefined ? undefined : englishName(english.countries, iso, 'country'));
+  const regionCountry = (id: string, name: string): RegionCountry => {
+    const nameEn = countryEn(id);
+    return { id, name, ...(nameEn === undefined ? {} : { nameEn }) };
+  };
+  const subregionEn = (id: string): string | undefined => {
+    if (english === undefined) return undefined;
+    const entry = english.subregions[id];
+    if (entry === undefined) throw new Error(`missing English name: subregion ${id}`);
+    return entry.name;
+  };
+  const continentEn = english === undefined ? undefined : englishName(english.continents, continent.id, 'continent');
+  // Prepare each subregion's zones (prefixed keys, unique names, far pieces dropped).
   const countryOf = new Map<string, string>();
   const prepared: (PreparedSubregion & { countries: RegionCountry[] })[] = [];
   for (const sub of continent.subregions) {
-    const countries: RegionCountry[] = Object.entries(sub.countries).map(([id, name]) => ({ id, name }));
+    const countries: RegionCountry[] = Object.entries(sub.countries).map(([id, name]) => regionCountry(id, name));
     const countryNameOf = new Map(countries.map((c) => [c.id, c.name]));
+    const countryNameEnOf = new Map(countries.map((c) => [c.id, c.nameEn ?? c.name]));
     const zonesByCountry = new Map<string, readonly RawZone[]>();
     for (const country of countries) {
       const raw = zonesByIso.get(country.id);
@@ -401,7 +442,7 @@ function runRegionWorker(opts: Options & { continent: string }): number {
     if (zonesByCountry.size !== countries.length) continue;
     const preparedZones = prepareRegionZones(countries, zonesByCountry);
     for (const [key, iso] of preparedZones.countryOf) countryOf.set(key, iso);
-    const named = resolveRegionNames(preparedZones.zones, (key) => countryOf.get(key), (iso) => countryNameOf.get(iso));
+    const named = resolveRegionNames(preparedZones.zones, (key) => countryOf.get(key), (iso) => countryNameOf.get(iso), (iso) => countryNameEnOf.get(iso));
     prepared.push({ id: sub.id, name: sub.name, countries, zones: named });
   }
   if (prepared.length !== continent.subregions.length) return 1;
@@ -415,11 +456,11 @@ function runRegionWorker(opts: Options & { continent: string }): number {
       fail(continent.id, continent.name, `source-has-no-country:${iso}`);
       return 1;
     }
-    const country: RegionCountry = { id: iso, name };
+    const country = regionCountry(iso, name);
     const preparedZones = prepareRegionZones([country], new Map([[iso, raw]]));
     for (const [key, cid] of preparedZones.countryOf) countryOf.set(key, cid);
     const names = new Map([[iso, name]]);
-    const named = resolveRegionNames(preparedZones.zones, (key) => countryOf.get(key), (cid) => names.get(cid));
+    const named = resolveRegionNames(preparedZones.zones, (key) => countryOf.get(key), (cid) => names.get(cid), () => country.nameEn ?? name);
     extraPrepared.push({ id: `extra-${iso}`, name, countries: [country], zones: named });
     extraEntries.push({ iso, name });
   }
@@ -465,7 +506,7 @@ function runRegionWorker(opts: Options & { continent: string }): number {
     const entries = Object.entries(continent.subregions.find((s) => s.id === sub.id)!.countries);
     const keptCountries: RegionCountry[] = entries
       .filter(([iso]) => !dependencies.has(iso) && !excludedCountries.has(iso))
-      .map(([id, name]) => ({ id, name }));
+      .map(([id, name]) => regionCountry(id, name));
     const includedDependencies = new Set<string>();
     const deferredDependencies = new Set<string>();
     for (const [iso] of entries) {
@@ -497,6 +538,10 @@ function runRegionWorker(opts: Options & { continent: string }): number {
         id: sub.id,
         name: sub.name,
         continent: continent.name,
+        ...(english === undefined ? {} : { nameEn: subregionEn(sub.id), continentEn, provinceGroupsEn: english.provinceGroups }),
+        ...(english === undefined || dependencyNames.size === 0
+          ? {}
+          : { dependencyNamesEn: new Map([...dependencyNames.keys()].map((iso) => [iso, countryEn(iso)!])) }),
         countries: keptCountries,
         rawZones: zones,
         countryOf: subCountryOf,
@@ -549,7 +594,7 @@ function runRegionWorker(opts: Options & { continent: string }): number {
       allWzones.push(quantized);
       extraStoreKeys.add(quantized.key);
     }
-    continentCountries.push({ id: iso, name });
+    continentCountries.push(regionCountry(iso, name));
   }
   for (const zone of deferredDependencyZones) {
     if (silentZones.has(zone.key)) continue;
@@ -570,6 +615,7 @@ function runRegionWorker(opts: Options & { continent: string }): number {
       id: continent.id,
       name: continent.name,
       continent: continent.name,
+      ...(english === undefined ? {} : { nameEn: continentEn, continentEn }),
       countries: continentCountries,
       parts: continent.subregions.map((s) => s.id),
       wzones: allWzones,
@@ -755,6 +801,25 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
   const regionOrdered = expectedRegionIds.map((id) => regionById.get(id)).filter((r): r is Extract<WorkerLine, { kind: 'region' }> => r !== undefined);
   const failedRegions = [...(groups?.continents.flatMap((c) => [...c.subregions.map((s) => s.id), c.id]) ?? [])].filter((id) => !regionById.get(id)?.report.ok);
   const regionEntries: RegionIndexEntry[] = [];
+  const english = englishTableOf(opts.names);
+  /** The English members of a region index entry: only what differs from the Spanish ones. */
+  const englishEntry = (
+    entry: { name: string; continent: string; countries: string[] },
+    nameEn: string,
+    continentEn: string,
+    aliasesEn: string[] | undefined,
+    isos: readonly string[],
+  ): Partial<RegionIndexEntry> => {
+    const countriesEn = isos.map((iso) => englishName(english!.countries, iso, 'country'));
+    return {
+      ...(nameEn === entry.name ? {} : { nameEn }),
+      ...(continentEn === entry.continent ? {} : { continentEn }),
+      ...(aliasesEn === undefined || aliasesEn.length === 0 ? {} : { aliasesEn }),
+      ...(countriesEn.every((value, i) => value === entry.countries[i]) ? {} : { countriesEn }),
+    };
+  };
+  const listed = (countries: Record<string, string>): [string, string][] =>
+    Object.entries(countries).filter(([iso]) => !groups!.excludeCountries?.[iso] && !groups!.dependencies?.[iso]);
   if (groups !== null) {
     for (const continent of groups.continents) {
       let continentBytes = regionById.get(continent.id)?.report.bytes ?? 0;
@@ -762,38 +827,40 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
         const line = regionById.get(sub.id);
         if (line === undefined || !line.report.ok) continue;
         continentBytes += line.report.bytes;
-        regionEntries.push({
+        const countries = listed(sub.countries);
+        const entry: RegionIndexEntry = {
           id: sub.id,
           name: line.report.name,
           continent: continent.name,
           modes: { countries: line.report.countriesZones, provinces: line.report.provincesZones },
           bytes: line.report.bytes,
           ...(sub.aliases === undefined || sub.aliases.length === 0 ? {} : { aliases: sub.aliases }),
-          countries: Object.entries(sub.countries)
-            .filter(([iso]) => !groups.excludeCountries?.[iso] && !groups.dependencies?.[iso])
-            .map(([, name]) => name),
-        });
+          countries: countries.map(([, name]) => name),
+        };
+        if (english !== undefined) {
+          const { name: nameEn, aliases: aliasesEn } = english.subregions[sub.id]!;
+          const continentEn = englishName(english.continents, continent.id, 'continent');
+          Object.assign(entry, englishEntry({ ...entry, countries: entry.countries! }, nameEn, continentEn, aliasesEn, countries.map(([iso]) => iso)));
+        }
+        regionEntries.push(entry);
       }
       const continentLine = regionById.get(continent.id);
       if (continentLine !== undefined && continentLine.report.ok) {
-        regionEntries.push({
+        const countries = [...continent.subregions.flatMap((sub) => listed(sub.countries)), ...listed(continent.extraCountries ?? {})];
+        const entry: RegionIndexEntry = {
           id: continent.id,
           name: continentLine.report.name,
           continent: continent.name,
           modes: { countries: continentLine.report.countriesZones },
           bytes: continentBytes,
           ...(continent.aliases === undefined || continent.aliases.length === 0 ? {} : { aliases: continent.aliases }),
-          countries: [
-            ...continent.subregions.flatMap((sub) =>
-              Object.entries(sub.countries)
-                .filter(([iso]) => !groups.excludeCountries?.[iso] && !groups.dependencies?.[iso])
-                .map(([, name]) => name),
-            ),
-            ...Object.entries(continent.extraCountries ?? {})
-              .filter(([iso]) => !groups.excludeCountries?.[iso] && !groups.dependencies?.[iso])
-              .map(([, name]) => name),
-          ],
-        });
+          countries: countries.map(([, name]) => name),
+        };
+        if (english !== undefined) {
+          const continentEn = englishName(english.continents, continent.id, 'continent');
+          Object.assign(entry, englishEntry({ ...entry, countries: entry.countries! }, continentEn, continentEn, undefined, countries.map(([iso]) => iso)));
+        }
+        regionEntries.push(entry);
       }
     }
   }
@@ -802,6 +869,7 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
       okLines.map((r) => ({
         id: r.report.id,
         name: r.report.name,
+        ...(english === undefined ? {} : { nameEn: englishName(english.countries, r.report.id, 'country') }),
         zones: r.report.playable,
         regions: r.report.regions,
         bytes: r.report.bytes,
@@ -963,8 +1031,10 @@ function readHistoricalSource(path: string, source: HistoricalSource): unknown {
 interface HistoricalIndexEntry {
   id: string;
   name: string;
+  nameEn?: string;
   year: number;
   zone: string;
+  zoneEn?: string;
   zones: number;
   bytes: number;
 }
@@ -1000,8 +1070,10 @@ function readHistoricalIndexEntries(path: string): HistoricalIndexEntry[] {
     entries.push({
       id: entry.id,
       name: entry.name,
+      ...(typeof entry.nameEn === 'string' ? { nameEn: entry.nameEn } : {}),
       year: entry.year,
       zone: entry.zone,
+      ...(typeof entry.zoneEn === 'string' ? { zoneEn: entry.zoneEn } : {}),
       zones: entry.zones,
       bytes: entry.bytes,
     });
@@ -1060,6 +1132,7 @@ async function runHistorical(args: string[], deps: LibraryCliDeps): Promise<numb
     deps.stderr(`shared context rejected: ${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
   }
+  const english = englishTableOf(opts.table);
   const specs: HistoricalMapSpec[] = [];
   if (opts.ids === undefined) {
     specs.push(...table.maps);
@@ -1099,8 +1172,9 @@ async function runHistorical(args: string[], deps: LibraryCliDeps): Promise<numb
   for (const spec of specs) {
     const mapStarted = Date.now();
     let outcome: ReturnType<typeof buildHistoricalMap>;
+    const englishMap = english === undefined ? undefined : historicalEnglishOf(english.historical, spec);
     try {
-      outcome = buildHistoricalMap(data, spec, { context });
+      outcome = buildHistoricalMap(data, spec, { context, ...(englishMap === undefined ? {} : { english: englishMap }) });
     } catch (error) {
       failed.push({
         id: spec.id, name: spec.name, year: spec.year, zone: spec.zone, zoneName: spec.zoneName, ok: false,
@@ -1134,7 +1208,17 @@ async function runHistorical(args: string[], deps: LibraryCliDeps): Promise<numb
       budgetExceeded = true;
       out.push(`BUDGET EXCEEDED: ${spec.id} thumbnail ${outcome.thumb?.length ?? 0} > ${MAX_HISTORICAL_THUMB_BYTES}`);
     }
-    entries.push({ id: spec.id, name: spec.name, year: spec.year, zone: spec.zoneName, zones: report.playable, bytes: bytes.length });
+    const nameEn = englishMap === undefined ? spec.name : `${englishMap.zoneName} ${spec.year}`;
+    entries.push({
+      id: spec.id,
+      name: spec.name,
+      ...(nameEn === spec.name ? {} : { nameEn }),
+      year: spec.year,
+      zone: spec.zoneName,
+      ...(englishMap === undefined || englishMap.zoneName === spec.zoneName ? {} : { zoneEn: englishMap.zoneName }),
+      zones: report.playable,
+      bytes: bytes.length,
+    });
     out.push(
       `historical ${spec.id} ${spec.name}: factions=${report.playable} stored=${report.factions} excluded=${report.excluded.length} ` +
         `outside=${report.outsideFrame.length} droppedPieces=${report.droppedPieces} insets=${report.insets} seas=${report.seas ?? 0} ` +

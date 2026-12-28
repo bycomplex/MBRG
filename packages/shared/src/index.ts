@@ -37,6 +37,8 @@ export { isValidName, isValidColor } from './names';
 export { factionOrder } from './faction-order';
 export type { Labelled, ShortNameProblem } from './presentation';
 export { checkPresentation, shortNameLabels, shortNameProblems } from './presentation';
+export type { NameLanguage, NamedEntry, DisplayNames, EnglishNameProblem } from './english-names';
+export { namesIn, factionNamesIn, englishNameProblems, withoutBadEnglishNames, uniqueEnglishNames, withEnglishNames } from './english-names';
 export { encodePixel, decodePixel } from './pixel-codec';
 export { contactPairs } from './contact';
 export { checkIdImage } from './id-image';

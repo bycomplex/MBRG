@@ -13,6 +13,10 @@ export interface FactionPresentation {
    * `shortNameLabels` (a package may carry a value that cannot be drawn).
    */
   shortName?: string;
+  /** Optional English name; read it with `namesIn` or `factionNamesIn` (a package may carry a value that cannot be used). */
+  nameEn?: string;
+  /** Optional English short name, the English counterpart of `shortName`. */
+  shortNameEn?: string;
   color?: string;
   /** Spec 050 FR-902: slot of the faction's flag in the flag atlas, `0 <= flag < flags.count`. */
   flag?: number;
@@ -22,6 +26,8 @@ export interface FactionPresentation {
 export interface TerritoryPresentation {
   id: TerritoryId;
   name: string;
+  /** Optional English name; read it with `namesIn`. */
+  nameEn?: string;
 }
 
 /** Spec 050 FR-901: the only two file names a flag atlas can have (never SVG). */

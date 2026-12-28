@@ -5,7 +5,7 @@
 import { isValidColor, isValidName, shortNameProblems } from '@mbrg/shared';
 import { MAX_FACTIONS, type CurationStageError, type FactionEntry, type SeaEntry, type UnitEntry } from '@mbrg/build-map/importer';
 import { distinctFactionColors } from './colors';
-import { cleanFaction, type ImportState } from './import-curation';
+import { cleanFaction, cleanSea, type ImportState } from './import-curation';
 import type { PreparedMap, PreparedTerritory } from './import-messages';
 
 /** FR-960: the faction rules the browser checks itself, before and during the prepare step. */
@@ -80,14 +80,20 @@ export function nextFactionKey(state: Pick<ImportState, 'factions' | 'units'>): 
   return `f${n}`;
 }
 
-function withoutShortName(entry: FactionEntry): FactionEntry {
-  const { shortName: _, ...rest } = entry;
+/** A faction without the names that belonged to its old one: the new name is shown in both languages (FR-989). */
+function withoutOtherNames(entry: FactionEntry): FactionEntry {
+  const { shortName: _, nameEn: __, shortNameEn: ___, ...rest } = entry;
   return rest;
 }
 
-/** FR-989: a name the user writes wins: any short name equal to it is removed. */
+/** FR-989: a name the user writes wins: any short name or English name equal to it is removed. */
 const freeingName = (factions: readonly FactionEntry[], name: string): FactionEntry[] =>
-  factions.map((entry) => (entry.shortName === name ? withoutShortName(entry) : entry));
+  factions.map((entry) => {
+    if (entry.shortName !== name && entry.nameEn !== name && entry.shortNameEn !== name) return entry;
+    const out = { ...entry };
+    for (const field of ['shortName', 'nameEn', 'shortNameEn'] as const) if (out[field] === name) delete out[field];
+    return out;
+  });
 
 /** FR-959 (2): adds a newly created faction with a free key; returns the new state and the key it got. */
 export function addFaction(state: ImportState, name: string, color?: string): { state: ImportState; key: string } {
@@ -106,7 +112,7 @@ export function renameFaction(state: ImportState, key: string, name: string): Im
   }
   const renamed = state.factions.map((entry) => {
     if (entry.key !== key || entry.name === name) return entry;
-    return { ...withoutShortName(entry), name };
+    return { ...withoutOtherNames(entry), name };
   });
   return { ...state, factions: freeingName(renamed, name) };
 }
@@ -149,12 +155,15 @@ export function setTerritoryName(state: ImportState, territoryKey: string, name:
     if (name !== undefined) entries.push([key, name]);
   }
   if (!found && name !== undefined) entries.push([territoryKey, name]);
-  return { ...state, territoryNames: Object.fromEntries(entries) };
+  const next = { ...state, territoryNames: Object.fromEntries(entries) };
+  if (state.territoryNamesEn === undefined || state.territoryNames[territoryKey] === name) return next;
+  // A name written by hand is shown in both languages.
+  return { ...next, territoryNamesEn: Object.fromEntries(Object.entries(state.territoryNamesEn).filter(([key]) => key !== territoryKey)) };
 }
 
 /** FR-959: adds a sea zone seed. */
 export function addSea(state: ImportState, sea: SeaEntry): ImportState {
-  return { ...state, seas: [...state.seas, { name: sea.name, lon: sea.lon, lat: sea.lat }] };
+  return { ...state, seas: [...state.seas, cleanSea(sea)] };
 }
 
 /** FR-959: removes one sea seed by position; an index outside the list changes nothing. */
@@ -166,7 +175,13 @@ export function removeSea(state: ImportState, index: number): ImportState {
 /** FR-959: changes the name or coordinates of one sea seed; an index outside the list changes nothing. */
 export function updateSea(state: ImportState, index: number, change: Partial<SeaEntry>): ImportState {
   if (!Number.isInteger(index) || index < 0 || index >= state.seas.length) return state;
-  return { ...state, seas: state.seas.map((sea, i) => (i === index ? { ...sea, ...change } : { ...sea })) };
+  const seas = state.seas.map((sea, i) => {
+    if (i !== index) return { ...sea };
+    const next = { ...sea, ...change };
+    if (next.name !== sea.name) delete next.nameEn;
+    return next;
+  });
+  return { ...state, seas };
 }
 
 /** FR-959 (4): gives every faction, in faction order, a distinct colour from the viewer palette. */

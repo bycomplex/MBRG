@@ -145,6 +145,8 @@ export interface Faction {
   name: string;
   /** Spec 052 FR-989: only a faction of the curation's own list can have one. */
   shortName?: string;
+  nameEn?: string;
+  shortNameEn?: string;
   color?: string;
 }
 
@@ -196,8 +198,8 @@ export function formFactions(territories: readonly Territory[], curation: Curati
     if (entry.color !== undefined && !isValidColor(entry.color)) errors.add({ kind: 'invalid-color', path: `factions[${i}].color` });
     if (listed.has(entry.key)) errors.add({ kind: 'duplicate-faction-key', faction: entry.key });
     else {
-      const short = entry.shortName === undefined ? {} : { shortName: entry.shortName };
-      listed.set(entry.key, { key: entry.key, name: entry.name, ...short, ...(entry.color === undefined ? {} : { color: entry.color }) });
+      const optional = { shortName: entry.shortName, nameEn: entry.nameEn, shortNameEn: entry.shortNameEn, color: entry.color };
+      listed.set(entry.key, { key: entry.key, name: entry.name, ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)) });
     }
   });
   for (const entry of curation.units.values()) if (entry.faction !== undefined) checkKey(entry.faction);

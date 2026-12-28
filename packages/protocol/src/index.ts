@@ -122,7 +122,7 @@ export { readAdvance, readCreation, readHistoryRequest, readJoin, readOwnCreatio
 export type { HistoryRequest, RankingRequest, ReadResult } from './read';
 export { ADVANCE_FIELDS, CREATION_FIELDS, HISTORY_FIELDS, JOIN_FIELDS, JOIN_POLICIES, PREDICTION_KINDS, RANKING_FIELDS, RANKING_ORDERS, RANKING_PERIODS, START_FIELDS, STEP_KINDS, SUBMISSION_FIELDS } from './wire';
 export type { AdvanceBody, CreationBody, JoinBody, JoinPolicy, PredictionKind, RankingOrder, RankingPeriod, StartBody, StepKind, SubmissionBody, Timing } from './wire';
-export { MAP_FILE_NAMES, REQUEST_ID_KEY, canonicalBody, mapDigestBytes, stateText } from './canonical';
+export { MAP_FILE_NAMES, MAP_NAMES_FILE, REQUEST_ID_KEY, canonicalBody, mapDigestBytes, stateText } from './canonical';
 export type { MapFileName } from './canonical';
 export { encodePublicMatch } from './public';
 export { EVENT_KEYS, HALT_REASONS, PUBLIC_MATCH_KEYS, PUBLIC_VICTIM_KEYS, STAGES, STEP_CAUSES } from './wire';

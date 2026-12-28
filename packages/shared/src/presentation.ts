@@ -17,8 +17,8 @@ const isObject = (x: unknown): x is Record<string, unknown> =>
 const isSlot = (v: unknown, count: number): boolean => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < count;
 
 const ENTRY_FIELDS: Record<PresentationList, readonly string[]> = {
-  factions: ['id', 'name', 'shortName', 'color', 'flag'],
-  territories: ['id', 'name'],
+  factions: ['id', 'name', 'shortName', 'nameEn', 'shortNameEn', 'color', 'flag'],
+  territories: ['id', 'name', 'nameEn'],
 };
 
 /** Structural phase, FR-95..FR-99. Errors in emission order; `blocking` per FR-92 table. */
