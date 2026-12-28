@@ -177,8 +177,6 @@ export const PANEL_CSS = `${pageCss()}
 .hud[data-layout="phone"] .hud-top .hud-round { grid-area: round; font-size: 16px; line-height: 1.1; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; align-self: end; }
 .hud[data-layout="phone"] .hud-top .hud-phase { grid-area: phase; font-size: 10.5px; line-height: 1.1; font-style: italic; color: var(--hud-muted); background: none; box-shadow: none; padding: 0; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; align-self: start; }
 .hud[data-layout="phone"] .hud-top .hud-playerchip { justify-self: end; align-self: center; min-width: 0; max-width: 100%; padding: 2px 5px; gap: 3px; font-size: 11px; overflow: hidden; }
-.hud[data-layout="phone"] .hud-chip-name { min-width: 2.2em; flex: 0 1 auto; }
-.hud[data-layout="phone"] .hud-chip-stats { flex: 0 0 auto; white-space: nowrap; }
 .hud[data-layout="phone"] .hud-btn { min-height: 44px; min-width: 44px; }
 .hud[data-layout="phone"] .hud-chip,
 .hud[data-layout="phone"] .hud-dot,
@@ -300,6 +298,8 @@ a.hud-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .hud-chip-avatar { font-size: 11px; }
 .hud-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-chip-stats { flex: none; white-space: nowrap; }
+.hud[data-layout="phone"] .hud-chip-name { min-width: 2.2em; flex: 0 1 auto; }
+.hud[data-layout="phone"] .hud-chip-stats { flex: 0 0 auto; white-space: nowrap; }
 .hud-pop { position: absolute; right: 12px; top: 58px; z-index: 10; box-sizing: border-box; width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 70px); overflow-y: auto; padding: 12px 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--hud-gilt), 0 14px 36px rgba(0, 0, 0, 0.7); }
 .hud[data-layout="desk"] .hud-pop { background: var(--hud-wood); backdrop-filter: none; }
 .hud-pop .hud-personal { margin-top: 0; }

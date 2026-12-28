@@ -868,6 +868,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         dropHistoricalPick();
         showingGuide = true;
         guideError = '';
+        if (guideFile !== undefined) setImportWorkDirty(true);
         render();
       },
       'hud-btn lib-topbar-file-btn',

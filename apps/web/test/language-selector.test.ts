@@ -388,6 +388,7 @@ describe('language selector wiring, ordering and stylesheet', () => {
   it('preserves dirty state when resuming the guide from the advanced form and keeps mobile viewer stats whole', () => {
     expect(importMainSource).not.toMatch(/backAction = undefined;\s*setImportWorkDirty\(false\);\s*resume\(\);/);
     expect(importLibrarySource).toContain('setImportWorkDirty(showingGuide && guideFile !== undefined);');
+    expect(importLibrarySource).toContain('if (guideFile !== undefined) setImportWorkDirty(true);');
     expect(livePanelStyleSource).toMatch(/\.hud\[data-layout="phone"\] \.hud-chip-stats\s*\{\s*flex:\s*0 0 auto;\s*white-space:\s*nowrap;/);
     expect(LANGUAGE_CSS).toContain('[data-narrow="1"]');
   });

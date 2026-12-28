@@ -217,11 +217,19 @@ describe('FR-428 the top bar centres its three parts and the countdown', () => {
     expect(rule('.hud-top .hud-count')).toContain('margin: 0');
   });
 
-  it('FR-428 phone: three columns with the countdown alone in the middle one, and the round and phase stacked in the first, centred together', () => {
+  it('FR-428 phone: countdown in its own non-wrapping area, round and phase stacked in the first, stats non-shrinking and name with a min width', () => {
     const top = rule('.hud[data-layout="phone"] .hud-top');
-    expect(top).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)');
+    expect(top).toContain('grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr)');
+    expect(top).toContain('grid-template-areas: "round count chip" "phase count chip"');
     expect(top).toContain('align-items: center');
-    expect(rule('.hud[data-layout="phone"] .hud-top .hud-count')).toContain('justify-self: center');
+    const count = rule('.hud[data-layout="phone"] .hud-top .hud-count');
+    expect(count).toContain('grid-area: count');
+    expect(count).toContain('white-space: nowrap');
+    expect(rule('.hud[data-layout="phone"] .hud-top .hud-round')).toContain('grid-area: round');
+    expect(rule('.hud[data-layout="phone"] .hud-top .hud-phase')).toContain('grid-area: phase');
+    expect(rule('.hud[data-layout="phone"] .hud-chip-stats')).toContain('flex: 0 0 auto');
+    expect(rule('.hud[data-layout="phone"] .hud-chip-stats')).toContain('white-space: nowrap');
+    expect(rule('.hud[data-layout="phone"] .hud-chip-name')).toContain('min-width: 2.2em');
   });
 
   it('FR-428 a long name is cut with an ellipsis before it can reach the countdown (desk: half the bar minus the countdown; phone: its own column)', () => {
