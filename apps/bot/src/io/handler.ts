@@ -166,7 +166,8 @@ export function createHandler(options: HandlerOptions): (action: Action, who: Wh
         const privatePage = action.mode !== 'asker';
         const lang = privatePage ? userLang : store.language(entry?.community ?? store.last(who.channelId)?.community);
         const rows = await client.leaderboard(action.matchId);
-        if (!rows.ok) return failed(rows.failure, lang);
+        // On the asker's public board a failed read is answered by a private follow-up, so it speaks the member's language.
+        if (!rows.ok) return failed(rows.failure, userLang);
         const kind = action.mode === 'asker' ? 'asker' : 'private';
         return { type: 'channel', messages: [boardView(rows.value, action.page, { matchId: action.matchId, kind, viewerId: who.userId, lang }).message] };
       }

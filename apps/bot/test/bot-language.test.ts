@@ -58,14 +58,14 @@ describe('the /ff language command', () => {
   it('stores the chosen language keyed by the community key, confirms privately in the member language, and loads on restart', async () => {
     const { fake, bot, statePath } = await world();
     const confirm = await bot.run({ type: 'language', canManage: true, community: KEY_A, language: 'es' }, { channelId: CHANNEL, userId: MANAGER.userId, lang: 'en' });
-    expect(confirm).toEqual({ type: 'text', text: 'Server language set to Spanish.' });
+    expect(confirm).toEqual({ type: 'text', text: "This server's messages are now in Spanish. Private replies follow each person's Discord language." });
     expect(bot.store.language(KEY_A)).toBe('es');
     const state = JSON.parse(readFileSync(statePath, 'utf8'));
     expect(state.languages).toEqual({ [KEY_A]: 'es' });
     expect(JSON.stringify(state)).not.toContain('741852963074185296');
     // Confirmation follows the member's language: a Spanish-locale manager choosing English sees Spanish.
     const back = await bot.run({ type: 'language', canManage: true, community: KEY_A, language: 'en' }, { channelId: CHANNEL, userId: MANAGER.userId, lang: 'es' });
-    expect(back).toEqual({ type: 'text', text: 'Idioma del servidor cambiado a inglés.' });
+    expect(back).toEqual({ type: 'text', text: 'Los mensajes de este servidor salen ahora en inglés. Las respuestas privadas siguen el idioma de Discord de cada persona.' });
     expect(bot.store.language(KEY_A)).toBe('en');
     // Restart: the stored language is kept.
     await bot.run({ type: 'language', canManage: true, community: KEY_A, language: 'es' }, { channelId: CHANNEL, userId: MANAGER.userId, lang: 'en' });
@@ -113,6 +113,21 @@ describe('public messages follow the server and private replies the member', () 
     expect(rankB.type === 'channel' && rankB.messages[0]?.text).toBe('This server has no ranking yet.');
     expect(fake.requests.some((r) => r.method === 'POST' && r.path === '/history')).toBe(true);
   });
+
+  it('a failed read on the asker public board is a private follow-up in the member language, not the server language', async () => {
+    const { fake, bot } = await world();
+    bot.store.setLanguage(KEY_A, 'es');
+    // The channel follows a match of the Spanish server.
+    await bot.run(manager({ community: KEY_A }), { channelId: CHANNEL, userId: MANAGER.userId, lang: 'en' });
+    const matchId = bot.store.get(CHANNEL)!.matchId;
+    fake.down = true;
+    // The asker pages their public board (mode asker) with an English Discord locale.
+    const reply = await bot.act({ do: 'board-page', matchId, page: 2, mode: 'asker' }, { channelId: CHANNEL, userId: MEMBER, lang: 'en' });
+    expect(textOf(reply)).toBe("The server isn't available right now. Try again later.");
+    // A private board page in the same situation also uses the member language.
+    const privateReply = await bot.act({ do: 'board-page', matchId, page: 2, mode: 'update-private' }, { channelId: CHANNEL, userId: MEMBER, lang: 'en' });
+    expect(textOf(privateReply)).toBe("The server isn't available right now. Try again later.");
+  });
 });
 
 describe('a running match and its images across servers', () => {
@@ -147,7 +162,7 @@ describe('a running match and its images across servers', () => {
     // A running match: change server A to English; old countdown edits keep the language they were posted in.
     await waitFor(() => bot.ticker.active() === 2);
     const toEnglish = await bot.run({ type: 'language', canManage: true, community: KEY_A, language: 'en' }, { channelId: CHANNEL, userId: MANAGER.userId, lang: 'es' });
-    expect(toEnglish).toEqual({ type: 'text', text: 'Idioma del servidor cambiado a inglés.' });
+    expect(toEnglish).toEqual({ type: 'text', text: 'Los mensajes de este servidor salen ahora en inglés. Las respuestas privadas siguen el idioma de Discord de cada persona.' });
     const editsBefore = bot.edits.length;
     bot.ticker.fire();
     await waitFor(() => bot.edits.length >= editsBefore + 2);
@@ -168,14 +183,14 @@ describe('a running match and its images across servers', () => {
     await waitFor(() => bot.posts.filter((p) => p.message.image !== undefined).length === 2);
     // Change server A to English again: old messages are not rewritten; an old button still works with the presser's locale.
     const changed = await bot.run({ type: 'language', canManage: true, community: KEY_A, language: 'en' }, { channelId: CHANNEL, userId: MANAGER.userId, lang: 'es' });
-    expect(changed).toEqual({ type: 'text', text: 'Idioma del servidor cambiado a inglés.' });
+    expect(changed).toEqual({ type: 'text', text: 'Los mensajes de este servidor salen ahora en inglés. Las respuestas privadas siguen el idioma de Discord de cada persona.' });
     const oldButton = await bot.run({ type: 'button', customId: PREDICT_ID, canManage: false, userId: MEMBER }, { channelId: CHANNEL, userId: MEMBER, lang: 'en' });
     expect(oldButton.type).toBe('select');
     if (oldButton.type === 'select') expect(oldButton.text).toBe('Pick the victim.');
     expect(bot.posts.find((p) => p.channelId === CHANNEL && p.message.text.includes('Ronda 1 aplicada'))).toBeDefined();
     // The next message from the server that changed is English, like the other server.
     fake.emit({ type: 'match-halted', round: 2, reason: 'map-changed', reportedTime: 50_000 }, { stage: 'halted' });
-    await waitFor(() => bot.posts.filter((p) => p.message.text === 'The match stopped in round 2.').length === 2);
+    await waitFor(() => bot.posts.filter((p) => p.message.text === 'The match was stopped in round 2.').length === 2);
     // The language map in the state keeps both servers and never the raw server ids.
     const stateText = readFileSync(statePath, 'utf8');
     expect(JSON.parse(stateText).languages).toMatchObject({ [KEY_A]: 'en', [KEY_B]: 'en' });

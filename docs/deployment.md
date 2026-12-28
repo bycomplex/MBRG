@@ -241,6 +241,10 @@ followed by servers in different languages gets one image per language.
 The console lines (`Bot listo.`, missing variables) stay as they were and are
 not translated.
 
+**Rollback:** a bot older than this version cannot read a state file that has the
+`languages` key (nor the `community` fields on followed/last entries), so remove
+that key (and those fields) from the state file before rolling back.
+
 ### Map images (spec 038)
 
 The bot takes screenshots of the viewer's capture mode (`<viewer>?capture=1&match=<id>&round=<k>&frame=round|full&lang=en|es`) with `puppeteer-core` and
