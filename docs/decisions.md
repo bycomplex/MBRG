@@ -237,6 +237,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Cost:** plans and task detail for new work live in the chat and PRs, not in the repo ✎.
 - **Where:** `AGENTS.md`, `.claude/`, `.opencode/`, this PR (closes decision 21).
 
+### 36. The web app and match viewer speak English and Spanish (December 2026)
+- **Problem:** the viewer, website and credits page were Spanish only, while the product is meant for everyone and the default should be English. The user asked for English across the whole app, Spanish only when the browser is in Spanish.
+- **Decision:** `apps/web/src/core/strings.ts` holds the Spanish and English catalogues with the same keys (checked by types), and a small browser module picks the language in this order: valid `?lang=en|es`, the saved choice in `localStorage`, the first browser language starting with `es` (Spanish), otherwise English. `?lang` never overwrites the saved choice. Changing language saves the choice, removes `lang` from the URL and reloads the page, so screens do not redraw live; the selector can ask `hasUnsavedImportWork()` first. Static pages load `public/lang-init.js` early so `lang`, titles and the credits page never flash the wrong language. Number, date and sort formats follow the active language. The bot's capture URL carries `lang=es` so Discord images stay Spanish regardless of the headless browser, while viewer links posted by the bot carry no language so people get their own.
+- **Rejected:** switching language live without reload; letting `?lang` replace the saved choice; translating map names, catalogue data or map format in this change (later PRs do those and the bot's own texts).
+- **Cost:** two catalogues to keep in step, the credits generator emits bilingual chrome, and every test suite pins Spanish explicitly. Module-level string reads and workers need the language passed in rather than captured at load.
+- **Where:** `apps/web/src/core/strings.ts`, `apps/web/src/core/language.ts`, `apps/web/src/ui/language.ts`, `apps/web/src/ui/import-worker.ts`, `apps/web/public/lang-init.js`, `apps/bot/src/core/capture.ts`, `apps/web/test/i18n.test.ts`, `apps/bot/test/core-capture.test.ts`.
+
 ## Adding a decision
 
 Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.

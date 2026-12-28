@@ -13,7 +13,7 @@ Read `MEMORY.md` first, then `docs/lessons/<area>.md` (web, bot, server, map) fo
 - `npm run typecheck` · `npm test`
 
 ## Conventions
-- Code, comments and docs in English. UI strings live in one module (Spanish for now).
+- Code, comments and docs in English. UI strings live in `apps/web/src/core/strings.ts` (Spanish and English catalogues with the same keys).
 - `shared`/`sim`: pure, deterministic, no DOM, no I/O, no `Math.random()`/`Date.now()`.
 - State is plain JSON; ownership is stored per territory, not per faction.
 - No linter yet; do not add one without a task.
