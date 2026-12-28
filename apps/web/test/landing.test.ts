@@ -3,7 +3,7 @@
 // geometry, landing strings, and stylesheet/shell invariants.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ATLAS_PLATES, VISIT_STORAGE_KEY, atlasCaption, hashVisitKey, interleaveByMap, nextVisitIndex, selectAtlasPlate, type AtlasPlate } from '../src/core/landing-atlas';
+import { atlasPlates, VISIT_STORAGE_KEY, atlasCaption, hashVisitKey, interleaveByMap, nextVisitIndex, selectAtlasPlate, type AtlasPlate } from '../src/core/landing-atlas';
 import { LOGO_CROWN, LOGO_REGIONS, LOGO_VIEWBOX } from '../src/core/brand-logo';
 import { matchAddress } from '../src/core/start-screen';
 import { chooseScene } from '../src/core/live-address';
@@ -58,10 +58,11 @@ describe('FR-612 pasted match and spectator link routing', () => {
 
 describe('FR-614 FR-615 deterministic static atlas catalog and per-visit rotation', () => {
   it('FR-614 the built-in catalog contains static mid-round plates for the dev map with .webp assets', () => {
-    expect(ATLAS_PLATES.length).toBeGreaterThanOrEqual(3);
-    const ids = new Set(ATLAS_PLATES.map((p) => p.id));
-    expect(ids.size).toBe(ATLAS_PLATES.length);
-    for (const plate of ATLAS_PLATES) {
+    const plates = atlasPlates();
+    expect(plates.length).toBeGreaterThanOrEqual(3);
+    const ids = new Set(plates.map((p) => p.id));
+    expect(ids.size).toBe(plates.length);
+    for (const plate of plates) {
       expect(plate.mapId).toBe('dev');
       expect(plate.round).toBeGreaterThanOrEqual(1);
       expect(plate.assetUrl).toMatch(/^\/atlas\/[a-z0-9-]+\.webp$/);
@@ -77,7 +78,7 @@ describe('FR-614 FR-615 deterministic static atlas catalog and per-visit rotatio
   });
 
   it('FR-615 selectAtlasPlate is deterministic and rotates through every plate without consecutive repeats', () => {
-    const n = ATLAS_PLATES.length;
+    const n = atlasPlates().length;
     const firstPass = Array.from({ length: n }, (_, i) => selectAtlasPlate(i).id);
     const secondPass = Array.from({ length: n }, (_, i) => selectAtlasPlate(i + n).id);
     expect(new Set(firstPass).size).toBe(n);

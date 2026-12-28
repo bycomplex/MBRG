@@ -1,7 +1,7 @@
 // The layout of the match screen (spec 010 FR-356, FR-357, NFR-66): which zones exist at each width, the phone dock and how much
 // of the map stays visible. Pure: the DOM shell only places what this module names.
 import { describe, expect, it } from 'vitest';
-import { BREAKPOINT, DOCK_TABS, PHONE, ZONES, dockHeight, dockPaneHeight, layoutFor, mapShareFolded } from '../src/core/hud-layout';
+import { BREAKPOINT, PHONE, ZONES, dockHeight, dockPaneHeight, dockTabLabels, layoutFor, mapShareFolded } from '../src/core/hud-layout';
 
 describe('FR-356 the desktop layout', () => {
   it('FR-356 the layout is desktop from 1024 px and phone below it', () => {
@@ -23,7 +23,7 @@ describe('FR-357 the phone layout', () => {
   });
 
   it('FR-440 the dock has four tabs, in this order (the labels are pinned in dock.test)', () => {
-    expect(DOCK_TABS.map((t) => t.id)).toStrictEqual(['order', 'chronicle', 'factions', 'ranking']);
+    expect(dockTabLabels().map((t) => t.id)).toStrictEqual(['order', 'chronicle', 'factions', 'ranking']);
   });
 
   it('FR-357 with the dock folded the map keeps at least 60 % of the height on every phone from 568 to 1000 px', () => {

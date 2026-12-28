@@ -9,7 +9,7 @@ import type { MapReadout } from '../core/map-readout';
 import { pinchDistance } from '../core/pinch';
 import { mapCreditOf } from '../core/map-credit';
 import { dockHandle, dockPress, dockStart, dockStep, dockTabs, type DockState } from '../core/dock';
-import { DOCK_TABS, dockHeight, dockPaneHeight, layoutFor, type DockTab, type Layout } from '../core/hud-layout';
+import { dockHeight, dockPaneHeight, dockTabLabels, layoutFor, type DockTab, type Layout } from '../core/hud-layout';
 import { cssVariables } from '../core/hud-tokens';
 import type { HudState, StateCard, TopBar } from '../core/live-hud';
 import { searchRows, sortRows, territoryShare, totalTerritories, visibleRows, type ChronicleEntry, type FactionRow, type SortKey } from '../core/live-stats';
@@ -689,7 +689,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
     dockNow = next;
     paintDock();
   };
-  for (const tab of DOCK_TABS.filter((t) => shownTabs.includes(t.id))) {
+  for (const tab of dockTabLabels().filter((t) => shownTabs.includes(t.id))) {
     const node = button(tabs, tab.label, () => dockSet(dockPress(dockNow, tab.id)), 'hud-tab');
     node.setAttribute('role', 'tab');
     tabButtons.set(tab.id, node);

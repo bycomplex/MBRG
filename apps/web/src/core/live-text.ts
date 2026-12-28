@@ -6,29 +6,52 @@ import { STRINGS, fillTemplate } from './strings';
 /** The error kinds of the live scene: English identifiers shown inside Spanish messages (NFR-28). */
 export type LiveErrorKind = 'unknown-match' | 'digest-mismatch' | 'insecure-origin' | 'both' | 'need-match' | 'bad-match' | 'failure';
 
-const STAGE_TEXTS: Readonly<Record<Stage, string>> = {
-  'phase-1': STRINGS.liveStagePhase1,
-  'phase-2': STRINGS.liveStagePhase2,
-  locked: STRINGS.liveStageLocked,
-  finished: STRINGS.liveStageFinished,
-  halted: STRINGS.liveStageHalted,
-  lobby: STRINGS.liveStageLobby,
-  expired: STRINGS.liveStageExpired,
-};
-const HALT_TEXTS: Readonly<Record<HaltReason, string>> = {
-  'map-changed': STRINGS.liveHaltMapChanged,
-  'isolated-faction': STRINGS.liveHaltIsolatedFaction,
-  'victim-mismatch': STRINGS.liveHaltVictimMismatch,
-};
-const ERROR_TEXTS: Readonly<Record<LiveErrorKind, string>> = {
-  'unknown-match': STRINGS.liveErrorUnknownMatch,
-  'digest-mismatch': STRINGS.liveErrorDigestMismatch,
-  'insecure-origin': STRINGS.liveErrorInsecureOrigin,
-  both: STRINGS.liveErrorBoth,
-  'need-match': STRINGS.liveErrorNeedMatch,
-  'bad-match': STRINGS.liveErrorBadMatch,
-  failure: STRINGS.liveErrorFailure,
-};
+function stageTextOf(stage: Stage): string {
+  switch (stage) {
+    case 'phase-1':
+      return STRINGS.liveStagePhase1;
+    case 'phase-2':
+      return STRINGS.liveStagePhase2;
+    case 'locked':
+      return STRINGS.liveStageLocked;
+    case 'finished':
+      return STRINGS.liveStageFinished;
+    case 'halted':
+      return STRINGS.liveStageHalted;
+    case 'lobby':
+      return STRINGS.liveStageLobby;
+    case 'expired':
+      return STRINGS.liveStageExpired;
+  }
+}
+function haltTextOf(reason: HaltReason): string {
+  switch (reason) {
+    case 'map-changed':
+      return STRINGS.liveHaltMapChanged;
+    case 'isolated-faction':
+      return STRINGS.liveHaltIsolatedFaction;
+    case 'victim-mismatch':
+      return STRINGS.liveHaltVictimMismatch;
+  }
+}
+function errorTextOf(kind: LiveErrorKind): string {
+  switch (kind) {
+    case 'unknown-match':
+      return STRINGS.liveErrorUnknownMatch;
+    case 'digest-mismatch':
+      return STRINGS.liveErrorDigestMismatch;
+    case 'insecure-origin':
+      return STRINGS.liveErrorInsecureOrigin;
+    case 'both':
+      return STRINGS.liveErrorBoth;
+    case 'need-match':
+      return STRINGS.liveErrorNeedMatch;
+    case 'bad-match':
+      return STRINGS.liveErrorBadMatch;
+    case 'failure':
+      return STRINGS.liveErrorFailure;
+  }
+}
 
 /** The title of the live scene. */
 export const liveTitle = (): string => STRINGS.liveTitle;
@@ -38,13 +61,13 @@ export const roundLine = (round: number, total: number, finished: boolean): stri
   finished ? fillTemplate(STRINGS.roundStatus, { round, total }) : fillTemplate(STRINGS.roundNow, { round });
 
 /** The text of a stage (five texts). */
-export const stageText = (stage: Stage): string => STAGE_TEXTS[stage];
+export const stageText = (stage: Stage): string => stageTextOf(stage);
 
-/** The Spanish halted notice of a halt reason. */
-export const haltText = (reason: HaltReason): string => HALT_TEXTS[reason];
+/** The halted notice of a halt reason. */
+export const haltText = (reason: HaltReason): string => haltTextOf(reason);
 
-/** The Spanish message of an error that ends the scene. */
-export const errorText = (kind: LiveErrorKind): string => ERROR_TEXTS[kind];
+/** The message of an error that ends the scene. */
+export const errorText = (kind: LiveErrorKind): string => errorTextOf(kind);
 
 /**
  * The schedule the countdown reads: after the victim reveal the anchors C2 and A of the victim (a forced round shortens phase 2 to

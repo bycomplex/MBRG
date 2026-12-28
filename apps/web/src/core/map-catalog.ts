@@ -24,31 +24,29 @@ interface OfficialMeta {
   readonly thumbnailUrl?: string;
 }
 
-const OFFICIAL_MAPS: Readonly<Record<string, OfficialMeta>> = {
-  'spain-provinces': {
-    name: STRINGS.createMapSpainProvinces,
-  },
-  'world-countries': {
-    name: STRINGS.createMapWorldCountries,
-  },
-  'world-1815': {
-    name: STRINGS.createMapWorld1815,
-  },
-  'spain-municipios': {
-    name: STRINGS.createMapSpainMunicipios,
-  },
-  dev: {
-    name: STRINGS.landingMapDev,
-    thumbnailUrl: '/atlas/dev-s101-r1.webp',
-  },
-};
-
-/** Legible Spanish display name for known official maps, falling back to the raw map id; the id of a private map is never shown (spec 052). */
-export function mapDisplayName(id: string): string {
-  return OFFICIAL_MAPS[id]?.name ?? (isUserMapId(id) ? STRINGS.mapPrivate : id);
+function officialMeta(id: string): OfficialMeta | undefined {
+  switch (id) {
+    case 'spain-provinces':
+      return { name: STRINGS.createMapSpainProvinces };
+    case 'world-countries':
+      return { name: STRINGS.createMapWorldCountries };
+    case 'world-1815':
+      return { name: STRINGS.createMapWorld1815 };
+    case 'spain-municipios':
+      return { name: STRINGS.createMapSpainMunicipios };
+    case 'dev':
+      return { name: STRINGS.landingMapDev, thumbnailUrl: '/atlas/dev-s101-r1.webp' };
+    default:
+      return undefined;
+  }
 }
 
-/** Formats an estimated match duration in Spanish minutes/hours from round count and seconds per round. */
+/** Readable display name for known official maps in the active language, falling back to the raw map id; the id of a private map is never shown (spec 052). */
+export function mapDisplayName(id: string): string {
+  return officialMeta(id)?.name ?? (isUserMapId(id) ? STRINGS.mapPrivate : id);
+}
+
+/** Formats an estimated match duration in minutes/hours from round count and seconds per round. */
 export function formatEstimatedDuration(rounds: number, intervalSec: number): string {
   const mins = Math.max(1, Math.round((Math.max(0, rounds) * Math.max(1, intervalSec)) / 60));
   if (mins < 60) return fillTemplate(STRINGS.createDurationMin, { value: mins });
@@ -85,7 +83,7 @@ export function parseMapCounts(raw: unknown): MapCounts | undefined {
 
 /** Builds the card presentation for one public map id with optional live counts and round interval. */
 export function mapCatalogCard(id: string, counts?: MapCounts, intervalSec?: number): MapCardView {
-  const meta = OFFICIAL_MAPS[id];
+  const meta = officialMeta(id);
   const factions = counts?.factions;
   const territories = counts?.territories;
   const rounds = factions !== undefined ? Math.max(0, factions - 1) : undefined;

@@ -34,7 +34,7 @@ describe('FR-356 FR-357 the shell places the zones the layout module names', () 
   });
 
   it('FR-357 the dock has the tabs of the layout module and they are real tabs (roles and selection)', () => {
-    expect(shell).toMatch(/DOCK_TABS/);
+    expect(shell).toMatch(/dockTabLabels/);
     expect(shell).toMatch(/role['"]?\s*,\s*['"]tab['"]/);
     expect(shell).toMatch(/aria-selected/);
   });

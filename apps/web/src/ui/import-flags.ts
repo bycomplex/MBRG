@@ -9,7 +9,7 @@ import { checkFlagProvenanceFields, type FlagProvenanceFields } from '../core/fl
 import type { StripeFlagSpec } from '../core/flag-stripe';
 import { importErrorItem } from '../core/import-errors';
 import { ownWorkFlagProvenance, webFlagProvenance } from '../core/own-file-provenance';
-import { STRINGS, fillTemplate } from '../core/strings';
+import { STRINGS, currentLanguage, fillTemplate } from '../core/strings';
 import { createCommonsFlags, type CommonsFlags } from './commons-flags';
 import { catalogueFlagCell, catalogueFlagProvenance, readFlagSourceFile, stripeFlag, type FlagCell } from './flag-source';
 import { button, h } from './play-dom';
@@ -145,7 +145,7 @@ function makeFlagId(prefix: string, sha256: string): string {
 }
 
 function formatFileSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MiB`;
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', currentLanguage() === 'es' ? ',' : '.')} MiB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
@@ -574,7 +574,7 @@ export function openFlagModal(options: FlagModalOptions): FlagModalHandle {
       .filter((item) => catGroup === 'all' || catGroup === 'region' || item.group === catGroup)
       .map((item) => ({ item, displayName: displayCatalogueName(item) }))
       .filter(({ item, displayName }) => matchesCatQuery(item, displayName, normQ))
-      .sort((a, b) => a.displayName.localeCompare(b.displayName, 'es'));
+      .sort((a, b) => a.displayName.localeCompare(b.displayName, currentLanguage()));
     if (entries.length === 0) {
       h('p', 'flag-hint', grid).textContent = STRINGS.flagCatEmpty;
       return;

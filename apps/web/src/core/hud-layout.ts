@@ -19,7 +19,8 @@ export const ZONES: Readonly<Record<Layout, readonly Zone[]>> = {
 
 export type DockTab = 'order' | 'chronicle' | 'factions' | 'ranking';
 
-export const DOCK_TABS: readonly { readonly id: DockTab; readonly label: string }[] = [
+/** The dock tabs with their labels in the active language (read lazily: strings are not captured at module load). */
+export const dockTabLabels = (): readonly { readonly id: DockTab; readonly label: string }[] => [
   { id: 'order', label: STRINGS.hudTabOrder },
   { id: 'chronicle', label: STRINGS.hudChronicle },
   { id: 'factions', label: STRINGS.legendTitle },

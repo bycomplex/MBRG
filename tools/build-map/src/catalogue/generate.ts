@@ -140,7 +140,7 @@ interface CreditEntry {
   readonly source: string;
 }
 
-/** The static Spanish credits page: every catalogue flag that asks for attribution, with author, licence and source. */
+/** The static credits page (English and Spanish chrome; catalogue names stay as stored): every attribution flag with author, licence and source. */
 function creditsPage(entries: readonly CreditEntry[]): string {
   const groups = new Map<string, CreditEntry[]>();
   for (const entry of entries) {
@@ -170,13 +170,15 @@ function creditsPage(entries: readonly CreditEntry[]): string {
     })
     .join('\n');
   return `<!doctype html>
-<html lang="es">
+<html lang="en" data-title-es="Cr\u00e9ditos de banderas \u2014 FactionFall" data-title-en="Flag credits \u2014 FactionFall">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Cr\u00e9ditos de banderas \u2014 FactionFall</title>
+<title>Flag credits \u2014 FactionFall</title>
+<script src="/lang-init.js"></script>
 <style>
 :root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#f5f3ec;color:#1d1b16;font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+:root[lang="en"] .l-es{display:none}:root[lang="es"] .l-en{display:none}
 main{max-width:980px;margin:0 auto;padding:28px 18px 56px}h1{font-size:1.7rem;margin:0 0 10px}h2{font-size:1.05rem;margin:26px 0 8px;border-bottom:1px solid #d8d2c2;padding-bottom:4px}
 p{margin:8px 0;max-width:78ch}a{color:#8a3b18;text-underline-offset:2px}ul{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(140px,1.6fr) auto auto;gap:2px 12px;align-items:baseline;padding:7px 0;border-bottom:1px solid #e6e0d0}
@@ -187,10 +189,10 @@ li{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(140px,1.6fr) au
 </head>
 <body>
 <main>
-<p class="top"><a href="/">\u2190 Volver al visor</a></p>
-<h1>Cr\u00e9ditos de banderas</h1>
-<p>Banderas del cat\u00e1logo regional de FactionFall que piden atribuci\u00f3n. Cada bandera se ha redimensionado a una celda de 64\u00d742 px; el autor, la licencia y el enlace al archivo original de Wikimedia Commons son los que figuran abajo.</p>
-<div class="note"><strong>Licencias.</strong> Las banderas con licencia CC BY o CC BY-SA se distribuyen bajo su licencia correspondiente. Las celdas de 64\u00d742 px y los atlas que las incluyen se distribuyen bajo esa misma licencia; el resto del juego no queda cubierto por ella. Las banderas de dominio p\u00fablico o CC0 no necesitan cr\u00e9dito y no aparecen en esta lista, salvo que su autor pida atribuci\u00f3n.</div>
+<p class="top"><a href="/"><span class="l-es">\u2190 Volver al visor</span><span class="l-en">\u2190 Back to the viewer</span></a></p>
+<h1><span class="l-es">Cr\u00e9ditos de banderas</span><span class="l-en">Flag credits</span></h1>
+<p><span class="l-es">Banderas del cat\u00e1logo regional de FactionFall que piden atribuci\u00f3n. Cada bandera se ha redimensionado a una celda de 64\u00d742 px; el autor, la licencia y el enlace al archivo original de Wikimedia Commons son los que figuran abajo.</span><span class="l-en">Flags from FactionFall's regional catalogue that require attribution. Each flag is resized to a 64\u00d742 px cell; the author, licence and link to the original Wikimedia Commons file are listed below.</span></p>
+<div class="note"><span class="l-es"><strong>Licencias.</strong> Las banderas con licencia CC BY o CC BY-SA se distribuyen bajo su licencia correspondiente. Las celdas de 64\u00d742 px y los atlas que las incluyen se distribuyen bajo esa misma licencia; el resto del juego no queda cubierto por ella. Las banderas de dominio p\u00fablico o CC0 no necesitan cr\u00e9dito y no aparecen en esta lista, salvo que su autor pida atribuci\u00f3n.</span><span class="l-en"><strong>Licences.</strong> Flags under CC BY or CC BY-SA are distributed under their respective licences. The 64\u00d742 px cells and the atlases that include them are distributed under the same licences; the rest of the game is not covered by them. Public domain or CC0 flags need no credit and do not appear in this list, unless their author asks for attribution.</span></div>
 ${sections}
 </main>
 </body>

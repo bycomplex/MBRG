@@ -17,6 +17,7 @@ import { mountImportConvert } from './import-convert';
 import type { PreparedFlagEntry } from './import-flags';
 import { mountImportForm } from './import-form';
 import { mountImportLibrary, type LibraryAdvancedHandoff } from './import-library';
+import { setImportWorkDirty } from './import-work';
 import { IMPORT_LIBRARY_CSS } from './import-library-style';
 import { mountImportPrepare } from './import-prepare';
 import { IMPORT_CSS } from './import-style';
@@ -57,6 +58,7 @@ export function showImport(reimportMapId?: string): void {
   if (panel === null) return;
 
   installImportStyles();
+  setImportWorkDirty(false);
   const titleText = reimportMapId !== undefined ? STRINGS.importReimportTitle : STRINGS.importTitle;
   document.title = `${titleText} - ${STRINGS.landingBrand}`;
 
@@ -140,6 +142,7 @@ export function showImport(reimportMapId?: string): void {
       showStep1();
       return;
     }
+    setImportWorkDirty(true);
     backAction = undefined;
     content.replaceChildren();
     renderStepper(3);
@@ -156,6 +159,7 @@ export function showImport(reimportMapId?: string): void {
       onBackForm: showStep1,
       onBackPrepare: showStep2,
       onUploaded: () => {
+        setImportWorkDirty(false);
         leaveImportForMaps();
         window.history.replaceState(null, '', `${window.location.pathname}?maps=1`);
         void import('./my-maps').then((m) => m.showMyMaps());
@@ -168,6 +172,7 @@ export function showImport(reimportMapId?: string): void {
       showStep1();
       return;
     }
+    setImportWorkDirty(true);
     content.replaceChildren();
     renderStepper(2);
     backAction = mountImportPrepare(content, {
@@ -189,6 +194,7 @@ export function showImport(reimportMapId?: string): void {
   };
 
   const showStep1 = (): void => {
+    setImportWorkDirty(file !== undefined);
     ownFileSlot.replaceChildren();
     content.replaceChildren();
     renderStepper(1);
@@ -201,13 +207,16 @@ export function showImport(reimportMapId?: string): void {
             formGen++;
             if (session.running()) session.cancel();
             backAction = undefined;
+            setImportWorkDirty(false);
             resume();
           };
     mountImportForm(content, {
       session,
       initial: { file, summary, state },
       lockedMapName,
+      onDirty: () => setImportWorkDirty(true),
       onPrepare: async (data) => {
+        setImportWorkDirty(true);
         const sameFile =
           file !== undefined &&
           (file === data.file ||
@@ -247,6 +256,7 @@ export function showImport(reimportMapId?: string): void {
 
   const showLibrary = (): void => {
     disposeLibrary?.();
+    setImportWorkDirty(false);
     content.replaceChildren();
     const dispose = mountImportLibrary(content, {
       session,

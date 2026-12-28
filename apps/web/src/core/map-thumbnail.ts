@@ -2,7 +2,7 @@
 // No DOM, no I/O, no ambient time or randomness. Designed to stay fast (< 5 ms) even on
 // 8,778-territory maps like spain-municipios.
 import type { Rgb } from '@mbrg/shared';
-import { ATLAS_PLATES, type AtlasPlate } from './landing-atlas';
+import { atlasPlates, type AtlasPlate } from './landing-atlas';
 import type { MapCounts } from './map-catalog';
 import { THEME } from './theme';
 
@@ -42,7 +42,7 @@ const SEA_BORDER_RGB: Rgb = [31, 44, 54];
 const LAND_SCALE = 0.82;
 
 /** Returns the static pre-rendered plate URL that belongs to `mapId`, or undefined if none matches. */
-export function staticPlateForMap(mapId: string, plates: readonly AtlasPlate[] = ATLAS_PLATES): string | undefined {
+export function staticPlateForMap(mapId: string, plates: readonly AtlasPlate[] = atlasPlates()): string | undefined {
   for (const plate of plates) {
     if (plate.mapId === mapId) return plate.assetUrl;
   }
@@ -58,7 +58,7 @@ export function staticPlateForMap(mapId: string, plates: readonly AtlasPlate[] =
 export function selectThumbnailSource(
   mapId: string,
   renderedUrl: string | undefined,
-  plates: readonly AtlasPlate[] = ATLAS_PLATES,
+  plates: readonly AtlasPlate[] = atlasPlates(),
 ): ThumbnailSourceSelection {
   if (renderedUrl !== undefined && renderedUrl !== '') {
     return { url: renderedUrl, origin: 'rendered' };
@@ -74,7 +74,7 @@ export function selectThumbnailSource(
 export function selectBackgroundSource(
   mapId: string,
   renderedUrl: string | undefined,
-  plates: readonly AtlasPlate[] = ATLAS_PLATES,
+  plates: readonly AtlasPlate[] = atlasPlates(),
 ): ThumbnailSourceSelection {
   return selectThumbnailSource(mapId, renderedUrl, plates);
 }

@@ -22,7 +22,7 @@ import { checkPackage, packageErrorMessage } from '../core/package';
 import { appendSample, frameStats, tourFrameStats } from '../core/perf';
 import { tourFiguresLine } from '../core/panel-text';
 import { startPlayback } from '../core/playback';
-import { pointerInfo, revealInputs, sceneAt, sceneErrorMessage } from '../core/scene';
+import { debugTitle, pointerInfo, revealInputs, sceneAt, sceneErrorMessage } from '../core/scene';
 import type { Scene } from '../core/scene';
 import { frozenScenes, stepScenes } from '../core/step';
 import type { StepData } from '../core/step';
@@ -41,7 +41,7 @@ import { syncAddress } from './url';
 const canvas = document.getElementById('map') as HTMLCanvasElement;
 const labelCanvas = document.getElementById('labels') as HTMLCanvasElement;
 const panelContainer = document.getElementById('panel') as HTMLElement;
-document.title = STRINGS.debugTitle;
+document.title = debugTitle();
 // The marker the production build check looks for: the debug scene must never reach a production page (FR-309).
 document.documentElement.setAttribute('data-mbrg-scene', 'debug');
 

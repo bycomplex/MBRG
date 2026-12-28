@@ -18,7 +18,8 @@ export interface StageInfo {
   readonly label: string;
 }
 
-export const STAGE_PROGRESS: readonly StageInfo[] = [
+/** The stages of a job with their labels in the active language (read lazily). */
+export const stageProgress = (): readonly StageInfo[] => [
   { stage: 'reading', pct: 10, label: STRINGS.convStageReading },
   { stage: 'sources', pct: 24, label: STRINGS.convStageSources },
   { stage: 'curation', pct: 38, label: STRINGS.convStageCuration },
@@ -29,7 +30,8 @@ export const STAGE_PROGRESS: readonly StageInfo[] = [
 ];
 
 export function stageInfoOf(stage: JobStage): StageInfo {
-  return STAGE_PROGRESS.find((s) => s.stage === stage) ?? STAGE_PROGRESS[0]!;
+  const stages = stageProgress();
+  return stages.find((s) => s.stage === stage) ?? stages[0]!;
 }
 
 function technicalText(kind: string, data?: Readonly<Record<string, unknown>>): string {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import {
-  DETAIL_OPTIONS,
-  PROJECTION_OPTIONS,
+  detailOptions,
+  projectionOptions,
   defaultMapName,
   formatBytes,
   formatExcludeText,
@@ -46,12 +46,12 @@ describe('FR-957 FR-958 import form model', () => {
   });
 
   it('uses approved Spanish projection labels and image detail labels with pixel sizes', () => {
-    expect(PROJECTION_OPTIONS.map((p) => [p.id, p.label])).toStrictEqual([
+    expect(projectionOptions().map((p) => [p.id, p.label])).toStrictEqual([
       ['laea', 'Regional'],
       ['equal-earth', 'Mundial'],
       ['robinson', 'Clásica'],
     ]);
-    expect(DETAIL_OPTIONS.map((d) => [d.side, d.label, d.px])).toStrictEqual([
+    expect(detailOptions().map((d) => [d.side, d.label, d.px])).toStrictEqual([
       [1024, 'Ligero', '1024 px'],
       [2048, 'Normal', '2048 px'],
       [4096, 'Detallado', '4096 px'],

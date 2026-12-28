@@ -30,15 +30,24 @@ export interface TopBar {
   readonly chip: undefined;
 }
 
-const PHASES: Readonly<Record<Stage, string>> = {
-  'phase-1': STRINGS.hudPhase1,
-  'phase-2': STRINGS.hudPhase2,
-  locked: STRINGS.hudPhaseLocked,
-  finished: STRINGS.hudPhaseFinished,
-  halted: STRINGS.hudPhaseHalted,
-  lobby: STRINGS.hudPhaseLobby,
-  expired: STRINGS.hudPhaseExpired,
-};
+function phaseText(stage: Stage): string {
+  switch (stage) {
+    case 'phase-1':
+      return STRINGS.hudPhase1;
+    case 'phase-2':
+      return STRINGS.hudPhase2;
+    case 'locked':
+      return STRINGS.hudPhaseLocked;
+    case 'finished':
+      return STRINGS.hudPhaseFinished;
+    case 'halted':
+      return STRINGS.hudPhaseHalted;
+    case 'lobby':
+      return STRINGS.hudPhaseLobby;
+    case 'expired':
+      return STRINGS.hudPhaseExpired;
+  }
+}
 
 /** The factions with territories in the displayed state; undefined before the first drawing. */
 export const aliveCount = (panel: LivePanelView): number | undefined =>
@@ -56,7 +65,7 @@ const barRound = (model: LiveModel, panel: LivePanelView): string | undefined =>
 /** The top bar: round, phase, factions alive, countdown. It never names the victim or the winner (the command panel does). */
 export const topBar = (model: LiveModel, panel: LivePanelView, at: number): TopBar => ({
   round: barRound(model, panel),
-  phase: PHASES[model.stage],
+  phase: phaseText(model.stage),
   alive: aliveCount(panel),
   countdown: countdownTime(model.stage, model.timing, scheduleOf(model.stage, model.schedule, model.victim), estimateAt(model, at)),
   chip: undefined,

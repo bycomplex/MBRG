@@ -4,6 +4,7 @@
 // absorber before its reveal: the caller passes the round that is drawn (`upTo`) and what the tours hide.
 import type { LiveModel } from './live-model';
 import type { FactionName } from './live-view';
+import { currentLanguage } from './strings';
 
 export interface FactionRow {
   readonly id: number;
@@ -62,7 +63,7 @@ export function factionRows(model: LiveModel, factions: readonly FactionName[], 
   });
 }
 
-const byName = (a: FactionRow, b: FactionRow): number => a.name.localeCompare(b.name, 'es');
+const byName = (a: FactionRow, b: FactionRow): number => a.name.localeCompare(b.name, currentLanguage());
 
 /**
  * The rows in the order of a column: the living first, the largest value first (an unknown value after the known ones), ties by

@@ -3,7 +3,7 @@ import { CURATION_KIND_ORDER, type ViewerWarning } from '@mbrg/build-map/importe
 import { ERROR_ORDER, UPLOAD_FRAME_ITEMS } from '@mbrg/protocol';
 import { ID_IMAGE_KIND_ORDER, PRESENTATION_KIND_ORDER, VALIDATION_KIND_ORDER } from '@mbrg/shared';
 import {
-  STAGE_PROGRESS,
+  stageProgress,
   importErrorItem,
   jobFailureItems,
   uploadFailureItems,
@@ -146,7 +146,7 @@ describe('FR-962 Spanish error mapping covers every error kind', () => {
       }
     }
 
-    expect(STAGE_PROGRESS.map((s) => s.stage)).toStrictEqual([...JOB_STAGES]);
+    expect(stageProgress().map((s) => s.stage)).toStrictEqual([...JOB_STAGES]);
 
     const warnings: ViewerWarning[] = [
       { kind: 'textureAbove2048', size: 4096 },

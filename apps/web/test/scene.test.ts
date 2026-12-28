@@ -5,7 +5,7 @@ import { getRounds, getState, ownerOf, totalRounds } from '@mbrg/sim';
 import type { MatchError, MatchState } from '@mbrg/sim';
 import { buildEntryIndex } from '../src/core/entries';
 import { appendSample, FRAME_WINDOW, frameStats } from '../src/core/perf';
-import { DEBUG_TITLE, pointerInfo, roundSummary, sceneAt, sceneErrorMessage } from '../src/core/scene';
+import { debugTitle, pointerInfo, roundSummary, sceneAt, sceneErrorMessage } from '../src/core/scene';
 import type { SimPort } from '../src/core/scene';
 import { fillTemplate, STRINGS } from '../src/core/strings';
 import { inflateStream } from '../src/ui/load';
@@ -203,7 +203,7 @@ describe('FR-155 a round change is one complete state', () => {
 
 describe('FR-156 debug panel data', () => {
   it('FR-156 the panel is labelled as a debug scene by a UI string', () => {
-    expect(DEBUG_TITLE).toBe(STRINGS.debugTitle);
+    expect(debugTitle()).toBe(STRINGS.debugTitle);
     expect(STRINGS.debugTitle).toBe('Escena de depuración');
   });
 

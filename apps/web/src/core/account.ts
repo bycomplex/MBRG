@@ -2,7 +2,7 @@
 // avatar address, the sign-in link, and the message of a failed sign-in (`?signin=<code>`, FR-838). No request is made here.
 import { SIGN_IN_CODES, isAvatarRef, isDiscordId, isDiscordPlayerId, localPartOf } from '@mbrg/protocol';
 import type { Me } from '@mbrg/protocol';
-import { STRINGS } from './strings';
+import { STRINGS, currentLanguage } from './strings';
 
 /** What the header control shows: nothing (sign-in is off), the sign-in link, or the account. */
 export type AccountState =
@@ -29,7 +29,7 @@ export function playerAvatarUrl(playerId: string, avatar: string | null | undefi
 }
 
 /** The first letter of a name, upper case (shown when there is no avatar). */
-export const initialOf = (name: string): string => (Array.from(name.trim())[0] ?? '?').toLocaleUpperCase('es');
+export const initialOf = (name: string): string => (Array.from(name.trim())[0] ?? '?').toLocaleUpperCase(currentLanguage());
 
 /** What an avatar slot shows: the image address when the player has a valid one, and always the initial (the fallback under it). */
 export interface AvatarSpec {

@@ -6,7 +6,7 @@ import type { OwnMap } from '@mbrg/protocol';
 import { entryKind, type MapData } from '@mbrg/shared';
 import { curationJson, type ImportState } from '../core/import-curation';
 import {
-  STAGE_PROGRESS,
+  stageProgress,
   jobFailureItems,
   stageInfoOf,
   uploadFailureItems,
@@ -119,7 +119,7 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
 
     const ul = h('ul', 'conv-stage-list', card);
     const rows = new Map<JobStage, { li: HTMLElement; dot: HTMLElement }>();
-    for (const info of STAGE_PROGRESS) {
+    for (const info of stageProgress()) {
       const li = h('li', 'is-wait', ul);
       const dot = h('span', 'conv-stage-dot', li);
       dot.textContent = STRINGS.convDotWait;
@@ -142,12 +142,12 @@ export function mountImportConvert(parent: HTMLElement, deps: ImportConvertDeps)
 
     const update = (stage: JobStage): void => {
       const info = stageInfoOf(stage);
-      const activeIdx = STAGE_PROGRESS.findIndex((s) => s.stage === stage);
+      const activeIdx = stageProgress().findIndex((s) => s.stage === stage);
       stageText.textContent = info.label;
       pctText.textContent = `${info.pct} %`;
       track.setAttribute('aria-valuenow', String(info.pct));
       fill.style.width = `${info.pct}%`;
-      STAGE_PROGRESS.forEach((s, idx) => {
+      stageProgress().forEach((s, idx) => {
         const r = rows.get(s.stage)!;
         if (idx < activeIdx) {
           r.li.className = 'is-done';

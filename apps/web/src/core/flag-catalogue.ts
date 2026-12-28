@@ -4,6 +4,7 @@ import type { CatalogueFlag as GeneratedCatalogueFlagData } from './flag-catalog
 import { REGIONAL_FLAG_COUNTRIES } from './flag-catalogue-regions-countries';
 import type { RegionalCatalogueFlag, RegionalCatalogueModule } from './flag-catalogue-regions-types';
 import { FLAG_CATALOGUE_ALIASES } from './flag-aliases';
+import { currentLanguage } from './strings';
 
 export type { RegionalCatalogueFlag, RegionalCatalogueModule };
 
@@ -17,7 +18,7 @@ export const regionalFlagCountryName = (country: string): string => REGIONAL_FLA
 export const regionalFlagCountries = (): readonly { readonly code: string; readonly name: string }[] =>
   Object.entries(REGIONAL_FLAG_COUNTRIES)
     .map(([code, name]) => ({ code, name }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'es') || a.code.localeCompare(b.code));
+    .sort((a, b) => a.name.localeCompare(b.name, currentLanguage()) || a.code.localeCompare(b.code));
 
 export interface RegionalCatalogueOutcome {
   readonly flags: readonly RegionalCatalogueFlag[];

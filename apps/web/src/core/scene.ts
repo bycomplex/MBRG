@@ -12,7 +12,7 @@ import type { FillClass } from './theme';
 export type SceneError = MatchError;
 
 /** The label of the panel (FR-156, FR-161). */
-export const DEBUG_TITLE: string = STRINGS.debugTitle;
+export const debugTitle = (): string => STRINGS.debugTitle;
 
 /** The part of the sim the debug scene uses (plan P2). The real exports of `@mbrg/sim` fit it. */
 export interface SimPort {

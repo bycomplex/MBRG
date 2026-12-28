@@ -3,7 +3,7 @@
 import type { ProfileRecentMatch, ProfileReply } from '@mbrg/protocol';
 import { avatarUrl, initialOf, type AvatarSpec } from './account';
 import { mapDisplayName } from './map-catalog';
-import { STRINGS, fillTemplate } from './strings';
+import { STRINGS, currentLanguage, fillTemplate, rankText } from './strings';
 
 export interface ProfileMetricCard {
   readonly label: string;
@@ -80,7 +80,7 @@ function formatAverage(totalPoints: number, matchesPlayed: number): string {
   if (matchesPlayed <= 0) return STRINGS.profileDash;
   const raw = totalPoints / matchesPlayed;
   const rounded = Math.round(raw * 10) / 10;
-  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1).replace('.', ',');
+  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1).replace('.', currentLanguage() === 'es' ? ',' : '.');
   return fillTemplate(STRINGS.profileCardAvg, { value: text });
 }
 
@@ -93,7 +93,7 @@ function recentRowOf(match: ProfileRecentMatch): ProfileRecentRowView {
     mapId: match.mapId,
     mapName: match.mapName ?? mapDisplayName(match.mapId),
     meta: fillTemplate(STRINGS.profileRecentMeta, { time: formatDayTime(match.finishedAt), text: players }),
-    rankBadge: fillTemplate(STRINGS.profileCardRank, { rank: match.rank }),
+    rankBadge: fillTemplate(STRINGS.profileCardRank, { rank: rankText(match.rank) }),
     isTop: match.rank === 1 && match.points > 0,
     hits: fillTemplate(STRINGS.profileCardHitsSub, { count: match.correct, total: match.scored }),
     points: fillTemplate(STRINGS.profileRecentPoints, { value: match.points }),
@@ -108,7 +108,7 @@ export function profileViewOf(reply: ProfileReply): ProfileView {
     : fillTemplate(STRINGS.profileCardAccuracy, { value: Math.round((stats.correctPredictions / stats.scoredPredictions) * 100) });
   const bestRank = stats.bestRank === undefined
     ? STRINGS.profileDash
-    : fillTemplate(STRINGS.profileCardRank, { rank: stats.bestRank });
+    : fillTemplate(STRINGS.profileCardRank, { rank: rankText(stats.bestRank) });
   const winsSub = stats.wins === 1
     ? STRINGS.profileCardWinsOne
     : fillTemplate(STRINGS.profileCardWins, { count: stats.wins });

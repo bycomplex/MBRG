@@ -3,7 +3,7 @@
 // part of any input (the winners read carries names of right guesses only).
 import { readEvent } from '@mbrg/protocol';
 import type { LeaderboardRow, PlayerResult } from '@mbrg/protocol';
-import { STRINGS, fillTemplate } from './strings';
+import { STRINGS, fillTemplate, rankText } from './strings';
 
 /** A scored phase: round k, phase 1 (victim) or 2 (absorber). */
 export interface Scored {
@@ -38,7 +38,7 @@ export function latestScored(items: readonly PlayerResult[]): Scored | undefined
 
 /** FR-427: the chip in two parts: the name (the screen may shorten it) and the points (always whole, 0 before any score); no rank. */
 export function chipParts(name: string, total: number | undefined, rank?: number): { readonly name: string; readonly stats: string } {
-  return { name: fillTemplate(STRINGS.chipName, { name }), stats: fillTemplate(STRINGS.chipStats, { total: total ?? 0 }) + (rank === undefined ? '' : fillTemplate(STRINGS.chipPlace, { rank })) };
+  return { name: fillTemplate(STRINGS.chipName, { name }), stats: fillTemplate(STRINGS.chipStats, { total: total ?? 0 }) + (rank === undefined ? '' : fillTemplate(STRINGS.chipPlace, { rank: rankText(rank) })) };
 }
 
 /** The accessible label of the chip: the visible text plus the rank when the leaderboard lists the player. */
