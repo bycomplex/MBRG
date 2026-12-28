@@ -95,13 +95,24 @@ export function commonsTitleRank(title: string): number {
   return 1;
 }
 
-function isUploadHttps(url: string): boolean {
+const ORIGINAL_HOSTS = ['upload.wikimedia.org'];
+const THUMB_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org'];
+
+function isAllowedHttps(url: string, hosts: readonly string[]): boolean {
   try {
     const parsed = new URL(url);
-    return parsed.protocol === 'https:' && parsed.hostname === 'upload.wikimedia.org' && parsed.port === '' && parsed.username === '' && parsed.password === '';
+    return parsed.protocol === 'https:' && hosts.includes(parsed.hostname) && parsed.port === '' && parsed.username === '' && parsed.password === '';
   } catch {
     return false;
   }
+}
+
+function isUploadHttps(url: string): boolean {
+  return isAllowedHttps(url, ORIGINAL_HOSTS);
+}
+
+function isThumbHttps(url: string): boolean {
+  return isAllowedHttps(url, THUMB_HOSTS);
 }
 
 interface ParsedPage {
@@ -129,6 +140,9 @@ function errorKindOf(payload: unknown): CommonsErrorKind | undefined {
   const error = payload.error;
   if (!isRecord(error)) return undefined;
   const code = typeof error.code === 'string' ? error.code.toLowerCase() : '';
+  if (code === 'cirrussearch-too-busy-error' || code === 'maxlag' || code === 'readonly' || code.startsWith('internal_api_error_')) {
+    return 'commons-no-response';
+  }
   return code.includes('rate') ? 'commons-rate-limited' : 'commons-unusable';
 }
 
@@ -171,12 +185,12 @@ export function parseCommonsSearch(payload: unknown): CommonsResult<readonly Com
     const info = infos[0];
     const url = info.url;
     const rawSha1 = info.sha1;
-    if (typeof url !== 'string' || url === '' || typeof rawSha1 !== 'string') continue;
+    if (typeof url !== 'string' || !isUploadHttps(url) || typeof rawSha1 !== 'string') continue;
     const sha1 = rawSha1.toLowerCase();
     if (!SHA1_HEX.test(sha1)) continue;
     const plainName = commonsPlainText(title.slice(5).replace(/_/g, ' ').replace(SUPPORTED_TITLE, '').trim());
     if (plainName === '') continue;
-    const thumbUrl = typeof info.thumburl === 'string' && isUploadHttps(info.thumburl) ? info.thumburl : undefined;
+    const thumbUrl = typeof info.thumburl === 'string' && isThumbHttps(info.thumburl) ? info.thumburl : undefined;
     const licenceSummary = extMetadataText(info, 'LicenseShortName');
     const author = extMetadataText(info, 'Artist');
     const order = typeof page.index === 'number' && Number.isFinite(page.index) ? page.index : i;

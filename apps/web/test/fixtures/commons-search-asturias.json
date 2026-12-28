@@ -1,0 +1,136 @@
+{
+  "batchcomplete": "",
+  "query": {
+    "pages": {
+      "442212": {
+        "pageid": 442212,
+        "ns": 6,
+        "title": "File:Flag of Asturias.svg",
+        "index": 1,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "size": 4211,
+            "width": 900,
+            "height": 600,
+            "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Flag_of_Asturias.svg/120px-Flag_of_Asturias.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            "thumbwidth": 120,
+            "thumbheight": 80,
+            "responsiveUrls": {
+              "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Flag_of_Asturias.svg/250px-Flag_of_Asturias.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+            },
+            "thumbattribs": {
+              "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Flag_of_Asturias.svg/120px-Flag_of_Asturias.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+              "decoding": "async",
+              "loading": "lazy",
+              "width": 120,
+              "height": 80,
+              "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Flag_of_Asturias.svg/250px-Flag_of_Asturias.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+            },
+            "url": "https://upload.wikimedia.org/wikipedia/commons/3/3e/Flag_of_Asturias.svg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Flag_of_Asturias.svg",
+            "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/442212",
+            "sha1": "caefb74c9ba07d45bc1548887a6d38c5625d0634",
+            "extmetadata": {
+              "Artist": {
+                "value": "<a href=\"//commons.wikimedia.org/wiki/User:Banderas\" title=\"User:Banderas\">Banderas</a>",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "Public domain",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "976414": {
+        "pageid": 976414,
+        "ns": 6,
+        "title": "File:Flag of Asturias (indoor).svg",
+        "index": 8,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "size": 9172,
+            "width": 900,
+            "height": 600,
+            "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Flag_of_Asturias_%28indoor%29.svg/120px-Flag_of_Asturias_%28indoor%29.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            "thumbwidth": 120,
+            "thumbheight": 80,
+            "responsiveUrls": {
+              "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Flag_of_Asturias_%28indoor%29.svg/250px-Flag_of_Asturias_%28indoor%29.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+            },
+            "thumbattribs": {
+              "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Flag_of_Asturias_%28indoor%29.svg/120px-Flag_of_Asturias_%28indoor%29.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+              "decoding": "async",
+              "loading": "lazy",
+              "width": 120,
+              "height": 80,
+              "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Flag_of_Asturias_%28indoor%29.svg/250px-Flag_of_Asturias_%28indoor%29.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+            },
+            "url": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Flag_of_Asturias_%28indoor%29.svg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Flag_of_Asturias_(indoor).svg",
+            "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/976414",
+            "sha1": "3bab74560c022fdf06a6c1a370ea9a88b1c99bc1",
+            "extmetadata": {
+              "Artist": {
+                "value": "<a href=\"//commons.wikimedia.org/wiki/User:Huhsunqu\" title=\"User:Huhsunqu\">Huhsunqu</a>",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "Public domain",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      },
+      "4529016": {
+        "pageid": 4529016,
+        "ns": 6,
+        "title": "File:Flag of Asturias (gala).svg",
+        "index": 9,
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "size": 136954,
+            "width": 900,
+            "height": 600,
+            "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/Flag_of_Asturias_%28gala%29.svg/120px-Flag_of_Asturias_%28gala%29.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            "thumbwidth": 120,
+            "thumbheight": 80,
+            "responsiveUrls": {
+              "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/Flag_of_Asturias_%28gala%29.svg/250px-Flag_of_Asturias_%28gala%29.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+            },
+            "thumbattribs": {
+              "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/Flag_of_Asturias_%28gala%29.svg/120px-Flag_of_Asturias_%28gala%29.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+              "decoding": "async",
+              "loading": "lazy",
+              "width": 120,
+              "height": 80,
+              "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/Flag_of_Asturias_%28gala%29.svg/250px-Flag_of_Asturias_%28gala%29.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+            },
+            "url": "https://upload.wikimedia.org/wikipedia/commons/2/2c/Flag_of_Asturias_%28gala%29.svg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Flag_of_Asturias_(gala).svg",
+            "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/4529016",
+            "sha1": "b0d9258b753636943ecf0ad811a5fa1ef8d8f6be",
+            "extmetadata": {
+              "Artist": {
+                "value": "<a href=\"//commons.wikimedia.org/wiki/User:HansenBCN\" title=\"User:HansenBCN\">HansenBCN</a>",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-SA 3.0",
+                "source": "commons-desc-page",
+                "hidden": ""
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
