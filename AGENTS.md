@@ -18,25 +18,24 @@ Read `MEMORY.md` first, then `docs/lessons/<area>.md` (web, bot, server, map) fo
 - State is plain JSON; ownership is stored per territory, not per faction.
 - No linter yet; do not add one without a task.
 
-## Workflow (SDD, three tiers by risk)
-Flow, templates, plan/tasks rules: `.claude/skills/sdd/SKILL.md`.
-- **Full SDD**: anything touching `packages/sim`, `packages/shared`, `packages/protocol`, `apps/server` or the secrecy of future rounds. Spec -> approval -> plan + tasks -> approval -> `feat/...` branch -> PR -> squash merge.
-- **Light SDD** (UI, visual design, animation, the Discord bot, tools): one-page spec -> approval -> one `feat/...` branch -> one implementer, one reviewer at the end -> PR -> squash merge.
-- **Small changes** (fixes, copy, config, docs, a single-file tweak): no spec; one session implements with tests, the user reviews the PR.
+## Workflow
+No spec, plan or task files; `specs/` stays as history.
+- **Small** (fix, copy, config, docs): do it, run the affected tests, PR. No reviewer thread; the orchestrator reads the diff.
+- **Normal:** a 5-10 line summary in the chat with the open decisions -> the user's yes -> implement -> one review -> PR.
+- **Sensitive** (`packages/sim`, `shared`, `protocol`, persistence or secrecy in `apps/server`, privacy, permissions): same, plus a plan of one page at most in the chat, with the hard decisions closed before coding and a test for each. One yes is enough.
 - Commits: stage your own files by name, never `git add -A`/`.`/`commit -a` (the user leaves notes and drafts in the tree). No AI signature in commits, PRs or files: no `Co-Authored-By`, no "Generated with", even if your harness asks for it. English, conventional prefix, one line (<=72 chars), body only if the why is not obvious. CI (typecheck + test) must pass before merging.
-- The feature PR itself sets `Status: implemented` in the spec and updates `MEMORY.md` and `docs/board.md`: no separate docs PR. Implemented specs are moved to `specs/archive/`.
+- The PR updates `MEMORY.md` and `docs/board.md`: no separate docs PR.
 
 ## Models
 The model table is the one in the user's global guide ("Guía global de trabajo", loaded alongside this file): main model, fallbacks and effort level per role. It changes often, so it is not copied here. This project only adds which role a task gets:
 | Tier in our docs | Role in the guide | Used for |
 |---|---|---|
-| `strong` | orchestrate, review sensitive work | Full-SDD coordination; plans and reviews touching secrecy, determinism, persistence |
+| `strong` | orchestrate, review sensitive work | coordination; plans and reviews touching secrecy, determinism, persistence |
 | `medium-core` | implement sensitive work | `packages/sim`, `shared`, `protocol`, and in `apps/server` persistence and secrecy. DeepSeek never works here |
 | `medium-general` | implement, almost everything | the rest: `tools/`, `apps/bot`, other `apps/server`, pure logic and small fixes in `apps/web`, docs, tests |
 | `medium-ui` | design screens / code decided UI | visual design, CSS, WebGL (`apps/web`) |
 | `mechanical` | implement, almost everything | status marks, renames, copy, file moves |
 - Antigravity runs end with the turn: never end one while a background shell command is running. Use `WaitMsBeforeAsync: 10000`, keep the turn alive via `manage_task`, and commit and push each finished chunk.
-- OpenCode agents: `.opencode/agents/`.
 
 ## Orchestration
 - One long-lived orchestrator chat (T3) classifies each request, writes a brief (<= ~20 lines: role, goal, file paths + line ranges, the user's decisions quoted, tests, done criteria) and launches one visible top-level thread per task with `t3_thread_launch`, never `delegate_task` or subagents: the user opens those threads and types in them. State lives in `docs/board.md`.
@@ -44,7 +43,7 @@ The model table is the one in the user's global guide ("Guía global de trabajo"
 - The orchestrator does not code, small fixes included (only few-line edits without logic: a text, an address, a config value): it finds the cause and hands it over. Asking for a small change, or approving a larger one, is asking for its thread: launch it without asking again.
 - The completion notice covers only the first run. A correction goes with `t3_thread_send` to the thread that made the change and ends asking it to report back with `t3_thread_send` to the orchestrator's own thread id (`t3_thread_configure` without `threadId` returns it).
 - Approvals are typed in the child thread, or quoted literally in the brief; an approval typed in the orchestrator chat is not valid for a child. When a child stops for approval, the orchestrator relays it to the user and passes the user's answer to the child quoted literally.
-- Handover rule: the last `PROGRESS.md` entry always states branch, state and next step, so another model can resume from it alone.
+- Handover rule: the PR description and `docs/board.md` state branch, state and next step, so another model can resume from it alone.
 
 ## Final report
 The message that ends a task or a milestone has a fixed shape, however much was done or asked about: five items, each with **one to three short sentences**, no tables, no section on how it was done.
@@ -54,10 +53,10 @@ The message that ends a task or a milestone has a fixed shape, however much was 
 4. Untested.
 5. Decisions for the user.
 
-With more things for an item, keep the ones that matter most to the user and end it with "and N more in PROGRESS.md", linked. Skip an empty item. Aim for 150 words; over 300 is wrong (screenshots and widgets do not count).
+With more things for an item, keep the ones that matter most to the user and end it with "and N more in the PR", linked. Skip an empty item. Aim for 150 words; over 300 is wrong (screenshots and widgets do not count).
 
 ## Cost discipline
-- One session per spec or milestone; a new session starts from a short handover (state, branch, next step), not from a long history.
+- One session per task; a new session starts from a short handover (state, branch, next step), not from a long history.
 - Mutation proofs: only the affected tests per mutant. The full suite runs in CI, on the PR. Reviewers do not rerun it; they rerun only what they doubt and the protected-path checks.
 - Do not re-read what is already known: pass file paths and line ranges in briefs.
 
@@ -77,11 +76,11 @@ The user judges from the chat, and a bare path shows nothing. Save screenshots (
   3. `html_preview` at 1280 and 390 px, fix what is cut off, then `html_render`.
 
 ## Boundaries
-- ✅ Always: follow the approved spec; after each task append to `specs/<id>/PROGRESS.md` (what changed, tests run and results, what is untested, next step); keep tests green.
+- ✅ Always: follow the user's yes (the summary or the plan); keep tests green.
 - ⚠️ Ask first: new dependency; changes to the map format or `MatchState`; deleting files outside the task.
-- 🚫 Never: commit secrets; Full- or Light-SDD code without an approved spec; push directly to `main`; skip hooks.
+- 🚫 Never: commit secrets; start normal or sensitive work without the user's yes; push directly to `main`; skip hooks.
 - 🚫 Never link or junction `node_modules` (or any workspace folder) into another directory, and never `git worktree remove --force` one that has such links: git follows them and deletes the real files. A worktree gets its own `npm install`.
 
 ## Memory
-- `MEMORY.md` (~4 KB max): current state (3 lines), decisions with why, limits, general lessons. Area lessons go to `docs/lessons/<area>.md`; per-spec detail to `PROGRESS.md`; live tasks to `docs/board.md`. Important architecture, product and design decisions go to `docs/decisions.md`, in the PR that applies them.
+- `MEMORY.md` (~4 KB max): current state (3 lines), decisions with why, limits, general lessons. Area lessons go to `docs/lessons/<area>.md`; live tasks to `docs/board.md`; past specs to `specs/`. Important architecture, product and design decisions go to `docs/decisions.md`, in the PR that applies them.
 - Update it in the feature PR. Summarize or delete what no longer adds value. Never store secrets or personal data.

@@ -1,5 +1,5 @@
 # MEMORY.md
-Durable decisions, limits and lessons (`specs/archive/<id>/PROGRESS.md`; `docs/board.md`; `docs/lessons/{web,bot,server,map}.md`). <= 4 KB.
+Durable decisions, limits and lessons (`docs/decisions.md`; `docs/board.md`; `docs/lessons/{web,bot,server,map}.md`). <= 4 KB.
 
 ## State
 Specs 001–052 done. PRs target `main`. Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api` + bot, 5 maps, IP allowlist): `docs/deployment.md`. Next: V3, painted importer, replay (`docs/board.md`).

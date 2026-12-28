@@ -153,6 +153,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Problem:** at first every change carried a spec, a plan and tasks. That protected the delicate parts and slowed down the small ones.
 - **Decision:** match the process to the risk. Full documents will be dropped once 052 is closed.
 
+### 35. No more specs, plans or task files (December 2026)
+- **Problem:** SDD made every change go through a spec, a plan and task files; decision 21 matched the process to risk and said full documents would be dropped once 052 was closed. 052 is finished, and the user set that moment for removing SDD: *"el cambio para quitar SDD en este proyecto era tras acabar la 052"*.
+- **Decision:** replace SDD with three sizes: small (do it, affected tests, PR, no reviewer thread), normal (5-10 line chat summary with open decisions, the user's yes, implement, one review, PR) and sensitive (same plus a one-page plan in the chat with hard decisions closed before coding and a test for each; one yes is enough). No spec, plan or task files; `specs/` stays as history. The SDD commands, skill and agent definitions are deleted.
+- **Rejected:** keeping specs, plans and task files for sensitive work ✎.
+- **Cost:** plans and task detail for new work live in the chat and PRs, not in the repo ✎.
+- **Where:** `AGENTS.md`, `.claude/`, `.opencode/`, this PR (closes decision 21).
+
 ### 23. The full suite runs in CI in six parallel shards (December 2026)
 - **Problem:** the full suite took about 8 minutes in one CI job, on the PR and again on `main`. One test that converts the 45 region maps took 4 of them, so more machines alone could not help.
 - **Decision:** CI runs `npm test` in six Vitest shards (eight since decision 26) plus a typecheck job, and `check` passes only when all of them do. The region map test is one file per continent, with a guard test that no region is left out.
