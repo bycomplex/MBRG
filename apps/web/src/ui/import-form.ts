@@ -3,8 +3,8 @@
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import { loadCurationText, type ImportState } from '../core/import-curation';
 import {
-  DETAIL_OPTIONS,
-  PROJECTION_OPTIONS,
+  detailOptions,
+  projectionOptions,
   formatBytes,
   formatExcludeText,
   formatFilterText,
@@ -33,6 +33,8 @@ export interface ImportFormDeps {
   readonly session: ImportSession;
   readonly initial: ImportFormData;
   readonly lockedMapName?: string;
+  /** Called when the user selects a file or loads a draft (work that a reload would lose). */
+  readonly onDirty?: () => void;
   readonly onPrepare: (data: { file: File; summary: SourceSummary; state: ImportState }) => Promise<string | undefined>;
 }
 
@@ -181,7 +183,7 @@ export function mountImportForm(parent: HTMLElement, deps: ImportFormDeps): void
   projGroup.setAttribute('aria-label', STRINGS.importProjectionLabel);
   const projHint = h('p', 'import-field-hint', projField);
   const projButtons = new Map<string, HTMLButtonElement>();
-  for (const opt of PROJECTION_OPTIONS) {
+  for (const opt of projectionOptions()) {
     const btn = button(
       projGroup,
       opt.label,
@@ -200,7 +202,7 @@ export function mountImportForm(parent: HTMLElement, deps: ImportFormDeps): void
   detailGroup.setAttribute('role', 'group');
   detailGroup.setAttribute('aria-label', STRINGS.importDetailLabel);
   const detailButtons = new Map<number, HTMLButtonElement>();
-  for (const opt of DETAIL_OPTIONS) {
+  for (const opt of detailOptions()) {
     const btn = h('button', 'import-choice', detailGroup) as HTMLButtonElement;
     btn.type = 'button';
     h('span', '', btn).textContent = opt.label;
@@ -373,7 +375,8 @@ export function mountImportForm(parent: HTMLElement, deps: ImportFormDeps): void
   // --- Sync helpers ---
   const syncChoices = (): void => {
     for (const [id, btn] of projButtons) btn.setAttribute('aria-pressed', String(id === state.params.projection));
-    const activeProj = PROJECTION_OPTIONS.find((p) => p.id === state.params.projection) ?? PROJECTION_OPTIONS[0]!;
+    const projections = projectionOptions();
+    const activeProj = projections.find((p) => p.id === state.params.projection) ?? projections[0]!;
     projHint.textContent = activeProj.hint;
     for (const [sideVal, btn] of detailButtons) btn.setAttribute('aria-pressed', String(sideVal === state.params.side));
   };
@@ -528,6 +531,7 @@ export function mountImportForm(parent: HTMLElement, deps: ImportFormDeps): void
     busy = true;
     file = picked;
     summary = undefined;
+    deps.onDirty?.();
     setMessages('');
     syncAll();
     void deps.session.run({ job: 'inspect', file: picked, name: picked.name }).then((result) => {
@@ -565,6 +569,7 @@ export function mountImportForm(parent: HTMLElement, deps: ImportFormDeps): void
         return;
       }
       state = { ...loaded.value, primary: file?.name ?? loaded.value.primary };
+      deps.onDirty?.();
       setMessages('', STRINGS.importDraftLoaded);
       syncAll();
     });

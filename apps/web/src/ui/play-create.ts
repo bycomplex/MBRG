@@ -4,7 +4,7 @@
 import { isUserMapId, type OwnMap, type PublicConfig } from '@mbrg/protocol';
 import { formatEstimatedDuration, mapCatalogCard, type MapCounts } from '../core/map-catalog';
 import { selectBackgroundSource, selectThumbnailSource } from '../core/map-thumbnail';
-import { PACES, createBody, createFailure, createOptions, durationText, ownCreationBody, paceTiming, type Pace } from '../core/play-forms';
+import { paces, createBody, createFailure, createOptions, durationText, ownCreationBody, paceTiming, type Pace } from '../core/play-forms';
 import { saveHost, type StorageLike } from '../core/play-token';
 import { STRINGS, fillTemplate } from '../core/strings';
 import type { PlayNet } from './live-net';
@@ -326,7 +326,7 @@ function form(
 
   for (const item of selectableOwn) updateOwnMeta(item);
 
-  for (const entry of PACES) {
+  for (const entry of paces()) {
     marks.set(
       entry.id,
       button(

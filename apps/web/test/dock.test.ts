@@ -1,7 +1,7 @@
 // The phone dock (spec 013 FR-439, FR-440): which tabs exist, when the dock folds by itself and reopens, and the manual fold. Pure.
 import { describe, expect, it } from 'vitest';
 import { dockHandle, dockPress, dockStart, dockStep, dockTabs, type DockState } from '../src/core/dock';
-import { DOCK_TABS } from '../src/core/hud-layout';
+import { dockTabLabels } from '../src/core/hud-layout';
 import { STRINGS } from '../src/core/strings';
 
 const idle = { held: false, offer: false };
@@ -9,8 +9,8 @@ const idle = { held: false, offer: false };
 describe('FR-440 the tabs of the dock', () => {
   it('FR-440 a player has Orden, Crónica, Facciones and Ranking, in this order, named by the strings module', () => {
     expect(dockTabs(true)).toStrictEqual(['order', 'chronicle', 'factions', 'ranking']);
-    expect(DOCK_TABS.map((t) => t.id)).toStrictEqual(['order', 'chronicle', 'factions', 'ranking']);
-    expect(DOCK_TABS.map((t) => t.label)).toStrictEqual([STRINGS.hudTabOrder, STRINGS.hudChronicle, STRINGS.legendTitle, STRINGS.hudTabRanking]);
+    expect(dockTabLabels().map((t) => t.id)).toStrictEqual(['order', 'chronicle', 'factions', 'ranking']);
+    expect(dockTabLabels().map((t) => t.label)).toStrictEqual([STRINGS.hudTabOrder, STRINGS.hudChronicle, STRINGS.legendTitle, STRINGS.hudTabRanking]);
   });
 
   it('FR-440 a spectator has no prediction and no ranking: only the chronicle and the factions', () => {

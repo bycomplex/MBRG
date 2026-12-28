@@ -11,6 +11,7 @@ import { mountAccount } from './account-control';
 import { wireBackLink } from './back-nav';
 import { ACCOUNT_CSS } from './account-style';
 import { LANDING_CSS } from './landing-style';
+import { mountLanguageSelector } from './language-selector';
 import { pageServerOrigin } from './live-config';
 import { PANEL_CSS } from './live-panel-style';
 import { loadOwnMapPreview } from './map-thumbnails';
@@ -80,6 +81,7 @@ export function showMyMaps(): void {
 
   const { net } = playNets();
   const base = pageServerOrigin();
+  mountLanguageSelector(topRight, { mobileShort: true, dialogHost: root });
   mountAccount(topRight, { net, base, placement: 'inline' });
 
   const problem = h('div', 'hud-messages', page);

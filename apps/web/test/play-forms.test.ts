@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ERROR_ORDER, timingRuleFailures, type PublicConfig } from '@mbrg/protocol';
 import { STRINGS } from '../src/core/strings';
 import {
-  PACES,
+  paces,
   checkName,
   createBody,
   createFailure,
@@ -27,8 +27,8 @@ function inside(c: PublicConfig, t: { i: number; l1: number; l2: number }): bool
 
 describe('FR-393 the create form offers only what the public config allows', () => {
   it('FR-393 the three paces, in order, with their Spanish labels', () => {
-    expect(PACES.map((p) => p.id)).toStrictEqual(['fast', 'normal', 'slow']);
-    expect(PACES.map((p) => p.label)).toStrictEqual([STRINGS.createPaceFast, STRINGS.createPaceNormal, STRINGS.createPaceSlow]);
+    expect(paces().map((p) => p.id)).toStrictEqual(['fast', 'normal', 'slow']);
+    expect(paces().map((p) => p.label)).toStrictEqual([STRINGS.createPaceFast, STRINGS.createPaceNormal, STRINGS.createPaceSlow]);
   });
 
   it('FR-393 each pace is a timing inside the public bounds, for the defaults and for tight and wide bounds', () => {
@@ -39,19 +39,19 @@ describe('FR-393 the create form offers only what the public config allows', () 
       { ...CONFIG, minInterval: 7, maxInterval: 7, minPhase1: 3, minPhase2: 3 },
       { ...CONFIG, minInterval: 90, maxInterval: 100000, minPhase1: 1, minPhase2: 1 },
     ];
-    for (const c of configs) for (const pace of PACES) expect(inside(c, paceTiming(pace.id, c)), `${JSON.stringify(c)} ${pace.id}`).toBe(true);
+    for (const c of configs) for (const pace of paces()) expect(inside(c, paceTiming(pace.id, c)), `${JSON.stringify(c)} ${pace.id}`).toBe(true);
   });
 
   it('FR-393 fast is the shortest allowed timing and the paces never get shorter from fast to slow', () => {
     expect(paceTiming('fast', CONFIG)).toStrictEqual({ i: 30, l1: 10, l2: 5 });
-    const [fast, normal, slow] = PACES.map((p) => paceTiming(p.id, CONFIG));
+    const [fast, normal, slow] = paces().map((p) => paceTiming(p.id, CONFIG));
     expect(normal!.i).toBeGreaterThanOrEqual(fast!.i);
     expect(slow!.i).toBeGreaterThanOrEqual(normal!.i);
     expect(slow!.i).toBeGreaterThan(fast!.i);
   });
 
   it('FR-450 the wait between the close of the predictions and the animation (L2) is 5 s, or the server minimum, in every pace', () => {
-    for (const pace of PACES) expect(paceTiming(pace.id, CONFIG).l2, pace.id).toBe(5);
+    for (const pace of paces()) expect(paceTiming(pace.id, CONFIG).l2, pace.id).toBe(5);
     expect(paceTiming('normal', { ...CONFIG, minPhase2: 8 }).l2).toBe(8);
   });
 

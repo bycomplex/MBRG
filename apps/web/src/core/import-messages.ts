@@ -3,6 +3,7 @@
 import type { CurationStageError, Extent, ImportError, ImportStage, SourceSummary, ViewerWarning } from '@mbrg/build-map/importer';
 import type { MapSourceId } from '@mbrg/shared';
 import type { FlagAtlasRequest, FlagAtlasResult } from './flag-atlas-layout';
+import type { Lang } from './strings';
 
 /** FR-965: the source caps, checked before the file is read (bytes) and while it is (features, positions). */
 export const BROWSER_CAPS = { bytes: 40 * 1024 * 1024, features: 50_000, positions: 2_000_000 } as const;
@@ -15,12 +16,12 @@ export type JobStage = 'reading' | ImportStage | 'encoding';
 
 /** What the page asks. `curation` is the text of a curation file; the worker never fetches anything. */
 export type JobRequest =
-  | { job: 'inspect'; file: Blob; name: string }
-  | { job: 'prepare'; file: Blob; name: string; curation: string; context?: Blob }
-  | { job: 'convert'; file: Blob; name: string; curation: string; context?: Blob; contextRotation?: number; source?: MapSourceId };
+  | { job: 'inspect'; file: Blob; name: string; lang?: Lang }
+  | { job: 'prepare'; file: Blob; name: string; curation: string; context?: Blob; lang?: Lang }
+  | { job: 'convert'; file: Blob; name: string; curation: string; context?: Blob; contextRotation?: number; source?: MapSourceId; lang?: Lang };
 
-/** What the worker receives: an import job or the flag atlas packing job (spec 052 FR-978). */
-export type WorkerRequest = JobRequest | FlagAtlasRequest;
+/** What the worker receives: an import job or the flag atlas packing job (spec 052 FR-978). A worker has its own module copy, so `lang` carries the UI language. */
+export type WorkerRequest = JobRequest | (FlagAtlasRequest & { readonly lang?: Lang });
 
 /** Why a job gave no result. */
 export type JobFailure =

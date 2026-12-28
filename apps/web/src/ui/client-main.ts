@@ -14,6 +14,7 @@ import type { FactionName } from '../core/live-view';
 import { STRINGS, fillTemplate } from '../core/strings';
 import { createBackLink } from './back-nav';
 import { now } from './clock';
+import { initLanguage } from './language';
 import { pageServerOrigin } from './live-config';
 import { createLiveNet, createPredictionNet } from './live-net';
 import type { MapFiles } from './live-net';
@@ -21,6 +22,7 @@ import { startRunner } from './live-runner';
 import { after } from './live-timer';
 import { requestId } from './web-crypto';
 
+initLanguage();
 document.documentElement.setAttribute('data-mbrg-scene', 'client');
 
 const root = document.getElementById('client') as HTMLElement;

@@ -17,11 +17,13 @@ import { mountImportConvert } from './import-convert';
 import type { PreparedFlagEntry } from './import-flags';
 import { mountImportForm } from './import-form';
 import { mountImportLibrary, type LibraryAdvancedHandoff } from './import-library';
+import { setImportWorkDirty } from './import-work';
 import { IMPORT_LIBRARY_CSS } from './import-library-style';
 import { mountImportPrepare } from './import-prepare';
 import { IMPORT_CSS } from './import-style';
 import { spawnImportWorker } from './import-worker';
 import { LANDING_CSS } from './landing-style';
+import { mountLanguageSelector } from './language-selector';
 import { pageServerOrigin } from './live-config';
 import { PANEL_CSS } from './live-panel-style';
 import { playNets } from './play-main';
@@ -57,6 +59,7 @@ export function showImport(reimportMapId?: string): void {
   if (panel === null) return;
 
   installImportStyles();
+  setImportWorkDirty(false);
   const titleText = reimportMapId !== undefined ? STRINGS.importReimportTitle : STRINGS.importTitle;
   document.title = `${titleText} - ${STRINGS.landingBrand}`;
 
@@ -85,6 +88,7 @@ export function showImport(reimportMapId?: string): void {
   const base = pageServerOrigin();
   const topRight = h('div', 'lib-topbar-actions', topbar);
   const ownFileSlot = h('div', '', topRight);
+  mountLanguageSelector(topRight, { mobileShort: true, dialogHost: root });
   mountAccount(topRight, { net, base, placement: 'inline' });
 
   const content = h('div', 'import-content', page);
@@ -140,6 +144,7 @@ export function showImport(reimportMapId?: string): void {
       showStep1();
       return;
     }
+    setImportWorkDirty(true);
     backAction = undefined;
     content.replaceChildren();
     renderStepper(3);
@@ -156,6 +161,7 @@ export function showImport(reimportMapId?: string): void {
       onBackForm: showStep1,
       onBackPrepare: showStep2,
       onUploaded: () => {
+        setImportWorkDirty(false);
         leaveImportForMaps();
         window.history.replaceState(null, '', `${window.location.pathname}?maps=1`);
         void import('./my-maps').then((m) => m.showMyMaps());
@@ -168,6 +174,7 @@ export function showImport(reimportMapId?: string): void {
       showStep1();
       return;
     }
+    setImportWorkDirty(true);
     content.replaceChildren();
     renderStepper(2);
     backAction = mountImportPrepare(content, {
@@ -189,6 +196,7 @@ export function showImport(reimportMapId?: string): void {
   };
 
   const showStep1 = (): void => {
+    setImportWorkDirty(file !== undefined);
     ownFileSlot.replaceChildren();
     content.replaceChildren();
     renderStepper(1);
@@ -207,7 +215,9 @@ export function showImport(reimportMapId?: string): void {
       session,
       initial: { file, summary, state },
       lockedMapName,
+      onDirty: () => setImportWorkDirty(true),
       onPrepare: async (data) => {
+        setImportWorkDirty(true);
         const sameFile =
           file !== undefined &&
           (file === data.file ||
@@ -247,6 +257,7 @@ export function showImport(reimportMapId?: string): void {
 
   const showLibrary = (): void => {
     disposeLibrary?.();
+    setImportWorkDirty(false);
     content.replaceChildren();
     const dispose = mountImportLibrary(content, {
       session,

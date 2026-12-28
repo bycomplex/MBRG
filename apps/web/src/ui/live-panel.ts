@@ -9,7 +9,7 @@ import type { MapReadout } from '../core/map-readout';
 import { pinchDistance } from '../core/pinch';
 import { mapCreditOf } from '../core/map-credit';
 import { dockHandle, dockPress, dockStart, dockStep, dockTabs, type DockState } from '../core/dock';
-import { DOCK_TABS, dockHeight, dockPaneHeight, layoutFor, type DockTab, type Layout } from '../core/hud-layout';
+import { dockHeight, dockPaneHeight, dockTabLabels, layoutFor, type DockTab, type Layout } from '../core/hud-layout';
 import { cssVariables } from '../core/hud-tokens';
 import type { HudState, StateCard, TopBar } from '../core/live-hud';
 import { searchRows, sortRows, territoryShare, totalTerritories, visibleRows, type ChronicleEntry, type FactionRow, type SortKey } from '../core/live-stats';
@@ -43,6 +43,7 @@ import { buildBrandLogo } from './brand-logo-svg';
 import { STRINGS, fillTemplate } from '../core/strings';
 import type { BannerDuel, BannerView } from '../core/round-banner';
 import { flagIcon, flagRender } from './flag-icon';
+import { mountLanguageSelector } from './language-selector';
 import { PANEL_CSS } from './live-panel-style';
 
 /** How many factions the list shows before "ver todas" (FR-361). */
@@ -258,6 +259,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   const root = el('div', 'hud', container);
   let layout: Layout = layoutFor(window.innerWidth);
   root.dataset.layout = layout;
+  root.dataset.narrow = window.innerWidth <= 370 ? '1' : '0';
   // Spec 050: the verified flag atlas URL (object URL owned by this panel). Without it, or on a flagless map, every faction keeps
   // the legacy 12 x 12 swatch and the root carries no `data-flags` (the default 12 px legend column is untouched).
   let atlasUrl: string | undefined;
@@ -285,8 +287,10 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   const phase = el('span', 'hud-phase', top);
   const liveMark = el('span', 'hud-livemark', top);
   const count = el('span', 'hud-count hud-num', top);
+  const topRight = el('div', 'hud-top-right', top);
+  mountLanguageSelector(topRight, { compact: true, mobileShort: true, dialogHost: root });
   // The player chip (FR-406) opens the personal link (FR-397).
-  const chipButton = button(top, '', () => {
+  const chipButton = button(topRight, '', () => {
     personal.hidden = !personal.hidden;
     if (!personal.hidden && !personalFilled) {
       personalFilled = true;
@@ -689,7 +693,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
     dockNow = next;
     paintDock();
   };
-  for (const tab of DOCK_TABS.filter((t) => shownTabs.includes(t.id))) {
+  for (const tab of dockTabLabels().filter((t) => shownTabs.includes(t.id))) {
     const node = button(tabs, tab.label, () => dockSet(dockPress(dockNow, tab.id)), 'hud-tab');
     node.setAttribute('role', 'tab');
     tabButtons.set(tab.id, node);
@@ -723,6 +727,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   place();
   const onResize = (): void => {
     sizeDock();
+    root.dataset.narrow = window.innerWidth <= 370 ? '1' : '0';
     const now = layoutFor(window.innerWidth);
     if (now !== layout) {
       layout = now;

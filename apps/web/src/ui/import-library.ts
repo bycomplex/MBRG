@@ -16,7 +16,7 @@ import {
 } from './flag-catalogue';
 import { suggestImportState } from '../core/import-form-model';
 import type { ImportState } from '../core/import-curation';
-import { STAGE_PROGRESS, jobFailureItems, stageInfoOf, uploadFailureItems, type ImportErrorItem } from '../core/import-errors';
+import { stageProgress, jobFailureItems, stageInfoOf, uploadFailureItems, type ImportErrorItem } from '../core/import-errors';
 import { refuseFile, type ConvertedPackage, type JobStage } from '../core/import-messages';
 import type { ImportSession } from '../core/import-session';
 import { INVENTED_COUNTS, inventedMap, type InventedCount } from '../core/invented-map';
@@ -55,11 +55,12 @@ import {
 } from '../core/historical-library';
 import { libraryFlagMatches, libraryFlagsAllowed, libraryRegionalCountries, type LibraryFlagOptions, type LibraryFlagSource } from '../core/library-flags';
 import { libraryCreditParts } from '../core/map-credit';
-import { STRINGS, fillTemplate } from '../core/strings';
+import { STRINGS, currentLanguage, fillTemplate } from '../core/strings';
 import { dropCurrentScreenFromTrail } from './back-nav';
 import { catalogueFlagCell, catalogueFlagProvenance } from './flag-source';
 import { packageFlags, type FlagPackageFiles } from './flag-package';
 import { displayCatalogueName, type PreparedFlagEntry } from './import-flags';
+import { setImportWorkDirty } from './import-work';
 import { loadLibraryBytes, type PlayNet } from './live-net';
 import { after, type Cancel } from './live-timer';
 import { button, h } from './play-dom';
@@ -574,7 +575,7 @@ export function continentsOf(regions: readonly LibraryRegionIndexEntry[]): strin
       out.push(entry.continent);
     }
   }
-  return out.sort((a, b) => a.localeCompare(b, 'es'));
+  return out.sort((a, b) => a.localeCompare(b, currentLanguage()));
 }
 
 export function regionsInContinent(regions: readonly LibraryRegionIndexEntry[], continent: string): LibraryRegionIndexEntry[] {
@@ -584,7 +585,7 @@ export function regionsInContinent(regions: readonly LibraryRegionIndexEntry[], 
       const aWhole = a.modes.provinces === undefined ? 0 : 1;
       const bWhole = b.modes.provinces === undefined ? 0 : 1;
       if (aWhole !== bWhole) return aWhole - bWhole;
-      return a.name.localeCompare(b.name, 'es');
+      return a.name.localeCompare(b.name, currentLanguage());
     });
 }
 
@@ -867,6 +868,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         dropHistoricalPick();
         showingGuide = true;
         guideError = '';
+        if (guideFile !== undefined) setImportWorkDirty(true);
         render();
       },
       'hud-btn lib-topbar-file-btn',
@@ -893,6 +895,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   };
 
   const backToChoose = (): void => {
+    setImportWorkDirty(false);
     step = 1;
     render();
   };
@@ -903,6 +906,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     deps.onOpenAdvanced(handoff, () => {
       disposed = false;
       guideOpening = false;
+      setImportWorkDirty(showingGuide && guideFile !== undefined);
       render();
     });
   };
@@ -1260,7 +1264,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
     const ul = h('ul', 'conv-stage-list', card);
     const rows = new Map<JobStage, { li: HTMLElement; dot: HTMLElement }>();
-    for (const info of STAGE_PROGRESS) {
+    for (const info of stageProgress()) {
       const li = h('li', 'is-wait', ul);
       const dot = h('span', 'conv-stage-dot', li);
       dot.textContent = STRINGS.convDotWait;
@@ -1273,14 +1277,14 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
     const update = (stage: JobStage): void => {
       const info = stageInfoOf(stage);
-      const activeIdx = STAGE_PROGRESS.findIndex((s) => s.stage === stage);
+      const activeIdx = stageProgress().findIndex((s) => s.stage === stage);
       stageText.textContent = libStageLabel(stage);
       if (!slow) {
         pctText.textContent = `${info.pct} %`;
         track.setAttribute('aria-valuenow', String(info.pct));
       }
       fill.style.width = `${info.pct}%`;
-      STAGE_PROGRESS.forEach((s, idx) => {
+      stageProgress().forEach((s, idx) => {
         const r = rows.get(s.stage)!;
         if (idx < activeIdx) {
           r.li.className = 'is-done';
@@ -1306,7 +1310,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         track.setAttribute('aria-valuenow', '100');
       }
       fill.style.width = '100%';
-      for (const s of STAGE_PROGRESS) {
+      for (const s of stageProgress()) {
         const r = rows.get(s.stage)!;
         r.li.className = 'is-done';
         r.dot.textContent = STRINGS.convDotDone;
@@ -1442,6 +1446,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       }
       savedMap = uploaded.value;
       savedStats = { territories: pkg.territories, factions: pkg.factions };
+      setImportWorkDirty(false);
       step = 3;
       render();
     });
@@ -1449,6 +1454,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
   const startCreate = (nameErrorEl: HTMLElement): void => {
     if (disposed || creating || selectedMap === undefined) return;
+    setImportWorkDirty(true);
     const trimmed = mapName.trim();
     if (!isValidName(trimmed) || trimmed.length > 60) {
       nameErrorEl.textContent = STRINGS.importErrBadName;
@@ -1651,6 +1657,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         guideOpening = false;
         deps.session.cancel();
       }
+      setImportWorkDirty(false);
       showingGuide = false;
       guideError = '';
       render();
@@ -1719,6 +1726,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       }
       guideFile = picked;
       guideError = '';
+      setImportWorkDirty(true);
       renderGuide();
     });
     button(drop, STRINGS.libGuidePickBtn, () => input.click(), 'hud-btn primary');
@@ -2465,6 +2473,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     nameInput.value = mapName;
     nameInput.addEventListener('input', () => {
       mapName = nameInput.value;
+      setImportWorkDirty(true);
     });
 
     const nameErr = h('div', 'import-alert', side);
@@ -2495,6 +2504,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         if (next === 'provinces' && whole) return;
         const prevDefault = regionDefaultName(currentRegion.name, selectedRegionMode);
         selectedRegionMode = next;
+        setImportWorkDirty(true);
         const nextMap = next === 'countries' ? countriesMap : regionLibraryMap(selectedRegionParts, currentRegion.id, 'provinces');
         currentMap = nextMap;
         selectedMap = nextMap;
@@ -2559,6 +2569,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         if (next === 'regions' && currentMap.regions.length === 0) return;
         grouping = next;
         activeGrouping = next;
+        setImportWorkDirty(true);
         grpZones.setAttribute('aria-pressed', String(next === 'zones'));
         if (grpRegions !== undefined) grpRegions.setAttribute('aria-pressed', String(next === 'regions'));
         drawn = drawLibraryMapPreview(canvas, currentMap, next, 20);
@@ -2618,6 +2629,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         checkbox.checked = flagsChoice;
         checkbox.addEventListener('change', () => {
           flagsChoice = checkbox.checked;
+          setImportWorkDirty(true);
         });
         h('span', '', row).textContent = fillTemplate(STRINGS.libFlagsOption, { count: matches.length, total });
       }
@@ -2691,6 +2703,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       createLink.addEventListener('click', () => dropCurrentScreenFromTrail());
     }
     button(actions, STRINGS.libImportAnotherBtn, () => {
+      setImportWorkDirty(false);
       selectedMap = undefined;
       selectedRegion = undefined;
       selectedRegionParts = [];
@@ -2718,6 +2731,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
   loadHistoricalIndex();
   return (): void => {
     disposed = true;
+    setImportWorkDirty(false);
     clearSlowTimer();
     countryReqId++;
     regionReqId++;

@@ -62,6 +62,8 @@ export function captureUrl(viewer: string, job: Pick<CaptureJob, 'matchId' | 'ro
     url.searchParams.set('match', job.matchId);
     url.searchParams.set('round', String(job.round));
     url.searchParams.set('frame', job.frame);
+    // Discord images stay in Spanish regardless of the headless browser's language.
+    url.searchParams.set('lang', 'es');
     return url.toString();
   } catch {
     return undefined;

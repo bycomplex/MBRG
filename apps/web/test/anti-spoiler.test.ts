@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEBUG_TITLE } from '../src/core/scene';
+import { debugTitle } from '../src/core/scene';
 import { STRINGS } from '../src/core/strings';
 import { codeOnly, stripComments } from './helpers/scan';
 
@@ -104,11 +104,15 @@ const FETCH_FILES = ['ui/load.ts', 'ui/live-net.ts', 'ui/commons-flags.ts'];
 
 /** Spec 052 FR-961: the one module that may start a worker (the importer's, which sends nothing and holds no match). */
 const WORKER_FILE = 'ui/import-worker.ts';
+/** The language selector helper reloads the same page after saving the choice; it requests nothing. */
+const LANGUAGE_FILE = 'ui/language.ts';
 
 /** Network use in one source; `fetch(` is allowed only in `ui/load.ts` and `ui/live-net.ts`. */
 function networkViolations(path: string, src: string): string[] {
-  const whole = codeOnly(src);
-  const code = path === WORKER_FILE ? whole.replace(/\bnew Worker\b/, 'new LocalModule') : whole;
+  let whole = codeOnly(src);
+  if (path === WORKER_FILE) whole = whole.replace(/\bnew Worker\b/, 'new LocalModule');
+  if (path === LANGUAGE_FILE) whole = whole.replace(/\bwindow\s*\.\s*location\s*\.\s*reload\b/g, 'reloadPage');
+  const code = whole;
   const found: string[] = [];
   const named = NETWORK_NAMES.exec(code);
   if (named) found.push(`network API ${named[1]}`);
@@ -204,7 +208,7 @@ describe('FR-161 the seed of the debug scene goes nowhere', () => {
   });
 
   it('FR-161 the debug scene is labelled by the UI title string', () => {
-    expect(DEBUG_TITLE).toBe(STRINGS.debugTitle);
+    expect(debugTitle()).toBe(STRINGS.debugTitle);
     expect(STRINGS.debugTitle.length).toBeGreaterThan(0);
   });
 });

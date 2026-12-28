@@ -68,7 +68,7 @@ The viewer works on a phone too:
 ![The spectator view on a phone](docs/captura-visor-movil.png)
 
 Controls: mouse wheel or pinch to zoom, drag to pan, the minimap in the corner
-to jump around. The interface is in Spanish for now.
+to jump around. The interface is in English and Spanish (English by default; Spanish when the browser is in Spanish).
 
 A [live demo](https://agarcial16.github.io/MBRG/) of the static client-side
 viewer is on GitHub Pages (no server there, so no predictions).

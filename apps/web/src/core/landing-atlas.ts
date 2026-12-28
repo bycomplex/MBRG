@@ -14,8 +14,8 @@ export interface AtlasPlate {
 
 export const VISIT_STORAGE_KEY = 'mbrg:landing:visit';
 
-/** Pre-rendered static mid-round plates of predefined maps (dev map today; Spain/world append here). */
-export const ATLAS_PLATES: readonly AtlasPlate[] = [
+/** Pre-rendered static mid-round plates of predefined maps (dev map today; Spain/world append here), labels read lazily. */
+export const atlasPlates = (): readonly AtlasPlate[] => [
   { id: 'dev-s42-r2', mapId: 'dev', mapLabel: STRINGS.landingMapDev, round: 2, assetUrl: '/atlas/dev-s42-r2.webp' },
   { id: 'dev-s7-r2', mapId: 'dev', mapLabel: STRINGS.landingMapDev, round: 2, assetUrl: '/atlas/dev-s7-r2.webp' },
   { id: 'dev-s19-r3', mapId: 'dev', mapLabel: STRINGS.landingMapDev, round: 3, assetUrl: '/atlas/dev-s19-r3.webp' },
@@ -62,7 +62,7 @@ export function hashVisitKey(key: string): number {
  */
 export function selectAtlasPlate(
   visit: number,
-  plates: readonly AtlasPlate[] = ATLAS_PLATES,
+  plates: readonly AtlasPlate[] = atlasPlates(),
   mapId?: string,
 ): AtlasPlate {
   const matched = mapId === undefined ? plates : plates.filter((p) => p.mapId === mapId);

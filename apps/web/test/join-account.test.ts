@@ -73,6 +73,7 @@ interface FakeNode {
   setAttribute(name: string, value: string): void;
   getAttribute(name: string): string | null;
   removeAttribute(name: string): void;
+  querySelector(selector: string): FakeNode | null;
   addEventListener(type: string, fn: (event: { preventDefault(): void }) => void): void;
 }
 
@@ -113,6 +114,10 @@ function makeNode(tag: string): FakeNode {
     removeAttribute(name: string) {
       this.attrs.delete(name);
     },
+    querySelector(selector: string) {
+      const cls = selector.startsWith('.') ? selector.slice(1) : '';
+      return walk(this).find((n) => n !== this && cls !== '' && n.className.split(/\s+/).includes(cls)) ?? null;
+    },
     addEventListener(type: string, fn: (event: { preventDefault(): void }) => void) {
       const list = this.listeners.get(type) ?? [];
       list.push(fn);
@@ -146,10 +151,8 @@ function installFakeDom(): { panel: FakeNode; restore: () => void } {
   (globalThis as { document: unknown }).document = {
     head,
     createElement: (tag: string) => makeNode(tag),
-    getElementById: (id: string) => {
-      if (id === 'hud-style') return head.children.find((n) => n.id === id) ?? null;
-      return byId.get(id) ?? null;
-    },
+    createElementNS: (_ns: string, tag: string) => makeNode(tag),
+    getElementById: (id: string) => head.children.find((n) => n.id === id) ?? byId.get(id) ?? null,
   };
   (globalThis as { window: unknown }).window = {
     innerWidth: 1280,

@@ -7,7 +7,7 @@ import { STRINGS, fillTemplate } from './strings';
 
 export type Pace = 'fast' | 'normal' | 'slow';
 
-export const PACES: readonly { readonly id: Pace; readonly label: string }[] = [
+export const paces = (): readonly { readonly id: Pace; readonly label: string }[] => [
   { id: 'fast', label: STRINGS.createPaceFast },
   { id: 'normal', label: STRINGS.createPaceNormal },
   { id: 'slow', label: STRINGS.createPaceSlow },

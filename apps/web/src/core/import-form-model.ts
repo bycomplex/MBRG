@@ -4,7 +4,7 @@ import { readUserMapName, USER_MAP_NAME_MAX } from '@mbrg/protocol';
 import type { Extent, Filter, PropertySummary, SourceSummary } from '@mbrg/build-map/importer';
 import { emptyImportState, SIDE_MIN, type ImportState } from './import-curation';
 import { SIDE_MAX } from './import-messages';
-import { STRINGS, fillTemplate } from './strings';
+import { STRINGS, currentLanguage, fillTemplate } from './strings';
 
 export type ProjectionId = ImportState['params']['projection'];
 
@@ -14,7 +14,7 @@ export interface ProjectionOption {
   readonly hint: string;
 }
 
-export const PROJECTION_OPTIONS: readonly ProjectionOption[] = [
+export const projectionOptions = (): readonly ProjectionOption[] => [
   { id: 'laea', label: STRINGS.importProjLaea, hint: STRINGS.importProjLaeaHint },
   { id: 'equal-earth', label: STRINGS.importProjEqualEarth, hint: STRINGS.importProjEqualEarthHint },
   { id: 'robinson', label: STRINGS.importProjRobinson, hint: STRINGS.importProjRobinsonHint },
@@ -26,7 +26,7 @@ export interface DetailOption {
   readonly px: string;
 }
 
-export const DETAIL_OPTIONS: readonly DetailOption[] = [
+export const detailOptions = (): readonly DetailOption[] => [
   { side: 1024, label: STRINGS.importDetailLight, px: fillTemplate(STRINGS.importDetailPx, { size: 1024 }) },
   { side: 2048, label: STRINGS.importDetailNormal, px: fillTemplate(STRINGS.importDetailPx, { size: 2048 }) },
   { side: 4096, label: STRINGS.importDetailHigh, px: fillTemplate(STRINGS.importDetailPx, { size: 4096 }) },
@@ -75,10 +75,10 @@ export function groupableProperties(summary: SourceSummary): PropertySummary[] {
   return summary.properties.filter((p) => p.distinctValues >= 2 && p.distinctValues < summary.features);
 }
 
-/** Formats a byte count in Spanish (comma decimal): MB for >= 1 MiB, KB otherwise. */
+/** Formats a byte count with the active decimal separator: MB for >= 1 MiB, KB otherwise. */
 export function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) {
-    const mb = (bytes / (1024 * 1024)).toFixed(1).replace('.', ',');
+    const mb = (bytes / (1024 * 1024)).toFixed(1).replace('.', currentLanguage() === 'es' ? ',' : '.');
     return fillTemplate(STRINGS.importSizeMb, { value: mb });
   }
   const kb = Math.max(1, Math.round(bytes / 1024));
@@ -86,7 +86,7 @@ export function formatBytes(bytes: number): string {
 }
 
 function deg(value: number, positive: string, negative: string): string {
-  const abs = Math.abs(value).toFixed(1).replace('.', ',');
+  const abs = Math.abs(value).toFixed(1).replace('.', currentLanguage() === 'es' ? ',' : '.');
   return fillTemplate(value < 0 ? negative : positive, { value: abs });
 }
 

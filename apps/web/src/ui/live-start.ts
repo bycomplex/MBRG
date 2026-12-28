@@ -12,6 +12,7 @@ import { mountAccount } from './account-control';
 import { buildBrandLogo } from './brand-logo-svg';
 import { resetNavTrail, wireBackLink } from './back-nav';
 import { LANDING_CSS } from './landing-style';
+import { mountLanguageSelector } from './language-selector';
 import { PANEL_CSS } from './live-panel-style';
 import { mountCreate } from './play-create';
 import { pageServerOrigin } from './live-config';
@@ -86,7 +87,9 @@ export function showStart(): void {
   el('div', 'landing-veil', stage).setAttribute('aria-hidden', 'true');
 
   const shell = el('div', 'landing-shell', stage);
-  mountAccount(shell, { net: playNets().net, base: pageServerOrigin(), placement: 'floating' });
+  const topUtils = el('div', 'landing-top-utils', shell);
+  mountLanguageSelector(topUtils, { dialogHost: root });
+  mountAccount(topUtils, { net: playNets().net, base: pageServerOrigin(), placement: 'inline' });
 
   // Anchored left console: brand lockup, pitch, match/spectator entry, create disclosure.
   const consoleBox = el('section', 'landing-console', shell);
@@ -270,7 +273,9 @@ export function showCreate(): void {
   topLeft.append(back);
   el('h1', 'create-heading', topLeft).textContent = STRINGS.createTitle;
 
-  mountAccount(topbar, { net: playNets().net, base: pageServerOrigin(), placement: 'inline' });
+  const topRight = el('div', 'create-topbar-right', topbar);
+  mountLanguageSelector(topRight, { mobileShort: true, dialogHost: root });
+  mountAccount(topRight, { net: playNets().net, base: pageServerOrigin(), placement: 'inline' });
 
   mountCreate(page, {
     net: playNets().net,
