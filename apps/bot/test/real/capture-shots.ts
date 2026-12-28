@@ -33,7 +33,7 @@ async function shots(viewer: string, out: string, specs: string[]): Promise<void
       const eq = spec.indexOf('=');
       const name = spec.slice(0, eq);
       const [matchId, round, frame = 'round', extra = ''] = spec.slice(eq + 1).split(':');
-      const base = captureUrl(viewer, { matchId: matchId!, round: Number(round), frame: frame === 'full' ? 'full' : frame === 'final' ? 'final' : 'round' });
+      const base = captureUrl(viewer, { matchId: matchId!, round: Number(round), frame: frame === 'full' ? 'full' : frame === 'final' ? 'final' : 'round', lang: 'es' });
       if (base === undefined) throw new Error(`bad viewer address ${viewer}`);
       const started = performance.now();
       const png = await session.shoot({ url: extra === '' ? base : `${base}&${extra}`, ...ROUND_SIZE, timeoutMs: 60_000 });

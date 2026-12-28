@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BOARD_TTL_MS } from '../src/core/board';
 import { boardId, mineId } from '../src/core/custom-ids';
 import type { ButtonSpec, OutMessage, Reply } from '../src/core/model';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { MATCH_ID, startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
 import { CHANNEL, MANAGER, boot, manager, tempState, waitFor } from './helpers/harness';
@@ -30,7 +30,7 @@ async function world() {
   fakes.push(fake);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path);
+  const bot = boot(fake, state.path, { language: 'es' });
   bots.push(bot);
   expect((await bot.run(manager())).type).toBe('channel');
   await waitFor(() => fake.streamCount() === 1);
@@ -176,7 +176,7 @@ describe('FR-481 five minutes', () => {
     const first = only(await bot.run({ type: 'board' }, ASKER));
     bot.sent({ type: 'channel', messages: [first] }, 'board-msg');
     bot.stop();
-    const second = boot(fake, statePath);
+    const second = boot(fake, statePath, { language: 'es' });
     bots.push(second);
     expect(await second.press('board-msg', buttonId(first, 'Siguiente'), ASKER)).toEqual({ type: 'text', text: STRINGS.boardExpired });
   });

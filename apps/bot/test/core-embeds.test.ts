@@ -6,7 +6,7 @@ import { EMBED_COLORS } from '../src/core/embeds';
 import { EMBED_LIMITS, fitEmbed } from '../src/core/limits';
 import type { EmbedSpec } from '../src/core/model';
 import { nameBook, readMapHasFlags } from '../src/core/names';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { summarizeWinners } from '../src/core/results';
 import { sendMode } from '../src/core/send-mode';
 import type { Followed } from '../src/core/state';
@@ -17,13 +17,13 @@ const names = nameBook([
   { id: 1, name: 'Alemania' },
   { id: 2, name: 'España' },
   { id: 3, name: 'Francia' },
-]);
+], 'es');
 const flaggedNames = nameBook([
   { id: 1, name: 'Alemania' },
   { id: 2, name: 'España' },
   { id: 3, name: 'Francia' },
-], true);
-const ctx = (over: Partial<Followed> = {}, viewerUrl?: string, book = names) => ({ follow: entry(over), names: book, ...(viewerUrl === undefined ? {} : { viewerUrl }) });
+], 'es', true);
+const ctx = (over: Partial<Followed> = {}, viewerUrl?: string, book = names) => ({ follow: entry(over), names: book, lang: 'es' as const, ...(viewerUrl === undefined ? {} : { viewerUrl }) });
 const hex = 'ab'.repeat(32);
 
 const schedule: MatchEvent = { type: 'schedule', seq: 2, stage: 'phase-1', reportedTime: 5 };
@@ -145,11 +145,11 @@ describe('FR-474 the Predict flow lives in the open-phase embed', () => {
   it('FR-474 the countdown and the closed state change the Predict label only, never the embed', () => {
     const [m] = buildAnnouncement(schedule, ctx(), {});
     if (m === undefined) throw new Error('no message');
-    const counting = countdownMessage(m, 8);
+    const counting = countdownMessage(m, 8, 'es');
     expect(counting.embed).toBe(m.embed);
     expect(counting.text).toBe(m.text);
     expect(counting.buttons[0]).toMatchObject({ customId: PREDICT_ID, label: 'Predecir · 8 s' });
-    const closed = closedMessage(counting);
+    const closed = closedMessage(counting, 'es');
     expect(closed.embed).toBe(m.embed);
     expect(closed.buttons[0]).toMatchObject({ customId: PREDICT_ID, label: 'Predecir · cerrado', disabled: true });
   });

@@ -6,7 +6,7 @@ import { fakeDriver, fakeTimers } from './helpers/fake-capture';
 import type { FakeDriver, FakeTimers } from './helpers/fake-capture';
 
 const MATCH = 'AbCdEfGhIjKlMnOp';
-const job = (round: number, frame: CaptureJob['frame'] = 'round', matchId = MATCH): CaptureJob => ({ matchId, mapId: 'world', round, frame });
+const job = (round: number, frame: CaptureJob['frame'] = 'round', matchId = MATCH, lang: CaptureJob['lang'] = 'es'): CaptureJob => ({ matchId, mapId: 'world', round, frame, lang });
 
 function setup(over: { cacheEntries?: number } = {}): { service: CaptureService; driver: FakeDriver; timers: FakeTimers; logs: string[]; mapReads: string[] } {
   const driver = fakeDriver();
@@ -82,7 +82,7 @@ describe('spec 038 capture service (FR-717 to FR-726)', () => {
     expect(driver.shots.length).toBeGreaterThan(0);
   });
 
-  it('FR-724 a cached image is served with no new capture; the key is match, round and kind', async () => {
+  it('FR-724 a cached image is served with no new capture; the key is match, round, kind and language', async () => {
     const { service, driver } = setup();
     const first = await service.request(job(5));
     const again = await service.request(job(5));
@@ -90,6 +90,13 @@ describe('spec 038 capture service (FR-717 to FR-726)', () => {
     expect(driver.shots).toHaveLength(1);
     await service.request(job(5, 'full'));
     expect(driver.shots).toHaveLength(2);
+    // The same match in the other language is its own capture, with its own cache entry.
+    const english = await service.request(job(5, 'round', MATCH, 'en'));
+    expect(english).not.toBe(first);
+    expect(driver.shots).toHaveLength(3);
+    expect(new URL(driver.shots[2]!.url).searchParams.get('lang')).toBe('en');
+    await service.request(job(5, 'round', MATCH, 'en'));
+    expect(driver.shots).toHaveLength(3);
   });
 
   it('FR-724 at most 32 entries, the least recently used out', async () => {
@@ -113,6 +120,19 @@ describe('spec 038 capture service (FR-717 to FR-726)', () => {
     expect(driver.peak).toBe(1);
     expect(order).toStrictEqual([4, 2, 9, 1]);
     expect(driver.shots.map((s) => new URL(s.url).searchParams.get('round'))).toStrictEqual(['4', '2', '9', '1']);
+  });
+
+  it('two servers following the same match in different languages get their own shot, queue entry and cache entry', async () => {
+    const { service, driver } = setup();
+    const [spanish, english] = await Promise.all([service.request(job(3, 'round', MATCH, 'es')), service.request(job(3, 'round', MATCH, 'en'))]);
+    expect(spanish).toBeDefined();
+    expect(english).toBeDefined();
+    expect(driver.shots).toHaveLength(2);
+    expect(driver.shots.map((s) => new URL(s.url).searchParams.get('lang'))).toStrictEqual(['es', 'en']);
+    // Each language keeps its own cache entry: asking again serves from its own without a new browser shot.
+    expect(await service.request(job(3, 'round', MATCH, 'es'))).toBe(spanish);
+    expect(await service.request(job(3, 'round', MATCH, 'en'))).toBe(english);
+    expect(driver.shots).toHaveLength(2);
   });
 
   it('FR-725 the browser starts for a capture, stays for the next ones and closes after 10 s without one queued', async () => {
@@ -198,6 +218,14 @@ describe('spec 038 capture service (FR-717 to FR-726)', () => {
     expect([...url.searchParams.keys()].sort()).toStrictEqual(['capture', 'frame', 'lang', 'match', 'round']);
     expect(url.searchParams.get('lang')).toBe('es');
     expect(logs).toStrictEqual([]);
+  });
+
+  it('a page language reaches the browser as lang en or es, never anything else', async () => {
+    const { service, driver } = setup();
+    await service.request(job(3, 'round', MATCH, 'en'));
+    expect(new URL(driver.shots[0]!.url).searchParams.get('lang')).toBe('en');
+    await service.request(job(3, 'full', MATCH, 'es'));
+    expect(new URL(driver.shots[1]!.url).searchParams.get('lang')).toBe('es');
   });
 
   it('after close() no request starts a browser', async () => {

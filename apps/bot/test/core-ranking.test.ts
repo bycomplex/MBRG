@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EMBED_LIMITS, fitEmbed } from '../src/core/limits';
 import type { EmbedSpec } from '../src/core/model';
 import { RANKING_PAGE_SIZE, floorPercent, rankingEmbed, rankingEmpty, rankingPageCount, rankingUnavailable } from '../src/core/ranking';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { EPHEMERAL, embedPayload, messagePayload, replyPayload } from '../src/discord/translate';
 
 // Spec 025 FR-569 (the text parts), FR-570, FR-571 (the unavailable part), NFR-125 (the embed part), NFR-126 (the bot's embed text): the ranking page as an
@@ -11,7 +11,7 @@ import { EPHEMERAL, embedPayload, messagePayload, replyPayload } from '../src/di
 
 const row = (user: string, over: Partial<RankingRow> = {}): RankingRow => ({ playerId: `discord:${user}`, points: 120, correct: 15, scored: 20, played: 4, won: 2, rank: 1, ...over });
 const page = (items: RankingRow[], over: Partial<RankingPage> = {}): RankingPage => ({ items, total: items.length, ...over });
-const ctx = (over: Partial<{ page: number; previous: RankingRow }> = {}) => ({ page: 1, ...over });
+const ctx = (over: Partial<{ page: number; previous: RankingRow }> = {}) => ({ page: 1, lang: 'es' as const, ...over });
 const linesOf = (embed: EmbedSpec | undefined): string[] => (embed?.description ?? '').split('\n');
 const embedOf = (p: RankingPage, order: RankingOrder = 'points', c = ctx()): EmbedSpec => {
   const message = rankingEmbed(p, order, c);
@@ -184,14 +184,14 @@ describe('FR-569 the page indicator and the title', () => {
 
 describe('FR-570 FR-571 the empty and the unavailable replies', () => {
   it('FR-570 a server with no counted match gets one sentence: no embed, no buttons', () => {
-    expect(rankingEmpty()).toEqual({ text: 'Este servidor todavía no tiene ranking.', buttons: [] });
-    expect(rankingEmbed({ items: [], total: 0 }, 'points', ctx())).toEqual(rankingEmpty());
-    expect(rankingEmbed({ items: [], total: 0, asker: { played: false } }, 'accuracy', ctx())).toEqual(rankingEmpty());
+    expect(rankingEmpty(undefined, 'es')).toEqual({ text: 'Este servidor todavía no tiene ranking.', buttons: [] });
+    expect(rankingEmbed({ items: [], total: 0 }, 'points', ctx())).toEqual(rankingEmpty(undefined, 'es'));
+    expect(rankingEmbed({ items: [], total: 0, asker: { played: false } }, 'accuracy', ctx())).toEqual(rankingEmpty(undefined, 'es'));
   });
 
   it('FR-571 the unavailable reply is one sentence that only the member sees', () => {
-    expect(rankingUnavailable()).toEqual({ type: 'text', text: 'El ranking no está disponible ahora. Inténtalo más tarde.' });
-    expect(replyPayload(rankingUnavailable(), true)[0]?.flags).toBe(EPHEMERAL);
+    expect(rankingUnavailable('es')).toEqual({ type: 'text', text: 'El ranking no está disponible ahora. Inténtalo más tarde.' });
+    expect(replyPayload(rankingUnavailable('es'), true)[0]?.flags).toBe(EPHEMERAL);
   });
 });
 

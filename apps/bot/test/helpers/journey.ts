@@ -1,6 +1,6 @@
 // A scripted two-round match for the fake server: the events the real server emits, in the order of its steps (008 plan 20.4),
 // with the public data patched alongside. Round 1 has a free absorber, round 2 a forced one and ends the match.
-import { STRINGS, fill } from '../../src/core/strings';
+import { SPANISH as STRINGS, fill } from '../../src/core/strings';
 import { MATCH_SECRET, SCHEDULE } from './fake-server';
 import type { Fake, ResultRow } from './fake-server';
 

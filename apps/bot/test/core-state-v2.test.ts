@@ -9,7 +9,7 @@ import type { Followed } from '../src/core/state';
 
 const HOST = 'h'.repeat(24);
 const entry = (over: Partial<Followed> = {}): Followed => ({ matchId: 'm1', mapId: 'europe', hostToken: HOST, lastSeq: 1, appliedRounds: 0, forcedRound: 0, ...over });
-const names = nameBook([{ id: 3, name: 'Francia' }]);
+const names = nameBook([{ id: 3, name: 'Francia' }], 'es');
 const hex = 'ab'.repeat(32);
 
 describe('FR-464 and FR-465 the follow entry', () => {
@@ -79,13 +79,13 @@ describe('FR-465 countdown texts', () => {
     const predict = { type: 'custom' as const, customId: PREDICT_ID, label: 'Predecir', style: 'primary' as const };
     const other = { type: 'custom' as const, customId: START_ID, label: 'x', style: 'success' as const };
     const base = { text: 'Ronda 1 abierta.', buttons: [predict, link, other] };
-    expect(countdownMessage(base, 8)).toEqual({ text: 'Ronda 1 abierta.', buttons: [{ ...predict, label: 'Predecir · 8 s' }, link, other] });
+    expect(countdownMessage(base, 8, 'es')).toEqual({ text: 'Ronda 1 abierta.', buttons: [{ ...predict, label: 'Predecir · 8 s' }, link, other] });
   });
 
   it('FR-465 the closed message disables only the Predict button and keeps the link; the translation sends disabled', () => {
     const link = { type: 'link' as const, url: 'https://v.example/', label: 'Ver' };
     const predict = { type: 'custom' as const, customId: PREDICT_ID, label: 'Predecir · 3 s', style: 'primary' as const };
-    const closed = closedMessage({ text: 'Ronda 1 abierta.', buttons: [predict, link] });
+    const closed = closedMessage({ text: 'Ronda 1 abierta.', buttons: [predict, link] }, 'es');
     expect(closed).toEqual({ text: 'Ronda 1 abierta.', buttons: [{ ...predict, label: 'Predecir · cerrado', disabled: true }, link] });
     const row = componentsOf(closed.buttons)[0]?.components;
     expect(row?.[0]).toMatchObject({ custom_id: PREDICT_ID, disabled: true });
@@ -106,7 +106,7 @@ describe('FR-465 countdown texts', () => {
 describe('FR-478 final leaderboard embed', () => {
   const finished: MatchEvent = { type: 'match-finished', seq: 9, winner: 3, matchSecret: hex, rule: 'rule', reportedTime: 1 };
   const row = (rank: number): LeaderboardRow => ({ rank, playerId: `discord:${700 + rank}`, total: 40 - rank, correctVictims: 0, correctAbsorbers: 0, correctWinner: 0 });
-  const ctx = { follow: entry(), names };
+  const ctx = { follow: entry(), names, lang: 'es' as const };
 
   it('FR-478 a finished match asks for the whole board and posts the winner, then page 1 of the public leaderboard', () => {
     expect(needOf(finished, entry())).toEqual({ type: 'board' });

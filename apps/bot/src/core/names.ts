@@ -2,7 +2,8 @@
 // shown by its number. The same file may name the source of the map data (spec 052 FR-988). Pure.
 import { MAP_SOURCES, mapSourceIdOf } from '@mbrg/shared/map-sources';
 import type { MapSourceId } from '@mbrg/shared/map-sources';
-import { STRINGS, fill } from './strings';
+import type { Lang } from './language';
+import { fill, stringsFor } from './strings';
 import type { Named } from './text';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -29,15 +30,16 @@ export function readMapHasFlags(input: unknown): boolean {
 }
 
 /** The sentence that credits a source: the data, its licence, what was changed and where it is published. */
-export function mapSourceLine(id: MapSourceId): string {
+export function mapSourceLine(id: MapSourceId, lang: Lang): string {
   const source = MAP_SOURCES[id];
-  const line = fill(STRINGS.mapSource, {
+  const s = stringsFor(lang);
+  const line = fill(s.mapSource, {
     name: source.provider === undefined ? source.name : `${source.name}, ${source.provider}`,
-    licence: source.licence === 'public-domain' ? STRINGS.mapSourcePublicDomain : STRINGS.mapSourceCcBy,
-    changes: source.changes === 'simplified' ? STRINGS.mapSourceSimplified : STRINGS.mapSourceFiltered,
+    license: source.licence === 'public-domain' ? s.mapSourcePublicDomain : s.mapSourceCcBy,
+    changes: source.changes === 'simplified' ? s.mapSourceSimplified : s.mapSourceFiltered,
     url: source.licenceUrl ?? source.url,
   });
-  return source.doi === undefined ? line : `${line}${fill(STRINGS.mapSourceDoi, { doi: source.doi })}`;
+  return source.doi === undefined ? line : `${line}${fill(s.mapSourceDoi, { doi: source.doi })}`;
 }
 
 export interface NameBook {
@@ -48,8 +50,9 @@ export interface NameBook {
   readonly hasFlags: boolean;
 }
 
-export function nameBook(factions: readonly Named[], hasFlags = false): NameBook {
+export function nameBook(factions: readonly Named[], lang: Lang, hasFlags = false): NameBook {
   const byId = new Map(factions.map((f) => [f.id, f.name]));
-  const nameOf = (id: number): string => byId.get(id) ?? fill(STRINGS.factionFallback, { id });
+  const s = stringsFor(lang);
+  const nameOf = (id: number): string => byId.get(id) ?? fill(s.factionFallback, { id });
   return { nameOf, named: (ids) => ids.map((id) => ({ id, name: nameOf(id) })), hasFlags };
 }

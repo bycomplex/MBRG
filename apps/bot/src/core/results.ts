@@ -1,6 +1,7 @@
 // Who guessed right (spec 012 FR-456; the leaderboard is in board.ts, spec 017). Pure. Only the right guesses of a scored phase come in: a
 // wrong guess, a choice or a count of guesses has no field here, so no message can carry one (008 P12).
-import { STRINGS, fill } from './strings';
+import type { Lang } from './language';
+import { fill, stringsFor } from './strings';
 
 export const MAX_MENTIONS = 10;
 const DISCORD_PLAYER = /^discord:([0-9]{1,25})$/;
@@ -26,9 +27,10 @@ export function summarizeWinners(correctPlayerIds: readonly string[]): Winners {
 }
 
 /** The line of a scored phase: the mentions and "and N more", or that nobody guessed. */
-export function winnersText(phase: 1 | 2, winners: Winners): string {
-  if (winners.userIds.length === 0) return phase === 1 ? STRINGS.winnersNoneVictim : STRINGS.winnersNoneAbsorber;
+export function winnersText(phase: 1 | 2, winners: Winners, lang: Lang): string {
+  const s = stringsFor(lang);
+  if (winners.userIds.length === 0) return phase === 1 ? s.winnersNoneVictim : s.winnersNoneAbsorber;
   const list = winners.userIds.map(mentionOf).join(', ');
-  const mentions = winners.more > 0 ? fill(STRINGS.winnersMore, { list, n: winners.more }) : list;
-  return fill(phase === 1 ? STRINGS.winnersVictim : STRINGS.winnersAbsorber, { mentions });
+  const mentions = winners.more > 0 ? fill(s.winnersMore, { list, n: winners.more }) : list;
+  return fill(phase === 1 ? s.winnersVictim : s.winnersAbsorber, { mentions });
 }

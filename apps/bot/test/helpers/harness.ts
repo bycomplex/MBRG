@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { decide } from '../../src/core/actions';
 import type { Action, Interaction } from '../../src/core/actions';
 import { parseCustomId } from '../../src/core/custom-ids';
+import { DEFAULT_LANG } from '../../src/core/language';
+import type { Lang } from '../../src/core/language';
 import type { OutMessage, Reply } from '../../src/core/model';
 import { createBoards, registerSent, updateSent } from '../../src/io/boards';
 import type { Boards } from '../../src/io/boards';
@@ -110,10 +112,20 @@ export const tempState = (): { path: string; remove: () => void } => {
  * Boots a bot on a state file; booting again on the same file is a restart. `posts` may be shared across boots. The server is
  * only its base address: the fake server of the unit tests or the real server of the e2e harness (spec 023).
  */
-export function boot(server: { readonly url: string }, statePath: string, options: { posts?: Posted[]; viewerUrl?: string; capture?: Pick<CaptureService, 'reveal' | 'request'>; after?: After } = {}): Bot {
+export function boot(
+  server: { readonly url: string },
+  statePath: string,
+  options: { posts?: Posted[]; viewerUrl?: string; capture?: Pick<CaptureService, 'reveal' | 'request'>; after?: After; language?: Lang } = {},
+): Bot {
   const loaded = loadState(statePath);
   if (!loaded.ok) throw new Error('state unreadable');
   const store = createStateStore(statePath, loaded.state);
+  // Explicit Spanish (or English) for the baseline tests: both planted servers and members without a language of their own.
+  if (options.language !== undefined) {
+    store.setLanguage(KEY_A, options.language);
+    store.setLanguage(KEY_B, options.language);
+  }
+  const defaultLang: Lang = options.language ?? DEFAULT_LANG;
   const client = createServerClient({ baseUrl: server.url, credential: CREDENTIAL, timeoutMs: 1500 });
   const names = createNames(client);
   const posts = options.posts ?? [];
@@ -167,7 +179,7 @@ export function boot(server: { readonly url: string }, statePath: string, option
       if (reply.type === 'channel') updateSent(boards, messageId, reply.messages[0]);
       return reply;
     },
-    act: (action, who = MANAGER) => handler(action, who),
+    act: (action, who = MANAGER) => handler(action, withLang(who)),
     store,
     posts,
     edits,
@@ -210,12 +222,14 @@ export function boot(server: { readonly url: string }, statePath: string, option
   const follower = createFollower({ baseUrl: server.url, client, store, poster, boards, names, viewerUrl: options.viewerUrl, capture: options.capture, ...(options.after === undefined ? {} : { after: options.after }), now: () => bot.wall, log: (code) => logs.push(code), sleep: () => new Promise((resolve) => setTimeout(resolve, 10)), every });
   let n = 0;
   const handler = createHandler({ client, store, follower, names, newRequestId: () => `request-${(n += 1)}`, viewerUrl: options.viewerUrl, capture: options.capture });
+  const withLang = (who: Who): Who => (who.lang === undefined ? { ...who, lang: defaultLang } : who);
   Object.assign(bot, {
     follower,
     run: (interaction: Interaction, who: Who = MANAGER) => {
-      const creatorId = store.get(who.channelId)?.creatorId;
-      const info = { ...(creatorId === undefined ? {} : { creatorId }), hasLast: store.last(who.channelId) !== undefined };
-      return handler(decide(interaction, store.get(who.channelId) !== undefined, info), who);
+      const member = withLang(who);
+      const creatorId = store.get(member.channelId)?.creatorId;
+      const info = { ...(creatorId === undefined ? {} : { creatorId }), hasLast: store.last(member.channelId) !== undefined };
+      return handler(decide(interaction, store.get(member.channelId) !== undefined, info, member.lang), member);
     },
   });
   return bot;

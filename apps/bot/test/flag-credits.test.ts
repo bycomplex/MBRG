@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { START_ID } from '../src/core/custom-ids';
 import type { EmbedSpec } from '../src/core/model';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
 import { MANAGER, boot, manager, tempState, waitFor } from './helpers/harness';
@@ -32,7 +32,7 @@ async function world(setup: (fake: Fake) => void) {
   setup(fake);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path, { viewerUrl: 'https://viewer.example/' });
+  const bot = boot(fake, state.path, { viewerUrl: 'https://viewer.example/', language: 'es' });
   bots.push(bot);
   return { fake, bot };
 }

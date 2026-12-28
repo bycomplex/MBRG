@@ -4,20 +4,25 @@
 import type { HistoryEntry, HistoryPage, HistoryTopRow } from '@mbrg/protocol';
 import { clampPage } from './board';
 import { historyId } from './custom-ids';
+import type { Lang } from './language';
 import type { ButtonSpec, EmbedField, HistoryTag, OutMessage } from './model';
 import type { NameBook } from './names';
 import { mentionOf, userIdOf } from './results';
-import { STRINGS, fill } from './strings';
+import { fill, stringsFor } from './strings';
+import type { StringKey } from './strings';
 
 /** A history page holds 5 entries (NFR-121). */
 export const HISTORY_PAGE_SIZE = 5;
 /** A history message pages for 5 minutes after it was posted (FR-555), as a leaderboard (017 FR-481). */
 export const HISTORY_TTL_MS = 5 * 60 * 1000;
 const COLOR = 0x3498db;
+type Catalogue = Readonly<Record<StringKey, string>>;
 
 export interface HistoryContext {
   /** The page number shown, from 1. */
   readonly page: number;
+  /** The language of the public message: the server's language. */
+  readonly lang: Lang;
   /** The faction names of the map of an entry; a map whose package is no longer served has an empty book (the faction shows its number). */
   readonly book: (mapId: string) => NameBook;
   /** The name of a map when one is known; none: the map id stands for it (FR-559). */
@@ -41,31 +46,32 @@ export function historyLink(base: string | undefined, matchId: string): string |
   }
 }
 
-/** Who a row is: a Discord member is a mention; any other player shows the server's name, else "Jugador". */
-function whoOf(row: HistoryTopRow): string {
+/** Who a row is: a Discord member is a mention; any other player shows the server's name, else "Player". */
+function whoOf(row: HistoryTopRow, s: Catalogue): string {
   const userId = userIdOf(row.playerId);
-  return userId !== undefined ? mentionOf(userId) : (row.name ?? STRINGS.playerFallback);
+  return userId !== undefined ? mentionOf(userId) : (row.name ?? s.playerFallback);
 }
 
-const playersOf = (n: number): string => (n === 1 ? STRINGS.historyPlayersOne : fill(STRINGS.historyPlayersMany, { n }));
+const playersOf = (n: number, s: Catalogue): string => (n === 1 ? s.historyPlayersOne : fill(s.historyPlayersMany, { n }));
 
 /** The podium templates: the first three rows of a top show their medal, the rest their position number (spec 026). */
-const MEDALS = [STRINGS.historyGold, STRINGS.historySilver, STRINGS.historyBronze] as const;
+const medalsOf = (s: Catalogue): readonly string[] => [s.historyGold, s.historySilver, s.historyBronze];
 
 /** The top of an entry on one line: the first three rows show their medal (gold, silver, bronze, from the strings module), the rest
  * their position number, with the "historyMore" sentence at the end when rows above 0 were left out. The position is shown, not the
  * server rank: equal points keep ties visible and the rank stays in the asker's line. Embeds stretch to the client width, so nothing
  * is shortened for narrow clients. */
-function topLine(entry: HistoryEntry): string {
-  const cells = entry.top.map((row, index) => fill(MEDALS[index] ?? STRINGS.historyTopRow, { n: index + 1, who: whoOf(row), points: row.points }));
-  const more = entry.more > 0 ? [fill(STRINGS.historyMore, { n: entry.more })] : [];
-  return [...cells, ...more].join(STRINGS.historySep);
+function topLine(entry: HistoryEntry, s: Catalogue): string {
+  const medals = medalsOf(s);
+  const cells = entry.top.map((row, index) => fill(medals[index] ?? s.historyTopRow, { n: index + 1, who: whoOf(row, s), points: row.points }));
+  const more = entry.more > 0 ? [fill(s.historyMore, { n: entry.more })] : [];
+  return [...cells, ...more].join(s.historySep);
 }
 
-function askerLine(entry: HistoryEntry): string | undefined {
+function askerLine(entry: HistoryEntry, s: Catalogue): string | undefined {
   const asker = entry.asker;
   if (asker === undefined) return undefined;
-  return 'played' in asker ? STRINGS.historyNotPlayed : fill(STRINGS.historyOwn, { points: asker.points, rank: asker.rank });
+  return 'played' in asker ? s.historyNotPlayed : fill(s.historyOwn, { points: asker.points, rank: asker.rank });
 }
 
 interface Shown {
@@ -76,26 +82,26 @@ interface Shown {
   readonly link: string | undefined;
 }
 
-function shown(entry: HistoryEntry, ctx: HistoryContext, ordinal: number): Shown {
+function shown(entry: HistoryEntry, ctx: HistoryContext, ordinal: number, s: Catalogue): Shown {
   const map = ctx.mapName?.(entry.mapId) ?? entry.mapId;
-  const name = fill(STRINGS.historyEntry, { n: ordinal, date: `<t:${Math.floor(entry.finishedAt / 1000)}:d>`, map });
-  const winner = fill(STRINGS.historyWinner, { winner: ctx.book(entry.mapId).nameOf(entry.winner), players: playersOf(entry.playerCount) });
-  const top = entry.top.length === 0 ? STRINGS.historyNobody : topLine(entry);
-  return { name, lines: [winner, top], own: askerLine(entry), link: historyLink(ctx.viewerUrl, entry.matchId) };
+  const name = fill(s.historyEntry, { n: ordinal, date: `<t:${Math.floor(entry.finishedAt / 1000)}:d>`, map });
+  const winner = fill(s.historyWinner, { winner: ctx.book(entry.mapId).nameOf(entry.winner), players: playersOf(entry.playerCount, s) });
+  const top = entry.top.length === 0 ? s.historyNobody : topLine(entry, s);
+  return { name, lines: [winner, top], own: askerLine(entry, s), link: historyLink(ctx.viewerUrl, entry.matchId) };
 }
 
 /** The viewer link as it renders: a markdown link in the embed, the bare address in the plain-text fallback (FR-475). */
-const linkOf = (url: string, embed: boolean): string => (embed ? `[${STRINGS.viewerButton}](${url})` : url);
+const linkOf = (url: string, embed: boolean, s: Catalogue): string => (embed ? `[${s.viewerButton}](${url})` : url);
 
 /** The lines of an entry as rendered: the link rides the asker's line; an entry without an asker keeps the link as its own last
  * line (spec 026). */
-function valueLines(entry: Shown, embed: boolean): readonly string[] {
-  const link = entry.link === undefined ? undefined : linkOf(entry.link, embed);
-  return [...entry.lines, ...(entry.own === undefined ? (link === undefined ? [] : [link]) : [entry.own + (link === undefined ? '' : `${STRINGS.historySep}${link}`)])];
+function valueLines(entry: Shown, embed: boolean, s: Catalogue): readonly string[] {
+  const link = entry.link === undefined ? undefined : linkOf(entry.link, embed, s);
+  return [...entry.lines, ...(entry.own === undefined ? (link === undefined ? [] : [link]) : [entry.own + (link === undefined ? '' : `${s.historySep}${link}`)])];
 }
 
 /** The reply for a community with no counted match: one sentence, no embed, no buttons (FR-556). */
-export const historyEmpty = (): OutMessage => ({ text: STRINGS.historyEmpty, buttons: [] });
+export const historyEmpty = (lang: Lang): OutMessage => ({ text: stringsFor(lang).historyEmpty, buttons: [] });
 
 /**
  * One page of the history as an embed with its plain-text twin (FR-475). The field name of an entry carries its ordinal in the
@@ -103,19 +109,20 @@ export const historyEmpty = (): OutMessage => ({ text: STRINGS.historyEmpty, but
  * here: the paging buttons are added by the paging of the message (FR-555).
  */
 export function historyEmbed(page: HistoryPage, ctx: HistoryContext): OutMessage {
-  if (page.items.length === 0) return historyEmpty();
+  const s = stringsFor(ctx.lang);
+  if (page.items.length === 0) return historyEmpty(ctx.lang);
   const pages = historyPageCount(page.total);
   const shownPage = clampPage(ctx.page, pages);
-  const footer = fill(STRINGS.boardPage, { page: shownPage, pages });
-  const entries = page.items.map((entry, index) => shown(entry, ctx, page.total - (shownPage - 1) * HISTORY_PAGE_SIZE - index));
-  const fields: EmbedField[] = entries.map((e) => ({ name: e.name, value: valueLines(e, true).join('\n') }));
-  const text = [STRINGS.historyTitle, ...entries.flatMap((e) => [e.name, ...valueLines(e, false)]), footer].join('\n');
-  return { text, buttons: [], embed: { color: COLOR, title: STRINGS.historyTitle, fields, footer } };
+  const footer = fill(s.boardPage, { page: shownPage, pages });
+  const entries = page.items.map((entry, index) => shown(entry, ctx, page.total - (shownPage - 1) * HISTORY_PAGE_SIZE - index, s));
+  const fields: EmbedField[] = entries.map((e) => ({ name: e.name, value: valueLines(e, true, s).join('\n') }));
+  const text = [s.historyTitle, ...entries.flatMap((e) => [e.name, ...valueLines(e, false, s)]), footer].join('\n');
+  return { text, buttons: [], embed: { color: COLOR, title: s.historyTitle, fields, footer } };
 }
 
-const buttonsOf = (page: number, pages: number): ButtonSpec[] => [
-  { type: 'custom', customId: historyId('p', Math.max(1, page - 1)), label: STRINGS.boardPrev, style: 'primary', ...(page <= 1 ? { disabled: true } : {}) },
-  { type: 'custom', customId: historyId('n', Math.min(pages, page + 1)), label: STRINGS.boardNext, style: 'primary', ...(page >= pages ? { disabled: true } : {}) },
+const buttonsOf = (page: number, pages: number, s: Catalogue): ButtonSpec[] => [
+  { type: 'custom', customId: historyId('p', Math.max(1, page - 1)), label: s.boardPrev, style: 'primary', ...(page <= 1 ? { disabled: true } : {}) },
+  { type: 'custom', customId: historyId('n', Math.min(pages, page + 1)), label: s.boardNext, style: 'primary', ...(page >= pages ? { disabled: true } : {}) },
 ];
 
 /**
@@ -123,10 +130,11 @@ const buttonsOf = (page: number, pages: number): ButtonSpec[] => [
  * when there is more than one page, the walk the shell remembers to page it (FR-555). An empty history is the one sentence alone.
  */
 export function historyMessage(page: HistoryPage, ctx: HistoryContext, walk: HistoryTag): OutMessage {
+  const s = stringsFor(ctx.lang);
   const view = historyEmbed(page, ctx);
   if (page.items.length === 0) return view;
   const pages = historyPageCount(page.total);
-  return { ...view, buttons: buttonsOf(clampPage(ctx.page, pages), pages), ...(pages > 1 ? { history: walk } : {}) };
+  return { ...view, buttons: buttonsOf(clampPage(ctx.page, pages), pages, s), ...(pages > 1 ? { history: walk } : {}) };
 }
 
 /** The pages shown after showing page `page`: a page fetched replaces the stack from its place on; a page shown again changes nothing. */

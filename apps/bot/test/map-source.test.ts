@@ -28,7 +28,7 @@ async function world(setup: (fake: Fake) => void) {
   setup(fake);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path);
+  const bot = boot(fake, state.path, { language: 'es' });
   bots.push(bot);
   return { fake, bot };
 }
@@ -46,8 +46,8 @@ const CLIOPATRIA =
 
 describe('spec 052 FR-988 the line of the data source', () => {
   it('FR-988 says the data, the licence and the changes; a licence that asks for it keeps its DOI', () => {
-    expect(mapSourceLine('natural-earth')).toBe(EARTH);
-    expect(mapSourceLine('cliopatria')).toBe(CLIOPATRIA);
+    expect(mapSourceLine('natural-earth', 'es')).toBe(EARTH);
+    expect(mapSourceLine('cliopatria', 'es')).toBe(CLIOPATRIA);
   });
 
   it('FR-988 reads only a code of the closed list, and the names of an old bot are read as before', () => {
@@ -58,8 +58,8 @@ describe('spec 052 FR-988 the line of the data source', () => {
   });
 
   it('FR-988 the message has no line without a source', () => {
-    expect(lobbyMessage('m', 'europe').text).not.toContain('Mapa: Natural');
-    expect(lobbyMessage('m', 'europe', undefined, undefined, undefined).text).toBe(lobbyMessage('m', 'europe').text);
+    expect(lobbyMessage('m', 'europe', undefined, undefined, undefined, 'es').text).not.toContain('Mapa: Natural');
+    expect(lobbyMessage('m', 'europe', undefined, undefined, undefined, 'es').text).toBe(lobbyMessage('m', 'europe', undefined, undefined, undefined, 'es').text);
   });
 });
 

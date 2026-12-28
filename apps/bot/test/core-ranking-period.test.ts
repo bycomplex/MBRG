@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EMBED_LIMITS, fitEmbed } from '../src/core/limits';
 import type { EmbedSpec, TimePeriod } from '../src/core/model';
 import { rankingEmbed, rankingEmpty, rankingMessage } from '../src/core/ranking';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { embedPayload, messagePayload, replyPayload } from '../src/discord/translate';
 
 // Spec 027 NFR-130 (the embed worst case), and the titles and sentences of the windowed ranking (parts of FR-580, FR-581, FR-582): pure, a page of the
@@ -11,7 +11,7 @@ import { embedPayload, messagePayload, replyPayload } from '../src/discord/trans
 
 const row = (user: string, over: Partial<RankingRow> = {}): RankingRow => ({ playerId: `discord:${user}`, points: 120, correct: 15, scored: 20, played: 4, won: 2, rank: 1, ...over });
 const page = (items: RankingRow[], over: Partial<RankingPage> = {}): RankingPage => ({ items, total: items.length, ...over });
-const ctx = (period?: TimePeriod, over: Partial<{ page: number; previous: RankingRow }> = {}) => ({ page: 1, ...(period === undefined ? {} : { period }), ...over });
+const ctx = (period?: TimePeriod, over: Partial<{ page: number; previous: RankingRow }> = {}) => ({ page: 1, lang: 'es' as const, ...(period === undefined ? {} : { period }), ...over });
 const linesOf = (embed: EmbedSpec | undefined): string[] => (embed?.description ?? '').split('\n');
 const PERIODS: readonly (readonly [TimePeriod, number])[] = [['last-7-days', 7], ['last-30-days', 30]];
 const asker = (over: Partial<RankingAsker> = {}): RankingAsker => ({ points: 33, correct: 4, scored: 6, played: 2, won: 1, rank: 5, ...over }) as RankingAsker;
@@ -90,11 +90,11 @@ describe('FR-581 (sentence part) "Tu puesto" inside a window', () => {
 
 describe('FR-582 (sentence part) the empty window', () => {
   it('FR-582 (sentence part) a window with no row is one sentence naming the window, no embed and no buttons; all time keeps its own sentence', () => {
-    expect(rankingEmpty('last-7-days')).toEqual({ text: 'Nadie ha jugado una partida terminada en este servidor en los últimos 7 días.', buttons: [] });
-    expect(rankingEmpty('last-30-days')).toEqual({ text: 'Nadie ha jugado una partida terminada en este servidor en los últimos 30 días.', buttons: [] });
-    expect(rankingEmpty()).toEqual({ text: STRINGS.rankingEmpty, buttons: [] });
+    expect(rankingEmpty('last-7-days', 'es')).toEqual({ text: 'Nadie ha jugado una partida terminada en este servidor en los últimos 7 días.', buttons: [] });
+    expect(rankingEmpty('last-30-days', 'es')).toEqual({ text: 'Nadie ha jugado una partida terminada en este servidor en los últimos 30 días.', buttons: [] });
+    expect(rankingEmpty(undefined, 'es')).toEqual({ text: STRINGS.rankingEmpty, buttons: [] });
     expect(STRINGS.rankingEmpty).toBe('Este servidor todavía no tiene ranking.');
-    expect(rankingEmpty('last-7-days')).not.toHaveProperty('embed');
+    expect(rankingEmpty('last-7-days', 'es')).not.toHaveProperty('embed');
   });
 
   it('FR-582 (sentence part) an empty page is that sentence from the embed and from the message, whatever the order; the walk is not kept', () => {
@@ -112,7 +112,7 @@ describe('FR-582 (sentence part) the empty window', () => {
   });
 
   it('FR-582 (sentence part) the empty sentence is public: no private mark and no components in the payload', () => {
-    const payload = replyPayload({ type: 'channel', messages: [rankingEmpty('last-30-days')] }, false)[0];
+    const payload = replyPayload({ type: 'channel', messages: [rankingEmpty('last-30-days', 'es')] }, false)[0];
     expect(payload).not.toHaveProperty('flags');
     expect(payload).not.toHaveProperty('components');
   });

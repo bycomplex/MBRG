@@ -7,9 +7,11 @@ import { COUNTDOWN_STEP, advanceFollow, buildAnnouncement, closedMessage, closes
 import type { Extras, TimeAnchor } from '../core/announce';
 import { IMAGE_WAIT_MS, imageLateLine, imageMissingLine } from '../core/capture';
 import type { ImageMissReason, Missed } from '../core/capture';
+import type { Lang } from '../core/language';
 import type { ImageFile, OutMessage } from '../core/model';
 import { nameBook } from '../core/names';
 import type { NameBook } from '../core/names';
+import type { Named } from '../core/text';
 import { summarizeWinners } from '../core/results';
 import type { SseFrame } from '../core/sse-parser';
 import type { Boards } from './boards';
@@ -41,22 +43,21 @@ const everyMs: Every = (ms, tick) => {
 };
 
 export interface NamesProvider {
-  get(mapId: string): Promise<NameBook>;
+  get(mapId: string, lang: Lang): Promise<NameBook>;
 }
 
 /** The names of the factions of a map, read once from its public presentation file; unreadable: numbers only (not remembered). */
 export function createNames(client: ServerClient): NamesProvider {
-  const cache = new Map<string, NameBook>();
+  const cache = new Map<string, { readonly factions: readonly Named[]; readonly hasFlags: boolean }>();
   return {
-    async get(mapId) {
+    async get(mapId, lang) {
       const known = cache.get(mapId);
-      if (known !== undefined) return known;
+      if (known !== undefined) return nameBook(known.factions, lang, known.hasFlags);
       const read = await client.presentation(mapId);
       // An unreadable presentation keeps the number fallback and shows the flag credit link (a credit too many is safer).
-      if (!read.ok) return nameBook([], true);
-      const book = nameBook(read.value.factions, read.value.hasFlags);
-      cache.set(mapId, book);
-      return book;
+      if (!read.ok) return nameBook([], lang, true);
+      cache.set(mapId, read.value);
+      return nameBook(read.value.factions, lang, read.value.hasFlags);
     },
   };
 }
@@ -105,6 +106,8 @@ export function createFollower(options: FollowerOptions): Follower {
     readonly cancel: () => void;
     readonly messageId: string;
     readonly base: OutMessage;
+    /** The language the message was posted in: its countdown edits stay in that language. */
+    readonly lang: Lang;
     /** The edit in flight, if any: at most one per message, and the closing edit goes after it. */
     pending: Promise<void> | undefined;
   }
@@ -124,7 +127,7 @@ export function createFollower(options: FollowerOptions): Follower {
     const previous = c.pending ?? Promise.resolve();
     void previous.then(async () => {
       try {
-        await poster.edit(channelId, c.messageId, closedMessage(c.base));
+        await poster.edit(channelId, c.messageId, closedMessage(c.base, c.lang));
       } catch {
         // an edit that fails changes nothing and posts nothing
       }
@@ -135,12 +138,13 @@ export function createFollower(options: FollowerOptions): Follower {
   // schedule at receipt. A tick is skipped while the previous edit is still in flight (Discord allows about 5 edits per 5 s per
   // channel), so no more than one edit per message is ever queued. At zero or when an event closes the phase the button is
   // disabled. A failed edit is ignored; a stream drop or a stop leaves the message as it is.
-  function startCountdown(channelId: string, messageId: string, base: OutMessage, seconds: number): void {
+  function startCountdown(channelId: string, messageId: string, base: OutMessage, seconds: number, lang: Lang): void {
     stopCountdown(channelId);
     let left = seconds;
     const c: Countdown = {
       messageId,
       base,
+      lang,
       pending: undefined,
       cancel: every(COUNTDOWN_STEP * 1000, () => {
         left -= COUNTDOWN_STEP;
@@ -148,7 +152,7 @@ export function createFollower(options: FollowerOptions): Follower {
         if (c.pending !== undefined) return;
         const edit = (async () => {
           try {
-            await poster.edit(channelId, messageId, countdownMessage(base, left));
+            await poster.edit(channelId, messageId, countdownMessage(base, left, lang));
           } catch {
             // an edit that fails changes nothing and posts nothing
           } finally {
@@ -241,6 +245,8 @@ export function createFollower(options: FollowerOptions): Follower {
     const serverTime = serverTimeOf(event);
     const lateMs = lateByMs(anchors.get(channelId), handledAt, serverTime);
     if (serverTime !== undefined) anchors.set(channelId, { server: serverTime, bot: handledAt });
+    // The server language is read at each event: a language change applies from the next message on, also in a running match.
+    const lang = store.language(entry.community);
     // Spec 038 FR-717, FR-719: a received round is revealed, and its image is asked for at once (it runs while the announcement is read).
     // Spec 041 FR-753, FR-754: the announcement waits for it at most IMAGE_WAIT_MS from now, then goes out as it is.
     // Spec 045 FR-787, FR-788: an image that is later than that is added to the posted announcement when it comes.
@@ -251,7 +257,7 @@ export function createFollower(options: FollowerOptions): Follower {
     const elapsed = (): number => Math.max(0, Math.round(now() - handledAt));
     if (event.type === 'round-applied' && options.capture !== undefined) {
       options.capture.reveal(entry.matchId, event.round);
-      shot = options.capture.request({ matchId: entry.matchId, mapId: entry.mapId, round: event.round, frame: 'round' }, (reason) => {
+      shot = options.capture.request({ matchId: entry.matchId, mapId: entry.mapId, round: event.round, frame: 'round', lang }, (reason) => {
         missed = reason;
       });
       limit = new Promise<'late'>((resolve) => {
@@ -263,15 +269,15 @@ export function createFollower(options: FollowerOptions): Follower {
     let finalMissed: Missed = 'failed';
     const finalRound = entry.appliedRounds;
     if (event.type === 'match-finished' && options.capture !== undefined) {
-      finalShot = options.capture.request({ matchId: entry.matchId, mapId: entry.mapId, round: finalRound, frame: 'final' }, (reason) => {
+      finalShot = options.capture.request({ matchId: entry.matchId, mapId: entry.mapId, round: finalRound, frame: 'final', lang }, (reason) => {
         finalMissed = reason;
       });
     }
     let messages: OutMessage[];
     try {
       const extras = await extrasFor(channelId, entry.matchId, needOf(event, entry));
-      const book = await names.get(entry.mapId);
-      messages = buildAnnouncement(event, { follow: entry, names: book, ...(options.viewerUrl === undefined ? {} : { viewerUrl: options.viewerUrl }) }, extras);
+      const book = await names.get(entry.mapId, lang);
+      messages = buildAnnouncement(event, { follow: entry, names: book, lang, ...(options.viewerUrl === undefined ? {} : { viewerUrl: options.viewerUrl }) }, extras);
     } catch (error) {
       cancelLimit?.();
       throw error;
@@ -291,7 +297,7 @@ export function createFollower(options: FollowerOptions): Follower {
     let firstId: string | undefined;
     for (const [i, message] of messages.entries()) {
       // The first label already shows the seconds when the schedule is known.
-      const base = i === 0 && seconds !== undefined ? countdownMessage(message, seconds) : message;
+      const base = i === 0 && seconds !== undefined ? countdownMessage(message, seconds, lang) : message;
       let id: string | undefined;
       if (i === 0 && image !== undefined) {
         // FR-753, FR-755: the announcement carries its image; a post Discord refuses is made once more without it, never dropped.
@@ -332,7 +338,7 @@ export function createFollower(options: FollowerOptions): Follower {
     }
     store.set(channelId, advanceFollow(current, event));
     const first = messages[0];
-    if (seconds !== undefined && firstId !== undefined && first !== undefined) startCountdown(channelId, firstId, first, seconds);
+    if (seconds !== undefined && firstId !== undefined && first !== undefined) startCountdown(channelId, firstId, first, seconds, lang);
   }
 
   function follow(channelId: string): void {

@@ -27,7 +27,10 @@ FactionFall is a full stack now, not just a viewer:
   match live (one embed per round), members predict with buttons, and the
   bot keeps a **per-server history** (`/ff history`) and a **per-server
   ranking** (`/ff ranking`) in four orders: points, hits, wins and accuracy.
-  The bot's interface is in Spanish.
+  It also has `/ff map` (the current map as an image) and `/ff language`
+  (channel managers choose English or Español for the server). Public
+  messages follow the server's language, English by default; private replies
+  follow each member's Discord language.
 - ✅ **Viewer** — WebGL map with round playback, chronicle, faction table,
   minimap, a live leaderboard and **spectator links** (`?match=…&spectate=1`)
   that the bot posts in the channel.

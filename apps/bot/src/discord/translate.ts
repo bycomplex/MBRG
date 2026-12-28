@@ -2,10 +2,12 @@
 // reads the discord.js objects, calls these and sends what they return. Nothing here imports the Discord library; the payloads
 // are the raw API shapes (numeric component and button types) that the library sends as they are.
 import type { BoardEntryView, HistoryWalkView, Interaction, RankingWalkView } from '../core/actions';
+import { DEFAULT_LANG, parseLang } from '../core/language';
 import { fitEmbed, rowsOf, splitMessage } from '../core/limits';
 import type { ButtonSpec, EmbedSpec, ImageFile, OutMessage, Reply } from '../core/model';
 import { ORDER_WORDS, PERIOD_WORDS } from '../core/ranking';
-import { STRINGS } from '../core/strings';
+import { ENGLISH, SPANISH, stringsFor } from '../core/strings';
+import type { StringKey } from '../core/strings';
 import { communityKey } from '../io/community';
 
 const ACTION_ROW = 1;
@@ -17,6 +19,37 @@ const SHORT = 1;
 /** The message flag that makes a reply visible only to the member. */
 export const EPHEMERAL = 64;
 
+/** Discord command limits: names 1-32 lowercase characters, descriptions 1-100 characters. */
+export const COMMAND_LIMITS = Object.freeze({ nameChars: 32, descriptionChars: 100 });
+
+/** The Spanish locales Discord localizes commands into. */
+const SPANISH_LOCALES = ['es-ES', 'es-419'] as const;
+
+const localize = (value: string): Readonly<Record<string, string>> => Object.fromEntries(SPANISH_LOCALES.map((locale) => [locale, value]));
+
+/** A localized description: English base, Spanish localizations for es-ES and es-419. */
+const described = (key: StringKey) => ({ description: ENGLISH[key], description_localizations: localize(SPANISH[key]) });
+
+/** A localized subcommand or option name: English base, Spanish localizations for es-ES and es-419. */
+const named = (key: StringKey) => ({ name: ENGLISH[key], name_localizations: localize(SPANISH[key]) });
+
+/** A localized choice: English base name, Spanish localizations, stable value. */
+const choiceOf = (key: StringKey, value: string) => ({ name: ENGLISH[key], name_localizations: localize(SPANISH[key]), value });
+
+/** The catalogue key of each order's display name (the option values stay the words already in use). */
+const ORDER_KEYS: Readonly<Record<'points' | 'correct' | 'wins' | 'accuracy', StringKey>> = {
+  points: 'orderPoints',
+  correct: 'orderCorrect',
+  wins: 'orderWins',
+  accuracy: 'orderAccuracy',
+};
+
+/** The catalogue key of each period's display name. */
+const PERIOD_KEYS: Readonly<Record<'last-7-days' | 'last-30-days', StringKey>> = {
+  'last-7-days': 'periodWeek',
+  'last-30-days': 'periodMonth',
+};
+
 /**
  * What Discord shows for a member in the channel (spec 022 FR-537): the nickname in this server when they have one, else their
  * global display name, else their username. Plain values in, text or nothing out; an empty text counts as absent.
@@ -27,10 +60,17 @@ export function displayNameOf(source: { readonly nick?: string | null; readonly 
 }
 
 /**
- * The core interaction of a slash command, from the subcommand name and its text options. The Discord server of the command comes in as
- * its id and goes no further: only its community key reaches the interaction (spec 024 FR-548); a command with no server has none.
+ * The core interaction of a slash command, from the subcommand name and its text options. Handlers match the base (English) name,
+ * never a localized one. The Discord server of the command comes in as its id and goes no further: only its community key reaches
+ * the interaction (spec 024 FR-548); a command with no server has none.
  */
-export function fromCommand(sub: string, options: { readonly map?: string | null; readonly pace?: string | null; readonly faction?: string | null; readonly order?: string | null; readonly period?: string | null }, canManage: boolean, userId: string, guildId?: string | null): Interaction | undefined {
+export function fromCommand(
+  sub: string,
+  options: { readonly map?: string | null; readonly pace?: string | null; readonly faction?: string | null; readonly order?: string | null; readonly period?: string | null; readonly language?: string | null },
+  canManage: boolean,
+  userId: string,
+  guildId?: string | null,
+): Interaction | undefined {
   const community = guildId === undefined || guildId === null || guildId === '' ? undefined : communityKey(guildId);
   switch (sub) {
     case 'create':
@@ -41,7 +81,7 @@ export function fromCommand(sub: string, options: { readonly map?: string | null
       return { type: 'stop', canManage };
     case 'board':
       return { type: 'board' };
-    case STRINGS.cmdMap:
+    case 'map':
       return { type: 'map' };
     case 'predict':
       return { type: 'predict', faction: options.faction ?? undefined };
@@ -49,6 +89,8 @@ export function fromCommand(sub: string, options: { readonly map?: string | null
       return { type: 'history', community };
     case 'ranking':
       return { type: 'ranking', community, order: options.order ?? undefined, ...(options.period === undefined || options.period === null ? {} : { period: options.period }) };
+    case 'language':
+      return { type: 'language', canManage, community, language: parseLang(options.language) };
     default:
       return undefined;
   }
@@ -63,8 +105,9 @@ export const fromHistoryButton = (customId: string, userId: string, entry: Histo
 export const fromRankingButton = (customId: string, userId: string, entry: RankingWalkView | undefined, now: number): Interaction => ({ type: 'ranking-press', customId, userId, entry, now });
 export const fromSelect = (customId: string, values: readonly string[]): Interaction => ({ type: 'select', customId, values });
 export const fromModal = (customId: string, text: string): Interaction => ({ type: 'modal', customId, text });
+/** The focused option arrives with its base name, never the localized one. */
 export const fromAutocomplete = (focused: string, text: string): Interaction | undefined =>
-  focused === STRINGS.optMap ? { type: 'autocomplete', option: 'map', text } : focused === STRINGS.optFaction ? { type: 'autocomplete', option: 'faction', text } : undefined;
+  focused === 'map' ? { type: 'autocomplete', option: 'map', text } : focused === 'faction' ? { type: 'autocomplete', option: 'faction', text } : undefined;
 
 const buttonOf = (button: ButtonSpec) =>
   button.type === 'link'
@@ -155,7 +198,7 @@ export function replyPayload(reply: Reply, isPrivate: boolean, view: View = TEXT
         ...flags,
       }));
     default:
-      return [{ content: STRINGS.errUnexpected, ...flags }];
+      return [{ content: stringsFor(DEFAULT_LANG).errUnexpected, ...flags }];
   }
 }
 
@@ -169,67 +212,79 @@ export const modalPayload = (reply: Extract<Reply, { type: 'modal' }>) => ({
 /** The id of the one text field of the window. */
 export const MODAL_FIELD = 'q';
 
-/** The slash command of the bot, as the registration sends it. */
+/** The slash command of the bot, as the registration sends it: English base names and descriptions, Spanish localizations. */
 export function commandDefinitions() {
   const text = 3;
   const sub = 1;
   return [
     {
-      name: STRINGS.cmdRoot,
-      description: STRINGS.cmdRootText,
+      name: ENGLISH.cmdRoot,
+      name_localizations: localize(SPANISH.cmdRoot),
+      description: ENGLISH.cmdRootText,
+      description_localizations: localize(SPANISH.cmdRootText),
       dm_permission: false,
       options: [
         {
           type: sub,
-          name: STRINGS.cmdCreate,
-          description: STRINGS.cmdCreateText,
+          ...named('cmdCreate'),
+          ...described('cmdCreateText'),
           options: [
-            { type: text, name: STRINGS.optMap, description: STRINGS.optMapText, required: true, autocomplete: true },
+            { type: text, ...named('optMap'), ...described('optMapText'), required: true, autocomplete: true },
             {
               type: text,
-              name: STRINGS.optPace,
-              description: STRINGS.optPaceText,
+              ...named('optPace'),
+              ...described('optPaceText'),
               required: false,
-              choices: [
-                { name: STRINGS.paceFast, value: 'fast' },
-                { name: STRINGS.paceNormal, value: 'normal' },
-                { name: STRINGS.paceSlow, value: 'slow' },
-              ],
+              choices: [choiceOf('paceFast', 'fast'), choiceOf('paceNormal', 'normal'), choiceOf('paceSlow', 'slow')],
             },
           ],
         },
-        { type: sub, name: STRINGS.cmdStart, description: STRINGS.cmdStartText },
-        { type: sub, name: STRINGS.cmdStop, description: STRINGS.cmdStopText },
-        { type: sub, name: STRINGS.cmdBoard, description: STRINGS.cmdBoardText },
+        { type: sub, ...named('cmdStart'), ...described('cmdStartText') },
+        { type: sub, ...named('cmdStop'), ...described('cmdStopText') },
+        { type: sub, ...named('cmdBoard'), ...described('cmdBoardText') },
         {
           type: sub,
-          name: STRINGS.cmdPredict,
-          description: STRINGS.cmdPredictText,
-          options: [{ type: text, name: STRINGS.optFaction, description: STRINGS.optFactionText, required: false, autocomplete: true }],
+          ...named('cmdPredict'),
+          ...described('cmdPredictText'),
+          options: [{ type: text, ...named('optFaction'), ...described('optFactionText'), required: false, autocomplete: true }],
         },
-        { type: sub, name: STRINGS.cmdHistory, description: STRINGS.cmdHistoryText },
+        { type: sub, ...named('cmdHistory'), ...described('cmdHistoryText') },
         {
           type: sub,
-          name: STRINGS.cmdRanking,
-          description: STRINGS.cmdRankingText,
+          ...named('cmdRanking'),
+          ...described('cmdRankingText'),
           options: [
             {
               type: text,
-              name: STRINGS.optOrder,
-              description: STRINGS.optOrderText,
+              ...named('optOrder'),
+              ...described('optOrderText'),
               required: false,
-              choices: ORDER_WORDS.map(([word]) => ({ name: word, value: word })),
+              choices: ORDER_WORDS.map(([value, order]) => choiceOf(ORDER_KEYS[order], value)),
             },
             {
               type: text,
-              name: STRINGS.optPeriod,
-              description: STRINGS.optPeriodText,
+              ...named('optPeriod'),
+              ...described('optPeriodText'),
               required: false,
-              choices: PERIOD_WORDS.map(([word]) => ({ name: word, value: word })),
+              choices: PERIOD_WORDS.map(([value, period]) => choiceOf(PERIOD_KEYS[period], value)),
             },
           ],
         },
-        { type: sub, name: STRINGS.cmdMap, description: STRINGS.cmdMapText },
+        { type: sub, ...named('cmdMap'), ...described('cmdMapText') },
+        {
+          type: sub,
+          ...named('cmdLanguage'),
+          ...described('cmdLanguageText'),
+          options: [
+            {
+              type: text,
+              ...named('optLanguage'),
+              ...described('optLanguageText'),
+              required: true,
+              choices: [choiceOf('langChoiceEnglish', 'en'), choiceOf('langChoiceSpanish', 'es')],
+            },
+          ],
+        },
       ],
     },
   ];

@@ -1,7 +1,7 @@
 import type { RankingOrder, RankingPage, RankingRow } from '@mbrg/protocol';
 import { describe, expect, it } from 'vitest';
-import { decide, deliveryOf } from '../src/core/actions';
-import type { Interaction, RankingWalkView } from '../src/core/actions';
+import { decide as decideCore, deliveryOf } from '../src/core/actions';
+import type { ChannelInfo, Interaction, RankingWalkView } from '../src/core/actions';
 import { parseCustomId, rankingId } from '../src/core/custom-ids';
 import { stackAfter } from '../src/core/history';
 import type { ButtonSpec, OutMessage } from '../src/core/model';
@@ -12,6 +12,7 @@ import { KEY_A } from './helpers/harness';
 
 // Spec 025 FR-569 (the paging part of 024 FR-555): the ids, the buttons, the walk the bot remembers per message and who may press.
 
+const decide = (interaction: Interaction, following: boolean, info: ChannelInfo = {}) => decideCore(interaction, following, info, 'es');
 const ASKER = '900000000000000001';
 const CURSOR_1 = 'planted-ranking-cursor-1-0123456789abcdef';
 const CURSOR_2 = 'planted-ranking-cursor-2-0123456789abcdef';
@@ -25,7 +26,7 @@ const pageOf = (n: number, total = 25): RankingPage => {
 };
 const customs = (buttons: readonly ButtonSpec[]) => buttons.filter((b): b is Extract<ButtonSpec, { type: 'custom' }> => b.type === 'custom');
 const message = (n: number, pages: readonly RankingPage[] = [pageOf(1), pageOf(2), pageOf(3)].slice(0, n), order: RankingOrder = 'wins'): OutMessage =>
-  rankingMessage(pages[n - 1] ?? pageOf(n), order, { page: n, ...(n > 1 && pages[n - 2]?.items.at(-1) !== undefined ? { previous: pages[n - 2]!.items.at(-1)! } : {}) }, { askerId: ASKER, community: KEY_A, order, pages });
+  rankingMessage(pages[n - 1] ?? pageOf(n), order, { page: n, lang: 'es', ...(n > 1 && pages[n - 2]?.items.at(-1) !== undefined ? { previous: pages[n - 2]!.items.at(-1)! } : {}) }, { askerId: ASKER, community: KEY_A, order, pages });
 
 describe('FR-569 the ids of the ranking buttons', () => {
   it('FR-569 an id is the kind of press and the target page, and parses back; anything else is not a ranking id', () => {
@@ -58,7 +59,7 @@ describe('FR-569 the buttons of a ranking page', () => {
   });
 
   it('FR-569 a ranking of one page has both buttons disabled and is not registered for paging', () => {
-    const one = rankingMessage(pageOf(1, 4), 'points', { page: 1 }, { askerId: ASKER, community: KEY_A, order: 'points', pages: [pageOf(1, 4)] });
+    const one = rankingMessage(pageOf(1, 4), 'points', { page: 1, lang: 'es' }, { askerId: ASKER, community: KEY_A, order: 'points', pages: [pageOf(1, 4)] });
     expect(customs(one.buttons).every((b) => b.disabled === true)).toBe(true);
     expect(new Set(customs(one.buttons).map((b) => b.customId)).size).toBe(2);
     expect(one.ranking).toBeUndefined();
@@ -70,7 +71,7 @@ describe('FR-569 the buttons of a ranking page', () => {
   });
 
   it('FR-570 an empty ranking keeps no buttons and no walk: the one sentence alone', () => {
-    const empty = rankingMessage({ items: [], total: 0 }, 'points', { page: 1 }, { askerId: ASKER, community: KEY_A, order: 'points', pages: [{ items: [], total: 0 }] });
+    const empty = rankingMessage({ items: [], total: 0 }, 'points', { page: 1, lang: 'es' }, { askerId: ASKER, community: KEY_A, order: 'points', pages: [{ items: [], total: 0 }] });
     expect(empty).toEqual({ text: 'Este servidor todavía no tiene ranking.', buttons: [] });
   });
 
@@ -81,7 +82,7 @@ describe('FR-569 the buttons of a ranking page', () => {
     expect(message(2, [first, second], 'accuracy').embed?.description?.split('\n')[0]).toBe('Menos de 10 predicciones: sin puesto en precisión');
     // Shown again from a stack whose page before already ended unranked: no note.
     const third: RankingPage = { items: [tail], total: 21 };
-    expect(rankingMessage(third, 'accuracy', { page: 3, previous: tail }, { askerId: ASKER, community: KEY_A, order: 'accuracy', pages: [first, second, third] }).embed?.description).not.toContain('Menos de');
+    expect(rankingMessage(third, 'accuracy', { page: 3, lang: 'es', previous: tail }, { askerId: ASKER, community: KEY_A, order: 'accuracy', pages: [first, second, third] }).embed?.description).not.toContain('Menos de');
   });
 });
 
@@ -199,7 +200,7 @@ describe('FR-569 the ranking walks the bot keeps (memory only)', () => {
   it('FR-569 a message that is not a ranking, or a ranking of one page, is not remembered; stopping forgets every walk and cancels the timers', () => {
     const w = world();
     registerSent(w.boards, 'chan', 'msg-1', { text: 'x', buttons: [] });
-    registerSent(w.boards, 'chan', 'msg-2', rankingMessage(pageOf(1, 3), 'points', { page: 1 }, { askerId: ASKER, community: KEY_A, order: 'points', pages: [pageOf(1, 3)] }));
+    registerSent(w.boards, 'chan', 'msg-2', rankingMessage(pageOf(1, 3), 'points', { page: 1, lang: 'es' }, { askerId: ASKER, community: KEY_A, order: 'points', pages: [pageOf(1, 3)] }));
     registerSent(w.boards, 'chan', undefined, message(1));
     registerSent(w.boards, 'chan', 'msg-3', message(1));
     w.boards.stopAll();

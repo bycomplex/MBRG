@@ -3,6 +3,7 @@ import { PREDICT_ID, START_ID, pickId } from '../src/core/custom-ids';
 import type { ButtonSpec } from '../src/core/model';
 import { EPHEMERAL, commandDefinitions, componentsOf, embedPayload, fromAutocomplete, fromBoardButton, fromButton, fromCommand, fromModal, fromSelect, messagePayload, modalPayload, replyPayload, withButtonsDisabled } from '../src/discord/translate';
 import type { OutMessage } from '../src/core/model';
+import { ENGLISH, SPANISH } from '../src/core/strings';
 import { communityKey } from '../src/io/community';
 import { GUILD_A, GUILD_B, KEY_A, KEY_B } from './helpers/harness';
 
@@ -15,7 +16,12 @@ describe('NFR-90 translation of Discord shapes', () => {
     expect(fromCommand('board', {}, false, '42')).toEqual({ type: 'board' });
     expect(fromCommand('predict', { faction: null }, false, '42')).toEqual({ type: 'predict', faction: undefined });
     expect(fromCommand('predict', { faction: 'fra' }, false, '42')).toEqual({ type: 'predict', faction: 'fra' });
+    expect(fromCommand('language', { language: 'es' }, true, '42', GUILD_A)).toEqual({ type: 'language', canManage: true, community: KEY_A, language: 'es' });
+    expect(fromCommand('language', { language: 'en' }, false, '42', GUILD_A)).toEqual({ type: 'language', canManage: false, community: KEY_A, language: 'en' });
+    expect(fromCommand('language', { language: 'fr' }, true, '42', GUILD_A)).toEqual({ type: 'language', canManage: true, community: KEY_A, language: 'en' });
+    expect(fromCommand('language', {}, true, '42')).toEqual({ type: 'language', canManage: true, community: undefined, language: 'en' });
     expect(fromCommand('nope', {}, true, '42')).toBeUndefined();
+    expect(fromCommand('crear', { map: 'europe' }, true, '42', GUILD_A)).toBeUndefined();
   });
 
   it('NFR-90 presses, menus, windows and autocomplete are read as their core interactions', () => {
@@ -65,7 +71,7 @@ describe('FR-548 the community key', () => {
     expect(fromCommand('ranking', {}, true, '42')).toEqual({ type: 'ranking', community: undefined, order: undefined });
   });
 
-  it('FR-569 the registered ranking subcommand has the optional order option (spec 027 adds the period option after it, tested in its own file) whose four choices are the order words', () => {
+  it('FR-569 the registered ranking subcommand has the optional order option (spec 027 adds the period option after it, tested in its own file) whose four choices are localized and keep the values already in use', () => {
     const root = commandDefinitions()[0]!;
     const subs = root.options as { name: string; options?: { name: string; required?: boolean; type: number; choices?: { name: string; value: string }[] }[] }[];
     const ranking = subs.filter((s) => s.name === 'ranking');
@@ -73,10 +79,10 @@ describe('FR-548 the community key', () => {
     expect(ranking[0]!.options).toHaveLength(2);
     expect(ranking[0]!.options![0]).toMatchObject({ name: 'order', type: 3, required: false });
     expect(ranking[0]!.options![0]!.choices).toEqual([
-      { name: 'puntos', value: 'puntos' },
-      { name: 'aciertos', value: 'aciertos' },
-      { name: 'victorias', value: 'victorias' },
-      { name: 'precisión', value: 'precisión' },
+      { name: 'Points', name_localizations: { 'es-ES': 'puntos', 'es-419': 'puntos' }, value: 'puntos' },
+      { name: 'Correct', name_localizations: { 'es-ES': 'aciertos', 'es-419': 'aciertos' }, value: 'aciertos' },
+      { name: 'Wins', name_localizations: { 'es-ES': 'victorias', 'es-419': 'victorias' }, value: 'victorias' },
+      { name: 'Accuracy', name_localizations: { 'es-ES': 'precisión', 'es-419': 'precisión' }, value: 'precisión' },
     ]);
   });
 });
@@ -111,7 +117,7 @@ describe('NFR-91 Discord limits in payloads', () => {
     const options = Array.from({ length: 25 }, (_, i) => ({ label: `F${i}`, value: String(i) }));
     const [payload] = replyPayload({ type: 'select', text: 'Elige', customId: pickId('victim', 1), placeholder: 'Facción', options }, true);
     expect(payload?.flags).toBe(EPHEMERAL);
-    const menu = (payload as { components: { components: { options: unknown[]; custom_id: string; max_values: number }[] }[] }).components[0]?.components[0];
+    const menu = (payload as unknown as { components: { components: { options: unknown[]; custom_id: string; max_values: number }[] }[] }).components[0]?.components[0];
     expect(menu?.options).toHaveLength(25);
     expect(menu?.custom_id).toBe('mbrg:pick:victim:1');
     expect(menu?.max_values).toBe(1);
@@ -128,14 +134,23 @@ describe('NFR-91 Discord limits in payloads', () => {
     expect(modal.components[0]?.components[0]).toMatchObject({ type: 4, custom_id: 'q', required: true, style: 1 });
   });
 
-  it('FR-451 FR-554 FR-569 the slash command definition has the seven subcommands (history added by spec 024, ranking by spec 025) and autocomplete on the map and the faction', () => {
+  it('FR-451 FR-554 FR-569 the slash command definition has the nine subcommands (history 024, ranking 025, language) with English base names and Spanish localizations, and autocomplete on the map and the faction', () => {
     const [root] = commandDefinitions();
     expect(root?.name).toBe('ff');
-    expect(root?.options.map((o) => o.name)).toEqual(['create', 'start', 'stop', 'board', 'predict', 'history', 'ranking', 'mapa']);
-    expect(root?.options[5]).toEqual({ type: 1, name: 'history', description: 'Muestra las partidas terminadas de este servidor' });
-    const create = root?.options[0];
+    expect(root?.description).toBe(ENGLISH.cmdRootText);
+    expect(root?.description_localizations).toEqual({ 'es-ES': SPANISH.cmdRootText, 'es-419': SPANISH.cmdRootText });
+    expect(root?.options.map((o) => o.name)).toEqual(['create', 'start', 'stop', 'board', 'predict', 'history', 'ranking', 'map', 'language']);
+    expect(root?.options[5]).toMatchObject({
+      type: 1,
+      name: 'history',
+      name_localizations: { 'es-ES': 'historial', 'es-419': 'historial' },
+      description: ENGLISH.cmdHistoryText,
+      description_localizations: { 'es-419': SPANISH.cmdHistoryText, 'es-ES': SPANISH.cmdHistoryText },
+    });
+    const create = root?.options[0] as { options?: { name: string; required?: boolean; autocomplete?: boolean }[] } | undefined;
     expect(create?.options?.[0]).toMatchObject({ name: 'map', required: true, autocomplete: true });
-    expect(root?.options[4]?.options?.[0]).toMatchObject({ name: 'faction', required: false, autocomplete: true });
+    const predict = root?.options[4] as { options?: { name: string; required?: boolean; autocomplete?: boolean }[] } | undefined;
+    expect(predict?.options?.[0]).toMatchObject({ name: 'faction', required: false, autocomplete: true });
     expect(root?.dm_permission).toBe(false);
   });
 });

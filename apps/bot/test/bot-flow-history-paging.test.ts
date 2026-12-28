@@ -2,7 +2,7 @@ import type { HistoryEntry } from '@mbrg/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HISTORY_TTL_MS } from '../src/core/history';
 import type { OutMessage, Reply } from '../src/core/model';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
 import { CHANNEL, KEY_A, boot, tempState } from './helpers/harness';
@@ -35,7 +35,7 @@ async function world(count = 12) {
   fake.history.set(KEY_A, Array.from({ length: count }, (_, i) => entry(i)));
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path, { viewerUrl: 'https://viewer.example/' });
+  const bot = boot(fake, state.path, { viewerUrl: 'https://viewer.example/', language: 'es' });
   bots.push(bot);
   return { fake, bot, state };
 }
@@ -108,7 +108,9 @@ describe('FR-555 NFR-122 the first page and the walk', () => {
     expect(one.embed?.footer).toBe('Página 1/1');
     expect(one.buttons.every((b) => b.type === 'custom' && b.disabled === true)).toBe(true);
     expect(bot.boards.lookupHistory('msg-1')).toBeUndefined();
-    const empty = messageOf(await bot.act({ do: 'history', community: 'f'.repeat(64) }, ASKER));
+    const emptyCommunity = 'f'.repeat(64);
+    bot.store.setLanguage(emptyCommunity, 'es');
+    const empty = messageOf(await bot.act({ do: 'history', community: emptyCommunity }, ASKER));
     expect(empty).toEqual({ text: STRINGS.historyEmpty, buttons: [] });
   });
 });
@@ -150,7 +152,7 @@ describe('FR-555 who may page and for how long', () => {
     const { fake, bot, state } = await world();
     await firstPage(bot);
     bot.stop();
-    const restarted = boot(fake, state.path);
+    const restarted = boot(fake, state.path, { language: 'es' });
     bots.push(restarted);
     const before = reads(fake).length;
     expect(await restarted.pressHistory('msg-1', 'mbrg:hs:n:2', ASKER)).toEqual({ type: 'text', text: STRINGS.historyExpired });

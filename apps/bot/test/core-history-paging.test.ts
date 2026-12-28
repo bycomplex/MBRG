@@ -1,7 +1,7 @@
 import type { HistoryEntry, HistoryPage } from '@mbrg/protocol';
 import { describe, expect, it } from 'vitest';
-import { decide, deliveryOf } from '../src/core/actions';
-import type { HistoryWalkView, Interaction } from '../src/core/actions';
+import { decide as decideCore, deliveryOf } from '../src/core/actions';
+import type { ChannelInfo, HistoryWalkView, Interaction } from '../src/core/actions';
 import { historyId, parseCustomId } from '../src/core/custom-ids';
 import { HISTORY_TTL_MS, historyMessage, stackAfter } from '../src/core/history';
 import type { HistoryContext } from '../src/core/history';
@@ -11,6 +11,7 @@ import { createBoards, registerSent } from '../src/io/boards';
 import { fromHistoryButton } from '../src/discord/translate';
 import { KEY_A } from './helpers/harness';
 
+const decide = (interaction: Interaction, following: boolean, info: ChannelInfo = {}) => decideCore(interaction, following, info, 'es');
 const ASKER = '900000000000000001';
 const CURSOR_1 = 'planted-cursor-page-1-0123456789abcdef';
 const CURSOR_2 = 'planted-cursor-page-2-0123456789abcdef';
@@ -22,7 +23,7 @@ const pageOf = (n: number, total = 12): HistoryPage => {
   const items = Array.from({ length: Math.max(0, Math.min(5, total - first)) }, (_, i) => entry(first + i));
   return { items, total, ...(first + 5 < total ? { next: n === 1 ? CURSOR_1 : CURSOR_2 } : {}) };
 };
-const ctx = (page: number): HistoryContext => ({ page, book: () => nameBook([{ id: 1, name: 'Alemania' }]), viewerUrl: 'https://viewer.example/' });
+const ctx = (page: number): HistoryContext => ({ page, lang: 'es', book: () => nameBook([{ id: 1, name: 'Alemania' }], 'es'), viewerUrl: 'https://viewer.example/' });
 const customs = (buttons: readonly ButtonSpec[]) => buttons.filter((b): b is Extract<ButtonSpec, { type: 'custom' }> => b.type === 'custom');
 const message = (n: number, pages: readonly HistoryPage[] = [pageOf(1), pageOf(2), pageOf(3)].slice(0, n), total = 12): OutMessage =>
   historyMessage(pages[n - 1] ?? pageOf(n, total), ctx(n), { askerId: ASKER, community: KEY_A, pages });

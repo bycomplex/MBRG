@@ -1,7 +1,7 @@
 import type { PublicConfig, PublicMatch } from '@mbrg/protocol';
 import { describe, expect, it } from 'vitest';
-import { decide, deliveryOf } from '../src/core/actions';
-import type { Interaction } from '../src/core/actions';
+import { decide as decideCore, deliveryOf } from '../src/core/actions';
+import type { ChannelInfo, Interaction } from '../src/core/actions';
 import { PREDICT_ID, START_ID, findId, pickId } from '../src/core/custom-ids';
 import { readConfig } from '../src/core/env';
 import { nameBook } from '../src/core/names';
@@ -22,9 +22,10 @@ const open = (m: PublicMatch): Extract<OpenPhase, { open: true }> => {
   if (!p.open) throw new Error('expected an open phase');
   return p;
 };
+const decide = (interaction: Interaction, following: boolean, info: ChannelInfo = {}) => decideCore(interaction, following, info, 'es');
 const many = Array.from({ length: 120 }, (_, i) => i + 1);
-const manyNames = nameBook(many.map((id) => ({ id, name: `Region ${id}` })));
-const names = nameBook([{ id: 1, name: 'Alemania' }, { id: 2, name: 'España' }, { id: 3, name: 'Francia' }]);
+const manyNames = nameBook(many.map((id) => ({ id, name: `Region ${id}` })), 'es');
+const names = nameBook([{ id: 1, name: 'Alemania' }, { id: 2, name: 'España' }, { id: 3, name: 'Francia' }], 'es');
 
 describe('FR-452 who may start, stop and create', () => {
   const start: Interaction = { type: 'start', canManage: false, userId: '10' };
@@ -97,13 +98,13 @@ describe('FR-454 prediction flow', () => {
   it('FR-454 nothing is open in the lobby, locked, finished, halted or expired, and a forced absorber has nothing to predict', () => {
     for (const [stage, reason] of [['lobby', 'not-started'], ['locked', 'closed'], ['finished', 'finished'], ['halted', 'halted'], ['expired', 'expired']] as const) {
       expect(openPhaseOf(matchOf({ stage }))).toEqual({ open: false, reason });
-      expect(closedSentence(reason).length).toBeGreaterThan(5);
+      expect(closedSentence(reason, 'es').length).toBeGreaterThan(5);
     }
     expect(openPhaseOf(matchOf({ stage: 'phase-2', victim: victim([3], true) }))).toEqual({ open: false, reason: 'forced' });
   });
 
   it('FR-454 25 candidates or fewer: a select menu with every candidate, the member only', () => {
-    const reply = offerFor(open(matchOf({ stage: 'phase-1' }, many.slice(0, 25))), manyNames);
+    const reply = offerFor(open(matchOf({ stage: 'phase-1' }, many.slice(0, 25))), manyNames, 'es');
     expect(reply.type).toBe('select');
     if (reply.type === 'select') {
       expect(reply.options).toHaveLength(25);
@@ -112,26 +113,26 @@ describe('FR-454 prediction flow', () => {
   });
 
   it('FR-745 more than 25 candidates (120 factions): menus of the member, never a list in the channel', () => {
-    const reply = offerFor(open(matchOf({ stage: 'phase-1' }, many)), manyNames);
+    const reply = offerFor(open(matchOf({ stage: 'phase-1' }, many)), manyNames, 'es');
     expect(reply.type).toBe('menus');
   });
 
   it('FR-747 more than 250 candidates: the text window', () => {
     const huge = Array.from({ length: 260 }, (_, i) => i + 1);
-    const reply = offerFor(open(matchOf({ stage: 'phase-1' }, huge)), nameBook(huge.map((id) => ({ id, name: `Region ${id}` }))));
+    const reply = offerFor(open(matchOf({ stage: 'phase-1' }, huge)), nameBook(huge.map((id) => ({ id, name: `Region ${id}` })), 'es'), 'es');
     expect(reply).toEqual({ type: 'modal', customId: findId('victim', 2), title: 'Buscar facción', label: 'Parte del nombre (o /ff predict)' });
   });
 
   it('FR-454 typed text: none matching offers the closest names, a single match is chosen at once, several give a menu of at most 25', () => {
     const o = open(matchOf({ stage: 'phase-1' }, many));
-    expect(resolveText(o, manyNames, 'zzz')).toMatchObject({ type: 'many', reply: { type: 'select' } });
-    expect(resolveText(o, manyNames, 'REGION 117')).toEqual({ type: 'one', faction: 117 });
-    expect(resolveText(o, manyNames, '42')).toEqual({ type: 'one', faction: 42 });
-    const several = resolveText(o, manyNames, 'region 1');
+    expect(resolveText(o, manyNames, 'zzz', 'es')).toMatchObject({ type: 'many', reply: { type: 'select' } });
+    expect(resolveText(o, manyNames, 'REGION 117', 'es')).toEqual({ type: 'one', faction: 117 });
+    expect(resolveText(o, manyNames, '42', 'es')).toEqual({ type: 'one', faction: 42 });
+    const several = resolveText(o, manyNames, 'region 1', 'es');
     expect(several.type).toBe('many');
     if (several.type === 'many' && several.reply.type === 'select') expect(several.reply.options.length).toBe(25);
     const small = open(matchOf({ stage: 'phase-1' }));
-    expect(resolveText(small, names, 'espana')).toEqual({ type: 'one', faction: 2 });
+    expect(resolveText(small, names, 'espana', 'es')).toEqual({ type: 'one', faction: 2 });
   });
 
   it('FR-454 the command autocomplete gives at most 25 suggestions filtered by the typed text', () => {
@@ -139,7 +140,7 @@ describe('FR-454 prediction flow', () => {
     expect(all.type === 'suggest' && all.choices.length).toBe(25);
     const some = suggestionsFor(many, manyNames, 'region 11');
     expect(some.type === 'suggest' && some.choices[0]).toEqual({ name: 'Region 11', value: '11' });
-    expect(chosenText(names, 2)).toBe('Elegido: España.');
+    expect(chosenText(names, 2, 'es')).toBe('Elegido: España.');
   });
 
   it('FR-454 a press and a window are decided from the ids they carry', () => {
@@ -163,12 +164,12 @@ describe('FR-454 prediction flow', () => {
 
 describe('FR-455 refusal sentences', () => {
   it('FR-455 a closed phase gets its own sentence and every other refusal a plain one', () => {
-    expect(errorSentence({ kind: 'prediction-closed' })).toBe('La fase está cerrada. No se cambió nada.');
-    expect(errorSentence({ kind: 'forced-absorber' })).toContain('forzado');
-    expect(errorSentence({ kind: 'rate-limited', retryAfter: 7 })).toBe('Vas demasiado rápido. Espera 7 s.');
-    expect(errorSentence({ kind: 'match-finished' })).toContain('terminó');
-    expect(errorSentence({ kind: 'unavailable' })).toContain('no está disponible');
-    expect(errorSentence({ kind: 'too-large' })).toContain('no aceptó');
+    expect(errorSentence({ kind: 'prediction-closed' }, 'es')).toBe('La fase está cerrada. No se cambió nada.');
+    expect(errorSentence({ kind: 'forced-absorber' }, 'es')).toContain('forzado');
+    expect(errorSentence({ kind: 'rate-limited', retryAfter: 7 }, 'es')).toBe('Vas demasiado rápido. Espera 7 s.');
+    expect(errorSentence({ kind: 'match-finished' }, 'es')).toContain('terminó');
+    expect(errorSentence({ kind: 'unavailable' }, 'es')).toContain('no está disponible');
+    expect(errorSentence({ kind: 'too-large' }, 'es')).toContain('no aceptó');
   });
 });
 

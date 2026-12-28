@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { HistoryEntry } from '@mbrg/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Reply } from '../src/core/model';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { EPHEMERAL, fromCommand, replyPayload } from '../src/discord/translate';
 import { CREDENTIAL, startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
@@ -34,7 +34,7 @@ async function world() {
   fake.history.set(KEY_A, [entry(1, { asker: { points: 4, rank: 2 } }), entry(2, { asker: { played: false } }), entry(3, { top: [], more: 0, asker: { points: 0, rank: 1 } })]);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path, { viewerUrl: 'https://viewer.example/' });
+  const bot = boot(fake, state.path, { viewerUrl: 'https://viewer.example/', language: 'es' });
   bots.push(bot);
   return { fake, bot, state };
 }
@@ -133,10 +133,12 @@ describe('FR-573 NFR-118 what travels and what is logged', () => {
     expect(request!.path).not.toContain('?');
     expect(JSON.stringify(request!.body)).toContain(KEY_A);
     expect(JSON.stringify(request!.body)).toContain(ASKER.userId);
-    // Neither the raw guild id nor the key nor the asker is in a log line, a post or the state file.
+    // Neither the raw guild id nor the key nor the asker is in a log line or a post; the state keeps the language map keyed by community key only.
     const stateText = existsSync(state.path) ? readFileSync(state.path, 'utf8') : '';
-    const kept = JSON.stringify([bot.logs, bot.posts]) + stateText;
+    const kept = JSON.stringify([bot.logs, bot.posts]);
     for (const secret of [GUILD_A, KEY_A, ASKER.userId]) expect(kept, secret).not.toContain(secret);
+    for (const secret of [GUILD_A, ASKER.userId]) expect(stateText, secret).not.toContain(secret);
+    expect(JSON.parse(stateText).languages).toEqual({ [KEY_A]: 'es', [KEY_B]: 'es' });
     // What goes to Discord holds no key and no guild id either.
     const payload = JSON.stringify(replyPayload(reply, false, { mode: 'embed' }));
     for (const secret of [GUILD_A, KEY_A]) expect(payload, secret).not.toContain(secret);

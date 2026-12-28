@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PREDICT_ID, START_ID, findId, pickId } from '../src/core/custom-ids';
 import type { Reply } from '../src/core/model';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { loadState } from '../src/io/state-file';
 import { CREDENTIAL, FUTURE_SECRET, HOST_TOKEN, MATCH_ID, MATCH_SECRET, SCHEDULE, baseMatch, startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
@@ -31,7 +31,7 @@ async function world(options: { viewerUrl?: string; factions?: { id: number; nam
   fakes.push(fake);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path, options.viewerUrl === undefined ? {} : { viewerUrl: options.viewerUrl });
+  const bot = boot(fake, state.path, options.viewerUrl === undefined ? { language: 'es' } : { viewerUrl: options.viewerUrl, language: 'es' });
   bots.push(bot);
   return { fake, bot, statePath: state.path };
 }
@@ -324,7 +324,7 @@ describe('FR-459 restart', () => {
     // The bot is off while the match goes on.
     applyRound1(fake);
     revealRound2Forced(fake);
-    const second = boot(fake, statePath, { posts: bot.posts });
+    const second = boot(fake, statePath, { posts: bot.posts, language: 'es' });
     bots.push(second);
     expect(second.store.get(CHANNEL)?.lastSeq).toBe(savedSeq);
     second.follower.followAll();

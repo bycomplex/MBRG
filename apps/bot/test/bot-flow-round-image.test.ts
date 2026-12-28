@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { START_ID } from '../src/core/custom-ids';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { MATCH_ID, startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
 import { fakeService, fakeTimers } from './helpers/fake-capture';
@@ -26,7 +26,7 @@ async function world(capture: FakeService | 'off' = fakeService(), timers: FakeT
   fakes.push(fake);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path, capture === 'off' ? { after: timers.after } : { capture, after: timers.after });
+  const bot = boot(fake, state.path, capture === 'off' ? { after: timers.after, language: 'es' } : { capture, after: timers.after, language: 'es' });
   bots.push(bot);
   await bot.run(manager());
   await waitFor(() => fake.streamCount() === 1);
@@ -67,7 +67,7 @@ describe('FR-753 the announcement carries its image', () => {
     await pause();
     // Not posted yet: it waits for the image.
     expect(texts(bot)).not.toContain(TEXTS.applied1);
-    expect(capture.requests).toStrictEqual([{ matchId: MATCH_ID, mapId: 'europe', round: 1, frame: 'round' }]);
+    expect(capture.requests).toStrictEqual([{ matchId: MATCH_ID, mapId: 'europe', round: 1, frame: 'round', lang: 'es' }]);
     capture.release();
     await waitFor(() => texts(bot).includes(TEXTS.applied1));
     const posted = bot.posts.filter((p) => p.message.text === TEXTS.applied1);
