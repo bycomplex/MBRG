@@ -15,6 +15,7 @@ import langInit from '../public/lang-init.js?raw';
 const SPANISH_WORDS =
   /\b(?:el|la|los|las|del|que|para|con|sin|una|ronda|partida|facci\u00f3n|facciones|territorio|territorios|jugador|jugadores|archivo|mapa|mapas|guardar|crear|volver|entrar|cancelar|m\u00e1s|a\u00f1adir|elegir|buscar|quitar|cerrar|abrir|cargar|listo|lista|todav\u00eda|tambi\u00e9n|desde|hasta|cuando|donde)\b/i;
 const ACCENTED = /[\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1\u00bf\u00a1\u00c1\u00c9\u00cd\u00d3\u00da\u00d1\u00dc]/;
+const BRITISH = /\b(?:licence|licences|cancelled|colour|centre|behaviour|labelled|metre)\b/i;
 const placeholders = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
 
 afterEach(() => {
@@ -40,6 +41,7 @@ describe('UI catalogues (Spanish and English)', () => {
     for (const [key, text] of Object.entries(ENGLISH)) {
       expect(ACCENTED.test(text), `${key}: ${text}`).toBe(false);
       expect(SPANISH_WORDS.test(text), `${key}: ${text}`).toBe(false);
+      expect(BRITISH.test(text), `${key}: ${text}`).toBe(false);
     }
     expect(SPANISH_WORDS.test('La ronda acaba')).toBe(true);
     expect(ACCENTED.test('A\u00f1adir')).toBe(true);
