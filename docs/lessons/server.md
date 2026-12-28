@@ -5,7 +5,7 @@ Read before touching the server, the protocol, scoring or the store.
 - `tsx` + `@types/node` are dev deps of `apps/server`; engines >=24, `.nvmrc` 24 (any raise goes to the user).
 - Only `store/` uses `node:sqlite`; only `scheduler.ts` has timers; one transaction per decision, publish after commit.
 - Playable matches (spec 011): operator matches have no lobby; forced round phase 2 = min(L1, F), A earlier; client namespace `player` is reserved; the plain token lives only in the 24 h memo row (the table keeps the digest); public matches are never `manual` (the hand run uses a long clock timing + host `advance`); only named players appear in who-guessed-right; open-lobby cap at creation, public-running cap at start.
-- Server default forced phase is 5 s (`DEFAULT_FORCED_PHASE_SECONDS`); the test server uses `MBRG_FORCED_PHASE_SECONDS=10` and the user keeps 10 s for now. Making 10 s the default needs a Full-SDD spec.
+- Server default forced phase is 5 s (`DEFAULT_FORCED_PHASE_SECONDS`); the test server uses `MBRG_FORCED_PHASE_SECONDS=10` and the user keeps 10 s for now. Making 10 s the default is sensitive work (one-page plan in the chat).
 - A relative `MBRG_MAPS` path resolves from `apps/server` (npm workspace cwd): use an absolute path or the server answers `map-validation`/`invalid-map`.
 - `startServer` of the test helpers builds TWO fake schedulers on the same fake clock: the hub's (exposed as `harness.scheduler`, heartbeats only) and the service's (`harness.base.scheduler`, where the match steps are armed). Driving the clock through the wrong one moves nothing; the e2e harness (spec 023) uses `base.scheduler`.
 
@@ -29,7 +29,7 @@ Read before touching the server, the protocol, scoring or the store.
 - Scoring: the core stays pure; `performStep` returns `scored` descriptors (n, d, winner) and the shell scores stored predictions inside the decision transaction; `persist` calls `putResults` only for a phase with rows (a no-prediction match keeps its old write sequence).
 
 ## Lessons: per-server history (spec 024)
-- The server never learns a Discord server id: the bot sends the community key (lowercase hex SHA-256 of the id) only in request BODIES; the key is read by the history read alone (source scan pins the files that name `communities`). A new read of it needs its own spec and its own scan.
+- The server never learns a Discord server id: the bot sends the community key (lowercase hex SHA-256 of the id) only in request BODIES; the key is read by the history read alone (source scan pins the files that name `communities`). A new read of it needs its own approved change and its own scan.
 - Finish instant = `matches.last_step_ms` of a finished match; a step run on time keeps its SCHEDULED instant (up to `TOLERANCE_MS` before the commit), so a match is listed only once SETTLED (`last_step_ms < now - TOLERANCE_MS`). That is what keeps a walk's snapshot exact.
 - The snapshot guarantee breaks if the wall clock jumps BACKWARD by more than `TOLERANCE_MS` in the middle of a walk (a match finishing then could carry an instant older than the walk's head, and join or skip the walk). Accepted: a stepped clock is an operator fault, a slewed one is fine; any change to the settled bound must keep "a later finish always sorts newer than the head".
 - Statement-count tests count Store method calls (a Proxy), the SQL per method is pinned by the query-plan test; a test that plays a full match takes an explicit 120 s timeout (the suites run in parallel).

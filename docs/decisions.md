@@ -152,6 +152,7 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 ### 21. Less paperwork, according to risk
 - **Problem:** at first every change carried a spec, a plan and tasks. That protected the delicate parts and slowed down the small ones.
 - **Decision:** match the process to the risk. Full documents will be dropped once 052 is closed.
+- **Replaced by:** decision 35.
 
 ### 23. The full suite runs in CI in six parallel shards (December 2026)
 - **Problem:** the full suite took about 8 minutes in one CI job, on the PR and again on `main`. One test that converts the 45 region maps took 4 of them, so more machines alone could not help.
@@ -228,6 +229,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Rejected:** using the local unofficial flags of the French collectivities; assigning the French flag to them as a repeated national flag; hand-editing generated catalogue files.
 - **Cost:** the world catalogue grows from 193 to 209 flags (two CC0) and the shared digest set gains 16 values; existing cells, ids, PNGs and digests stay byte-identical. The existing world-countries package and its mapping remain 193 flags.
 - **Where:** spec 052, `tools/build-map/data/flags/` (`build-catalogue.mjs`, `manifest.json`, `PROVENANCE.md`), `apps/web/src/core/flag-aliases.ts`, `apps/web/src/core/flag-auto.ts`, tests `flag-catalogue`, `flag-catalogue-data`, `flag-auto`, `import-library-flags`.
+
+### 35. No more specs, plans or task files (December 2026)
+- **Problem:** SDD made every change go through a spec, a plan and task files; decision 21 matched the process to risk and said full documents would be dropped once 052 was closed. 052 is finished, and the user had set the end of 052 as the moment to drop SDD.
+- **Decision:** replace SDD with three sizes: small (do it, affected tests, PR, no reviewer thread), normal (5-10 line chat summary with open decisions, the user's yes, implement, one review, PR) and sensitive (same plus a one-page plan in the chat with hard decisions closed before coding and a test for each; one yes is enough). No spec, plan or task files; `specs/` stays as history. The SDD commands, skill and agent definitions are deleted.
+- **Rejected:** keeping specs, plans and task files for sensitive work ✎.
+- **Cost:** plans and task detail for new work live in the chat and PRs, not in the repo ✎.
+- **Where:** `AGENTS.md`, `.claude/`, `.opencode/`, this PR (closes decision 21).
 
 ## Adding a decision
 
