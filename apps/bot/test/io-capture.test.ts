@@ -33,7 +33,7 @@ describe('spec 038 capture service (FR-717 to FR-726)', () => {
     const { service, driver } = setup();
     const image = await service.request(job(3));
     expect(image?.length).toBe(100);
-    expect(driver.shots).toStrictEqual([{ url: `https://viewer.example/?capture=1&match=${MATCH}&round=3&frame=round`, width: 1600, height: 900, timeoutMs: 20_000 }]);
+    expect(driver.shots).toStrictEqual([{ url: `https://viewer.example/?capture=1&match=${MATCH}&round=3&frame=round&lang=es`, width: 1600, height: 900, timeoutMs: 20_000 }]);
   });
 
   it('FR-723 the full map is shot at the map aspect with its longer side at most 4096, the size read once per map', async () => {
@@ -48,7 +48,7 @@ describe('spec 038 capture service (FR-717 to FR-726)', () => {
     const { service, driver, mapReads } = setup();
     const image = await service.request(job(2, 'final'));
     expect(image?.length).toBe(100);
-    expect(driver.shots).toStrictEqual([{ url: `https://viewer.example/?capture=1&match=${MATCH}&round=2&frame=final`, width: 1600, height: 900, timeoutMs: 20_000 }]);
+    expect(driver.shots).toStrictEqual([{ url: `https://viewer.example/?capture=1&match=${MATCH}&round=2&frame=final&lang=es`, width: 1600, height: 900, timeoutMs: 20_000 }]);
     expect(mapReads).toStrictEqual([]);
   });
 
@@ -195,7 +195,8 @@ describe('spec 038 capture service (FR-717 to FR-726)', () => {
     const { service, driver, logs } = setup();
     await service.request(job(3));
     const url = new URL(driver.shots[0]!.url);
-    expect([...url.searchParams.keys()].sort()).toStrictEqual(['capture', 'frame', 'match', 'round']);
+    expect([...url.searchParams.keys()].sort()).toStrictEqual(['capture', 'frame', 'lang', 'match', 'round']);
+    expect(url.searchParams.get('lang')).toBe('es');
     expect(logs).toStrictEqual([]);
   });
 

@@ -43,11 +43,12 @@ describe('spec 038 capture sizes (FR-723)', () => {
 });
 
 describe('spec 038 capture address (FR-713, NFR-191)', () => {
-  it('FR-713 the address holds only the capture, the match, the round and the frame kind; the viewer query and fragment are dropped', () => {
+  it('FR-713 the address holds only the capture, the match, the round, the frame kind and Spanish; the viewer query and fragment are dropped', () => {
     const url = captureUrl('https://viewer.example/play/?x=1&spectate=1#frag', { matchId: 'AbCdEfGhIjKlMnOp', round: 4, frame: 'round' });
-    expect(url).toBe('https://viewer.example/play/?capture=1&match=AbCdEfGhIjKlMnOp&round=4&frame=round');
-    expect(captureUrl('http://127.0.0.1:5173', { matchId: 'AbCdEfGhIjKlMnOp', round: 0, frame: 'full' })).toBe('http://127.0.0.1:5173/?capture=1&match=AbCdEfGhIjKlMnOp&round=0&frame=full');
-    expect(captureUrl('https://viewer.example/', { matchId: 'AbCdEfGhIjKlMnOp', round: 9, frame: 'final' })).toBe('https://viewer.example/?capture=1&match=AbCdEfGhIjKlMnOp&round=9&frame=final');
+    expect(url).toBe('https://viewer.example/play/?capture=1&match=AbCdEfGhIjKlMnOp&round=4&frame=round&lang=es');
+    expect(captureUrl('http://127.0.0.1:5173', { matchId: 'AbCdEfGhIjKlMnOp', round: 0, frame: 'full' })).toBe('http://127.0.0.1:5173/?capture=1&match=AbCdEfGhIjKlMnOp&round=0&frame=full&lang=es');
+    expect(captureUrl('https://viewer.example/', { matchId: 'AbCdEfGhIjKlMnOp', round: 9, frame: 'final' })).toBe('https://viewer.example/?capture=1&match=AbCdEfGhIjKlMnOp&round=9&frame=final&lang=es');
+    expect(new URL(url!).searchParams.get('lang')).toBe('es');
   });
 
   it('FR-726 a viewer address that is not an address gives none', () => {
