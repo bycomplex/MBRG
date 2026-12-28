@@ -75,9 +75,17 @@ function setupDom(): { doc: FakeDocument; root: FakeElement; keyListeners: Map<s
   return { doc, root, keyListeners };
 }
 
+/** Drains pending microtask chains for synchronous UI updates. Results of real async work wait with `waitFor`. */
 async function flush(): Promise<void> {
   for (let i = 0; i < 8; i++) await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 10));
+}
+
+async function waitFor(check: () => boolean, label: string, timeoutMs = 2_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() >= deadline) throw new Error(`waitFor timed out after ${timeoutMs} ms waiting for ${label}`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
 }
 
 async function solidCell(r: number, g: number, b: number): Promise<FlagCell> {
@@ -211,10 +219,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     // Run automatic assignment and wait until the button re-enables.
     const autoBtn = firstWithClass(root, 'prep-auto-btn')!;
     autoBtn.dispatch('click');
-    for (let i = 0; i < 200; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 15));
-      if (!autoBtn.disabled) break;
-    }
+    await waitFor(() => !autoBtn.disabled, 'auto-assign to finish', 3_000);
 
     const convBtn = root.all().find((el) => el.tagName === 'BUTTON' && el.textContent === STRINGS.prepConvertBtn)!;
     convBtn.dispatch('click');
@@ -368,7 +373,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       },
       onRemove: () => {},
     });
-    await flush();
+    await waitFor(() => root.textContent.includes(STRINGS.flagCatReusedLabel), 'used-flags strip to render');
 
     // Catalogue shows "Ya usadas en este mapa".
     expect(root.textContent).toContain(STRINGS.flagCatReusedLabel);
@@ -382,7 +387,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       STRINGS.flagTabStripes,
     ]);
     tabs[3]!.dispatch('click');
-    await flush();
+    await waitFor(() => !findButton(root, STRINGS.flagModalApplyBtn)!.disabled, 'stripe draft to be ready');
 
     findButton(root, STRINGS.flagModalShareBtn)!.dispatch('click');
     const shareCheckbox = firstWithClass(root, 'flag-share-opt')!.children[0]!;
@@ -416,7 +421,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     searchInput.value = 'fail';
     searchInput.dispatch('input');
     wikiForm.dispatch('submit', { preventDefault() {} });
-    await flush();
+    await waitFor(() => root.textContent.includes('Wikimedia no responde.'), 'Wikimedia error message');
     expect(root.textContent).toContain('Wikimedia no responde.');
     expect(root.textContent).not.toContain('límite diario');
 
@@ -426,7 +431,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     nextSearchInput.value = 'test';
     nextSearchInput.dispatch('input');
     nextWikiForm.dispatch('submit', { preventDefault() {} });
-    await flush();
+    await waitFor(() => firstWithClass(root, 'flag-cat-card') !== undefined, 'Wikimedia search result');
     const card = firstWithClass(root, 'flag-cat-card')!;
     expect(card.textContent).toContain('<b>Flag</b> of Test');
     card.dispatch('click');
@@ -472,7 +477,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onApply: () => {},
       onRemove: () => {},
     });
-    await flush();
+    await waitFor(() => allWithClass(root, 'flag-cat-card').length === 3, 'three Wikimedia thumbnail cards');
     const cards = allWithClass(root, 'flag-cat-card');
     expect(cards).toHaveLength(3);
     for (const card of cards) {
@@ -500,7 +505,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onApply: () => {},
       onRemove: () => {},
     });
-    await flush();
+    await waitFor(() => root.textContent.includes(STRINGS.flagWikiNoResponse), 'Wikimedia no-response message');
     expect(root.textContent).toContain(STRINGS.flagWikiNoResponse);
     expect(root.textContent).not.toContain(STRINGS.flagWikiErrorUnusable);
     expect(findButton(root, STRINGS.flagWikiRetryBtn)).toBeDefined();
@@ -529,7 +534,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onApply: () => {},
       onRemove: () => {},
     });
-    await flush();
+    await waitFor(() => root.textContent.includes(STRINGS.flagWikiNoResponse), 'Wikimedia no-response message');
     expect(root.textContent).toContain(STRINGS.flagWikiNoResponse);
     expect(root.textContent).not.toContain(STRINGS.flagWikiErrorUnusable);
   });
@@ -582,11 +587,11 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onBackPrepare: () => {},
       onUploaded: () => {},
     });
-    await flush();
+    await waitFor(() => findButton(root, STRINGS.convUploadBtn) !== undefined, 'convert preview ready', 3_000);
 
     expect(jobs).toStrictEqual(['convert']);
     findButton(root, STRINGS.convUploadBtn)!.dispatch('click');
-    await flush();
+    await waitFor(() => uploadedFiles.length > 0, 'upload to start');
 
     const names = uploadedFiles.map((f) => f.name);
     expect(names).toStrictEqual(['map.json', 'ids.png', 'presentation.json']);
@@ -665,7 +670,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onApply: () => {},
       onRemove: () => {},
     });
-    await flush();
+    await waitFor(() => allWithClass(root, 'flag-cat-name').length === 4, 'catalogue entries to render');
 
     // Sorted by Spanish display name: Alemania, Austria, España, Maratha Confederacy.
     const names = allWithClass(root, 'flag-cat-name').map((n) => n.textContent);
@@ -739,7 +744,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     });
     allWithClass(failRoot, 'prep-tab')[1]!.dispatch('click');
     firstWithClass(failRoot, 'prep-auto-btn')!.dispatch('click');
-    await flush();
+    await waitFor(() => failRoot.textContent.includes(STRINGS.prepFlagAutoLoadError), 'auto-assign load error');
     expect(failRoot.textContent).toContain(STRINGS.prepFlagAutoLoadError);
 
     // Undo keeps a flag that was replaced manually after auto-assign.
@@ -757,10 +762,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     allWithClass(root, 'prep-tab')[1]!.dispatch('click');
     const autoBtn = firstWithClass(root, 'prep-auto-btn')!;
     autoBtn.dispatch('click');
-    for (let i = 0; i < 200; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 15));
-      if (!autoBtn.disabled) break;
-    }
+    await waitFor(() => !autoBtn.disabled, 'auto-assign to finish', 3_000);
 
     // Manually replace España's auto flag with a stripe flag.
     allWithClass(root, 'prep-flag-btn')[0]!.dispatch('click');
@@ -768,7 +770,10 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     allWithClass(root, 'flag-src-tab')[3]!.dispatch('click');
     await flush();
     firstWithClass(root, 'stripe-pat-btn')!.dispatch('click');
-    await flush();
+    await waitFor(
+      () => firstWithClass(root, 'flag-preview-name')?.textContent === STRINGS.flagStripeLabel,
+      'stripe flag draft',
+    );
     findButton(root, STRINGS.flagModalApplyBtn)!.dispatch('click');
     await flush();
 
@@ -797,7 +802,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onApply: () => {},
       onRemove: () => {},
     });
-    await flush();
+    await waitFor(() => allWithClass(root, 'flag-cat-card').length === 2, 'catalogue cards');
 
     const closeBtn = firstWithClass(root, 'flag-modal-close')!;
     closeBtn.focus();
@@ -812,7 +817,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     const card = allWithClass(root, 'flag-cat-card')[0]!;
     card.focus();
     card.dispatch('click');
-    await flush();
+    await waitFor(() => card.getAttribute('aria-pressed') === 'true', 'catalogue card to be selected');
     expect(allWithClass(root, 'flag-cat-card')[0]).toBe(card);
     expect(card.getAttribute('aria-pressed')).toBe('true');
     expect(card.focused).toBe(true);
@@ -924,12 +929,9 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onBackPrepare: () => {},
       onUploaded: () => {},
     });
-    for (let i = 0; i < 200; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 15));
-      if (findButton(convRoot, STRINGS.convUploadBtn) !== undefined) break;
-    }
+    await waitFor(() => findButton(convRoot, STRINGS.convUploadBtn) !== undefined, 'convert preview ready', 3_000);
     findButton(convRoot, STRINGS.convUploadBtn)!.dispatch('click');
-    await flush();
+    await waitFor(() => uploadedFiles.length > 0, 'upload to start');
 
     expect(uploadedFiles.map((f) => f.name)).toStrictEqual([
       'map.json',
@@ -1007,7 +1009,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onBackPrepare: () => {},
       onUploaded: () => {},
     });
-    await flush();
+    await waitFor(() => firstWithClass(errRoot, 'conv-err-card') !== undefined, 'convert error card');
     expect(firstWithClass(errRoot, 'conv-err-card')).toBeDefined();
   });
 
@@ -1050,7 +1052,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onApply: () => {},
       onRemove: () => {},
     });
-    await flush();
+    await waitFor(() => allWithClass(root, 'flag-reused-chip').length === 8, 'reused flag chips');
 
     // All 8 reused chips appear (no silent cap at 6).
     expect(allWithClass(root, 'flag-reused-chip').length).toBe(8);
@@ -1087,13 +1089,13 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onApply: () => {},
       onRemove: () => {},
     });
-    await flush();
+    await waitFor(() => root.all().some((el) => el.tagName === 'SELECT'), 'catalogue controls');
     expect(loader).not.toHaveBeenCalled();
     const groupSelect = root.all().find((el) => el.tagName === 'SELECT')!;
     expect(groupSelect.children.map((o) => o.textContent)).toContain(STRINGS.flagCatGroupRegions);
     groupSelect.value = 'region';
     groupSelect.dispatch('change');
-    await flush();
+    await waitFor(() => root.textContent.includes(STRINGS.flagCatRegionPickCountry), 'regional country prompt');
     // Opening Regiones does not download any country until one is chosen.
     expect(loader).not.toHaveBeenCalled();
     expect(allWithClass(root, 'flag-hint').map((el) => el.textContent)).toContain(STRINGS.flagCatRegionPickCountry);
@@ -1104,10 +1106,10 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     spain.dispatch('change');
     expect(loader).toHaveBeenCalledTimes(1);
     expect(loader.mock.calls[0]![0]).toStrictEqual(['ESP']);
-    await flush();
+    await waitFor(() => root.textContent.includes(STRINGS.flagCatRegionsLoading), 'Spain regional loading state');
     expect(allWithClass(root, 'flag-loading-text').map((el) => el.textContent)).toContain(STRINGS.flagCatRegionsLoading);
     resolveRegional(regional);
-    await flush();
+    await waitFor(() => !root.textContent.includes(STRINGS.flagCatRegionsLoading), 'Spain regional flags rendered');
     expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Cordoba', 'Pais Vasco']);
     expect(allWithClass(root, 'flag-cat-country')).toStrictEqual([]);
     const search = root.all().find((el) => el.tagName === 'INPUT' && el.type === 'search')!;
@@ -1120,9 +1122,9 @@ describe('spec 052 T4.6 flags in prepare step', () => {
     argentina.dispatch('change');
     expect(loader).toHaveBeenCalledTimes(2);
     expect(loader.mock.calls[1]![0]).toStrictEqual(['ARG']);
-    await flush();
+    await waitFor(() => root.textContent.includes(STRINGS.flagCatRegionsLoading), 'Argentina regional loading state');
     resolveRegional(regional);
-    await flush();
+    await waitFor(() => !root.textContent.includes(STRINGS.flagCatRegionsLoading), 'Argentina regional flags rendered');
     expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Cordoba']);
     const search2 = root.all().find((el) => el.tagName === 'INPUT' && el.type === 'search')!;
     search2.value = '';
@@ -1155,18 +1157,18 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onApply: () => {},
       onRemove: () => {},
     });
-    await flush();
+    await waitFor(() => root.all().some((el) => el.tagName === 'SELECT'), 'catalogue controls');
     const group = root.all().find((el) => el.tagName === 'SELECT')!;
     group.value = 'region';
     group.dispatch('change');
     const country = root.all().find((el) => el.tagName === 'SELECT' && el.className.split(/\s+/).includes('flag-cat-country-select'))!;
     country.value = 'ESP';
     country.dispatch('change');
-    await flush();
+    await waitFor(() => root.textContent.includes(STRINGS.flagCatRegionsError), 'regional error message');
     expect(loader).toHaveBeenCalledTimes(1);
     expect(root.textContent).toContain(STRINGS.flagCatRegionsError);
     findButton(root, STRINGS.flagWikiRetryBtn)!.dispatch('click');
-    await flush();
+    await waitFor(() => allWithClass(root, 'flag-cat-name').length === 1, 'regional flags after retry');
     expect(loader).toHaveBeenCalledTimes(2);
     expect(loader.mock.calls[1]![0]).toStrictEqual(['ESP']);
     expect(allWithClass(root, 'flag-cat-name').map((el) => el.textContent)).toStrictEqual(['Madrid']);
@@ -1185,7 +1187,7 @@ describe('spec 052 T4.6 flags in prepare step', () => {
       onApply: () => {},
       onRemove: () => {},
     });
-    await flush();
+    await waitFor(() => root.all().some((el) => el.tagName === 'SELECT'), 'catalogue controls');
     const searchOf = () => root.all().find((el) => el.tagName === 'INPUT' && el.type === 'search')!;
     const groupOf = () => root.all().find((el) => el.tagName === 'SELECT' && el.className === 'import-select')!;
     expect(searchOf().placeholder).toBe(STRINGS.flagCatSearchPlaceholder);
