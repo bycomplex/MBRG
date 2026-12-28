@@ -29,12 +29,13 @@ function readSaved(storage: Storage | undefined): string | null {
   }
 }
 
-function saveChoice(lang: Lang, storage: Storage | undefined): void {
-  if (storage === undefined) return;
+function saveChoice(lang: Lang, storage: Storage | undefined): boolean {
+  if (storage === undefined) return false;
   try {
     storage.setItem(LANGUAGE_STORAGE_KEY, lang);
+    return true;
   } catch {
-    // Storage blocked or full: the page still reloads with the URL and browser defaults.
+    return false;
   }
 }
 
@@ -77,13 +78,14 @@ export function initLanguage(): Lang {
   return lang;
 }
 
-/** Saves the chosen language, removes `?lang` from the address and reloads the page so every screen redraws in it. */
+/** Saves the chosen language, removes `?lang` (or keeps `?lang=<chosen>` if storage is blocked) and reloads the page. */
 export function changeLanguage(lang: Lang): void {
   if (!isLang(lang)) return;
-  saveChoice(lang, safeStorage());
+  const saved = saveChoice(lang, safeStorage());
   if (typeof window === 'undefined') return;
   const next = new URL(window.location.href);
-  next.searchParams.delete('lang');
+  if (saved) next.searchParams.delete('lang');
+  else next.searchParams.set('lang', lang);
   window.history.replaceState(null, '', next.toString());
   window.location.reload();
 }

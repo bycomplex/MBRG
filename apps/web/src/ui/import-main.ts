@@ -209,7 +209,6 @@ export function showImport(reimportMapId?: string): void {
             formGen++;
             if (session.running()) session.cancel();
             backAction = undefined;
-            setImportWorkDirty(false);
             resume();
           };
     mountImportForm(content, {

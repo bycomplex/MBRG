@@ -2,6 +2,7 @@
 // the pure modules (`core/play-*`, `core/lobby-model`) decide what to show; the texts are all in the strings module.
 import { layoutFor } from '../core/hud-layout';
 import { STRINGS } from '../core/strings';
+import { mountLanguageSelector } from './language-selector';
 import { showCard } from './live-panel';
 
 export function h(tag: string, className = '', parent?: HTMLElement): HTMLElement {
@@ -27,7 +28,7 @@ export function showMap(): void {
 }
 
 /** A card over the hidden map, centred, in the layout of the viewport; the content is appended by the caller. */
-export function openCard(title: string, text: string): HTMLElement {
+export function openCard(title: string, text: string, options?: { readonly showLanguage?: boolean }): HTMLElement {
   for (const node of mapElements()) node.style.display = 'none';
   const panel = document.getElementById('panel') as HTMLElement;
   showCard(panel, { title, text }, false);
@@ -35,10 +36,15 @@ export function openCard(title: string, text: string): HTMLElement {
   root.dataset.state = 'start';
   const syncLayout = (): void => {
     root.dataset.layout = layoutFor(window.innerWidth);
+    root.dataset.narrow = window.innerWidth <= 370 ? '1' : '0';
   };
   syncLayout();
   window.addEventListener('resize', syncLayout);
-  const card = root.firstElementChild as HTMLElement;
+  if (options?.showLanguage !== false) {
+    const corner = h('div', 'hud-card-lang', root);
+    mountLanguageSelector(corner, { mobileShort: true, dialogHost: root });
+  }
+  const card = root.querySelector('.hud-card') as HTMLElement;
   card.removeAttribute('role');
   return card;
 }

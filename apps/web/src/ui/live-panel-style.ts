@@ -26,7 +26,7 @@ export const PANEL_CSS = `${pageCss()}
 .hud-num { font-variant-numeric: lining-nums tabular-nums; }
 
 /* top bar (spec 031: slim 52 px refined cartographic brass bar) */
-.hud-top { position: absolute; left: 0; right: 0; top: 0; height: 52px; display: flex; align-items: center; box-sizing: border-box; gap: 16px; padding: 0 16px; }
+.hud-top { position: absolute; left: 0; right: 0; top: 0; z-index: 6; height: 52px; display: flex; align-items: center; box-sizing: border-box; gap: 16px; padding: 0 16px; }
 .hud-brand { display: inline-flex; align-items: center; gap: 8px; padding-right: 14px; border-right: 1px solid var(--hud-gilt-dim); font: 700 17px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.14em; color: var(--hud-gilt); flex: none; }
 .hud-brand-logo { width: 26px; height: 29px; flex: none; display: block; }
 .hud-top .hud-round { font: 600 22px var(--hud-display, 'Cormorant SC', Georgia, serif); }
@@ -170,13 +170,15 @@ export const PANEL_CSS = `${pageCss()}
 .hud[data-layout="phone"] .hud-dock,
 .hud[data-layout="phone"] .hud-top,
 .hud[data-layout="phone"] .hud-mini { background: var(--hud-dock); backdrop-filter: none; }
-.hud[data-layout="phone"] .hud-top { height: 50px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "round count chip" "phase count chip"; align-items: center; column-gap: 10px; row-gap: 0; padding: 0 10px; }
+.hud[data-layout="phone"] .hud-top { height: 50px; display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr); grid-template-areas: "round count chip" "phase count chip"; align-items: center; column-gap: 6px; row-gap: 0; padding: 0 8px; }
 .hud[data-layout="phone"] .hud-brand,
 .hud[data-layout="phone"] .hud-pill { display: none; }
-.hud[data-layout="phone"] .hud-top .hud-count { position: static; transform: none; grid-area: count; font-size: 26px; white-space: nowrap; justify-self: center; align-self: center; }
-.hud[data-layout="phone"] .hud-top .hud-round { grid-area: round; font-size: 20px; line-height: 1.1; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; align-self: end; }
-.hud[data-layout="phone"] .hud-top .hud-phase { grid-area: phase; font-size: 11px; line-height: 1.1; font-style: italic; color: var(--hud-muted); background: none; box-shadow: none; padding: 0; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; align-self: start; }
-.hud[data-layout="phone"] .hud-top .hud-playerchip { grid-area: chip; justify-self: end; align-self: center; min-width: 0; max-width: 100%; padding: 2px 6px; gap: 4px; font-size: 12px; }
+.hud[data-layout="phone"] .hud-top .hud-count { position: static; transform: none; grid-area: count; font-size: 22px; white-space: nowrap; justify-self: center; align-self: center; }
+.hud[data-layout="phone"] .hud-top .hud-round { grid-area: round; font-size: 16px; line-height: 1.1; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; align-self: end; }
+.hud[data-layout="phone"] .hud-top .hud-phase { grid-area: phase; font-size: 10.5px; line-height: 1.1; font-style: italic; color: var(--hud-muted); background: none; box-shadow: none; padding: 0; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; align-self: start; }
+.hud[data-layout="phone"] .hud-top .hud-playerchip { justify-self: end; align-self: center; min-width: 0; max-width: 100%; padding: 2px 5px; gap: 3px; font-size: 11px; overflow: hidden; }
+.hud[data-layout="phone"] .hud-chip-name { min-width: 2.2em; flex: 0 1 auto; }
+.hud[data-layout="phone"] .hud-chip-stats { flex: 0 0 auto; white-space: nowrap; }
 .hud[data-layout="phone"] .hud-btn { min-height: 44px; min-width: 44px; }
 .hud[data-layout="phone"] .hud-chip,
 .hud[data-layout="phone"] .hud-dot,
@@ -224,7 +226,7 @@ export const PANEL_CSS = `${pageCss()}
 .hud-personal-body { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hud-wood2); }
 .hud-lobby-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; background-size: cover; background-position: center; background-repeat: no-repeat; opacity: 0.36; }
 .hud-lobby-veil { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(circle at 60% 45%, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0.82) 72%, var(--hud-umber) 100%); }
-.hud-lobby-topbar { position: fixed; left: 0; right: 0; top: 0; z-index: 2; height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; background: var(--hud-dock); border-bottom: 1px solid var(--hud-gilt-dim); }
+.hud-lobby-topbar { position: fixed; left: 0; right: 0; top: 0; z-index: 6; height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; background: var(--hud-dock); border-bottom: 1px solid var(--hud-gilt-dim); }
 .hud-lobby-brand { font: 700 16px/1 var(--hud-display, 'Cormorant SC', Georgia, serif); letter-spacing: 0.16em; color: var(--hud-gilt); }
 .hud-lobby-chips { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .hud-lobby-chip { padding: 4px 10px; background: var(--hud-wood); border: 1px solid var(--hud-gilt-dim); color: var(--hud-text); font-size: 12px; white-space: nowrap; }
@@ -266,9 +268,13 @@ export const PANEL_CSS = `${pageCss()}
 .hud-link .hud-input { min-width: 0; flex: 1 1 160px; font-family: monospace; font-size: 12.5px; }
 .hud-link .hud-btn { flex: none; }
 .hud[data-layout="desk"] .hud-link { flex-wrap: nowrap; }
-.hud[data-layout="phone"] .hud-lobby-topbar { padding: 0 12px; }
+.hud[data-layout="phone"] .hud-lobby-topbar { padding: 0 8px; gap: 6px; overflow: visible; }
+.hud[data-layout="phone"] .hud-lobby-brand { display: none; }
+.hud[data-layout="phone"] .hud-lobby-topbar > .hud-lobby-chips:first-child { flex: none; }
+.hud[data-layout="phone"] .hud-lobby-topbar > .hud-lobby-chips:last-child { flex: 1 1 auto; justify-content: flex-end; min-width: 0; gap: 4px; }
 .hud[data-layout="phone"] .hud-lobby-chips .hud-lobby-chip:not(.live) { display: none; }
-.hud[data-layout="phone"] .hud-lobby-profile { min-height: 44px; max-width: 140px; }
+.hud[data-layout="phone"] .hud-lobby-chips .hud-lobby-chip.live { flex: none; padding: 3px 6px; font-size: 11px; }
+.hud[data-layout="phone"] .hud-lobby-profile { min-height: 40px; min-width: 0; flex: 0 1 auto; max-width: 132px; padding: 2px 6px 2px 4px; gap: 4px; overflow: hidden; }
 .hud[data-layout="phone"] .hud-lobby-meta { display: block; }
 .hud[data-layout="phone"] .hud-lobby-head { flex-direction: column; gap: 8px; }
 .hud[data-layout="phone"] .hud-lobby-players { padding-right: 0; border-right: 0; padding-bottom: 12px; border-bottom: 1px solid var(--hud-wood2); }

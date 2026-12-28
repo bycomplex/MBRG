@@ -905,6 +905,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     deps.onOpenAdvanced(handoff, () => {
       disposed = false;
       guideOpening = false;
+      setImportWorkDirty(showingGuide && guideFile !== undefined);
       render();
     });
   };

@@ -259,6 +259,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   const root = el('div', 'hud', container);
   let layout: Layout = layoutFor(window.innerWidth);
   root.dataset.layout = layout;
+  root.dataset.narrow = window.innerWidth <= 370 ? '1' : '0';
   // Spec 050: the verified flag atlas URL (object URL owned by this panel). Without it, or on a flagless map, every faction keeps
   // the legacy 12 x 12 swatch and the root carries no `data-flags` (the default 12 px legend column is untouched).
   let atlasUrl: string | undefined;
@@ -726,6 +727,7 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   place();
   const onResize = (): void => {
     sizeDock();
+    root.dataset.narrow = window.innerWidth <= 370 ? '1' : '0';
     const now = layoutFor(window.innerWidth);
     if (now !== layout) {
       layout = now;

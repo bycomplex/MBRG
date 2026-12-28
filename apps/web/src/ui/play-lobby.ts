@@ -44,7 +44,7 @@ const RETRY_MS = 3000;
 const LOBBY_BACK_CLASS = 'hud-btn';
 
 export function showLobby(deps: LobbyDeps): void {
-  const card = openCard(STRINGS.lobbyTitle, '');
+  const card = openCard(STRINGS.lobbyTitle, '', { showLanguage: false });
   card.querySelector('p')?.remove();
   card.classList.add('hud-lobby');
   const root = card.parentElement as HTMLElement;

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isLang, resolveLanguage } from '../src/core/language';
 import { ENGLISH, SPANISH, STRINGS, currentLanguage, rankText, setLanguage, type StringKey } from '../src/core/strings';
 import { changeLanguage, hasUnsavedImportWork, initLanguage, LANGUAGE_STORAGE_KEY, pageLanguage } from '../src/ui/language';
+import { syncLiveAddress } from '../src/ui/live-url';
 import { setImportWorkDirty } from '../src/ui/import-work';
 import { withWorkerLanguage } from '../src/ui/import-worker';
 import { formatBytes, formatLonRange } from '../src/core/import-form-model';
@@ -15,7 +16,7 @@ import langInit from '../public/lang-init.js?raw';
 const SPANISH_WORDS =
   /\b(?:el|la|los|las|del|que|para|con|sin|una|ronda|partida|facci\u00f3n|facciones|territorio|territorios|jugador|jugadores|archivo|mapa|mapas|guardar|crear|volver|entrar|cancelar|m\u00e1s|a\u00f1adir|elegir|buscar|quitar|cerrar|abrir|cargar|listo|lista|todav\u00eda|tambi\u00e9n|desde|hasta|cuando|donde)\b/i;
 const ACCENTED = /[\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1\u00bf\u00a1\u00c1\u00c9\u00cd\u00d3\u00da\u00d1\u00dc]/;
-const BRITISH = /\b(?:licence|licences|cancelled|colour|centre|behaviour|labelled|metre)\b/i;
+const BRITISH = /\b(?:licence|licences|cancelled|colour|centre|behaviour|labelled|metre|catalogue|catalogues)\b/i;
 const placeholders = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
 
 afterEach(() => {
@@ -147,15 +148,24 @@ describe('language choice order', () => {
     const blockedSet = vi.fn(() => {
       throw new Error('blocked');
     });
+    const blockedReplace = vi.fn();
     const reloadBlocked = vi.fn();
     vi.stubGlobal('window', {
       location: { href: 'https://factionfall.example/?lang=en', search: '', reload: reloadBlocked },
-      history: { replaceState: vi.fn() },
+      history: { replaceState: blockedReplace },
       localStorage: { setItem: blockedSet },
     });
     changeLanguage('es');
     expect(blockedSet).toHaveBeenCalled();
+    expect(blockedReplace).toHaveBeenCalledWith(null, '', 'https://factionfall.example/?lang=es');
     expect(reloadBlocked).toHaveBeenCalledTimes(1);
+  });
+
+  it('syncLiveAddress preserves a valid lang parameter when updating the live match URL', () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal('location', { search: '?match=AbCdEfGh01234567&lang=es' });
+    syncLiveAddress('AbCdEfGh01234567', 2, { x: 0, y: 0, scale: 1 }, { replaceState }, false);
+    expect(replaceState).toHaveBeenCalledWith(null, '', expect.stringContaining('&lang=es'));
   });
 });
 

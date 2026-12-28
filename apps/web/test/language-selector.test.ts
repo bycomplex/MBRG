@@ -11,6 +11,8 @@ import importMainSource from '../src/ui/import-main.ts?raw';
 import importLibrarySource from '../src/ui/import-library.ts?raw';
 import myMapsSource from '../src/ui/my-maps.ts?raw';
 import profileModalSource from '../src/ui/profile-modal.ts?raw';
+import playDomSource from '../src/ui/play-dom.ts?raw';
+import livePanelStyleSource from '../src/ui/live-panel-style.ts?raw';
 import captureMainSource from '../src/ui/capture-main.ts?raw';
 import creditsHtml from '../public/credits.html?raw';
 import { codeOnly, languageViolations } from './helpers/scan';
@@ -310,8 +312,14 @@ describe('language selector component', () => {
 
     const buttons = dialog.querySelectorAll('button');
     expect(buttons).toHaveLength(2);
-    // Cancel closes the dialog without changing language and returns focus to trigger.
-    buttons[0]!.click();
+    // Tab cycles inside the dialog only (focus trap).
+    expect(doc.activeElement).toBe(buttons[0]);
+    doc.dispatch('keydown', { key: 'Tab' });
+    expect(doc.activeElement).toBe(buttons[1]);
+    doc.dispatch('keydown', { key: 'Tab' });
+    expect(doc.activeElement).toBe(buttons[0]);
+    // Escape closes the dialog without changing language and returns focus to trigger.
+    doc.dispatch('keydown', { key: 'Escape' });
     expect(host.querySelector('.account-dialog')).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
     expect(doc.activeElement).toBe(trigger);
@@ -361,12 +369,27 @@ describe('language selector wiring, ordering and stylesheet', () => {
     expect(importMainSource.indexOf('mountLanguageSelector(topRight')).toBeLessThan(importMainSource.indexOf('mountAccount(topRight'));
     expect(myMapsSource.indexOf('mountLanguageSelector(topRight')).toBeLessThan(myMapsSource.indexOf('mountAccount(topRight'));
 
-    // Profile modal (left of close button)
-    expect(profileModalSource.indexOf('mountLanguageSelector(barActions')).toBeLessThan(profileModalSource.indexOf("button', 'profile-close', barActions"));
+    // Profile modal does NOT mount the selector (the screen behind it already has it; keeps FR-860 focus trap intact).
+    expect(profileModalSource).not.toContain('mountLanguageSelector');
+
+    // Join, closed and client-only wait cards mount it via openCard; lobby passes showLanguage: false because its topbar has it.
+    expect(playDomSource).toContain('mountLanguageSelector(corner');
+    expect(lobbySource).toContain('{ showLanguage: false }');
+
+    // Topbars set z-index above side panels so the dropdown is never covered by backdrop-filter stacking contexts.
+    expect(livePanelStyleSource).toMatch(/\.hud-top\s*\{[^}]*z-index:\s*6;/);
+    expect(livePanelStyleSource).toMatch(/\.hud-lobby-topbar\s*\{[^}]*z-index:\s*6;/);
 
     // Captures never mount it
     expect(captureMainSource).not.toContain('mountLanguageSelector');
     expect(captureMainSource).not.toContain('language-selector');
+  });
+
+  it('preserves dirty state when resuming the guide from the advanced form and keeps mobile viewer stats whole', () => {
+    expect(importMainSource).not.toMatch(/backAction = undefined;\s*setImportWorkDirty\(false\);\s*resume\(\);/);
+    expect(importLibrarySource).toContain('setImportWorkDirty(showingGuide && guideFile !== undefined);');
+    expect(livePanelStyleSource).toMatch(/\.hud\[data-layout="phone"\] \.hud-chip-stats\s*\{\s*flex:\s*0 0 auto;\s*white-space:\s*nowrap;/);
+    expect(LANGUAGE_CSS).toContain('[data-narrow="1"]');
   });
 
   it('marks importer dirty on step 2 edits, includes selector in credits.html and shortens Spanish landing placeholder', () => {

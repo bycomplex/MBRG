@@ -151,11 +151,15 @@ export const LANGUAGE_CSS = `
   margin-left: 0;
   max-width: min(38vw, 240px);
 }
-.profile-bar-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
+.hud-card-lang {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 6;
+}
+.hud[data-layout="phone"] .hud-card-lang {
+  top: 12px;
+  right: 12px;
 }
 
 /* Phone sizing */
@@ -191,10 +195,26 @@ export const LANGUAGE_CSS = `
   margin-left: 0;
   justify-self: end;
   align-self: center;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
   max-width: 100%;
 }
 .hud[data-layout="phone"] .hud-top-right .hud-playerchip {
+  min-width: 0;
   max-width: 100%;
+  flex: 0 1 auto;
+}
+.hud[data-narrow="1"] .lang-wrap.is-compact .lang-trigger {
+  min-width: 40px;
+  padding: 0 8px;
+  gap: 0;
+}
+.hud[data-narrow="1"] .lang-wrap.is-compact .lang-label-full,
+.hud[data-narrow="1"] .lang-wrap.is-compact .lang-label-short,
+.hud[data-narrow="1"] .lang-wrap.is-compact .lang-caret {
+  display: none;
+}
+.hud[data-narrow="1"] .hud-lobby-profile {
+  max-width: 108px;
 }
 `;

@@ -158,6 +158,13 @@ function confirmUnsavedReload(
       event.preventDefault();
       event.stopPropagation();
       close();
+      return;
+    }
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      event.stopPropagation();
+      const next = doc.activeElement === confirmBtn ? cancelBtn : confirmBtn;
+      next.focus();
     }
   };
 

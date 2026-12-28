@@ -6,7 +6,6 @@ import { profileErrorState, profileLoadingState, profileReadyState, type Profile
 import { STRINGS } from '../core/strings';
 import { ACCOUNT_CSS } from './account-style';
 import { createAvatarNode } from './avatar';
-import { mountLanguageSelector } from './language-selector';
 import type { PlayNet } from './live-net';
 import { loadMapPreview, type MapPreviewResult } from './map-thumbnails';
 
@@ -83,10 +82,7 @@ export function openProfileModal(deps: ProfileModalDeps): ProfileModalHandle {
   heading.id = TITLE_ID;
   heading.textContent = STRINGS.profileTitle;
 
-  const barActions = make(doc, 'div', 'profile-bar-actions', bar);
-  mountLanguageSelector(barActions, { compact: true, mobileShort: true, dialogHost: deps.host, doc });
-
-  const closeBtn = make(doc, 'button', 'profile-close', barActions) as HTMLButtonElement;
+  const closeBtn = make(doc, 'button', 'profile-close', bar) as HTMLButtonElement;
   closeBtn.type = 'button';
   closeBtn.textContent = STRINGS.profileCloseIcon;
   closeBtn.setAttribute('aria-label', STRINGS.profileClose);
