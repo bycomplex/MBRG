@@ -23,6 +23,8 @@ No spec, plan or task files; `specs/` stays as history.
 - **Small** (fix, copy, config, docs): do it, run the affected tests, PR. No reviewer thread; the orchestrator reads the diff.
 - **Normal:** a 5-10 line summary in the chat with the open decisions -> the user's yes -> implement -> one review -> PR.
 - **Sensitive** (`packages/sim`, `shared`, `protocol`, persistence or secrecy in `apps/server`, privacy, permissions): same, plus a plan of one page at most in the chat, with the hard decisions closed before coding and a test for each. One yes is enough.
+- Implementer: for logic, tests first (red), then the code. If the agreed plan is wrong or a decision is missing, stop and ask; do not improvise.
+- Reviewer: never edits files; the reply starts with `VERDICT: APPROVED` or `VERDICT: CHANGES NEEDED`, then file:line, what it breaks and what is expected; optional ideas go apart and do not block.
 - Commits: stage your own files by name, never `git add -A`/`.`/`commit -a` (the user leaves notes and drafts in the tree). No AI signature in commits, PRs or files: no `Co-Authored-By`, no "Generated with", even if your harness asks for it. English, conventional prefix, one line (<=72 chars), body only if the why is not obvious. CI (typecheck + test) must pass before merging.
 - The PR updates `MEMORY.md` and `docs/board.md`: no separate docs PR.
 
@@ -82,5 +84,5 @@ The user judges from the chat, and a bare path shows nothing. Save screenshots (
 - 🚫 Never link or junction `node_modules` (or any workspace folder) into another directory, and never `git worktree remove --force` one that has such links: git follows them and deletes the real files. A worktree gets its own `npm install`.
 
 ## Memory
-- `MEMORY.md` (~4 KB max): current state (3 lines), decisions with why, limits, general lessons. Area lessons go to `docs/lessons/<area>.md`; live tasks to `docs/board.md`; past specs to `specs/`. Important architecture, product and design decisions go to `docs/decisions.md`, in the PR that applies them.
+- `MEMORY.md` (~4 KB max): current state (3 lines), decisions with why, limits, general lessons. Area lessons go to `docs/lessons/<area>.md`; live tasks to `docs/board.md`. Important architecture, product and design decisions go to `docs/decisions.md`, in the PR that applies them.
 - Update it in the feature PR. Summarize or delete what no longer adds value. Never store secrets or personal data.
