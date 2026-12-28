@@ -5,13 +5,17 @@ import type { MatchEvent } from '@mbrg/protocol';
 import { boardView } from './board';
 import { PREDICT_ID, START_ID } from './custom-ids';
 import { appliedEmbed, finishedEmbed, forcedEmbed, haltedEmbed, openedEmbed, scoredEmbed, victimEmbed } from './embeds';
+import type { Lang } from './language';
 import type { ButtonSpec, OutMessage } from './model';
 import type { NameBook } from './names';
 import { winnersText } from './results';
 import type { Winners } from './results';
 import type { LeaderboardRow } from '@mbrg/protocol';
 import type { Followed } from './state';
-import { STRINGS, fill } from './strings';
+import { fill, stringsFor } from './strings';
+import type { StringKey } from './strings';
+
+type Catalogue = Readonly<Record<StringKey, string>>;
 
 /** The extra public read an event needs before it can be announced. */
 export type Need =
@@ -30,6 +34,8 @@ export interface Extras {
 export interface AnnounceContext {
   readonly follow: Followed;
   readonly names: NameBook;
+  /** The server's language for this message. */
+  readonly lang: Lang;
   /** The viewer's base address; none: no link (FR-462). */
   readonly viewerUrl?: string;
 }
@@ -73,7 +79,7 @@ export function viewerLink(base: string | undefined, matchId: string, round: num
   }
 }
 
-const withLink = (buttons: ButtonSpec[], url: string | undefined): ButtonSpec[] => (url === undefined ? buttons : [...buttons, { type: 'link', url, label: STRINGS.viewerButton }]);
+const withLink = (buttons: ButtonSpec[], url: string | undefined, s: Catalogue): ButtonSpec[] => (url === undefined ? buttons : [...buttons, { type: 'link', url, label: s.viewerButton }]);
 
 /** The viewer's public flag credits page (all CC BY / CC BY-SA catalogue flags), or undefined without a valid viewer address. */
 export function flagCreditsUrl(base: string | undefined): string | undefined {
@@ -90,14 +96,15 @@ const withFlagCredits = <T extends { readonly fields: readonly { readonly name: 
   embed: T,
   base: string | undefined,
   hasFlags: boolean,
+  s: Catalogue,
 ): T => {
   if (!hasFlags) return embed;
   const url = flagCreditsUrl(base);
   if (url === undefined) return embed;
-  return { ...embed, fields: [...embed.fields, { name: STRINGS.embedFlagCreditsField, value: `[${STRINGS.embedFlagCreditsLink}](${url})` }] };
+  return { ...embed, fields: [...embed.fields, { name: s.embedFlagCreditsField, value: `[${s.embedFlagCreditsLink}](${url})` }] };
 };
 
-const predictButton: ButtonSpec = { type: 'custom', customId: PREDICT_ID, label: STRINGS.predictButton, style: 'primary' };
+const predictButton = (s: Catalogue): ButtonSpec => ({ type: 'custom', customId: PREDICT_ID, label: s.predictButton, style: 'primary' });
 
 /** The lobby link (spec 021 FR-527): only the match id, NOT spectator-marked, so the viewer shows its waiting screen. */
 export function lobbyLink(base: string | undefined, matchId: string): string | undefined {
@@ -112,46 +119,50 @@ export function lobbyLink(base: string | undefined, matchId: string): string | u
 }
 
 /** The lobby message of a created match: name (its id), map, the Start button (FR-451) and the viewer link (spec 021 FR-526); `note` is one more sentence (spec 044 FR-782) and `source` credits the map data (spec 052 FR-988). */
-export const lobbyMessage = (matchId: string, mapId: string, viewerUrl?: string, note?: string, source?: string): OutMessage => ({
-  text: [fill(STRINGS.lobby, { match: matchId, map: mapId }), note, source].filter((line) => line !== undefined).join('\n'),
-  buttons: withLink([{ type: 'custom', customId: START_ID, label: STRINGS.startButton, style: 'success' }], lobbyLink(viewerUrl, matchId)),
-});
+export const lobbyMessage = (matchId: string, mapId: string, viewerUrl: string | undefined, note: string | undefined, source: string | undefined, lang: Lang): OutMessage => {
+  const s = stringsFor(lang);
+  return {
+    text: [fill(s.lobby, { match: matchId, map: mapId }), note, source].filter((line) => line !== undefined).join('\n'),
+    buttons: withLink([{ type: 'custom', customId: START_ID, label: s.startButton, style: 'success' }], lobbyLink(viewerUrl, matchId), s),
+  };
+};
 
 /** The messages of one event, in order (none for an event the channel is not told about). */
 export function buildAnnouncement(event: MatchEvent, ctx: AnnounceContext, extras: Extras = {}): OutMessage[] {
-  const { follow, names } = ctx;
+  const { follow, names, lang } = ctx;
+  const s = stringsFor(lang);
   switch (event.type) {
     case 'schedule': {
       if (event.stage !== 'phase-1') return [];
       const round = follow.appliedRounds + 1;
-      return [{ text: fill(STRINGS.roundOpened, { round }), embed: openedEmbed(round), buttons: withLink([predictButton], viewerLink(ctx.viewerUrl, follow.matchId, round)) }];
+      return [{ text: fill(s.roundOpened, { round }), embed: openedEmbed(round, lang), buttons: withLink([predictButton(s)], viewerLink(ctx.viewerUrl, follow.matchId, round), s) }];
     }
     case 'victim-revealed': {
       const victim = names.nameOf(event.victim);
       if (event.forced === true) {
         const only = event.candidates[0];
         const absorber = only === undefined ? undefined : names.nameOf(only);
-        return [{ text: fill(STRINGS.victimForced, { round: event.round, victim, absorber: absorber ?? '' }), embed: forcedEmbed(event.round, victim, absorber), buttons: [] }];
+        return [{ text: fill(s.victimForced, { round: event.round, victim, absorber: absorber ?? '' }), embed: forcedEmbed(event.round, victim, absorber, lang), buttons: [] }];
       }
-      return [{ text: fill(STRINGS.victimRevealed, { round: event.round, victim }), embed: victimEmbed(event.round, victim), buttons: withLink([predictButton], viewerLink(ctx.viewerUrl, follow.matchId, event.round)) }];
+      return [{ text: fill(s.victimRevealed, { round: event.round, victim }), embed: victimEmbed(event.round, victim, lang), buttons: withLink([predictButton(s)], viewerLink(ctx.viewerUrl, follow.matchId, event.round), s) }];
     }
     case 'round-applied': {
-      const left = extras.left === undefined ? '' : extras.left === 1 ? STRINGS.factionsLeftOne : fill(STRINGS.factionsLeftMany, { n: extras.left });
+      const left = extras.left === undefined ? '' : extras.left === 1 ? s.factionsLeftOne : fill(s.factionsLeftMany, { n: extras.left });
       const victim = names.nameOf(event.record.eliminated);
       const absorber = names.nameOf(event.record.absorber);
-      const text = fill(STRINGS.roundApplied, { round: event.round, victim, absorber, left });
-      return [{ text: text.trim(), embed: withFlagCredits(appliedEmbed(event.round, victim, absorber, extras.left), ctx.viewerUrl, names.hasFlags), buttons: [] }];
+      const text = fill(s.roundApplied, { round: event.round, victim, absorber, left });
+      return [{ text: text.trim(), embed: withFlagCredits(appliedEmbed(event.round, victim, absorber, extras.left, lang), ctx.viewerUrl, names.hasFlags, s), buttons: [] }];
     }
     case 'results':
-      return extras.winners === undefined ? [] : [{ text: winnersText(event.phase, extras.winners), embed: scoredEmbed(event.round, event.phase, extras.winners), buttons: [] }];
+      return extras.winners === undefined ? [] : [{ text: winnersText(event.phase, extras.winners, lang), embed: scoredEmbed(event.round, event.phase, extras.winners, lang), buttons: [] }];
     case 'match-finished': {
       const name = names.nameOf(event.winner);
-      const winner: OutMessage = { text: fill(STRINGS.matchFinished, { winner: name }), embed: withFlagCredits(finishedEmbed(name), ctx.viewerUrl, names.hasFlags), buttons: [] };
+      const winner: OutMessage = { text: fill(s.matchFinished, { winner: name }), embed: withFlagCredits(finishedEmbed(name, lang), ctx.viewerUrl, names.hasFlags, s), buttons: [] };
       // The public leaderboard, page 1, follows the winner (FR-478): no asker, so each presser pages for themselves (FR-480).
-      return extras.board === undefined ? [winner] : [winner, boardView(extras.board, 1, { matchId: follow.matchId, kind: 'final' }).message];
+      return extras.board === undefined ? [winner] : [winner, boardView(extras.board, 1, { matchId: follow.matchId, kind: 'final', lang }).message];
     }
     case 'match-halted':
-      return [{ text: fill(STRINGS.matchHalted, { round: event.round }), embed: haltedEmbed(event.round), buttons: [] }];
+      return [{ text: fill(s.matchHalted, { round: event.round }), embed: haltedEmbed(event.round, lang), buttons: [] }];
     default:
       return [];
   }
@@ -209,16 +220,22 @@ export const closesPhase = (event: MatchEvent): boolean =>
 export const COUNTDOWN_STEP = 1;
 
 /** The open-phase message with the seconds left in the label of its Predict button; the text and the other buttons stay (FR-465). */
-export const countdownMessage = (base: OutMessage, secondsLeft: number): OutMessage => ({
-  ...base,
-  buttons: base.buttons.map((b) => (b.type === 'custom' && b.customId === PREDICT_ID ? { ...b, label: fill(STRINGS.predictCountdown, { n: secondsLeft }) } : b)),
-});
+export const countdownMessage = (base: OutMessage, secondsLeft: number, lang: Lang): OutMessage => {
+  const s = stringsFor(lang);
+  return {
+    ...base,
+    buttons: base.buttons.map((b) => (b.type === 'custom' && b.customId === PREDICT_ID ? { ...b, label: fill(s.predictCountdown, { n: secondsLeft }) } : b)),
+  };
+};
 
 /** The open-phase message once the phase is over: its Predict button is disabled and says so; the link button stays (FR-465). */
-export const closedMessage = (base: OutMessage): OutMessage => ({
-  ...base,
-  buttons: base.buttons.map((b) => (b.type === 'custom' && b.customId === PREDICT_ID ? { ...b, label: STRINGS.predictClosed, disabled: true } : b)),
-});
+export const closedMessage = (base: OutMessage, lang: Lang): OutMessage => {
+  const s = stringsFor(lang);
+  return {
+    ...base,
+    buttons: base.buttons.map((b) => (b.type === 'custom' && b.customId === PREDICT_ID ? { ...b, label: s.predictClosed, disabled: true } : b)),
+  };
+};
 
 /** Whether announcing this event ends the following (the match is over for the channel). */
 export const endsFollowing = (event: MatchEvent): boolean => event.type === 'match-finished' || event.type === 'match-halted';

@@ -2,7 +2,7 @@
 // channel is closed, and the whole-map image is added to that same message when the capture is ready (or logged missing).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { START_ID } from '../src/core/custom-ids';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { MATCH_ID, startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
 import { fakeService, fakeTimers } from './helpers/fake-capture';
@@ -29,7 +29,7 @@ async function readyForFinal(): Promise<{ fake: Fake; bot: Bot; capture: FakeSer
   cleanups.push(state.remove);
   const timers = fakeTimers();
   const capture = fakeService();
-  const bot = boot(fake, state.path, { capture, after: timers.after });
+  const bot = boot(fake, state.path, { capture, after: timers.after, language: 'es' });
   bots.push(bot);
   await bot.run(manager());
   await waitFor(() => fake.streamCount() === 1);
@@ -55,7 +55,7 @@ describe('the final image of a finished match', () => {
     finishRound2(fake);
     await waitFor(() => finishedPost(bot) !== undefined && boardPost(bot) !== undefined);
     await waitFor(() => imageEdits(bot).length === 1);
-    expect(capture.requests.at(-1)).toStrictEqual({ matchId: MATCH_ID, mapId: 'europe', round: 2, frame: 'final' });
+    expect(capture.requests.at(-1)).toStrictEqual({ matchId: MATCH_ID, mapId: 'europe', round: 2, frame: 'final', lang: 'es' });
     expect(finishedPost(bot)!.message.image).toBeUndefined();
     const [edit] = imageEdits(bot);
     expect(edit!.channelId).toBe(CHANNEL);

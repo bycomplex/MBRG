@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PREDICT_ID } from '../src/core/custom-ids';
 import { EMBED_COLORS } from '../src/core/embeds';
 import type { OutMessage, Reply } from '../src/core/model';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { GUILD_A, GUILD_B, KEY_A, KEY_B } from './helpers/harness';
 import { ANA_AFTER_FIRST, BOARD_B, EXPECTED_POST_TEXTS, FACTION_NAMES, PLAN, PLAN_B, PLAYERS, RANKING_ORDER, RANKING_PINS, askerLine, boardTextB, picksOf, rankingDescription } from './e2e/plan';
 import type { RankOrder } from './e2e/plan';
@@ -133,10 +133,13 @@ describe('spec 023 e2e: real server + real bot core, Discord faked', () => {
     expect(run!.history.unsettled).toEqual({ type: 'channel', messages: [{ text: STRINGS.historyEmpty, buttons: [] }] });
   });
 
-  it('NFR-118 FR-548 the raw guild ids and the community keys are in no post, edit, reply or file of the run', () => {
+  it('NFR-118 FR-548 the raw guild ids are in no post, edit, reply or state file; the community keys only key the chosen languages and channel servers', () => {
     const r = run!;
-    const everything = JSON.stringify([r.posts, r.edits, r.second.posts, r.entries.map((e) => (e.kind === 'reply' ? e.reply : e.message))]) + readFileSync(r.world.statePath, 'utf8');
-    for (const secret of [GUILD_A, GUILD_B, KEY_A, KEY_B]) expect(everything, secret).not.toContain(secret);
+    const shown = JSON.stringify([r.posts, r.edits, r.second.posts, r.entries.map((e) => (e.kind === 'reply' ? e.reply : e.message))]);
+    for (const secret of [GUILD_A, GUILD_B, KEY_A, KEY_B]) expect(shown, secret).not.toContain(secret);
+    const stateText = readFileSync(r.world.statePath, 'utf8');
+    for (const secret of [GUILD_A, GUILD_B]) expect(stateText, secret).not.toContain(secret);
+    expect(JSON.parse(stateText)).toMatchObject({ languages: { [KEY_A]: 'es', [KEY_B]: 'es' } });
   });
 
   it('FR-572 the second match of the same server runs the same journey with other picks: every announcement, the secrecy checker clean, and its own final board', () => {

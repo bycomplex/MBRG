@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
 import { fakeService } from './helpers/fake-capture';
@@ -24,7 +24,7 @@ async function world(territories: number | undefined, images = true) {
   fakes.push(fake);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path, images ? { capture: fakeService() } : {});
+  const bot = boot(fake, state.path, images ? { capture: fakeService(), language: 'es' } : { language: 'es' });
   bots.push(bot);
   return { fake, bot };
 }

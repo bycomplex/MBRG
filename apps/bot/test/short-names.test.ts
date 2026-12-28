@@ -8,6 +8,6 @@ describe('spec 052 FR-989 the bot names factions in full', () => {
     const factions = [{ id: 1, name: 'Sacro Imperio Romano Germánico' }, { id: 2, name: 'Imperio bizantino' }];
     const short = factions.map((f) => ({ ...f, shortName: 'Corto' }));
     expect(readFactionNames({ factions: short })).toStrictEqual(readFactionNames({ factions }));
-    expect(nameBook(readFactionNames({ factions: short })).nameOf(1)).toBe('Sacro Imperio Romano Germánico');
+    expect(nameBook(readFactionNames({ factions: short }), 'es').nameOf(1)).toBe('Sacro Imperio Romano Germánico');
   });
 });

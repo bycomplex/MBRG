@@ -32,7 +32,7 @@ async function inPhase2(): Promise<{ fake: Fake; bot: Bot; statePath: string }> 
   fakes.push(fake);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path, {});
+  const bot = boot(fake, state.path, { language: 'es' });
   bots.push(bot);
   expect((await bot.run(manager())).type).toBe('channel');
   await waitFor(() => fake.streamCount() === 1);

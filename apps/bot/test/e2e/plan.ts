@@ -3,7 +3,7 @@
 // PINNED HERE, not recomputed: the dev map, `@mbrg/sim` or the seeds changing what round k plays breaks this file on purpose
 // (a golden), and the fixture is re-pinned then. Points: a correct victim guess is worth the factions living at N, a correct
 // absorber guess the absorption candidates (spec 008 scoring).
-import { STRINGS, fill } from '../../src/core/strings';
+import { SPANISH as STRINGS, fill } from '../../src/core/strings';
 
 /** The round seeds handed to the real server through its test seed source (round k uses SEEDS[k - 1]). */
 export const SEEDS: readonly number[] = [11, 22, 33, 44];

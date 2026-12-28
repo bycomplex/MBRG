@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { ENGLISH, SPANISH } from '../src/core/strings';
 import { commandDefinitions, fromCommand } from '../src/discord/translate';
 import { GUILD_A, KEY_A } from './helpers/harness';
 
 // Spec 027 FR-580 (the command part), FR-584: the ranking command as Discord registers it and as it is translated, with the period option.
 
-type Sub = { name: string; options?: { name: string; required?: boolean; type: number; description?: string; choices?: { name: string; value: string }[] }[] };
+type Sub = { name: string; options?: { name: string; required?: boolean; type: number; description?: string; description_localizations?: Record<string, string>; choices?: { name: string; value: string; name_localizations?: Record<string, string> }[] }[] };
 const rankingSub = (): Sub => (commandDefinitions()[0]!.options as Sub[]).find((s) => s.name === 'ranking')!;
 
 describe('FR-580 (command part) the registered ranking subcommand', () => {
@@ -14,20 +15,21 @@ describe('FR-580 (command part) the registered ranking subcommand', () => {
     for (const option of options) expect(option).toMatchObject({ type: 3, required: false });
   });
 
-  it('FR-580 (command part) the period option offers semana and mes and nothing else (no "siempre": no word is all time)', () => {
+  it('FR-580 (command part) the period option offers Week and Month with Spanish localizations and keeps the values already in use (no all-time choice)', () => {
     const period = rankingSub().options![1]!;
     expect(period.choices).toEqual([
-      { name: 'semana', value: 'semana' },
-      { name: 'mes', value: 'mes' },
+      { name: 'Week', name_localizations: { 'es-ES': 'semana', 'es-419': 'semana' }, value: 'semana' },
+      { name: 'Month', name_localizations: { 'es-ES': 'mes', 'es-419': 'mes' }, value: 'mes' },
     ]);
-    expect(period.description).toBe('Periodo del ranking');
+    expect(period.description).toBe(ENGLISH.optPeriodText);
+    expect(period.description_localizations).toEqual({ 'es-ES': SPANISH.optPeriodText, 'es-419': SPANISH.optPeriodText });
     expect(period).not.toHaveProperty('autocomplete');
   });
 
   it('FR-584 the command stays unavailable in direct messages and no other subcommand gained an option', () => {
     expect(commandDefinitions().every((c) => c.dm_permission === false)).toBe(true);
     const subs = commandDefinitions()[0]!.options as Sub[];
-    expect(subs.filter((s) => s.name !== 'ranking' && s.name !== 'create' && s.name !== 'predict').every((s) => s.options === undefined)).toBe(true);
+    expect(subs.filter((s) => s.name !== 'ranking' && s.name !== 'create' && s.name !== 'predict' && s.name !== 'language').every((s) => s.options === undefined)).toBe(true);
   });
 });
 

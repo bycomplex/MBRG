@@ -170,7 +170,7 @@ async function main(): Promise<void> {
           }
         })();
         const started = performance.now();
-        const png = await service.request({ matchId, mapId, round: 3, frame });
+        const png = await service.request({ matchId, mapId, round: 3, frame, lang: 'es' });
         const ms = performance.now() - started;
         sampling = false;
         await sampler;

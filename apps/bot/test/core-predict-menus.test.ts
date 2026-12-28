@@ -22,7 +22,7 @@ const open = (n: number): Extract<OpenPhase, { open: true }> => {
 };
 /** Names in a scrambled id order so the alphabetical order is not the id order: "Pais 001" ... "Pais n". */
 const nameOf = (id: number): string => `Pais ${String((id * 37) % 1000).padStart(3, '0')}`;
-const bookOf = (n: number) => nameBook(Array.from({ length: n }, (_, i) => ({ id: i + 1, name: nameOf(i + 1) })));
+const bookOf = (n: number) => nameBook(Array.from({ length: n }, (_, i) => ({ id: i + 1, name: nameOf(i + 1) })), 'es');
 const menusOf = (reply: Reply) => {
   if (reply.type !== 'menus') throw new Error(`expected menus, got ${reply.type}`);
   return reply;
@@ -31,13 +31,13 @@ const allOptions = (reply: Reply) => menusOf(reply).messages.flatMap((m) => m.me
 
 describe('FR-745 FR-752 the menus of a big map', () => {
   it('FR-752 25 candidates or fewer: the single menu, as before', () => {
-    const reply = offerFor(open(25), bookOf(25));
+    const reply = offerFor(open(25), bookOf(25), 'es');
     expect(reply.type).toBe('select');
     if (reply.type === 'select') expect(reply.customId).toBe(pickId('victim', 2));
   });
 
   it('FR-745 26 candidates: two menus of 13 in one message, in alphabetical order, each placeholder naming its first and last faction', () => {
-    const reply = menusOf(offerFor(open(26), bookOf(26)));
+    const reply = menusOf(offerFor(open(26), bookOf(26), 'es'));
     expect(reply.messages).toHaveLength(1);
     const menus = reply.messages[0]!.menus;
     expect(menus.map((m) => m.options.length)).toEqual([13, 13]);
@@ -49,7 +49,7 @@ describe('FR-745 FR-752 the menus of a big map', () => {
   });
 
   it('FR-745 NFR-204 193 candidates: eight menus of 24 or 25, five in the first message and three in the second, with unique custom ids', () => {
-    const reply = menusOf(offerFor(open(193), bookOf(193)));
+    const reply = menusOf(offerFor(open(193), bookOf(193), 'es'));
     expect(reply.messages.map((m) => m.menus.length)).toEqual([5, 3]);
     const sizes = reply.messages.flatMap((m) => m.menus.map((menu) => menu.options.length));
     expect(sizes).toEqual([25, 24, 24, 24, 24, 24, 24, 24].map((n, i) => (i === 0 ? 25 : n)));
@@ -69,19 +69,19 @@ describe('FR-745 FR-752 the menus of a big map', () => {
   });
 
   it('FR-745 125 candidates fit one message of five menus of 25; 250 are ten menus of 25 in two messages', () => {
-    expect(menusOf(offerFor(open(125), bookOf(125))).messages.map((m) => m.menus.map((x) => x.options.length))).toEqual([[25, 25, 25, 25, 25]]);
-    expect(menusOf(offerFor(open(250), bookOf(250))).messages.map((m) => m.menus.length)).toEqual([5, 5]);
+    expect(menusOf(offerFor(open(125), bookOf(125), 'es')).messages.map((m) => m.menus.map((x) => x.options.length))).toEqual([[25, 25, 25, 25, 25]]);
+    expect(menusOf(offerFor(open(250), bookOf(250), 'es')).messages.map((m) => m.menus.length)).toEqual([5, 5]);
   });
 
   it('FR-750 the first message ends its sentence with the pointer to /ff predict faction:, and the others say they continue', () => {
-    const reply = menusOf(offerFor(open(193), bookOf(193)));
+    const reply = menusOf(offerFor(open(193), bookOf(193), 'es'));
     expect(reply.messages[0]!.text).toContain('/ff predict faction:');
     expect(reply.messages[1]!.text.length).toBeGreaterThan(0);
   });
 
   it('FR-745 NFR-204 equal names are both offered, ordered by number, and a long name is clipped to 100 characters', () => {
-    const book = nameBook([...Array.from({ length: 30 }, (_, i) => ({ id: i + 1, name: i < 2 ? 'Georgia' : i === 2 ? 'X'.repeat(150) : `Pais ${i}` }))]);
-    const reply = offerFor(open(30), book);
+    const book = nameBook([...Array.from({ length: 30 }, (_, i) => ({ id: i + 1, name: i < 2 ? 'Georgia' : i === 2 ? 'X'.repeat(150) : `Pais ${i}` }))], 'es');
+    const reply = offerFor(open(30), book, 'es');
     const options = allOptions(reply);
     const georgias = options.filter((o) => o.label === 'Georgia');
     expect(georgias.map((o) => o.value)).toEqual(['1', '2']);
@@ -89,7 +89,7 @@ describe('FR-745 FR-752 the menus of a big map', () => {
   });
 
   it('FR-747 more than 250 candidates: the search window, whose label points to the command', () => {
-    const reply = offerFor(open(251), bookOf(251));
+    const reply = offerFor(open(251), bookOf(251), 'es');
     expect(reply.type).toBe('modal');
     if (reply.type === 'modal') {
       expect(reply.label).toContain('/ff predict');
@@ -99,13 +99,13 @@ describe('FR-745 FR-752 the menus of a big map', () => {
   });
 
   it('NFR-206 the same candidates give the same menus', () => {
-    expect(offerFor(open(193), bookOf(193))).toEqual(offerFor(open(193), bookOf(193)));
+    expect(offerFor(open(193), bookOf(193), 'es')).toEqual(offerFor(open(193), bookOf(193), 'es'));
   });
 });
 
 describe('FR-745 NFR-204 the menus as Discord messages', () => {
   it('FR-745 each message of the reply is private to the member and holds one row per menu, each with its own custom id', () => {
-    const reply = offerFor(open(193), bookOf(193));
+    const reply = offerFor(open(193), bookOf(193), 'es');
     const payloads = replyPayload(reply, true);
     expect(payloads).toHaveLength(2);
     const rowsOf = (p: (typeof payloads)[number]): { custom_id?: string }[] => (((p as { components?: { components: { custom_id?: string }[] }[] }).components ?? []).map((row) => row.components[0]!));
@@ -123,7 +123,7 @@ describe('FR-748 FR-749 FR-750 typed text on a big map', () => {
   const book = bookOf(300);
 
   it('FR-748 no match: up to 25 closest names as one menu and a sentence with the pointer, never the bare "no match"', () => {
-    const res = resolveText(o, book, 'zzz');
+    const res = resolveText(o, book, 'zzz', 'es');
     expect(res.type).toBe('many');
     if (res.type !== 'many' || res.reply.type !== 'select') throw new Error('expected a menu');
     expect(res.reply.options).toHaveLength(25);
@@ -133,21 +133,21 @@ describe('FR-748 FR-749 FR-750 typed text on a big map', () => {
   });
 
   it('FR-749 several matches: one menu of at most 25 with the pointer; exactly one match is chosen at once', () => {
-    const res = resolveText(o, book, 'pais 1');
+    const res = resolveText(o, book, 'pais 1', 'es');
     expect(res.type).toBe('many');
     if (res.type === 'many' && res.reply.type === 'select') {
       expect(res.reply.options.length).toBe(25);
       expect(res.reply.text).toContain('/ff predict faction:');
     }
-    expect(resolveText(o, book, nameOf(7))).toEqual({ type: 'one', faction: 7 });
-    expect(resolveText(o, book, '42')).toEqual({ type: 'one', faction: 42 });
+    expect(resolveText(o, book, nameOf(7), 'es')).toEqual({ type: 'one', faction: 7 });
+    expect(resolveText(o, book, '42', 'es')).toEqual({ type: 'one', faction: 42 });
   });
 
   it('FR-748 a typo finds the name that was meant', () => {
-    const small = nameBook([{ id: 1, name: 'Alemania' }, { id: 2, name: 'Espana' }, { id: 3, name: 'Francia' }]);
+    const small = nameBook([{ id: 1, name: 'Alemania' }, { id: 2, name: 'Espana' }, { id: 3, name: 'Francia' }], 'es');
     const p = openPhaseOf(matchOf([1, 2, 3]));
     if (!p.open) throw new Error('open');
-    const res = resolveText(p, small, 'alemnia');
+    const res = resolveText(p, small, 'alemnia', 'es');
     expect(res.type).toBe('many');
     if (res.type === 'many' && res.reply.type === 'select') expect(res.reply.options[0]).toEqual({ label: 'Alemania', value: '1' });
   });

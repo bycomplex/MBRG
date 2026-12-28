@@ -29,17 +29,32 @@ In the [Discord developer portal](https://discord.com/developers/applications), 
 3. Open the generated URL and choose the server.
 
 The bot needs no privileged gateway intent (it uses `Guilds` only). A channel manager (Discord permission **Manage Channel**) runs
-`/ff create`; only the member who ran it can start the match.
+`/ff create`; only the member who ran it can start the match. The same permission is needed for `/ff stop` and `/ff language`.
 
 If a channel overrides the permissions of the bot role, grant **Embed Links** and **Read Message History** in that channel too.
+
+## Commands and language
+
+- `/ff create`: open a public match in this channel.
+- `/ff start`, `/ff stop`: start or stop following the match.
+- `/ff predict`: predict in the open phase (autocomplete on the faction).
+- `/ff board`, `/ff history`, `/ff ranking`: leaderboard, finished matches and server ranking.
+- `/ff map`: the current map as a private image (needs images on).
+- `/ff language`: channel managers choose English or Español for this server; the confirmation is private.
+
+Base command names and descriptions are English; Spanish localizations are registered for `es-ES` and `es-419` (`/ff mapa`, `/ff idioma`, ...).
+Public messages (announcements, embeds, buttons, history, ranking, board, images) use the server's language, English until changed with
+`/ff language`. Private replies, menus, modals and autocomplete use the member's Discord language (Spanish if their locale starts with
+`es`, otherwise English). A language change applies from the next message, also in a running match; old messages are not rewritten and
+their buttons keep working. The choice is stored in the state file keyed by the community key, never the raw server id.
 
 ## What members see
 
 - Each announcement (round opened, victim revealed, round applied, scored phase, match finished, match halted) is an embed with its
   own color and no image. Mentions never ping.
-- `/ff board` posts the leaderboard in the channel, 10 rows per page, with **Anterior** and **Siguiente**. Only the member who ran
-  the command can page it; anyone else gets a private sentence. After 5 minutes its buttons are disabled.
+- `/ff board` posts the leaderboard in the channel, 10 rows per page, with **Previous** and **Next** (localized). Only the member who
+  ran the command can page it; anyone else gets a private sentence. After 5 minutes its buttons are disabled.
 - When a match finishes the bot posts the winner and then the public leaderboard (page 1). Any member can press its buttons and
-  gets a private page with their own "Tu puesto" line; the public message never changes.
-- After a bot restart the old leaderboard buttons are no longer served: a press gets a private "caducó" sentence. Announcement
+  gets a private page with their own "Your place" line; the public message never changes.
+- After a bot restart the old leaderboard buttons are no longer served: a press gets a private "expired" sentence. Announcement
   resume is unchanged.

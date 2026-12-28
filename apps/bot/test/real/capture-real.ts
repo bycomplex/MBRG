@@ -134,7 +134,7 @@ async function main(): Promise<void> {
       }
     })();
     const started = performance.now();
-    const png = await service.request({ matchId, mapId, round, frame });
+    const png = await service.request({ matchId, mapId, round, frame, lang: 'es' });
     const ms = performance.now() - started;
     sampling = false;
     await sampler;

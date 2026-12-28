@@ -4,7 +4,7 @@ import { EMBED_LIMITS, fitEmbed } from '../src/core/limits';
 import { HISTORY_PAGE_SIZE, historyEmbed, historyEmpty, historyLink } from '../src/core/history';
 import type { HistoryContext } from '../src/core/history';
 import { nameBook } from '../src/core/names';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { embedPayload, messagePayload } from '../src/discord/translate';
 
 const VIEWER = 'https://viewer.example/play';
@@ -16,7 +16,8 @@ const entry = (over: Partial<HistoryEntry> = {}): HistoryEntry => ({
 const page = (items: HistoryEntry[], total = items.length): HistoryPage => ({ items, total });
 const ctx = (over: Partial<HistoryContext> = {}): HistoryContext => ({
   page: 1,
-  book: () => nameBook([{ id: 3, name: 'Francia' }]),
+  lang: 'es',
+  book: () => nameBook([{ id: 3, name: 'Francia' }], 'es'),
   viewerUrl: VIEWER,
   ...over,
 });
@@ -115,12 +116,12 @@ describe('FR-559 names that are not known', () => {
 
   it('FR-559 a winner without a name shows its number as the announcements do (also when the map package is gone: no book)', () => {
     expect(fieldsOf(page([entry({ winner: 9 })]))[0]?.value.split('\n')[0]).toBe('Ganó **Facción 9** · 4 jugadores');
-    expect(fieldsOf(page([entry()]), ctx({ book: () => nameBook([]) }))[0]?.value.split('\n')[0]).toBe('Ganó **Facción 3** · 4 jugadores');
+    expect(fieldsOf(page([entry()]), ctx({ book: () => nameBook([], 'es') }))[0]?.value.split('\n')[0]).toBe('Ganó **Facción 3** · 4 jugadores');
   });
 
   it('FR-559 each entry uses the names of its own map', () => {
-    const books = { europe: nameBook([{ id: 3, name: 'Francia' }]), asia: nameBook([{ id: 3, name: 'Japón' }]) } as const;
-    const c = ctx({ book: (mapId) => books[mapId as keyof typeof books] ?? nameBook([]) });
+    const books = { europe: nameBook([{ id: 3, name: 'Francia' }], 'es'), asia: nameBook([{ id: 3, name: 'Japón' }], 'es') } as const;
+    const c = ctx({ book: (mapId) => books[mapId as keyof typeof books] ?? nameBook([], 'es') });
     expect(fieldsOf(page([entry(), entry({ mapId: 'asia' }), entry({ mapId: 'otro' })]), c).map((f) => f.value.split('\n')[0])).toEqual([
       'Ganó **Francia** · 4 jugadores', 'Ganó **Japón** · 4 jugadores', 'Ganó **Facción 3** · 4 jugadores',
     ]);
@@ -139,7 +140,7 @@ describe('NFR-122 the embed text is a pure function', () => {
 
 describe('FR-556 the empty history', () => {
   it('FR-556 a community with no counted match is one public sentence, no embed and no buttons', () => {
-    const empty = historyEmpty();
+    const empty = historyEmpty('es');
     expect(empty.text).toBe('Este servidor todavía no tiene partidas terminadas.');
     expect(empty.buttons).toEqual([]);
     expect(empty.embed).toBeUndefined();
@@ -179,7 +180,7 @@ describe('NFR-121 limits (embed part) and NFR-94', () => {
   const items = [1, 2, 3, 4, 5].map(worst);
   const long = ctx({
     page: 99_999, viewerUrl: `https://viewer.example/${'ruta/'.repeat(10)}play`,
-    book: () => nameBook([{ id: 99, name: name24(99) }]), mapName: (id) => `${id}`.padEnd(48, 'M').slice(0, 48),
+    book: () => nameBook([{ id: 99, name: name24(99) }], 'es'), mapName: (id) => `${id}`.padEnd(48, 'M').slice(0, 48),
   });
 
   it('NFR-121 NFR-94 the worst page (5 entries, 24-character names, longest map name, 20-digit ids, full top, "y N más", asker, link) fits every Discord limit as built, without any cut', () => {

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { decide, deliveryOf } from '../src/core/actions';
-import type { Interaction } from '../src/core/actions';
-import { STRINGS } from '../src/core/strings';
+import { decide as decideCore, deliveryOf } from '../src/core/actions';
+import type { ChannelInfo, Interaction } from '../src/core/actions';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { KEY_A } from './helpers/harness';
 
 // Spec 025 FR-569 (the command part), FR-571 (the direct-message part): `/mbrg ranking` and its optional order word, decided by the pure core.
 
+const decide = (interaction: Interaction, following: boolean, info: ChannelInfo = {}) => decideCore(interaction, following, info, 'es');
 const NO_SERVER = Symbol('no server');
 const ranking = (order: string | undefined, community: string | typeof NO_SERVER = KEY_A): Interaction => ({ type: 'ranking', community: community === NO_SERVER ? undefined : community, order });
 

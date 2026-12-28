@@ -2,7 +2,7 @@ import type { RankingAsker, RankingOrder, RankingRow } from '@mbrg/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RANKING_TTL_MS } from '../src/core/ranking';
 import type { OutMessage, Reply } from '../src/core/model';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { fromCommand } from '../src/discord/translate';
 import { startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
@@ -36,7 +36,7 @@ async function world(count = 25) {
   fake.ranking.set(KEY_A, { rows: { points: rows, correct: rows, wins: rows, accuracy: rows }, asker: askerOf });
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path);
+  const bot = boot(fake, state.path, { language: 'es' });
   bots.push(bot);
   return { fake, bot, state };
 }
@@ -168,7 +168,7 @@ describe('FR-569 who may page and for how long', () => {
     const { fake, bot, state } = await world();
     await firstPage(bot);
     bot.stop();
-    const restarted = boot(fake, state.path);
+    const restarted = boot(fake, state.path, { language: 'es' });
     bots.push(restarted);
     const before = reads(fake).length;
     expect(await restarted.pressRanking('msg-1', 'mbrg:rk:n:2', ASKER)).toEqual({ type: 'text', text: STRINGS.rankingExpired });

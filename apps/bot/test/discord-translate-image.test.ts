@@ -4,11 +4,11 @@ import { appliedEmbed } from '../src/core/embeds';
 import { readConfig } from '../src/core/env';
 import { chromeArgs } from '../src/io/capture-chrome';
 import type { OutMessage } from '../src/core/model';
-import { STRINGS } from '../src/core/strings';
+import { ENGLISH, SPANISH as STRINGS } from '../src/core/strings';
 import { EPHEMERAL, commandDefinitions, fromCommand, messagePayload, replyPayload } from '../src/discord/translate';
 
 const image = { name: 'round-3.png', data: new Uint8Array([137, 80, 78, 71]) };
-const message: OutMessage = { text: 'Ronda 3', buttons: [], embed: appliedEmbed(3, 'Alemania', 'Francia', 4) };
+const message: OutMessage = { text: 'Ronda 3', buttons: [], embed: appliedEmbed(3, 'Alemania', 'Francia', 4, 'es') };
 
 describe('spec 038 image payloads (FR-717, FR-720)', () => {
   it('FR-717 an embed announcement with an image shows it through the attachment and carries the file; the embed spec itself has no image', () => {
@@ -41,21 +41,30 @@ describe('spec 038 image payloads (FR-717, FR-720)', () => {
 });
 
 describe('spec 038 map command (FR-720, FR-721)', () => {
-  it('FR-720 the Spanish subcommand is registered once, with no option', () => {
+  it('FR-720 the map subcommand is registered once, with no option, in English and localized as mapa', () => {
     const [root] = commandDefinitions();
-    const maps = root?.options.filter((o) => o.name === STRINGS.cmdMap) ?? [];
-    expect(maps).toStrictEqual([{ type: 1, name: 'mapa', description: STRINGS.cmdMapText }]);
+    const maps = root?.options.filter((o) => o.name === 'map') ?? [];
+    expect(maps).toStrictEqual([
+      {
+        type: 1,
+        name: 'map',
+        name_localizations: { 'es-ES': 'mapa', 'es-419': 'mapa' },
+        description: ENGLISH.cmdMapText,
+        description_localizations: { 'es-419': STRINGS.cmdMapText, 'es-ES': STRINGS.cmdMapText },
+      },
+    ]);
   });
 
-  it('FR-720 the subcommand reads as a map interaction; the member alone sees the answer', () => {
-    expect(fromCommand('mapa', {}, false, '9', '123')).toStrictEqual({ type: 'map' });
-    const action = decide({ type: 'map' }, true);
+  it('FR-720 the subcommand reads as a map interaction; the localised name is not matched; the member alone sees the answer', () => {
+    expect(fromCommand('map', {}, false, '9', '123')).toStrictEqual({ type: 'map' });
+    expect(fromCommand('mapa', {}, false, '9', '123')).toBeUndefined();
+    const action = decide({ type: 'map' }, true, {}, 'es');
     expect(action).toStrictEqual({ do: 'map' });
     expect(deliveryOf(action)).toBe('private');
   });
 
   it('FR-721 a channel that follows no match is told so, privately and by one sentence', () => {
-    const action = decide({ type: 'map' }, false);
+    const action = decide({ type: 'map' }, false, {}, 'es');
     expect(action).toStrictEqual({ do: 'say', text: STRINGS.notFollowing });
     expect(deliveryOf(action)).toBe('direct');
   });

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { START_ID } from '../src/core/custom-ids';
 import type { Reply } from '../src/core/model';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { MATCH_ID, startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
 import { fakeService } from './helpers/fake-capture';
@@ -27,7 +27,7 @@ async function world(capture: FakeService | 'off' = fakeService()) {
   fakes.push(fake);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path, capture === 'off' ? {} : { capture });
+  const bot = boot(fake, state.path, capture === 'off' ? { language: 'es' } : { capture, language: 'es' });
   bots.push(bot);
   await bot.run(manager());
   await waitFor(() => fake.streamCount() === 1);
@@ -47,7 +47,7 @@ describe('FR-720 FR-721 FR-722 the map command', () => {
     await waitFor(() => bot.store.get(CHANNEL)?.appliedRounds === 1);
     const reply = await bot.run({ type: 'map' });
     expect(reply).toStrictEqual({ type: 'image', image: { name: 'map-1.png', data: new Uint8Array([137, 80, 78, 71, 1]) } });
-    expect(capture.requests.at(-1)).toStrictEqual({ matchId: MATCH_ID, mapId: 'europe', round: 1, frame: 'full' });
+    expect(capture.requests.at(-1)).toStrictEqual({ matchId: MATCH_ID, mapId: 'europe', round: 1, frame: 'full', lang: 'es' });
   });
 
   it('FR-721 no round revealed yet: the starting map, round 0', async () => {
@@ -63,7 +63,7 @@ describe('FR-720 FR-721 FR-722 the map command', () => {
     const state = tempState();
     cleanups.push(state.remove);
     const capture = fakeService();
-    const bot = boot(fake, state.path, { capture });
+    const bot = boot(fake, state.path, { capture, language: 'es' });
     bots.push(bot);
     expect(textOf(await bot.run({ type: 'map' }))).toBe(STRINGS.notFollowing);
     expect(capture.requests).toHaveLength(0);

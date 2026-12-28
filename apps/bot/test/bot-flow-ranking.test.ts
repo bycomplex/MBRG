@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { EPHEMERAL, fromCommand, replyPayload } from '../src/discord/translate';
 import { CREDENTIAL, startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
@@ -27,7 +27,7 @@ async function world() {
   fakes.push(fake);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path);
+  const bot = boot(fake, state.path, { language: 'es' });
   bots.push(bot);
   return { fake, bot, state };
 }
@@ -115,8 +115,10 @@ describe('FR-573 NFR-118 what travels and what is logged by the ranking command'
     fake.down = true;
     await bot.run(command(GUILD_A), ASKER);
     const stateText = existsSync(state.path) ? readFileSync(state.path, 'utf8') : '';
-    const kept = JSON.stringify([bot.logs, bot.posts]) + stateText;
+    const kept = JSON.stringify([bot.logs, bot.posts]);
     for (const secret of [GUILD_A, KEY_A, ASKER.userId]) expect(kept, secret).not.toContain(secret);
+    for (const secret of [GUILD_A, ASKER.userId]) expect(stateText, secret).not.toContain(secret);
+    expect(JSON.parse(stateText)).toMatchObject({ languages: { [KEY_A]: 'es' } });
     expect(bot.logs.every((line) => /^[a-z-]+$/.test(line))).toBe(true);
     for (const request of fake.requests) expect(JSON.stringify(request), 'the raw guild id travels nowhere').not.toContain(GUILD_A);
   });

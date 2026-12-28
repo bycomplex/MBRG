@@ -44,7 +44,7 @@ export async function startWorld(): Promise<E2EWorld> {
   if (scheduler === undefined) throw new Error('the e2e server was started without its fake scheduler');
   const url = `http://127.0.0.1:${server.port}`;
   const state = tempState();
-  const bot = boot({ url }, state.path, { viewerUrl: VIEWER_URL });
+  const bot = boot({ url }, state.path, { viewerUrl: VIEWER_URL, language: 'es' });
   return {
     url,
     bot,

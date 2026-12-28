@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { CREDENTIAL, startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
 import { readFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ async function world() {
   fakes.push(fake);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path);
+  const bot = boot(fake, state.path, { language: 'es' });
   bots.push(bot);
   return { fake, bot, state };
 }
@@ -78,8 +78,9 @@ describe('FR-545 FR-548 FR-557 NFR-118 the creation carries the community key of
     expect(creations(fake)[0]!.body).toMatchObject({ community: KEY_A });
     const stateText = readFileSync(state.path, 'utf8');
     expect(JSON.stringify([fake.requests, bot.logs, bot.posts, reply]) + stateText).not.toContain(GUILD_A);
-    // The key itself is not kept by the bot either: the state file holds the match, not the server.
-    expect(stateText).not.toContain(KEY_A);
+    // The raw server id never reaches the state; the key appears there only for the chosen languages and the followed channel's server.
+    expect(stateText).not.toContain(GUILD_A);
+    expect(JSON.parse(stateText)).toMatchObject({ channels: { [MANAGER.channelId]: { community: KEY_A } }, languages: { [KEY_A]: 'es' } });
   });
 
   it('FR-557 an interaction without a server is refused privately with one sentence and nothing is sent to the server', async () => {

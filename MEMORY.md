@@ -22,7 +22,7 @@ Spectator battle royale on EU4/RISK maps: rounds eliminate a faction, a neighbor
 - Map library (052): 200 countries, 25 regions, 10 historical maps from the CLI generator (byte-reproducible); grey context, auto sea, no bridges; readability 40; optional `params.crop` (absent = same bytes); `source` closed code; short names hand-written. Tiny zones grow to 40 px in stored geometry, European deps GI/GG/JE->GB and AX->FI join their sovereign, uninhabited TF/IO/UM/BV stay out silently, province thumbs added (#157).
 - Flags (050, 052): atlas in `presentation.json` (64x42, <=2 MiB, SHA-256); Option 3 frame/swatch. World 209 (2 CC0; disputed Western Sahara and 4 French deps omitted); 1815; regional modules flags-regions (1506 flags, 143 omitted, 117 countries; Spain 62/62, Mexico 32/32, US 51/51, France 14/18): PD/CC0 + CC BY/BY-SA, `credits.html` (587 rows), linked from credit/bot; cells/atlas share licence; uploads PD/CC0; matched by zone/name; 73 Wikidata countries matched; attribution audited; logos removed. Library "Con banderas" and picker Regiones load their countries; 1815 only, invented never.
 - Labels/captures (032-042): in-land tiers, dashed `<=1.2%` islands; annexed `>=3%` white-outlined + `<absorber> anexa <annexed>`.
-- Language: EN+ES in `core/strings.ts`; `?lang` > saved > browser `es` else `en`; `ui/language.ts` reloads + `hasUnsavedImportWork`; bot captures `lang=es`; names/bot texts later.
+- Language: EN+ES; web selector; bot per server: public lang (`languages` by community, `/ff language`), private locale; captures `lang` URL+key; commands EN base + `es` loc.
 
 ## Limits
 - Anti-spoiler: future rounds never reach client. Determinism: same seed, same match.

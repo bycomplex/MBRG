@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { lobbyMessage } from '../src/core/announce';
 import { LARGE_MAP_TERRITORIES, effectivePace } from '../src/core/paces';
 import { readTerritoryCount } from '../src/core/map-count';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 
 // Spec 044 FR-781..FR-784: a creation asked as fast on a map with thousands of territories is made as normal.
 
@@ -41,13 +41,13 @@ describe('FR-783 readTerritoryCount: the number of territories of a map.json', (
 
 describe('FR-782 the lobby message names the lifted pace only when it was lifted', () => {
   it('FR-782 without a note the lobby message is as before', () => {
-    expect(lobbyMessage('abcd1234', 'europe').text).toBe(STRINGS.lobby.replace('{match}', 'abcd1234').replace('{map}', 'europe'));
-    expect(lobbyMessage('abcd1234', 'europe', undefined, undefined).text).not.toContain(STRINGS.paceLifted);
+    expect(lobbyMessage('abcd1234', 'europe', undefined, undefined, undefined, 'es').text).toBe(STRINGS.lobby.replace('{match}', 'abcd1234').replace('{map}', 'europe'));
+    expect(lobbyMessage('abcd1234', 'europe', undefined, undefined, undefined, 'es').text).not.toContain(STRINGS.paceLifted);
   });
 
   it('FR-782 with the note the text carries one more sentence and the buttons are the same', () => {
-    const plain = lobbyMessage('abcd1234', 'europe', 'https://viewer.example/');
-    const lifted = lobbyMessage('abcd1234', 'europe', 'https://viewer.example/', STRINGS.paceLifted);
+    const plain = lobbyMessage('abcd1234', 'europe', 'https://viewer.example/', undefined, undefined, 'es');
+    const lifted = lobbyMessage('abcd1234', 'europe', 'https://viewer.example/', STRINGS.paceLifted, undefined, 'es');
     expect(lifted.text).toBe(`${plain.text}\n${STRINGS.paceLifted}`);
     expect(lifted.buttons).toStrictEqual(plain.buttons);
   });

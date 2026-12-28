@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { decide, deliveryOf } from '../src/core/actions';
-import type { Interaction } from '../src/core/actions';
+import { decide as decideCore, deliveryOf } from '../src/core/actions';
+import type { ChannelInfo, Interaction } from '../src/core/actions';
 import { PERIOD_WORDS, periodOf } from '../src/core/ranking';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { KEY_A } from './helpers/harness';
 
 // Spec 027 FR-580 (the command part), FR-584: `/mbrg ranking` with an optional period word beside the order word, decided by the pure core.
 
+const decide = (interaction: Interaction, following: boolean, info: ChannelInfo = {}) => decideCore(interaction, following, info, 'es');
 const NO_SERVER = Symbol('no server');
 const ranking = (order: string | undefined, period: string | undefined, community: string | typeof NO_SERVER = KEY_A): Interaction => ({
   type: 'ranking',

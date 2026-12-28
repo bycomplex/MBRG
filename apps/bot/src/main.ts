@@ -3,7 +3,7 @@
 // and connects to Discord. Logs are closed codes: no token, credential, host token, id or server text is ever written.
 import { randomUUID } from 'node:crypto';
 import { readConfig } from './core/env';
-import { STRINGS, fill } from './core/strings';
+import { SPANISH, fill } from './core/strings';
 import { createShell } from './discord/shell';
 import { afterMs, createBoards } from './io/boards';
 import { createCaptureService, realAfter } from './io/capture';
@@ -18,14 +18,14 @@ const log = (code: string): void => console.log(`[bot] ${code}`);
 async function main(): Promise<void> {
   const read = readConfig(process.env);
   if (!read.ok) {
-    for (const name of read.missing) console.error(fill(STRINGS.envMissing, { name }));
+    for (const name of read.missing) console.error(fill(SPANISH.envMissing, { name }));
     process.exitCode = 1;
     return;
   }
   const { config } = read;
   const loaded = loadState(config.stateFile);
   if (!loaded.ok) {
-    console.error(STRINGS.stateUnreadable);
+    console.error(SPANISH.stateUnreadable);
     process.exitCode = 1;
     return;
   }
@@ -68,14 +68,14 @@ async function main(): Promise<void> {
   try {
     await shell.start(config.discordToken);
   } catch {
-    console.error(STRINGS.loginFailed);
+    console.error(SPANISH.loginFailed);
     process.exitCode = 1;
     follower.stopAll();
     await shell.stop();
     return;
   }
   follower.followAll();
-  console.log(STRINGS.botReady);
+  console.log(SPANISH.botReady);
 }
 
 void main();

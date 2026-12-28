@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { STRINGS } from '../src/core/strings';
+import { SPANISH as STRINGS } from '../src/core/strings';
 import { HOST_TOKEN, MATCH_ID, startFake } from './helpers/fake-server';
 import type { Fake } from './helpers/fake-server';
-import { CHANNEL, MANAGER, boot, manager, tempState, waitFor } from './helpers/harness';
+import { CHANNEL, KEY_A, MANAGER, boot, manager, tempState, waitFor } from './helpers/harness';
 import type { Bot, Posted } from './helpers/harness';
 import { FULL_JOURNEY, TEXTS, applyRound1, finishRound2, revealRound1, revealRound2Forced } from './helpers/journey';
 
@@ -28,7 +28,7 @@ async function world() {
   fakes.push(fake);
   const state = tempState();
   cleanups.push(state.remove);
-  const bot = boot(fake, state.path);
+  const bot = boot(fake, state.path, { language: 'es' });
   bots.push(bot);
   return { fake, bot, statePath: state.path };
 }
@@ -204,7 +204,7 @@ describe('FR-466 last match', () => {
     await waitFor(() => bot.posts.length === FULL_JOURNEY.length + 1);
     await waitFor(() => bot.store.get(CHANNEL) === undefined);
     await waitFor(() => fake.streamCount() === 0);
-    expect(bot.store.last(CHANNEL)).toEqual({ matchId: MATCH_ID, mapId: 'europe' });
+    expect(bot.store.last(CHANNEL)).toEqual({ matchId: MATCH_ID, mapId: 'europe', community: KEY_A });
     expect(readFileSync(statePath, 'utf8')).not.toContain(HOST_TOKEN);
     fake.leaderboard = [{ rank: 1, playerId: 'discord:801', total: 7 }];
     const reply = await bot.run({ type: 'board' }, MEMBER);
@@ -213,12 +213,12 @@ describe('FR-466 last match', () => {
     // A restart opens no stream for a last match.
     const before = fake.requests.filter((r) => r.path.endsWith('/events')).length;
     bot.stop();
-    const second = boot(fake, statePath, { posts: bot.posts });
+    const second = boot(fake, statePath, { posts: bot.posts, language: 'es' });
     bots.push(second);
     second.follower.followAll();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fake.requests.filter((r) => r.path.endsWith('/events')).length).toBe(before);
-    expect(second.store.last(CHANNEL)).toEqual({ matchId: MATCH_ID, mapId: 'europe' });
+    expect(second.store.last(CHANNEL)).toEqual({ matchId: MATCH_ID, mapId: 'europe', community: KEY_A });
   });
 
   it('FR-466 stopping keeps the match as the last one without its host token, and a new create replaces it', async () => {
@@ -226,7 +226,7 @@ describe('FR-466 last match', () => {
     await createAndStart(fake, bot);
     await bot.run({ type: 'stop', canManage: true });
     expect(bot.store.get(CHANNEL)).toBeUndefined();
-    expect(bot.store.last(CHANNEL)).toEqual({ matchId: MATCH_ID, mapId: 'europe' });
+    expect(bot.store.last(CHANNEL)).toEqual({ matchId: MATCH_ID, mapId: 'europe', community: KEY_A });
     expect(readFileSync(statePath, 'utf8')).not.toContain(HOST_TOKEN);
     expect((await bot.run({ type: 'board' }, MEMBER)).type).toBe('channel');
     // Create is allowed when only a last match exists, and it replaces the last match.
@@ -245,7 +245,7 @@ describe('FR-466 last match', () => {
     await createAndStart(fake, bot);
     fake.emit({ type: 'match-halted', round: 1, reason: 'map-changed', reportedTime: 5_000 }, { stage: 'halted' });
     await waitFor(() => bot.store.get(CHANNEL) === undefined);
-    expect(bot.store.last(CHANNEL)).toEqual({ matchId: MATCH_ID, mapId: 'europe' });
+    expect(bot.store.last(CHANNEL)).toEqual({ matchId: MATCH_ID, mapId: 'europe', community: KEY_A });
   });
 });
 

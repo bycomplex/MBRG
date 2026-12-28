@@ -13,8 +13,8 @@ const names = nameBook([
   { id: 1, name: 'Alemania' },
   { id: 2, name: 'España' },
   { id: 3, name: 'Francia' },
-]);
-const ctx = (over: Partial<Followed> = {}, viewerUrl?: string) => ({ follow: entry(over), names, ...(viewerUrl === undefined ? {} : { viewerUrl }) });
+], 'es');
+const ctx = (over: Partial<Followed> = {}, viewerUrl?: string) => ({ follow: entry(over), names, lang: 'es' as const, ...(viewerUrl === undefined ? {} : { viewerUrl }) });
 const hex = 'ab'.repeat(32);
 
 const schedule = (stage: 'phase-1' | 'phase-2' | 'locked', seq = 2): MatchEvent => ({ type: 'schedule', seq, stage, reportedTime: 5 });
@@ -104,14 +104,14 @@ describe('FR-456 who guessed right', () => {
     const w = summarizeWinners(ids(10));
     expect(w.userIds).toHaveLength(10);
     expect(w.more).toBe(0);
-    const text = winnersText(1, w);
+    const text = winnersText(1, w, 'es');
     expect(text).toContain('<@1000>');
     expect(text).not.toContain('más');
   });
 
   it('FR-456 nobody right says so, and only discord players are mentioned', () => {
-    expect(winnersText(1, summarizeWinners([]))).toBe('Nadie acertó la víctima.');
-    expect(winnersText(2, summarizeWinners([]))).toBe('Nadie acertó el absorbente.');
+    expect(winnersText(1, summarizeWinners([]), 'es')).toBe('Nadie acertó la víctima.');
+    expect(winnersText(2, summarizeWinners([]), 'es')).toBe('Nadie acertó el absorbente.');
     expect(summarizeWinners(['player:abc', 'other:12', 'discord:12a']).userIds).toEqual([]);
     expect(userIdOf('discord:42')).toBe('42');
   });
@@ -162,24 +162,24 @@ describe('FR-459 follow state', () => {
 
 describe('FR-451 lobby message and ids', () => {
   it('FR-451 the lobby message has the match name, the map and a Start button', () => {
-    const m = lobbyMessage('abcd1234', 'europe');
+    const m = lobbyMessage('abcd1234', 'europe', undefined, undefined, undefined, 'es');
     expect(m.text).toContain('abcd1234');
     expect(m.text).toContain('europe');
     expect(m.buttons).toEqual([{ type: 'custom', customId: START_ID, label: 'Iniciar', style: 'success' }]);
   });
 
   it('FR-526 NFR-111 the lobby message adds a viewer link next to Start only with a viewer address', () => {
-    const m = lobbyMessage('abcd1234', 'europe', 'https://viewer.example/');
+    const m = lobbyMessage('abcd1234', 'europe', 'https://viewer.example/', undefined, undefined, 'es');
     expect(m.buttons).toHaveLength(2);
     expect(m.buttons[0]).toEqual({ type: 'custom', customId: START_ID, label: 'Iniciar', style: 'success' });
     expect(m.buttons[1]).toEqual({ type: 'link', url: 'https://viewer.example/?match=abcd1234', label: 'Ver en el visor' });
-    expect(lobbyMessage('abcd1234', 'europe').buttons).toHaveLength(1);
-    expect(lobbyMessage('abcd1234', 'europe', undefined).buttons).toHaveLength(1);
+    expect(lobbyMessage('abcd1234', 'europe', undefined, undefined, undefined, 'es').buttons).toHaveLength(1);
+    expect(lobbyMessage('abcd1234', 'europe', undefined, undefined, undefined, 'es').buttons).toHaveLength(1);
   });
 
   it('FR-527 NFR-111 the lobby link has only the match id, no spectate, and keeps a base query', () => {
     const link = (base: string): URL => {
-      const b = lobbyMessage('abcd1234', 'europe', base).buttons[1];
+      const b = lobbyMessage('abcd1234', 'europe', base, undefined, undefined, 'es').buttons[1];
       if (b?.type !== 'link') throw new Error('no link');
       return new URL(b.url);
     };
@@ -190,7 +190,7 @@ describe('FR-451 lobby message and ids', () => {
     expect(withQuery.searchParams.get('match')).toBe('abcd1234');
     expect(withQuery.searchParams.has('spectate')).toBe(false);
     expect(withQuery.searchParams.has('round')).toBe(false);
-    expect(lobbyMessage('abcd1234', 'europe', 'not a url').buttons).toHaveLength(1);
+    expect(lobbyMessage('abcd1234', 'europe', 'not a url', undefined, undefined, 'es').buttons).toHaveLength(1);
   });
 
   it('FR-454 custom ids round-trip and refuse anything else', () => {

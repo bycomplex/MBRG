@@ -7,10 +7,11 @@ import type { Interaction as DiscordInteraction } from 'discord.js';
 import { decide, deliveryOf } from '../core/actions';
 import type { ChannelInfo, Interaction } from '../core/actions';
 import { parseCustomId } from '../core/custom-ids';
+import { langOfLocale } from '../core/language';
 import { splitMessage } from '../core/limits';
 import type { OutMessage, Reply } from '../core/model';
 import { sendMode } from '../core/send-mode';
-import { STRINGS } from '../core/strings';
+import { stringsFor } from '../core/strings';
 import { registerSent, updateSent } from '../io/boards';
 import type { Boards } from '../io/boards';
 import type { Poster } from '../io/follower';
@@ -106,7 +107,20 @@ export function createShell(options: ShellOptions): Shell {
   async function interactionOf(i: DiscordInteraction): Promise<Interaction | undefined> {
     const canManage = (i.memberPermissions?.has(PermissionFlagsBits.ManageChannels) ?? false) === true;
     if (i.isChatInputCommand()) {
-      return fromCommand(i.options.getSubcommand(), { map: i.options.getString(STRINGS.optMap), pace: i.options.getString(STRINGS.optPace), faction: i.options.getString(STRINGS.optFaction), order: i.options.getString(STRINGS.optOrder), period: i.options.getString(STRINGS.optPeriod) }, canManage, i.user.id, i.guildId);
+      return fromCommand(
+        i.options.getSubcommand(),
+        {
+          map: i.options.getString('map'),
+          pace: i.options.getString('pace'),
+          faction: i.options.getString('faction'),
+          order: i.options.getString('order'),
+          period: i.options.getString('period'),
+          language: i.options.getString('language'),
+        },
+        canManage,
+        i.user.id,
+        i.guildId,
+      );
     }
     if (i.isAutocomplete()) {
       const focused = i.options.getFocused(true);
@@ -128,10 +142,12 @@ export function createShell(options: ShellOptions): Shell {
     const channelId = i.channelId;
     const core = await interactionOf(i);
     if (core === undefined || channelId === null) return;
-    const action = decide(core, options.following(channelId), options.info(channelId));
+    // Private replies, menus and modals follow the member's Discord language; public messages resolve the server language in the handler.
+    const lang = langOfLocale(i.locale);
+    const action = decide(core, options.following(channelId), options.info(channelId), lang);
     const nick = (i.member as { nickname?: string | null; nick?: string | null } | null)?.nickname ?? (i.member as { nick?: string | null } | null)?.nick;
     const displayName = displayNameOf({ nick, globalName: i.user.globalName, username: i.user.username });
-    const who: Who = { channelId, userId: i.user.id, ...(displayName === undefined ? {} : { displayName }) };
+    const who: Who = { channelId, userId: i.user.id, lang, ...(displayName === undefined ? {} : { displayName }) };
     if (i.isAutocomplete()) {
       const reply = await options.handle(action, who);
       await i.respond(reply.type === 'suggest' ? [...reply.choices] : []);
@@ -158,7 +174,7 @@ export function createShell(options: ShellOptions): Shell {
       const reply = await options.handle(action, who);
       if (reply.type !== 'channel') {
         // The board could not be read: the page stays as it is and only the member is told.
-        await i.followUp(raw({ content: reply.type === 'text' ? reply.text : STRINGS.errUnexpected, flags: EPHEMERAL }));
+        await i.followUp(raw({ content: reply.type === 'text' ? reply.text : stringsFor(lang).errUnexpected, flags: EPHEMERAL }));
         return;
       }
       const [first] = replyPayload(reply, false, await viewFor(channelId));
@@ -190,7 +206,7 @@ export function createShell(options: ShellOptions): Shell {
       options.log('interaction-failed');
       try {
         if (!interaction.isRepliable()) return;
-        const text = { content: STRINGS.errUnexpected, flags: EPHEMERAL };
+        const text = { content: stringsFor(langOfLocale(interaction.locale)).errUnexpected, flags: EPHEMERAL };
         if (interaction.deferred || interaction.replied) await interaction.followUp(raw(text));
         else await interaction.reply(raw(text));
       } catch {

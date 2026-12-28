@@ -9,7 +9,7 @@ import { lobbyLink } from '../../src/core/announce';
 import type { Interaction } from '../../src/core/actions';
 import { PREDICT_ID, START_ID, pickId } from '../../src/core/custom-ids';
 import type { OutMessage, Reply } from '../../src/core/model';
-import { STRINGS } from '../../src/core/strings';
+import { SPANISH as STRINGS } from '../../src/core/strings';
 import type { Who } from '../../src/io/handler';
 import { fromCommand } from '../../src/discord/translate';
 import { TOLERANCE_MS } from '../../../server/src/core/time';

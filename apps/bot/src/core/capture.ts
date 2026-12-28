@@ -1,5 +1,7 @@
 // What a map image is (spec 038 FR-717 to FR-724, NFR-191). Pure: the address of the capture page, the size of each image kind and the
-// bounded cache. Nothing here names a member, a server of Discord or a community key: a capture is told apart by (match, round, kind) only.
+// bounded cache. Nothing here names a member, a server of Discord or a community key: a capture is told apart by (match, round, kind,
+// language) only.
+import type { Lang } from './language';
 
 /** The round image zoomed on the annexation, the whole map, or the finished match (FR-716). */
 export type CaptureFrame = 'round' | 'full' | 'final';
@@ -9,6 +11,8 @@ export interface CaptureJob {
   readonly mapId: string;
   readonly round: number;
   readonly frame: CaptureFrame;
+  /** The language of the server the image is for: each server gets its own image. */
+  readonly lang: Lang;
 }
 
 /** FR-723: the round image is 1600 x 900; the full map is capped at 4096 px on its longer side; a file must stay under 10 MB. */
@@ -50,10 +54,10 @@ export function captureSize(frame: CaptureFrame, map: Size | undefined): Size | 
 export const halfSize = (size: Size): Size => ({ width: Math.max(1, Math.floor(size.width / 2)), height: Math.max(1, Math.floor(size.height / 2)) });
 
 /**
- * The address the capturing browser opens (FR-713): the viewer's own address with the capture parameters, and nothing else, so no member,
- * server or key can be in it (NFR-191). None when the viewer address is not an address.
+ * The address the capturing browser opens (FR-713): the viewer's own address with the capture parameters and the server language,
+ * and nothing else, so no member, server or key can be in it (NFR-191). None when the viewer address is not an address.
  */
-export function captureUrl(viewer: string, job: Pick<CaptureJob, 'matchId' | 'round' | 'frame'>): string | undefined {
+export function captureUrl(viewer: string, job: Pick<CaptureJob, 'matchId' | 'round' | 'frame' | 'lang'>): string | undefined {
   try {
     const url = new URL(viewer);
     url.search = '';
@@ -62,8 +66,7 @@ export function captureUrl(viewer: string, job: Pick<CaptureJob, 'matchId' | 'ro
     url.searchParams.set('match', job.matchId);
     url.searchParams.set('round', String(job.round));
     url.searchParams.set('frame', job.frame);
-    // Discord images stay in Spanish regardless of the headless browser's language.
-    url.searchParams.set('lang', 'es');
+    url.searchParams.set('lang', job.lang);
     return url.toString();
   } catch {
     return undefined;
@@ -80,8 +83,8 @@ export function pngSize(bytes: Uint8Array): Size | undefined {
   return width > 0 && height > 0 ? { width, height } : undefined;
 }
 
-/** The key of a capture in the cache (FR-724): match, round and kind, nothing about who asked (NFR-191). */
-export const cacheKey = (job: Pick<CaptureJob, 'matchId' | 'round' | 'frame'>): string => `${job.matchId}:${job.round}:${job.frame}`;
+/** The key of a capture in the cache (FR-724): match, round, kind and language, nothing about who asked (NFR-191). */
+export const cacheKey = (job: Pick<CaptureJob, 'matchId' | 'round' | 'frame' | 'lang'>): string => `${job.matchId}:${job.round}:${job.frame}:${job.lang}`;
 
 /** A cache of at most `max` entries; reading or writing an entry makes it the most recent, and the least recent is dropped first (FR-724). */
 export interface Lru<V> {

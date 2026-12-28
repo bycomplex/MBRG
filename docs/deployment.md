@@ -206,19 +206,45 @@ Run from the repo root: `npm run start -w @mbrg/bot`.
 | `DISCORD_TOKEN` | the bot token from the Developer Portal. **required** |
 | `MBRG_SERVER_URL` | the game server origin, e.g. `http://127.0.0.1:8787` (same host) or `https://game.example.com`. Trailing slashes are trimmed. **required** |
 | `MBRG_DISCORD_CREDENTIAL` | the bot's client credential. **required** — and the same value must appear in the server's `MBRG_CLIENTS` with namespace `discord`: the pair is configured **twice, identical**, once on each side. Player ids become `discord:<user id>`. |
-| `MBRG_BOT_STATE_FILE` | path of the bot's JSON state (channels followed, last matches). A missing file is an empty state; writes are atomic (temp file + rename). **required** |
+| `MBRG_BOT_STATE_FILE` | path of the bot's JSON state (channels followed, last matches, chosen server languages keyed by community key). A missing file is an empty state; writes are atomic (temp file + rename). **required** |
 | `MBRG_VIEWER_URL` | the viewer's public base address, e.g. `https://mbrg.example.com`. Announcements link to `<viewer>?match=<id>&round=N&spectate=1`. Without it the bot posts no viewer links. With `MBRG_CHROME_PATH` it also turns map images on (below). optional |
-| `MBRG_CHROME_PATH` | absolute path of the `chrome-headless-shell` executable. With `MBRG_VIEWER_URL` it turns on the map images (spec 038): the image of each round and `/ff mapa`. Missing either one: images are off, the bot logs `[bot] images-disabled` once at start and everything else works as before. optional |
+| `MBRG_CHROME_PATH` | absolute path of the `chrome-headless-shell` executable. With `MBRG_VIEWER_URL` it turns on the map images (spec 038): the image of each round and `/ff map`. Missing either one: images are off, the bot logs `[bot] images-disabled` once at start and everything else works as before. optional |
 | `MBRG_CHROME_NO_SANDBOX` | `1` starts Chrome with `--no-sandbox`. Only for a container whose host blocks unprivileged user namespaces (Chrome then dies with `No usable sandbox!`), as on the Coolify host. Any other value keeps the sandbox. optional |
 
-A missing variable prints `Falta la variable de entorno <NAME>.` (UI strings are
-Spanish) and exits 1 — no connection is attempted. On success it prints
+A missing variable prints `Falta la variable de entorno <NAME>.` (operator console
+lines stay in Spanish) and exits 1 — no connection is attempted. On success it prints
 `Bot listo.` and registers its slash commands globally on the application.
+
+### Language and commands
+
+The bot speaks English and Spanish. Public messages (announcements, embeds,
+buttons, history, ranking, board, images) use the Discord server's language:
+English until someone who can manage the channel runs `/ff language` and picks
+English or Español. Private replies, menus, modals and autocomplete use the
+member's Discord locale (`es-*` Spanish, anything else English). A change
+applies from the next message, including a running match; old messages are not
+rewritten and their buttons keep working. The chosen languages live in the
+state file keyed by the community key (the SHA-256 of the server id, never the
+raw id); old state files load with English.
+
+Slash commands are registered with English base names and descriptions, plus
+Spanish localizations for `es-ES` and `es-419` (options and choices included).
+The base subcommands are `/ff create`, `/ff start`, `/ff stop`, `/ff board`,
+`/ff predict`, `/ff history`, `/ff ranking`, `/ff map` (Spanish `/ff mapa`) and
+`/ff language` (Spanish `/ff idioma`). Option values already in use are kept.
+Only channel managers may run `/ff language`, and its confirmation is private.
+
+Map captures open the viewer with `lang=<server language>`; the capture cache
+and queue are keyed by match, round, frame and language, so the same match
+followed by servers in different languages gets one image per language.
+
+The console lines (`Bot listo.`, missing variables) stay as they were and are
+not translated.
 
 ### Map images (spec 038)
 
-The bot takes screenshots of the viewer's capture mode (`<viewer>?capture=1&match=<id>&round=<k>&frame=round|full`) with `puppeteer-core` and
-`chrome-headless-shell`. The browser starts for a capture and closes after 10 s without one, so an idle bot holds no browser. The viewer must be a
+The bot takes screenshots of the viewer's capture mode (`<viewer>?capture=1&match=<id>&round=<k>&frame=round|full&lang=en|es`) with `puppeteer-core` and
+`chrome-headless-shell`; `lang` is the server's language. The browser starts for a capture and closes after 10 s without one, so an idle bot holds no browser. The viewer must be a
 build that includes the capture mode and must read the same game server the bot uses.
 
 ```sh
@@ -240,8 +266,8 @@ Links**, **Attach Files**, **Read Message History** (the bot sends announcements
 falling back to plain text if a channel lacks the permission — and fetches its
 own board messages to disable their buttons). Intents: **Guilds only**; enable
 no privileged intents (no message content, no member data). The manage commands
-(`create`, `stop`) check **Manage Channels on the invoking member**, not on the
-bot — grant that role to whoever should manage matches in a channel.
+(`create`, `stop`, `language`) check **Manage Channels on the invoking member**,
+not on the bot — grant that role to whoever should manage matches in a channel.
 
 ## The viewer
 
@@ -339,7 +365,7 @@ Coolify proxy (Traefik 3), not by the app, and has two parts:
 
    `10.0.1.1` is the gateway of the `coolify` Docker network: the bot loads the
    viewer through the public address and reaches the proxy with that source.
-   Without it the round images and `/ff mapa` fail. Other containers on the
+   Without it the round images and `/ff map` fail. Other containers on the
    same host share it; outside clients keep their own address (IPv4 and IPv6).
 
 2. **The hook**: in the custom container labels of `factionfall-web` and
@@ -446,7 +472,8 @@ Mirrors the hand-run checks of 2026-11-19/20 (with throwaway credentials):
 4. The bot log shows `Bot listo.`; stopping it with a missing variable instead
    prints only that variable's name.
 5. `/ff create` in a Discord channel announces a lobby, and its viewer link
-   opens the waiting map.
+   opens the waiting map. `/ff language` with `Español` switches that server's
+   public messages to Spanish from the next message on.
 6. Stop the server (`systemctl stop mbrg-server`) and open the same viewer
    link: the page shows its own failure notice — no crash, no leaked detail.
    Start it again and the viewer recovers.

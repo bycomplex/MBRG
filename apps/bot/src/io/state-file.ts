@@ -2,7 +2,8 @@
 // rename), so a crash leaves the old state or the new one, never half of either. The path comes from the environment.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { emptyState, follow, followedOf, lastOf, parseState, retire, serializeState, unfollow } from '../core/state';
+import type { Lang } from '../core/language';
+import { emptyState, follow, followedOf, languageOf, lastOf, parseState, retire, serializeState, setLanguage, unfollow } from '../core/state';
 import type { BotState, Followed, LastMatch } from '../core/state';
 
 export type Loaded = { readonly ok: true; readonly state: BotState } | { readonly ok: false };
@@ -36,6 +37,10 @@ export interface StateStore {
   last(channelId: string): LastMatch | undefined;
   /** The channels that follow a match now (a last match is not one). */
   channelIds(): string[];
+  /** The server language of a community key; English until chosen or for anything unknown. */
+  language(community: string | undefined): Lang;
+  /** Chooses the server language for a community key (saved before it returns). */
+  setLanguage(community: string, language: Lang): void;
 }
 
 export function createStateStore(path: string, initial: BotState): StateStore {
@@ -61,5 +66,12 @@ export function createStateStore(path: string, initial: BotState): StateStore {
     },
     last: (channelId) => lastOf(state, channelId),
     channelIds: () => Object.keys(state.channels),
+    language: (community) => languageOf(state, community),
+    setLanguage(community, language) {
+      const next = setLanguage(state, community, language);
+      if (next === state) return;
+      saveState(path, next);
+      state = next;
+    },
   };
 }

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { STRINGS } from '../src/core/strings';
+import { ENGLISH, SPANISH } from '../src/core/strings';
 
 const SRC = join(__dirname, '..', 'src');
 const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? files(join(dir, name)) : [join(dir, name)]));
@@ -20,8 +20,9 @@ describe('FR-461 one strings module', () => {
 
   it('FR-461 every sentence of the strings module is used by code (no dead sentence)', () => {
     const code = all.filter((f) => f.path !== 'core/strings.ts').map((f) => f.text).join('\n');
-    const unused = Object.keys(STRINGS).filter((key) => !new RegExp(`STRINGS\\.${key}\\b`).test(code));
+    const unused = Object.keys(SPANISH).filter((key) => !new RegExp(`(?:\\.${key}\\b|'${key}'|"${key}")`).test(code));
     expect(unused).toEqual([]);
+    expect(Object.keys(ENGLISH).sort()).toStrictEqual(Object.keys(SPANISH).sort());
   });
 });
 
@@ -70,7 +71,7 @@ describe('FR-573 NFR-118 the bot logs closed codes and never a body', () => {
       for (const line of logCalls(file.text)) {
         // Either a call with a quoted code, one of the two image lines of spec 045 (a round, a map id, a closed reason and a time), the
         // definition of the logger, or one of the fixed start-up messages of the operator console.
-        expect(line, `${file.path}: ${line}`).toMatch(/log\('[a-z-]+'\)|log\(image(Late|Missing)Line\(|const log = |console\.(error|log)\((fill\(STRINGS\.\w+|STRINGS\.\w+)/);
+        expect(line, `${file.path}: ${line}`).toMatch(/log\('[a-z-]+'\)|log\(image(Late|Missing)Line\(|const log = |console\.(error|log)\((fill\(SPANISH\.\w+|SPANISH\.\w+)/);
       }
     }
     expect(logCalls(all.find((f) => f.path === 'io/server-client.ts')!.text)).toEqual([]);
