@@ -23,6 +23,7 @@ import { mountImportPrepare } from './import-prepare';
 import { IMPORT_CSS } from './import-style';
 import { spawnImportWorker } from './import-worker';
 import { LANDING_CSS } from './landing-style';
+import { mountLanguageSelector } from './language-selector';
 import { pageServerOrigin } from './live-config';
 import { PANEL_CSS } from './live-panel-style';
 import { playNets } from './play-main';
@@ -87,6 +88,7 @@ export function showImport(reimportMapId?: string): void {
   const base = pageServerOrigin();
   const topRight = h('div', 'lib-topbar-actions', topbar);
   const ownFileSlot = h('div', '', topRight);
+  mountLanguageSelector(topRight, { mobileShort: true, dialogHost: root });
   mountAccount(topRight, { net, base, placement: 'inline' });
 
   const content = h('div', 'import-content', page);

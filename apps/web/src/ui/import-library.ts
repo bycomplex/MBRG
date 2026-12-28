@@ -2471,6 +2471,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     nameInput.value = mapName;
     nameInput.addEventListener('input', () => {
       mapName = nameInput.value;
+      setImportWorkDirty(true);
     });
 
     const nameErr = h('div', 'import-alert', side);
@@ -2501,6 +2502,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         if (next === 'provinces' && whole) return;
         const prevDefault = regionDefaultName(currentRegion.name, selectedRegionMode);
         selectedRegionMode = next;
+        setImportWorkDirty(true);
         const nextMap = next === 'countries' ? countriesMap : regionLibraryMap(selectedRegionParts, currentRegion.id, 'provinces');
         currentMap = nextMap;
         selectedMap = nextMap;
@@ -2565,6 +2567,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         if (next === 'regions' && currentMap.regions.length === 0) return;
         grouping = next;
         activeGrouping = next;
+        setImportWorkDirty(true);
         grpZones.setAttribute('aria-pressed', String(next === 'zones'));
         if (grpRegions !== undefined) grpRegions.setAttribute('aria-pressed', String(next === 'regions'));
         drawn = drawLibraryMapPreview(canvas, currentMap, next, 20);
@@ -2624,6 +2627,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         checkbox.checked = flagsChoice;
         checkbox.addEventListener('change', () => {
           flagsChoice = checkbox.checked;
+          setImportWorkDirty(true);
         });
         h('span', '', row).textContent = fillTemplate(STRINGS.libFlagsOption, { count: matches.length, total });
       }

@@ -13,6 +13,7 @@ import { STRINGS, fillTemplate } from '../core/strings';
 import type { LiveNet, PlayNet } from './live-net';
 import { createAvatarNode, patchAvatarNode } from './avatar';
 import { createBackLink } from './back-nav';
+import { mountLanguageSelector } from './language-selector';
 import { createRoster } from './lobby-roster';
 import { personalBlock } from './play-join';
 import { button, h, linkRow, openCard } from './play-dom';
@@ -64,6 +65,7 @@ export function showLobby(deps: LobbyDeps): void {
   mapChip.hidden = true;
   const paceChip = h('span', 'hud-lobby-chip', chips);
   paceChip.hidden = true;
+  mountLanguageSelector(chips, { compact: true, mobileShort: true, dialogHost: root });
   // Spec 049 FR-859: signed-in Discord players can open their profile from the lobby top bar without closing the stream.
   const signedDiscordId = discordIdOf(deps.player.playerId);
   let lobbyAvatarNode: HTMLElement | undefined;

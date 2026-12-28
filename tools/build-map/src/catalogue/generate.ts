@@ -183,18 +183,79 @@ main{max-width:980px;margin:0 auto;padding:28px 18px 56px}h1{font-size:1.7rem;ma
 p{margin:8px 0;max-width:78ch}a{color:#8a3b18;text-underline-offset:2px}ul{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(140px,1.6fr) auto auto;gap:2px 12px;align-items:baseline;padding:7px 0;border-bottom:1px solid #e6e0d0}
 .flag-name{font-weight:600}.flag-author{color:#4a453b}.flag-licence a{font-weight:600}.flag-source{font-size:.82rem;color:#6a6457}
-.top{font-size:.9rem;margin-bottom:16px}.note{background:#ebe6d8;border:1px solid #d8d2c2;border-radius:8px;padding:12px 14px;margin:16px 0 22px;font-size:.9rem}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:.9rem;margin-bottom:16px}.note{background:#ebe6d8;border:1px solid #d8d2c2;border-radius:8px;padding:12px 14px;margin:16px 0 22px;font-size:.9rem}
+.lang-wrap{position:relative;display:inline-flex;flex:none}
+.lang-trigger{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 11px;border:1px solid #c9c0aa;border-radius:6px;background:#ebe6d8;color:#1d1b16;font:600 .88rem/1 system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer;white-space:nowrap}
+.lang-trigger:hover,.lang-trigger[aria-expanded="true"]{border-color:#8a3b18;color:#8a3b18}
+.lang-trigger:focus-visible,.lang-option:focus-visible{outline:2px solid #8a3b18;outline-offset:2px}
+.lang-icon{width:15px;height:15px;flex:none}.lang-caret{width:10px;height:10px;flex:none;color:#6a6457}
+.lang-trigger[aria-expanded="true"] .lang-caret{transform:rotate(180deg);color:#8a3b18}
+.lang-menu{position:absolute;top:calc(100% + 4px);right:0;z-index:20;min-width:140px;display:flex;flex-direction:column;background:#f5f3ec;border:1px solid #c9c0aa;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.14);overflow:hidden}
+.lang-menu[hidden]{display:none}
+.lang-option{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:40px;padding:0 12px;border:0;background:transparent;color:#1d1b16;font:500 .9rem/1 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:left;cursor:pointer}
+.lang-option:hover,.lang-option:focus-visible{background:#ebe6d8;color:#8a3b18}
+.lang-option[aria-checked="true"]{color:#8a3b18;font-weight:600}
+.lang-check{width:14px;height:14px;flex:none;visibility:hidden}
+.lang-option[aria-checked="true"] .lang-check{visibility:visible}
 @media (max-width:640px){li{grid-template-columns:1fr auto}.flag-author{grid-column:1 / -1}}
 </style>
 </head>
 <body>
 <main>
-<p class="top"><a href="/"><span class="l-es">\u2190 Volver al visor</span><span class="l-en">\u2190 Back to the viewer</span></a></p>
+<div class="top">
+<a href="/"><span class="l-es">\u2190 Volver al visor</span><span class="l-en">\u2190 Back to the viewer</span></a>
+<div class="lang-wrap" data-lang-widget>
+<button type="button" class="lang-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="Language: English">
+<svg class="lang-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><line x1="2.8" y1="9" x2="21.2" y2="9"/><line x1="2.8" y1="15" x2="21.2" y2="15"/></svg>
+<span class="lang-label">English</span>
+<svg class="lang-caret" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polyline points="2.5,4.2 6,7.8 9.5,4.2"/></svg>
+</button>
+<div class="lang-menu" role="menu" hidden>
+<button type="button" class="lang-option" role="menuitemradio" data-set-lang="en" aria-checked="true"><span>English</span><svg class="lang-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3.2,8.4 6.5,11.6 12.8,4.6"/></svg></button>
+<button type="button" class="lang-option" role="menuitemradio" data-set-lang="es" aria-checked="false"><span>Espa\u00f1ol</span><svg class="lang-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3.2,8.4 6.5,11.6 12.8,4.6"/></svg></button>
+</div>
+</div>
+</div>
 <h1><span class="l-es">Cr\u00e9ditos de banderas</span><span class="l-en">Flag credits</span></h1>
 <p><span class="l-es">Banderas del cat\u00e1logo regional de FactionFall que piden atribuci\u00f3n. Cada bandera se ha redimensionado a una celda de 64\u00d742 px; el autor, la licencia y el enlace al archivo original de Wikimedia Commons son los que figuran abajo.</span><span class="l-en">Flags from FactionFall's regional catalogue that require attribution. Each flag is resized to a 64\u00d742 px cell; the author, license and link to the original Wikimedia Commons file are listed below.</span></p>
 <div class="note"><span class="l-es"><strong>Licencias.</strong> Las banderas con licencia CC BY o CC BY-SA se distribuyen bajo su licencia correspondiente. Las celdas de 64\u00d742 px y los atlas que las incluyen se distribuyen bajo esa misma licencia; el resto del juego no queda cubierto por ella. Las banderas de dominio p\u00fablico o CC0 no necesitan cr\u00e9dito y no aparecen en esta lista, salvo que su autor pida atribuci\u00f3n.</span><span class="l-en"><strong>Licenses.</strong> Flags under CC BY or CC BY-SA are distributed under their respective licenses. The 64\u00d742 px cells and the atlases that include them are distributed under the same licenses; the rest of the game is not covered by them. Public domain or CC0 flags need no credit and do not appear in this list, unless their author asks for attribution.</span></div>
 ${sections}
 </main>
+<script>
+(function(){
+var KEY='mbrg:lang',root=document.documentElement,wrap=document.querySelector('[data-lang-widget]');
+if(!wrap)return;
+var trigger=wrap.querySelector('.lang-trigger'),label=wrap.querySelector('.lang-label'),menu=wrap.querySelector('.lang-menu'),opts=[].slice.call(menu.querySelectorAll('.lang-option'));
+var labels={en:'English',es:'Espa\u00f1ol'},aria={en:'Language: English',es:'Idioma: Espa\u00f1ol'};
+function paint(lang){
+root.lang=lang;
+var t=root.getAttribute(lang==='es'?'data-title-es':'data-title-en');
+if(t)document.title=t;
+label.textContent=labels[lang]||labels.en;
+trigger.setAttribute('aria-label',aria[lang]||aria.en);
+opts.forEach(function(b){b.setAttribute('aria-checked',String(b.getAttribute('data-set-lang')===lang));});
+}
+function close(ret){
+if(menu.hidden)return;
+menu.hidden=true;
+trigger.setAttribute('aria-expanded','false');
+document.removeEventListener('click',outside);
+if(ret)trigger.focus();
+}
+function outside(e){if(!wrap.contains(e.target))close(false);}
+function open(focus){
+menu.hidden=false;
+trigger.setAttribute('aria-expanded','true');
+document.addEventListener('click',outside);
+if(focus){var cur=opts.find(function(b){return b.getAttribute('data-set-lang')===root.lang;})||opts.at(0);if(cur)cur.focus();}
+}
+trigger.addEventListener('click',function(e){e.stopPropagation();if(menu.hidden)open(false);else close(false);});
+trigger.addEventListener('keydown',function(e){if(e.key==='ArrowDown'||e.key==='ArrowUp'||e.key==='Enter'||e.key===' '){e.preventDefault();open(true);}else if(e.key==='Escape'&&!menu.hidden){e.preventDefault();close(true);}});
+menu.addEventListener('keydown',function(e){var i=opts.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();close(true);}else if(e.key==='ArrowDown'){e.preventDefault();opts[(i+1)%opts.length].focus();}else if(e.key==='ArrowUp'){e.preventDefault();opts[(i-1+opts.length)%opts.length].focus();}else if(e.key==='Tab'){close(false);}});
+opts.forEach(function(b){b.addEventListener('click',function(e){e.stopPropagation();var next=b.getAttribute('data-set-lang');try{window.localStorage.setItem(KEY,next);}catch(err){}paint(next);close(true);});});
+paint(root.lang==='es'?'es':'en');
+})();
+</script>
 </body>
 </html>
 `;

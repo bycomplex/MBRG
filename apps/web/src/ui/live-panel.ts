@@ -43,6 +43,7 @@ import { buildBrandLogo } from './brand-logo-svg';
 import { STRINGS, fillTemplate } from '../core/strings';
 import type { BannerDuel, BannerView } from '../core/round-banner';
 import { flagIcon, flagRender } from './flag-icon';
+import { mountLanguageSelector } from './language-selector';
 import { PANEL_CSS } from './live-panel-style';
 
 /** How many factions the list shows before "ver todas" (FR-361). */
@@ -285,8 +286,10 @@ export function createLivePanel(container: HTMLElement, colors: ReadonlyMap<numb
   const phase = el('span', 'hud-phase', top);
   const liveMark = el('span', 'hud-livemark', top);
   const count = el('span', 'hud-count hud-num', top);
+  const topRight = el('div', 'hud-top-right', top);
+  mountLanguageSelector(topRight, { compact: true, mobileShort: true, dialogHost: root });
   // The player chip (FR-406) opens the personal link (FR-397).
-  const chipButton = button(top, '', () => {
+  const chipButton = button(topRight, '', () => {
     personal.hidden = !personal.hidden;
     if (!personal.hidden && !personalFilled) {
       personalFilled = true;

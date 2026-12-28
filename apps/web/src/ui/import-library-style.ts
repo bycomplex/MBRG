@@ -8,6 +8,9 @@ export const IMPORT_LIBRARY_CSS = `
   gap: 10px;
   flex-wrap: wrap;
 }
+.lib-topbar-actions > div:empty {
+  display: none;
+}
 .lib-topbar-file-btn {
   min-height: 36px;
   padding: 0 14px;
@@ -613,7 +616,7 @@ export const IMPORT_LIBRARY_CSS = `
 @media (max-width: 900px) {
   .import-page .create-topbar { flex-wrap: wrap; gap: 10px; padding: 10px 12px; }
   .import-page .create-topbar-left { flex: 1 1 100%; min-width: 0; }
-  .lib-topbar-actions { width: 100%; justify-content: space-between; gap: 8px; }
+  .lib-topbar-actions { width: 100%; justify-content: flex-end; gap: 8px; }
   .lib-topbar-file-btn { min-height: 44px; flex: 1 1 auto; justify-content: center; }
   .lib-canvas-stage.lib-inv-stage { height: auto; aspect-ratio: 800 / 520; }
   .lib-tab { padding: 0 2px; font-size: 12px; letter-spacing: 0.03em; }
