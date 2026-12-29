@@ -39,6 +39,30 @@ describe('namesIn: the names of one entry in a language', () => {
   });
 });
 
+describe('an English short label without its English name', () => {
+  const original = { name: HRE, shortName: 'Sacro Imperio' };
+
+  it('never labels the fallback of an unusable English name', () => {
+    expect(namesIn({ ...original, nameEn: '  ', shortNameEn: 'HRE' }, 'en')).toStrictEqual(original);
+  });
+
+  it('stands when the entry has no English name: the original one is already English', () => {
+    expect(namesIn({ name: 'Ottoman Empire', shortName: 'Otomanos', shortNameEn: 'Ottomans' }, 'en')).toStrictEqual({ name: 'Ottoman Empire', shortName: 'Ottomans' });
+  });
+
+  it('is dropped with an invalid or repeated English name', () => {
+    const data = {
+      factions: [
+        { ...original, nameEn: '  ', shortNameEn: 'HRE' },
+        { name: 'Francia', nameEn: 'Spain', shortNameEn: 'Fr.' },
+        { name: 'España', nameEn: 'Spain' },
+      ],
+      territories: [],
+    };
+    expect(withoutBadEnglishNames(data).factions).toStrictEqual([original, { name: 'Francia' }, { name: 'España' }]);
+  });
+});
+
 describe('englishNameProblems: what an upload may not say', () => {
   it('accepts English names that differ, including one equal to the faction own original name', () => {
     expect(englishNameProblems([{ name: 'Álava', nameEn: 'Álava' }, { name: 'Vizcaya', nameEn: 'Biscay', shortNameEn: 'Biscay' }])).toStrictEqual([]);

@@ -173,7 +173,7 @@ describe('a name written by hand is shown in both languages', () => {
     columns: { key: 'key', name: ['name'] },
     factions: [
       { key: 'a', name: 'Sevilla', nameEn: 'Seville', shortName: 'Sev.', shortNameEn: 'Sev', color: '#111111' },
-      { key: 'b', name: 'Vizcaya', nameEn: 'Biscay', color: '#222222' },
+      { key: 'b', name: 'Vizcaya', nameEn: 'Biscay', shortNameEn: 'Bisc', color: '#222222' },
     ],
     territoryNames: { a: 'Sevilla', b: 'Vizcaya' },
     territoryNamesEn: { a: 'Seville', b: 'Biscay' },

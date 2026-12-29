@@ -24,12 +24,15 @@ const valid = (value: unknown): string | undefined => (isValidName(value) ? valu
 
 /**
  * The name and short name of one entry in a language. `es` is the original name (the one every package has). `en` is the
- * English name, or the original one when there is none. The original short name is only kept with the original name.
+ * English name, or the original one when there is none. The original short name is only kept with the original name. The
+ * English short name goes with the English name, or stands alone when the entry has no `nameEn` (the original name is
+ * already English); it never labels the fallback of an unusable `nameEn`.
  */
 export function namesIn(entry: NamedEntry, language: NameLanguage): DisplayNames {
   const english = language === 'en' ? valid(entry.nameEn) : undefined;
   const name = english ?? (typeof entry.name === 'string' ? entry.name : '');
-  const short = (language === 'en' ? valid(entry.shortNameEn) : undefined) ?? (english === undefined ? valid(entry.shortName) : undefined);
+  const englishShort = language === 'en' && (english !== undefined || entry.nameEn === undefined) ? valid(entry.shortNameEn) : undefined;
+  const short = englishShort ?? (english === undefined ? valid(entry.shortName) : undefined);
   return short === undefined ? { name } : { name, shortName: short };
 }
 
@@ -78,8 +81,10 @@ export function englishNameProblems(factions: readonly NamedEntry[], territories
 /** The entries without the given English fields, by position. */
 function without<T extends NamedEntry>(entries: readonly T[], problems: readonly EnglishNameProblem[], list: PresentationList): T[] {
   return entries.map((entry, position) => {
-    const fields = problems.filter((p) => p.list === list && p.position === position).map((p) => p.field);
+    const fields: string[] = problems.filter((p) => p.list === list && p.position === position).map((p) => p.field);
     if (fields.length === 0) return entry;
+    // No English short label is left without its English name.
+    if (fields.includes('nameEn')) fields.push('shortNameEn');
     const out = { ...entry } as Record<string, unknown>;
     for (const field of fields) delete out[field];
     return out as unknown as T;

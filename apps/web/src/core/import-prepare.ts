@@ -92,6 +92,8 @@ const freeingName = (factions: readonly FactionEntry[], name: string): FactionEn
     if (entry.shortName !== name && entry.nameEn !== name && entry.shortNameEn !== name) return entry;
     const out = { ...entry };
     for (const field of ['shortName', 'nameEn', 'shortNameEn'] as const) if (out[field] === name) delete out[field];
+    // The English short label goes with its English name: it would otherwise label the original one.
+    if (entry.nameEn === name) delete out.shortNameEn;
     return out;
   });
 
