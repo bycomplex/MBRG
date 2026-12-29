@@ -6,6 +6,7 @@
 // Only the account calls and the signed-in join (spec 048) send credentials (`credentials: 'include'`, the session cookie); the page and the server share one origin.
 import {
   MAP_FILE_NAMES,
+  MAP_NAMES_FILE,
   encodeUpload,
   isLocalId,
   isPlayerId,
@@ -56,6 +57,7 @@ import {
 } from '@mbrg/protocol';
 import { FLAG_ATLAS_MAX_BYTES, MAP_SOURCES, checkFlagAtlasHeader, mapSourceIdOf, type FlagsDescriptor } from '@mbrg/shared';
 import { parseMapCounts, type MapCounts } from '../core/map-catalog';
+import { MAP_NAMES_TIMEOUT_MS } from '../core/map-names';
 import { readCreation, type OwnCreationBody } from '../core/play-forms';
 import type { MapSource } from '../core/map-source';
 import { classifyReply, retryAfterMs } from '../core/live-retry';
@@ -118,6 +120,11 @@ export interface LiveNet {
    * dimensions and SHA-256). `undefined` on any failure, never an error: the viewer shows colour swatches. No request without a digest function.
    */
   readFlagAtlas(source: MapSource, descriptor: FlagsDescriptor): Promise<Uint8Array | undefined>;
+  /**
+   * Optional English names file of a built-in map (`GET /maps/:mapId/names-en.json`). Never requested for private matches.
+   * Returns `undefined` on any missing, slow, broken or failed reply without throwing.
+   */
+  readMapNames?(source: MapSource, timeoutMs?: number): Promise<unknown>;
   /** First connection: the `lastEventId` parameter; later ones: the `Last-Event-ID` header (FR-289 (d)). */
   openStream(matchId: string, start: { readonly after: number; readonly via: 'parameter' | 'header' }, handlers: StreamHandlers, signal: AbortSignal): Promise<StreamEnd>;
 }
@@ -204,6 +211,32 @@ export function createLiveNet(deps: LiveNetDeps): LiveNet {
         return (await digest.sha256Hex(bytes)) === descriptor.sha256 ? bytes : undefined;
       } catch {
         return undefined;
+      }
+    },
+
+    async readMapNames(source, timeoutMs = MAP_NAMES_TIMEOUT_MS) {
+      if ('matchId' in source) return undefined;
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const timed = new Promise<undefined>((resolve) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            resolve(undefined);
+          }, timeoutMs);
+        });
+        const load = (async (): Promise<unknown> => {
+          try {
+            const response = await get(`${mapPath(source)}/${MAP_NAMES_FILE}`, { signal: controller.signal });
+            if (response.status !== 200) return undefined;
+            return JSON.parse(await response.text()) as unknown;
+          } catch {
+            return undefined;
+          }
+        })();
+        return await Promise.race([load, timed]);
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
       }
     },
 

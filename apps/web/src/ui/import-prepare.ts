@@ -2,6 +2,7 @@
 // 2-D map preview always visible, 3-tab right rail (Territorios / Facciones / Mares), windowed territory list
 // (fluid at 1,000+ territories), bulk faction assignment, faction colours & auto-assign, sea seeds matching
 // sea-zones.html, and live prepareErrors warnings before conversion.
+import { namesIn } from '@mbrg/shared';
 import { windowOf } from '../core/board-window';
 import { autoAssignFlags } from '../core/flag-auto';
 import { loadFlagCatalogue, loadRegionalFlagCountries, regionalFlagCountries, type CatalogueFlag, type RegionalCatalogueFlag, type RegionalCatalogueOutcome } from './flag-catalogue';
@@ -33,7 +34,7 @@ import {
   territoryDisplayName,
   territoryFactionKey,
 } from '../core/import-prepare-view';
-import { STRINGS, fillTemplate } from '../core/strings';
+import { STRINGS, currentLanguage, fillTemplate } from '../core/strings';
 import type { CommonsFlags } from './commons-flags';
 import { catalogueFlagCell, catalogueFlagProvenance } from './flag-source';
 import {
@@ -236,12 +237,15 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
       const sw = h('span', 'prep-swatch', row);
       sw.style.background = isSea ? '#3b697c' : (fac?.color ?? FALLBACK_COLOR);
 
+      const shownTerr = territoryDisplayName(state, t);
       const nameIn = h('input', 'prep-inline-in', row) as HTMLInputElement;
       nameIn.type = 'text';
-      nameIn.value = territoryDisplayName(state, t);
+      nameIn.value = shownTerr;
       nameIn.setAttribute('aria-label', STRINGS.prepTerritoryNameLabel);
       nameIn.addEventListener('change', () => {
         const trimmed = nameIn.value.trim();
+        // Do not overwrite the Spanish original when the English display name was not actually changed.
+        if (trimmed === shownTerr) return;
         state = setTerritoryName(state, t.key, trimmed === '' ? undefined : trimmed);
         syncWarnings();
       });
@@ -249,7 +253,7 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
       if (isSea) {
         h('span', 'prep-sea-tag', row).textContent = STRINGS.prepSeaTag;
       } else {
-        h('span', 'prep-t-fac', row).textContent = fac?.name ?? STRINGS.hudUnknown;
+        h('span', 'prep-t-fac', row).textContent = fac === undefined ? STRINGS.hudUnknown : namesIn(fac, currentLanguage()).name;
       }
     }
   };
@@ -428,9 +432,10 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     const target = state.factions.find((f) => f.key === facKey);
     if (target === undefined) return;
     activeModal?.close();
+    const lang = currentLanguage();
     const modalFactions = state.factions.map((f) => ({
       key: f.key,
-      name: f.name,
+      name: namesIn(f, lang).name,
       color: f.color ?? FALLBACK_COLOR,
     }));
     const current = modalFactions.find((f) => f.key === facKey)!;
@@ -560,12 +565,16 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
         syncWarnings();
       });
 
+      const shownFac = namesIn(fac, currentLanguage()).name;
       const nameIn = h('input', 'prep-inline-in', row) as HTMLInputElement;
       nameIn.type = 'text';
-      nameIn.value = fac.name;
+      nameIn.value = shownFac;
       nameIn.setAttribute('aria-label', STRINGS.prepFactionNameLabel);
       nameIn.addEventListener('change', () => {
-        state = renameFaction(state, fac.key, nameIn.value.trim());
+        const trimmed = nameIn.value.trim();
+        // Do not overwrite the Spanish original when the English display name was not actually changed.
+        if (trimmed === shownFac) return;
+        state = renameFaction(state, fac.key, trimmed);
         syncBulkBar();
         syncWarnings();
       });
@@ -661,18 +670,25 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
         },
         'prep-sea-num hud-num',
       );
-      numBtn.setAttribute('aria-label', sea.name);
+      const shownSea = namesIn(sea, currentLanguage()).name;
+      numBtn.setAttribute('aria-label', shownSea);
 
       const nameIn = h('input', 'prep-inline-in', row) as HTMLInputElement;
       nameIn.type = 'text';
-      nameIn.value = sea.name;
+      nameIn.value = shownSea;
       nameIn.setAttribute('aria-label', STRINGS.prepSeaNameLabel);
       nameIn.addEventListener('focus', () => {
         selectedSea = idx;
         renderPins();
       });
       nameIn.addEventListener('change', () => {
-        state = updateSea(state, idx, { name: nameIn.value.trim() || sea.name });
+        const trimmed = nameIn.value.trim();
+        // Do not overwrite the Spanish original when the English display name was not actually changed.
+        if (trimmed === '' || trimmed === shownSea) {
+          nameIn.value = shownSea;
+          return;
+        }
+        state = updateSea(state, idx, { name: trimmed });
         renderPins();
         syncWarnings();
       });

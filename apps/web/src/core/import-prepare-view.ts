@@ -1,10 +1,11 @@
 // Spec 052 FR-959, FR-960: pure helpers for the Prepare step UI (2-D projection for preview and sea pins,
 // point-in-polygon hit-testing, territory filtering, faction counts, and live PrepareError notices).
+import { namesIn } from '@mbrg/shared';
 import type { Extent } from '@mbrg/build-map/importer';
 import type { ImportState } from './import-curation';
 import type { PreparedMap, PreparedTerritory, Rings } from './import-messages';
 import type { PrepareError } from './import-prepare';
-import { STRINGS, fillTemplate } from './strings';
+import { STRINGS, currentLanguage, fillTemplate } from './strings';
 
 export interface PreviewFrame {
   readonly width: number;
@@ -104,8 +105,13 @@ export function territoryFactionKey(state: ImportState, territory: PreparedTerri
 }
 
 /** Current display name of a territory from editable `state`, falling back to `prepared` or key. */
-export function territoryDisplayName(state: ImportState, territory: PreparedTerritory): string {
-  return state.territoryNames[territory.key] ?? territory.name ?? territory.key;
+export function territoryDisplayName(
+  state: ImportState,
+  territory: PreparedTerritory,
+  language = currentLanguage(),
+): string {
+  const base = state.territoryNames[territory.key] ?? territory.name ?? territory.key;
+  return namesIn({ name: base, nameEn: state.territoryNamesEn?.[territory.key] }, language).name;
 }
 
 /** Counts how many land territories each faction currently owns. */
@@ -120,7 +126,7 @@ export function factionTerritoryCounts(state: ImportState, prepared: PreparedMap
   return counts;
 }
 
-/** Filters territories by name or faction name (case-insensitive substring match). */
+/** Filters territories by name or faction name in either language (case-insensitive substring match). */
 export function filterTerritories(
   state: ImportState,
   prepared: PreparedMap,
@@ -128,18 +134,29 @@ export function filterTerritories(
 ): PreparedTerritory[] {
   const q = query.trim().toLowerCase();
   if (q === '') return prepared.territories;
-  const factionName = new Map(state.factions.map((f) => [f.key, f.name.toLowerCase()]));
+  const factionNames = new Map(
+    state.factions.map((f) => [f.key, [f.name.toLowerCase(), f.nameEn?.toLowerCase() ?? ''] as const]),
+  );
   return prepared.territories.filter((t) => {
-    if (territoryDisplayName(state, t).toLowerCase().includes(q)) return true;
+    const base = (state.territoryNames[t.key] ?? t.name ?? t.key).toLowerCase();
+    const en = (state.territoryNamesEn?.[t.key] ?? '').toLowerCase();
+    if (base.includes(q) || (en !== '' && en.includes(q))) return true;
     const fk = territoryFactionKey(state, t);
-    if (fk !== undefined && (factionName.get(fk) ?? '').includes(q)) return true;
+    if (fk !== undefined) {
+      const pair = factionNames.get(fk);
+      if (pair !== undefined && (pair[0].includes(q) || (pair[1] !== '' && pair[1].includes(q)))) return true;
+    }
     return false;
   });
 }
 
-/** Plain-Spanish live warning line for one PrepareError (used directly inside Preparar). */
+/** Live warning line for one PrepareError (used directly inside Prepare). */
 export function prepareWarningText(error: PrepareError, state: ImportState): string {
-  const nameOf = (key: string): string => state.factions.find((f) => f.key === key)?.name ?? key;
+  const lang = currentLanguage();
+  const nameOf = (key: string): string => {
+    const faction = state.factions.find((f) => f.key === key);
+    return faction === undefined ? key : namesIn(faction, lang).name;
+  };
   switch (error.kind) {
     case 'duplicate-color':
       return fillTemplate(STRINGS.prepWarnDuplicateColor, {

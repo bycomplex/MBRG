@@ -642,6 +642,9 @@ var KEY='mbrg:lang',root=document.documentElement,wrap=document.querySelector('[
 if(!wrap)return;
 var trigger=wrap.querySelector('.lang-trigger'),label=wrap.querySelector('.lang-label'),menu=wrap.querySelector('.lang-menu'),opts=[].slice.call(menu.querySelectorAll('.lang-option'));
 var labels={en:'English',es:'Español'},aria={en:'Language: English',es:'Idioma: Español'};
+var main=document.querySelector('main'),sections=main?[].slice.call(main.querySelectorAll('section')):[];
+var named=[].slice.call(document.querySelectorAll('[data-en]')).map(function(el){return {el:el,es:el.textContent,en:el.getAttribute('data-en')};});
+var sectionItems=sections.map(function(sec){var ul=sec.querySelector('ul');return {sec:sec,h2:sec.querySelector('h2'),ul:ul,items:ul?[].slice.call(ul.querySelectorAll('li')):[]};});
 function paint(lang){
 root.lang=lang;
 var t=root.getAttribute(lang==='es'?'data-title-es':'data-title-en');
@@ -649,6 +652,17 @@ if(t)document.title=t;
 label.textContent=labels[lang]||labels.en;
 trigger.setAttribute('aria-label',aria[lang]||aria.en);
 opts.forEach(function(b){b.setAttribute('aria-checked',String(b.getAttribute('data-set-lang')===lang));});
+named.forEach(function(n){n.el.textContent=lang==='en'?n.en:n.es;});
+if(main&&sections.length>0){
+var order=lang==='en'?sectionItems.slice().sort(function(a,b){return (a.h2?a.h2.textContent:'').localeCompare(b.h2?b.h2.textContent:'','en');}):sectionItems;
+order.forEach(function(entry){
+if(entry.ul){
+var rows=lang==='en'?entry.items.slice().sort(function(a,b){var an=a.querySelector('.flag-name'),bn=b.querySelector('.flag-name');return (an?an.textContent:'').localeCompare(bn?bn.textContent:'','en');}):entry.items;
+rows.forEach(function(li){entry.ul.appendChild(li);});
+}
+main.appendChild(entry.sec);
+});
+}
 }
 function close(ret){
 if(menu.hidden)return;

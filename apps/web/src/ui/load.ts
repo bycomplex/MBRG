@@ -4,9 +4,11 @@
 import type { Result } from '@mbrg/shared';
 import { parsePackage } from '../core/package';
 import type { Artifact, PackageData, ReadError } from '../core/package';
+import { MAP_NAMES_TIMEOUT_MS } from '../core/map-names';
 import mapUrl from '../../../../maps/dev/map.json?url';
 import presentationUrl from '../../../../maps/dev/presentation.json?url';
 import imageUrl from '../../../../maps/dev/ids.png?url';
+import namesEnUrl from '../../../../maps/dev/names-en.json?url';
 
 /** The part of `fetch` the loader uses. */
 export type FetchLike = (url: string) => Promise<{
@@ -75,4 +77,33 @@ export async function loadPackage(fetchImpl: FetchLike = (url) => fetch(url)): P
   if (!presentation.ok) return presentation;
   if (!image.ok) return image;
   return parsePackage({ map: map.value, presentation: presentation.value, image: image.value }, inflateStream);
+}
+
+/** Fetches the optional English names file of the dev map with a timeout; returns undefined on any error or timeout. */
+export async function loadDevEnglishNames(
+  fetchImpl: (url: string, init?: RequestInit) => Promise<{ ok: boolean; text(): Promise<string> }> = (url, init) => fetch(url, init),
+  timeoutMs = MAP_NAMES_TIMEOUT_MS,
+): Promise<unknown> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timed = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        resolve(undefined);
+      }, timeoutMs);
+    });
+    const load = (async (): Promise<unknown> => {
+      try {
+        const response = await fetchImpl(namesEnUrl, { signal: controller.signal });
+        if (!response.ok) return undefined;
+        return JSON.parse(await response.text()) as unknown;
+      } catch {
+        return undefined;
+      }
+    })();
+    return await Promise.race([load, timed]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
