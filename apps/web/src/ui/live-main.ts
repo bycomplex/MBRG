@@ -29,7 +29,9 @@ import { bannerDismiss, bannerExpiresIn, bannerNext, bannerStart, bannerView } f
 import type { BannerState } from '../core/round-banner';
 import { overlayOf } from '../core/round-overlay';
 import type { Owners } from '../core/live-rounds';
-import { STRINGS } from '../core/strings';
+import { STRINGS, currentLanguage } from '../core/strings';
+import { presentationIn } from '../core/map-names';
+import { awaitEnglishNames } from './map-names';
 import type { FactionName, TourReport } from '../core/live-view';
 import { checkPackage, packageErrorMessage, parsePackage } from '../core/package';
 import type { PackageData } from '../core/package';
@@ -173,6 +175,9 @@ export function startLiveScene(matchId: string, player?: PlayerCredentials, spec
     async open(match: PublicMatch, files: MapFiles) {
       // The names are measured with the bundled font (FR-437): it is loaded before the first view exists.
       const font = ensureMapFont();
+      const lang = currentLanguage();
+      const source = mapSourceOf(match);
+      const namesPromise = lang === 'en' && !('matchId' in source) ? (net.readMapNames?.(source) ?? Promise.resolve(undefined)) : Promise.resolve(undefined);
       const decoder = new TextDecoder('utf-8');
       const parsed = await parsePackage(
         { map: decoder.decode(files['map.json']), presentation: decoder.decode(files['presentation.json']), image: files['ids.png'] },
@@ -183,7 +188,8 @@ export function startLiveScene(matchId: string, player?: PlayerCredentials, spec
       const errors = checkPackage(pkg.map, pkg.presentation, pkg.width, pkg.height, pkg.values);
       if (errors.length > 0) return { ok: false, message: packageErrorMessage(errors) };
       const map = pkg.map as MapData;
-      const presentation = pkg.presentation as PresentationData;
+      const namesFile = lang === 'en' && !('matchId' in source) ? await awaitEnglishNames(namesPromise) : undefined;
+      const presentation = presentationIn(pkg.presentation as PresentationData, lang, namesFile);
       // The viewer's own tables refuse the counts first (spec 029), before any browser check.
       const refusals = checkCounts(map);
       if (refusals.length > 0) return { ok: false, message: capabilityMessage(refusals[0]!) };

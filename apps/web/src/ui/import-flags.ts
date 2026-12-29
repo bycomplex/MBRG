@@ -1,6 +1,6 @@
 // Spec 052 M4 (FR-978..FR-981): flag picker modal and preview helpers for the importer's prepare step.
 // Uses the existing pure and UI flag modules without duplicating licence, search, rasterisation or stripe logic.
-import { FLAG_CELL, checkFlagProvenance } from '@mbrg/shared';
+import { FLAG_CELL, checkFlagProvenance, namesIn } from '@mbrg/shared';
 import type { CommonsErrorKind, CommonsSearchItem } from '../core/commons-search';
 import { FLAG_CATALOGUE_ALIASES } from '../core/flag-aliases';
 import { normalizeFlagName } from '../core/flag-auto';
@@ -149,8 +149,9 @@ function formatFileSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-/** Spanish display name for a catalogue entry, reusing FLAG_CATALOGUE_ALIASES without touching data or provenance. */
+/** Display name for a catalogue entry in the active language, reusing FLAG_CATALOGUE_ALIASES in Spanish. */
 export function displayCatalogueName(flag: CatalogueFlagData & { readonly aliases?: readonly string[] }): string {
+  if (currentLanguage() === 'en') return namesIn(flag, 'en').name;
   const aliases = flag.aliases ?? FLAG_CATALOGUE_ALIASES[flag.id];
   if (aliases === undefined || aliases.length === 0) return flag.name;
   if (flag.group === 'world') return aliases[0]!;
@@ -169,6 +170,7 @@ function matchesCatQuery(
   if (normQuery === '') return true;
   if (normalizeFlagName(displayName).includes(normQuery)) return true;
   if (normalizeFlagName(flag.name).includes(normQuery)) return true;
+  if (flag.nameEn !== undefined && normalizeFlagName(flag.nameEn).includes(normQuery)) return true;
   if (flag.nameLocal !== undefined && normalizeFlagName(flag.nameLocal).includes(normQuery)) return true;
   if (flag.id.toLowerCase().includes(normQuery)) return true;
   const aliases = flag.aliases ?? FLAG_CATALOGUE_ALIASES[flag.id] ?? [];

@@ -746,21 +746,35 @@ const normalize = (text: string): string =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
-/** Accent- and case-insensitive country search; an empty query returns every entry in order. */
+/** Accent- and case-insensitive country search in either Spanish or English; an empty query returns every entry in order. */
 export function searchLibraryCountries(countries: readonly LibraryIndexEntry[], query: string): LibraryIndexEntry[] {
   const needle = normalize(query.trim());
   if (needle === '') return [...countries];
-  return countries.filter((entry) => normalize(entry.name).includes(needle));
+  return countries.filter(
+    (entry) =>
+      normalize(entry.name).includes(needle) ||
+      (entry.nameEn !== undefined && normalize(entry.nameEn).includes(needle)),
+  );
 }
 
-/** Accent- and case-insensitive region search: name matches first, then aliases, then countries contained; an empty query returns every entry in order. */
+/** Accent- and case-insensitive region search in either Spanish or English: name matches first, then aliases, then countries contained; an empty query returns every entry in order. */
 export function searchLibraryRegions(regions: readonly LibraryRegionIndexEntry[], query: string): LibraryRegionIndexEntry[] {
   const needle = normalize(query.trim());
   if (needle === '') return [...regions];
   const rank = (entry: LibraryRegionIndexEntry): number => {
-    if (normalize(entry.name).includes(needle)) return 0;
-    if ((entry.aliases ?? []).some((alias) => normalize(alias).includes(needle))) return 1;
-    if ((entry.countries ?? []).some((country) => normalize(country).includes(needle))) return 2;
+    if (normalize(entry.name).includes(needle) || (entry.nameEn !== undefined && normalize(entry.nameEn).includes(needle))) return 0;
+    if (
+      (entry.aliases ?? []).some((alias) => normalize(alias).includes(needle)) ||
+      (entry.aliasesEn ?? []).some((alias) => normalize(alias).includes(needle))
+    ) {
+      return 1;
+    }
+    if (
+      (entry.countries ?? []).some((country) => normalize(country).includes(needle)) ||
+      (entry.countriesEn ?? []).some((country) => normalize(country).includes(needle))
+    ) {
+      return 2;
+    }
     return -1;
   };
   return regions

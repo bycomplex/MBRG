@@ -1,7 +1,7 @@
 // Pure map catalog presentation and candidate filter helpers (spec 046 FR-796, FR-807).
 // No DOM, no I/O, no ambient time or randomness.
 import { isUserMapId } from '@mbrg/protocol';
-import { STRINGS, fillTemplate } from './strings';
+import { STRINGS, currentLanguage, fillTemplate } from './strings';
 
 export interface MapCounts {
   readonly factions: number;
@@ -35,7 +35,10 @@ function officialMeta(id: string): OfficialMeta | undefined {
     case 'spain-municipios':
       return { name: STRINGS.createMapSpainMunicipios };
     case 'dev':
-      return { name: STRINGS.landingMapDev, thumbnailUrl: '/atlas/dev-s101-r1.webp' };
+      return {
+        name: STRINGS.landingMapDev,
+        thumbnailUrl: currentLanguage() === 'en' ? '/atlas/dev-s101-r1-en.webp' : '/atlas/dev-s101-r1.webp',
+      };
     default:
       return undefined;
   }

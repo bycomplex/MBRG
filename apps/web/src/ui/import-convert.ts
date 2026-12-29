@@ -3,7 +3,7 @@
 // plain-Spanish error display, and upload to PlayNet (new map or new version).
 import type { BuiltPresentation } from '@mbrg/build-map/importer';
 import type { OwnMap } from '@mbrg/protocol';
-import { entryKind, type MapData } from '@mbrg/shared';
+import { entryKind, namesIn, type MapData } from '@mbrg/shared';
 import { curationJson, type ImportState } from '../core/import-curation';
 import {
   stageProgress,
@@ -16,7 +16,7 @@ import {
 import { formatBytes } from '../core/import-form-model';
 import type { ConvertedPackage, JobStage } from '../core/import-messages';
 import type { ImportSession } from '../core/import-session';
-import { STRINGS, fillTemplate } from '../core/strings';
+import { STRINGS, currentLanguage, fillTemplate } from '../core/strings';
 import type { PreparedFlagEntry } from './import-flags';
 import { packageFlags, type FlagPackageFiles } from './flag-package';
 import type { PlayNet } from './live-net';
@@ -354,7 +354,8 @@ async function paintConvertedPreview(
   }
 
   const entryById = new Map(mapData.territories.map((t) => [t.id, t]));
-  const terrName = new Map(pres.territories.map((t) => [t.id, t.name]));
+  const previewLang = currentLanguage();
+  const terrName = new Map(pres.territories.map((t) => [t.id, namesIn(t, previewLang).name]));
   const facColor = new Map(pres.factions.map((f) => [f.id, hexRgb(f.color ?? '#7a7265')]));
   const seaIdxById = new Map<number, number>();
   let seaIdx = 0;

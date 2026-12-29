@@ -11,7 +11,11 @@ import type { LiveModel } from '../core/live-model';
 import { errorText } from '../core/live-text';
 import { panelView } from '../core/live-view';
 import type { FactionName } from '../core/live-view';
-import { STRINGS, fillTemplate } from '../core/strings';
+import { STRINGS, currentLanguage, fillTemplate } from '../core/strings';
+import { presentationIn } from '../core/map-names';
+import { awaitEnglishNames } from './map-names';
+import { mapSourceOf } from '../core/map-source';
+import type { PresentationData } from '@mbrg/shared';
 import { createBackLink } from './back-nav';
 import { now } from './clock';
 import { initLanguage } from './language';
@@ -161,13 +165,32 @@ function start(): void {
     })();
   });
 
+  const liveNet = createLiveNet({ base, fetch: bound });
+  let namesPromise: Promise<unknown> | undefined;
+  const wrappedNet: typeof liveNet = {
+    ...liveNet,
+    readMapFiles(source, mapDigest) {
+      if (currentLanguage() === 'en' && !('matchId' in source)) {
+        namesPromise = liveNet.readMapNames?.(source) ?? Promise.resolve(undefined);
+      }
+      return liveNet.readMapFiles(source, mapDigest);
+    },
+  };
   const runner = startRunner({
     matchId,
-    net: createLiveNet({ base, fetch: bound }),
+    net: wrappedNet,
     port: {
       open: async (match: PublicMatch, files: MapFiles) => {
         try {
-          const presentation = JSON.parse(new TextDecoder().decode(files['presentation.json'])) as { factions?: { id: number; name: string }[] };
+          const lang = currentLanguage();
+          const source = mapSourceOf(match);
+          const pending =
+            lang === 'en' && !('matchId' in source)
+              ? (namesPromise ?? liveNet.readMapNames?.(source) ?? Promise.resolve(undefined))
+              : Promise.resolve(undefined);
+          const raw = JSON.parse(new TextDecoder().decode(files['presentation.json'])) as PresentationData;
+          const namesFile = lang === 'en' && !('matchId' in source) ? await awaitEnglishNames(pending) : undefined;
+          const presentation = presentationIn(raw, lang, namesFile);
           factions = (presentation.factions ?? []).map((f) => ({ id: f.id, name: f.name }));
         } catch {
           factions = [];

@@ -22,6 +22,8 @@ export interface EnglishTable {
   regions: Record<string, Record<string, string>>;
   /** Country -> raw Natural Earth region -> English name of the grouped provinces. */
   provinceGroups: Record<string, Record<string, string>>;
+  /** Optional zone-key overrides for source `name_en` values (matches `CZE-1593` or `CZ:CZE-1593`). */
+  zones?: Record<string, string>;
   historical: EnglishHistorical;
 }
 
@@ -70,6 +72,7 @@ export function parseEnglishTable(raw: unknown): EnglishTable {
     subregions,
     regions: nested(root.regions, 'regions'),
     provinceGroups: nested(root.provinceGroups, 'provinceGroups'),
+    ...(root.zones === undefined ? {} : { zones: names(root.zones, 'zones') }),
     historical: {
       zones: names(historical.zones, 'historical.zones'),
       names: names(historical.names, 'historical.names'),
@@ -89,6 +92,20 @@ export function englishName(table: Readonly<Record<string, string>>, key: string
 /** The English member of a stored entry: absent when it says the same as the original one. */
 export function differing<K extends string>(key: K, english: string | undefined, original: string): Partial<Record<K, string>> {
   return (english === undefined || english === original ? {} : { [key]: english }) as Partial<Record<K, string>>;
+}
+
+/** Applies optional zone-key English overrides from `english.zones` (matching raw key or `ISO:key`). */
+export function applyZoneEnglishOverrides<T extends { key: string; nameEn?: string }>(
+  zones: readonly T[],
+  overrides: Readonly<Record<string, string>> | undefined,
+): T[] {
+  if (overrides === undefined) return [...zones];
+  return zones.map((zone) => {
+    const colon = zone.key.indexOf(':');
+    const bare = colon === -1 ? zone.key : zone.key.slice(colon + 1);
+    const next = Object.hasOwn(overrides, zone.key) ? overrides[zone.key] : Object.hasOwn(overrides, bare) ? overrides[bare] : undefined;
+    return next === undefined ? zone : { ...zone, nameEn: next };
+  });
 }
 
 /** The English names of one historical map, by zone key; a short label is needed wherever the Spanish table has one. */

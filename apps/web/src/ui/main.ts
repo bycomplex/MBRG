@@ -26,13 +26,16 @@ import { debugTitle, pointerInfo, revealInputs, sceneAt, sceneErrorMessage } fro
 import type { Scene } from '../core/scene';
 import { frozenScenes, stepScenes } from '../core/step';
 import type { StepData } from '../core/step';
-import { STRINGS } from '../core/strings';
+import { STRINGS, currentLanguage } from '../core/strings';
+import { presentationIn } from '../core/map-names';
+import { awaitEnglishNames } from './map-names';
 import { THEME } from '../core/theme';
 import type { TourRequest } from '../core/tour-session';
 import { probeCapabilities } from '../render/renderer';
 import { now } from './clock';
 import { attachInput } from './input';
 import { loadPackage } from './load';
+import { readDevEnglishNames } from './debug-names';
 import { ensureMapFont } from './map-font';
 import { createMapView } from './map-view';
 import { createPanel } from './panel';
@@ -61,6 +64,8 @@ function showError(message: string): void {
 async function start(): Promise<void> {
   // The map names are measured with the bundled font (FR-437): load it while the package downloads.
   const font = ensureMapFont();
+  const lang = currentLanguage();
+  const namesPromise = lang === 'en' ? readDevEnglishNames() : Promise.resolve(undefined);
   const loaded = await loadPackage();
   if (!loaded.ok) return showError(packageErrorMessage(loaded.errors));
   const pkg = loaded.value;
@@ -68,7 +73,8 @@ async function start(): Promise<void> {
   const errors = checkPackage(pkg.map, pkg.presentation, pkg.width, pkg.height, pkg.values);
   if (errors.length > 0) return showError(packageErrorMessage(errors));
   const map = pkg.map as MapData;
-  const presentation = pkg.presentation as PresentationData;
+  const namesFile = lang === 'en' ? await awaitEnglishNames(namesPromise) : undefined;
+  const presentation = presentationIn(pkg.presentation as PresentationData, lang, namesFile);
   const entryCount = map.territories.length;
 
   // The viewer's own tables refuse the counts first (spec 029): the named cause is the viewer's

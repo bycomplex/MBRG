@@ -90,7 +90,7 @@ li{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(140px,1.6fr) au
 <li><span class="flag-name">Tarrafal</span><span class="flag-author">António Martins</span><span class="flag-licence"><a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener noreferrer">CC-BY-SA-4.0</a></span><span class="flag-source"><a href="https://commons.wikimedia.org/wiki/File:Flag_of_Tarrafal_municipality.gif" rel="noopener noreferrer">Wikimedia Commons</a></span></li>
 <li><span class="flag-name">Tarrafal de São Nicolau</span><span class="flag-author">António Martins</span><span class="flag-licence"><a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener noreferrer">CC-BY-SA-4.0</a></span><span class="flag-source"><a href="https://commons.wikimedia.org/wiki/File:Flag_of_Tarrafal_de_S%C3%A3o_Nicolau_municipality.gif" rel="noopener noreferrer">Wikimedia Commons</a></span></li></ul></section>
 <section><h2 data-en="Canada">Canadá</h2><ul><li><span class="flag-name">Manitoba</span><span class="flag-author">Echando una mano</span><span class="flag-licence"><a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener noreferrer">CC-BY-SA-4.0</a></span><span class="flag-source"><a href="https://commons.wikimedia.org/wiki/File:Flag_of_the_Province_of_Manitoba.svg" rel="noopener noreferrer">Wikimedia Commons</a></span></li></ul></section>
-<section><h2 data-en="Czechia">Chequia</h2><ul><li><span class="flag-name" data-en="South Bohemian">Bohemia Meridional</span><span class="flag-author">Zirland</span><span class="flag-licence"><a href="https://creativecommons.org/licenses/by-sa/2.5/" rel="license noopener noreferrer">CC-BY-SA-2.5</a></span><span class="flag-source"><a href="https://commons.wikimedia.org/wiki/File:Flag_of_South_Bohemian_Region.svg" rel="noopener noreferrer">Wikimedia Commons</a></span></li>
+<section><h2 data-en="Czechia">Chequia</h2><ul><li><span class="flag-name" data-en="South Bohemia">Bohemia Meridional</span><span class="flag-author">Zirland</span><span class="flag-licence"><a href="https://creativecommons.org/licenses/by-sa/2.5/" rel="license noopener noreferrer">CC-BY-SA-2.5</a></span><span class="flag-source"><a href="https://commons.wikimedia.org/wiki/File:Flag_of_South_Bohemian_Region.svg" rel="noopener noreferrer">Wikimedia Commons</a></span></li>
 <li><span class="flag-name">Ústí nad Labem</span><span class="flag-author">Zirland</span><span class="flag-licence"><a href="https://creativecommons.org/licenses/by-sa/2.5/" rel="license noopener noreferrer">CC-BY-SA-2.5</a></span><span class="flag-source"><a href="https://commons.wikimedia.org/wiki/File:Flag_of_Usti_nad_Labem_Region.svg" rel="noopener noreferrer">Wikimedia Commons</a></span></li></ul></section>
 <section><h2>Chile</h2><ul><li><span class="flag-name">Antofagasta</span><span class="flag-author">B1mbo</span><span class="flag-licence"><a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener noreferrer">CC-BY-SA-4.0</a></span><span class="flag-source"><a href="https://commons.wikimedia.org/wiki/File:Flag_of_Antofagasta_Region%2C_Chile.svg" rel="noopener noreferrer">Wikimedia Commons</a></span></li>
 <li><span class="flag-name">Biobío</span><span class="flag-author">B1mbo</span><span class="flag-licence"><a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener noreferrer">CC-BY-SA-4.0</a></span><span class="flag-source"><a href="https://commons.wikimedia.org/wiki/File:Flag_of_Biob%C3%ADo_Region%2C_Chile.svg" rel="noopener noreferrer">Wikimedia Commons</a></span></li>
@@ -642,6 +642,9 @@ var KEY='mbrg:lang',root=document.documentElement,wrap=document.querySelector('[
 if(!wrap)return;
 var trigger=wrap.querySelector('.lang-trigger'),label=wrap.querySelector('.lang-label'),menu=wrap.querySelector('.lang-menu'),opts=[].slice.call(menu.querySelectorAll('.lang-option'));
 var labels={en:'English',es:'Español'},aria={en:'Language: English',es:'Idioma: Español'};
+var main=document.querySelector('main'),sections=main?[].slice.call(main.querySelectorAll('section')):[];
+var named=[].slice.call(document.querySelectorAll('[data-en]')).map(function(el){return {el:el,es:el.textContent,en:el.getAttribute('data-en')};});
+var sectionItems=sections.map(function(sec){var ul=sec.querySelector('ul');return {sec:sec,h2:sec.querySelector('h2'),ul:ul,items:ul?[].slice.call(ul.querySelectorAll('li')):[]};});
 function paint(lang){
 root.lang=lang;
 var t=root.getAttribute(lang==='es'?'data-title-es':'data-title-en');
@@ -649,6 +652,17 @@ if(t)document.title=t;
 label.textContent=labels[lang]||labels.en;
 trigger.setAttribute('aria-label',aria[lang]||aria.en);
 opts.forEach(function(b){b.setAttribute('aria-checked',String(b.getAttribute('data-set-lang')===lang));});
+named.forEach(function(n){n.el.textContent=lang==='en'?n.en:n.es;});
+if(main&&sections.length>0){
+var order=lang==='en'?sectionItems.slice().sort(function(a,b){return (a.h2?a.h2.textContent:'').localeCompare(b.h2?b.h2.textContent:'','en');}):sectionItems;
+order.forEach(function(entry){
+if(entry.ul){
+var rows=lang==='en'?entry.items.slice().sort(function(a,b){var an=a.querySelector('.flag-name'),bn=b.querySelector('.flag-name');return (an?an.textContent:'').localeCompare(bn?bn.textContent:'','en');}):entry.items;
+rows.forEach(function(li){entry.ul.appendChild(li);});
+}
+main.appendChild(entry.sec);
+});
+}
 }
 function close(ret){
 if(menu.hidden)return;

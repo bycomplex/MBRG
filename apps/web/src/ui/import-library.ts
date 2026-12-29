@@ -3,7 +3,7 @@
 // Also hosts the 3-step guide that hands off a user's own GeoJSON file to the existing importer wizard.
 import type { SourceSummary } from '@mbrg/build-map/importer';
 import type { OwnMap } from '@mbrg/protocol';
-import { isValidName, type MapSourceId } from '@mbrg/shared';
+import { isValidName, namesIn, type MapSourceId } from '@mbrg/shared';
 import { signInHref } from '../core/account';
 import { distinctFactionColors } from '../core/colors';
 import {
@@ -119,6 +119,7 @@ function loadContext(load: LoadBytes): Promise<Blob | null> {
 
 /** Names for the "left out" warning: a country whose every zone is left out is named once, by its own name. */
 function leftOutNames(map: LibraryMap, parts: readonly LibraryRegion[], regionId: string | undefined): string[] {
+  const lang = currentLanguage();
   const excluded = excludedZones(map);
   const countries = parts.find((part) => part.id === regionId)?.countries ?? [];
   const zones = parts.flatMap((part) => part.zones);
@@ -127,7 +128,8 @@ function leftOutNames(map: LibraryMap, parts: readonly LibraryRegion[], regionId
   for (const zone of excluded) {
     const owner = zones.find((z) => z.key === zone.key)?.country;
     const whole = owner !== undefined && zones.every((z) => z.country !== owner || out.has(z.key));
-    names.add((whole ? countries.find((c) => c.id === owner)?.name : undefined) ?? zone.name);
+    const entry = (whole ? countries.find((c) => c.id === owner) : undefined) ?? zone;
+    names.add(namesIn(entry, lang).name);
   }
   return [...names];
 }
@@ -366,7 +368,7 @@ export function placeLibraryMap(map: LibraryMap): {
     for (const p of item.polys) {
       placedPolys.push({
         key: item.zone.key,
-        name: item.zone.name,
+        name: namesIn(item.zone, currentLanguage()).name,
         outer: p.outer.map(([x, y]) => [(x - frameWest) / pixel, (frameNorth - y) / pixel]),
         holes: p.holes.map((ring) => ring.map(([x, y]) => [(x - frameWest) / pixel, (frameNorth - y) / pixel])),
       });
@@ -397,7 +399,7 @@ export function placeLibraryMap(map: LibraryMap): {
       for (const p of item.polys) {
         placedPolys.push({
           key: item.zone.key,
-          name: item.zone.name,
+          name: namesIn(item.zone, currentLanguage()).name,
           outer: p.outer.map(([x, y]) => [group.at[0] + (x - iWest) / insetPixel, group.at[1] + (iNorth - y) / insetPixel]),
           holes: p.holes.map((ring) => ring.map(([x, y]) => [group.at[0] + (x - iWest) / insetPixel, group.at[1] + (iNorth - y) / insetPixel])),
         });
@@ -566,26 +568,31 @@ export function formatApproxDuration(factions: number): string {
   return fillTemplate(STRINGS.createDurationHoursMin, { count: hours, value: mins });
 }
 
+const continentDisplay = (entry: LibraryRegionIndexEntry): string =>
+  currentLanguage() === 'en' ? (entry.continentEn ?? entry.continent) : entry.continent;
+
 export function continentsOf(regions: readonly LibraryRegionIndexEntry[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const entry of regions) {
-    if (!seen.has(entry.continent)) {
-      seen.add(entry.continent);
-      out.push(entry.continent);
+    const label = continentDisplay(entry);
+    if (!seen.has(label)) {
+      seen.add(label);
+      out.push(label);
     }
   }
   return out.sort((a, b) => a.localeCompare(b, currentLanguage()));
 }
 
 export function regionsInContinent(regions: readonly LibraryRegionIndexEntry[], continent: string): LibraryRegionIndexEntry[] {
+  const lang = currentLanguage();
   return regions
-    .filter((entry) => entry.continent === continent)
+    .filter((entry) => continentDisplay(entry) === continent)
     .sort((a, b) => {
       const aWhole = a.modes.provinces === undefined ? 0 : 1;
       const bWhole = b.modes.provinces === undefined ? 0 : 1;
       if (aWhole !== bWhole) return aWhole - bWhole;
-      return a.name.localeCompare(b.name, currentLanguage());
+      return namesIn(a, lang).name.localeCompare(namesIn(b, lang).name, lang);
     });
 }
 
@@ -1008,7 +1015,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     selectedRegion = target;
     selectedRegionParts = loaded;
     selectedRegionMode = safeMode;
-    mapName = regionDefaultName(target.name, safeMode);
+    mapName = regionDefaultName(namesIn(target, currentLanguage()).name, safeMode);
     grouping = 'zones';
     regionError = undefined;
     step = 2;
@@ -1042,7 +1049,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       if (myReq !== regionReqId) return;
       loadingRegion = false;
       if (!canPaintStep1Regions()) return;
-      const errName = regions?.find((r) => r.id === id)?.name ?? regionCache.get(id)?.name ?? id;
+      const errEntry = regions?.find((r) => r.id === id) ?? regionCache.get(id);
+      const errName = errEntry === undefined ? id : namesIn(errEntry, currentLanguage()).name;
       regionError = { id, name: errName, mode };
       render();
     };
@@ -1130,7 +1138,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       selectedSource = 'country';
       selectedRegion = undefined;
       selectedRegionParts = [];
-      mapName = cached.name;
+      mapName = namesIn(cached, currentLanguage()).name;
       grouping = cached.regions.length > 0 ? 'regions' : 'zones';
       countryErrorId = undefined;
       step = 2;
@@ -1153,7 +1161,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
           selectedSource = 'country';
           selectedRegion = undefined;
           selectedRegionParts = [];
-          mapName = parsed.value.name;
+          mapName = namesIn(parsed.value, currentLanguage()).name;
           grouping = parsed.value.regions.length > 0 ? 'regions' : 'zones';
           step = 2;
           render();
@@ -1188,7 +1196,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     selectedSource = 'historical';
     selectedRegion = undefined;
     selectedRegionParts = [];
-    mapName = map.name;
+    mapName = namesIn(map, currentLanguage()).name;
     grouping = 'zones';
     const indexed = historicalEntries?.find((entry) => entry.id === map.id);
     const parsedYear = /^(\d{3,4})-/.exec(map.id);
@@ -1897,18 +1905,19 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
             thumb.setAttribute('aria-hidden', 'true');
             featuredCanvases.set(entry.id, thumb);
             const body = h('div', 'lib-card-body', card);
-            h('span', 'lib-card-name', body).textContent = entry.name;
+            h('span', 'lib-card-name', body).textContent = namesIn(entry, currentLanguage()).name;
             h('span', 'lib-card-meta hud-num', body).textContent = formatEntryMeta(entry);
           }
 
-          const rest = filterNonFeatured(listEntries);
+          const lang = currentLanguage();
+          const rest = filterNonFeatured(listEntries).sort((a, b) => namesIn(a, lang).name.localeCompare(namesIn(b, lang).name, lang));
           listWrap.hidden = rest.length === 0;
           emptyBox.hidden = true;
           for (const entry of rest) {
             const li = h('li', '', listWrap);
             const row = button(li, '', () => openCountry(entry.id), 'lib-catalog-row');
             row.dataset.countryId = entry.id;
-            h('span', 'lib-catalog-name', row).textContent = entry.name;
+            h('span', 'lib-catalog-name', row).textContent = namesIn(entry, lang).name;
             h('span', 'lib-catalog-meta hud-num', row).textContent = formatEntryMeta(entry);
           }
           fetchFeaturedThumbs(listEntries, featuredCanvases);
@@ -1921,7 +1930,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
             const li = h('li', '', listWrap);
             const row = button(li, '', () => openCountry(entry.id), 'lib-catalog-row');
             row.dataset.countryId = entry.id;
-            h('span', 'lib-catalog-name', row).textContent = entry.name;
+            h('span', 'lib-catalog-name', row).textContent = namesIn(entry, currentLanguage()).name;
             h('span', 'lib-catalog-meta hud-num', row).textContent = formatEntryMeta(entry);
           }
         }
@@ -2078,7 +2087,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
           return;
         }
         modePanel.hidden = false;
-        modeTitle.textContent = entry.name;
+        modeTitle.textContent = namesIn(entry, currentLanguage()).name;
         const whole = isWholeContinentEntry(entry);
         if (whole) selectedRegionMode = 'countries';
         modeNote.hidden = !whole;
@@ -2181,7 +2190,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
         for (const entry of visible) {
           const { card, thumb } = pictureCard(cardsWrap, {
             thumbUrl: libraryRegionThumbUrl(entry.id, 'countries'),
-            name: entry.name,
+            name: namesIn(entry, currentLanguage()).name,
             meta: formatRegionCardMeta(entry),
             pressed: entry.id === selectedRegionId,
             onPick: () => {
@@ -2198,7 +2207,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
                   ? STRINGS.libRegionModeCountriesTitle
                   : `${STRINGS.libRegionModeCountriesTitle}, ${STRINGS.libRegionModeProvincesTitle}`;
                 announcer.textContent = fillTemplate(STRINGS.libRegionModeAnnounce, {
-                  name: entry.name,
+                  name: namesIn(entry, currentLanguage()).name,
                   text: modeNames,
                 });
                 revealPanel(modePanel);
@@ -2367,7 +2376,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     note.className = 'reg-mode-note hud-num';
     const paintChosen = (): void => {
       const entry = entries.find((item) => item.id === selectedHistoricalId)!;
-      heading.textContent = entry.name;
+      heading.textContent = namesIn(entry, currentLanguage()).name;
       note.textContent = fillTemplate(STRINGS.libRegionStats, { count: entry.zones, time: formatApproxDuration(entry.zones) });
     };
 
@@ -2375,7 +2384,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
     for (const entry of entries) {
       const { card } = pictureCard(grid, {
         thumbUrl: libraryHistoricalThumbUrl(entry.id),
-        name: entry.name,
+        name: namesIn(entry, currentLanguage()).name,
         meta: fillTemplate(STRINGS.libGroupZonesSub, { count: entry.zones }),
         pressed: entry.id === selectedHistoricalId,
         onPick: () => {
@@ -2460,7 +2469,7 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
     const side = h('aside', 'lib-side', split);
     h('h2', 'lib-side-heading', side).textContent =
-      selectedSource === 'invented' ? STRINGS.libReviewHeading : currentMap.name;
+      selectedSource === 'invented' ? STRINGS.libReviewHeading : namesIn(currentMap, currentLanguage()).name;
 
     const nameField = h('div', 'import-field', side);
     const nameLbl = h('label', '', nameField) as HTMLLabelElement;
@@ -2502,14 +2511,15 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
       const setRegionMode = (next: LibraryRegionMode): void => {
         if (next === 'provinces' && whole) return;
-        const prevDefault = regionDefaultName(currentRegion.name, selectedRegionMode);
-        selectedRegionMode = next;
         setImportWorkDirty(true);
+        const regionName = namesIn(currentRegion, currentLanguage()).name;
+        const prevDefault = regionDefaultName(regionName, selectedRegionMode);
+        selectedRegionMode = next;
         const nextMap = next === 'countries' ? countriesMap : regionLibraryMap(selectedRegionParts, currentRegion.id, 'provinces');
         currentMap = nextMap;
         selectedMap = nextMap;
         if (mapName.trim() === prevDefault) {
-          mapName = regionDefaultName(currentRegion.name, next);
+          mapName = regionDefaultName(regionName, next);
           nameInput.value = mapName;
         }
         grpCountries.setAttribute('aria-pressed', String(next === 'countries'));

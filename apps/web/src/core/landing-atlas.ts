@@ -2,7 +2,7 @@
 // Pure: no DOM, no clock, no randomness. Plates are keyed by mapId so additional predefined maps
 // (Spain, World) plug directly into ATLAS_PLATES without changing the rotation or layout logic.
 import type { StorageLike } from './play-token';
-import { STRINGS, fillTemplate } from './strings';
+import { STRINGS, currentLanguage, fillTemplate } from './strings';
 
 export interface AtlasPlate {
   readonly id: string;
@@ -15,12 +15,15 @@ export interface AtlasPlate {
 export const VISIT_STORAGE_KEY = 'mbrg:landing:visit';
 
 /** Pre-rendered static mid-round plates of predefined maps (dev map today; Spain/world append here), labels read lazily. */
-export const atlasPlates = (): readonly AtlasPlate[] => [
-  { id: 'dev-s42-r2', mapId: 'dev', mapLabel: STRINGS.landingMapDev, round: 2, assetUrl: '/atlas/dev-s42-r2.webp' },
-  { id: 'dev-s7-r2', mapId: 'dev', mapLabel: STRINGS.landingMapDev, round: 2, assetUrl: '/atlas/dev-s7-r2.webp' },
-  { id: 'dev-s19-r3', mapId: 'dev', mapLabel: STRINGS.landingMapDev, round: 3, assetUrl: '/atlas/dev-s19-r3.webp' },
-  { id: 'dev-s101-r1', mapId: 'dev', mapLabel: STRINGS.landingMapDev, round: 1, assetUrl: '/atlas/dev-s101-r1.webp' },
-];
+export const atlasPlates = (): readonly AtlasPlate[] => {
+  const suffix = currentLanguage() === 'en' ? '-en' : '';
+  return [
+    { id: 'dev-s42-r2', mapId: 'dev', mapLabel: STRINGS.landingMapDev, round: 2, assetUrl: `/atlas/dev-s42-r2${suffix}.webp` },
+    { id: 'dev-s7-r2', mapId: 'dev', mapLabel: STRINGS.landingMapDev, round: 2, assetUrl: `/atlas/dev-s7-r2${suffix}.webp` },
+    { id: 'dev-s19-r3', mapId: 'dev', mapLabel: STRINGS.landingMapDev, round: 3, assetUrl: `/atlas/dev-s19-r3${suffix}.webp` },
+    { id: 'dev-s101-r1', mapId: 'dev', mapLabel: STRINGS.landingMapDev, round: 1, assetUrl: `/atlas/dev-s101-r1${suffix}.webp` },
+  ];
+};
 
 /** Interleaves plates round-robin by mapId (preserving first-seen map order) so consecutive visits rotate across maps. */
 export function interleaveByMap(plates: readonly AtlasPlate[]): readonly AtlasPlate[] {

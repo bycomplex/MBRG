@@ -6,6 +6,7 @@
 // Only the account calls and the signed-in join (spec 048) send credentials (`credentials: 'include'`, the session cookie); the page and the server share one origin.
 import {
   MAP_FILE_NAMES,
+  MAP_NAMES_FILE,
   encodeUpload,
   isLocalId,
   isPlayerId,
@@ -118,6 +119,12 @@ export interface LiveNet {
    * dimensions and SHA-256). `undefined` on any failure, never an error: the viewer shows colour swatches. No request without a digest function.
    */
   readFlagAtlas(source: MapSource, descriptor: FlagsDescriptor): Promise<Uint8Array | undefined>;
+  /**
+   * Optional English names file of a built-in map (`GET /maps/:mapId/names-en.json`). Never requested for private matches.
+   * Returns `undefined` on any missing, broken or failed reply without throwing. Callers bound waiting with `awaitEnglishNames`
+   * after the map is ready so slow map decoding never drops a reply that already arrived.
+   */
+  readMapNames?(source: MapSource): Promise<unknown>;
   /** First connection: the `lastEventId` parameter; later ones: the `Last-Event-ID` header (FR-289 (d)). */
   openStream(matchId: string, start: { readonly after: number; readonly via: 'parameter' | 'header' }, handlers: StreamHandlers, signal: AbortSignal): Promise<StreamEnd>;
 }
@@ -202,6 +209,17 @@ export function createLiveNet(deps: LiveNetDeps): LiveNet {
         const bytes = new Uint8Array(await response.arrayBuffer());
         if (!checkFlagAtlasHeader(bytes, descriptor).ok) return undefined;
         return (await digest.sha256Hex(bytes)) === descriptor.sha256 ? bytes : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+
+    async readMapNames(source) {
+      if ('matchId' in source) return undefined;
+      try {
+        const response = await get(`${mapPath(source)}/${MAP_NAMES_FILE}`);
+        if (response.status !== 200) return undefined;
+        return JSON.parse(await response.text()) as unknown;
       } catch {
         return undefined;
       }
