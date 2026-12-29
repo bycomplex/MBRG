@@ -57,7 +57,6 @@ import {
 } from '@mbrg/protocol';
 import { FLAG_ATLAS_MAX_BYTES, MAP_SOURCES, checkFlagAtlasHeader, mapSourceIdOf, type FlagsDescriptor } from '@mbrg/shared';
 import { parseMapCounts, type MapCounts } from '../core/map-catalog';
-import devNamesEnUrl from '../../../../maps/dev/names-en.json?url';
 import { readCreation, type OwnCreationBody } from '../core/play-forms';
 import type { MapSource } from '../core/map-source';
 import { classifyReply, retryAfterMs } from '../core/live-retry';
@@ -666,19 +665,6 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
       return call(path, post(body), readCreation, 'include');
     },
   };
-}
-
-/** Fetches the optional English names file of the committed dev map without a timer (callers bound via `awaitEnglishNames`). */
-export async function readDevEnglishNames(
-  fetchImpl: (url: string) => Promise<{ ok: boolean; text(): Promise<string> }> = (url) => fetch(url),
-): Promise<unknown> {
-  try {
-    const response = await fetchImpl(devNamesEnUrl);
-    if (!response.ok) return undefined;
-    return JSON.parse(await response.text()) as unknown;
-  } catch {
-    return undefined;
-  }
 }
 
 /** Fetches static library bytes from the viewer's own origin; returns null on HTTP or network error. */

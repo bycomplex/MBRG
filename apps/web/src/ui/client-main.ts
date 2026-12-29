@@ -166,17 +166,30 @@ function start(): void {
   });
 
   const liveNet = createLiveNet({ base, fetch: bound });
+  let namesPromise: Promise<unknown> | undefined;
+  const wrappedNet: typeof liveNet = {
+    ...liveNet,
+    readMapFiles(source, mapDigest) {
+      if (currentLanguage() === 'en' && !('matchId' in source)) {
+        namesPromise = liveNet.readMapNames?.(source) ?? Promise.resolve(undefined);
+      }
+      return liveNet.readMapFiles(source, mapDigest);
+    },
+  };
   const runner = startRunner({
     matchId,
-    net: liveNet,
+    net: wrappedNet,
     port: {
       open: async (match: PublicMatch, files: MapFiles) => {
         try {
           const lang = currentLanguage();
           const source = mapSourceOf(match);
-          const namesPromise = lang === 'en' && !('matchId' in source) ? (liveNet.readMapNames?.(source) ?? Promise.resolve(undefined)) : Promise.resolve(undefined);
+          const pending =
+            lang === 'en' && !('matchId' in source)
+              ? (namesPromise ?? liveNet.readMapNames?.(source) ?? Promise.resolve(undefined))
+              : Promise.resolve(undefined);
           const raw = JSON.parse(new TextDecoder().decode(files['presentation.json'])) as PresentationData;
-          const namesFile = lang === 'en' && !('matchId' in source) ? await awaitEnglishNames(namesPromise) : undefined;
+          const namesFile = lang === 'en' && !('matchId' in source) ? await awaitEnglishNames(pending) : undefined;
           const presentation = presentationIn(raw, lang, namesFile);
           factions = (presentation.factions ?? []).map((f) => ({ id: f.id, name: f.name }));
         } catch {

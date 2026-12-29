@@ -35,7 +35,7 @@ import { probeCapabilities } from '../render/renderer';
 import { now } from './clock';
 import { attachInput } from './input';
 import { loadPackage } from './load';
-import { readDevEnglishNames } from './live-net';
+import { readDevEnglishNames } from './debug-names';
 import { ensureMapFont } from './map-font';
 import { createMapView } from './map-view';
 import { createPanel } from './panel';

@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { regionalFlagCountries, regionalFlagCountryName } from '../src/core/flag-catalogue';
-import { emptyImportState, type ImportState } from '../src/core/import-curation';
+import { curationJson, emptyImportState, loadCurationText, type ImportState } from '../src/core/import-curation';
 import { filterTerritories, prepareWarningText, resolveEditedName, territoryDisplayName } from '../src/core/import-prepare-view';
-import { renameFaction, setFactionColor, setTerritoryName, updateSea } from '../src/core/import-prepare';
+import { assignFactions, renameFaction, setFactionColor, setTerritoryName, updateSea } from '../src/core/import-prepare';
 import { atlasPlates } from '../src/core/landing-atlas';
 import { mapCatalogCard } from '../src/core/map-catalog';
 import { searchLibraryCountries, searchLibraryRegions, type LibraryIndexEntry, type LibraryRegionIndexEntry } from '../src/core/map-library';
@@ -41,7 +41,8 @@ describe('changing language during a live match', () => {
   });
 });
 import { continentsOf, regionsInContinent } from '../src/ui/import-library';
-import { createLiveNet, readDevEnglishNames } from '../src/ui/live-net';
+import { createLiveNet } from '../src/ui/live-net';
+import { readDevEnglishNames } from '../src/ui/debug-names';
 import { awaitEnglishNames, MAP_NAMES_WAIT_MS } from '../src/ui/map-names';
 
 const SAMPLE_PRESENTATION: PresentationData = {
@@ -168,10 +169,9 @@ describe('readMapNames and loadDevEnglishNames', () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
-  it('readDevEnglishNames handles ok, 404 and corrupt JSON', async () => {
-    expect(await readDevEnglishNames(async () => ({ ok: true, text: async () => JSON.stringify(NAMES_FILE_VALID) }))).toStrictEqual(NAMES_FILE_VALID);
-    expect(await readDevEnglishNames(async () => ({ ok: false, text: async () => '' }))).toBeUndefined();
-    expect(await readDevEnglishNames(async () => ({ ok: true, text: async () => '{bad' }))).toBeUndefined();
+  it('readDevEnglishNames loads the committed dev English names JSON', async () => {
+    const data = await readDevEnglishNames();
+    expect(data).toMatchObject({ v: 1 });
   });
 });
 
@@ -344,6 +344,28 @@ describe('importer English names protection and search', () => {
 
     const forcedSea = updateSea(baseState(), 0, { name: 'Mar 1' }, true);
     expect(forcedSea.seas[0]).toStrictEqual({ name: 'Mar 1', lon: 0, lat: 0 });
+  });
+
+  it('merge/regroup, exclude, save in English and reopen in Spanish preserve both languages', () => {
+    const start = baseState();
+    const merged = assignFactions(start, [{ type: 'land', units: ['b'] }], 'a');
+    expect(merged.units.b?.faction).toBe('a');
+    expect(merged.factions.map((f) => [f.name, f.nameEn])).toStrictEqual([
+      ['Sevilla', 'Seville'],
+      ['Murcia', undefined],
+    ]);
+    const excluded: ImportState = { ...merged, exclude: [...merged.exclude, 'b'] };
+    expect(excluded.exclude).toContain('b');
+    expect(excluded.territoryNamesEn).toStrictEqual({ a: 'Seville' });
+    setLanguage('en');
+    const saved = curationJson(excluded);
+    setLanguage('es');
+    const reopened = loadCurationText(saved);
+    if (!reopened.ok) throw new Error(JSON.stringify(reopened));
+    expect(reopened.value.factions[0]).toMatchObject({ name: 'Sevilla', nameEn: 'Seville' });
+    expect(reopened.value.territoryNames.a).toBe('Sevilla');
+    expect(reopened.value.territoryNamesEn?.a).toBe('Seville');
+    expect(reopened.value.seas[0]).toMatchObject({ name: 'Mar 1', nameEn: 'Sea 1' });
   });
 });
 

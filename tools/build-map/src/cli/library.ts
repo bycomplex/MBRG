@@ -32,7 +32,7 @@ import {
   type RegionCountry,
   type RegionReport,
 } from '../library/region';
-import { historicalEnglishOf, parseEnglishTable, englishName, type EnglishTable } from '../library/english';
+import { applyZoneEnglishOverrides, historicalEnglishOf, parseEnglishTable, englishName, type EnglishTable } from '../library/english';
 import { applyZoneOverrides, extractZones, type RawZone } from '../library/zones';
 
 export interface LibraryCliDeps {
@@ -302,7 +302,7 @@ async function runWorkerSelf(args: string[], root: string): Promise<number> {
     }
     try {
       const outcome = buildCountry(
-        { id, name, zones, ...(english === undefined ? {} : { nameEn: englishName(english.countries, id, 'country') }) },
+        { id, name, zones: applyZoneEnglishOverrides(zones, english?.zones), ...(english === undefined ? {} : { nameEn: englishName(english.countries, id, 'country') }) },
         {
           regions: regionsTable[id] ?? {},
           ...(english === undefined ? {} : { regionsEn: english.regions[id] ?? {} }),
@@ -543,7 +543,7 @@ function runRegionWorker(opts: Options & { continent: string }): number {
           ? {}
           : { dependencyNamesEn: new Map([...dependencyNames.keys()].map((iso) => [iso, countryEn(iso)!])) }),
         countries: keptCountries,
-        rawZones: zones,
+        rawZones: applyZoneEnglishOverrides(zones, english?.zones),
         countryOf: subCountryOf,
         step,
         ...(context === undefined ? {} : { context }),

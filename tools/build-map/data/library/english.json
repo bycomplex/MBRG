@@ -1096,5 +1096,12 @@
         }
       }
     }
+  },
+  "zones": {
+    "CZE-10369": "Plzeň",
+    "CZE-1593": "South Bohemia",
+    "CZE-1612": "Moravia-Silesia",
+    "CZE-10370": "South Moravia",
+    "CZE-1596": "Central Bohemia"
   }
 }

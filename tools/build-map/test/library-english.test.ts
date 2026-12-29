@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { isValidName } from '@mbrg/shared';
 import { describe, expect, it } from 'vitest';
 import { resolveZoneNamesEn } from '../src/library/country';
-import { historicalEnglishOf, parseEnglishTable } from '../src/library/english';
+import { applyZoneEnglishOverrides, historicalEnglishOf, parseEnglishTable } from '../src/library/english';
 import type { RawZone } from '../src/library/zones';
 
 // English names of the map library: the reviewed table, the rules of the generator and the committed data.
@@ -16,6 +16,19 @@ describe('the English table', () => {
     expect(() => parseEnglishTable(table())).not.toThrow();
     expect(() => parseEnglishTable({ ...table(), v: 2 })).toThrow('english.v');
     expect(() => parseEnglishTable({ ...table(), countries: { DE: ' ' } })).toThrow('english.countries.DE');
+  });
+
+  it('applies zone-key overrides for bare and ISO-prefixed keys', () => {
+    const zones = [
+      { key: 'CZE-10369', nameEn: 'Plzeň-' },
+      { key: 'CZ:CZE-1593', nameEn: 'South Bohemian' },
+      { key: 'CZE-1595', nameEn: 'Prague' },
+    ];
+    expect(applyZoneEnglishOverrides(zones, { 'CZE-10369': 'Plzeň', 'CZE-1593': 'South Bohemia' })).toStrictEqual([
+      { key: 'CZE-10369', nameEn: 'Plzeň' },
+      { key: 'CZ:CZE-1593', nameEn: 'South Bohemia' },
+      { key: 'CZE-1595', nameEn: 'Prague' },
+    ]);
   });
 
   it('gives historical names by source key, with one-map overrides, and needs every short label', () => {
