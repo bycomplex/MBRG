@@ -9,12 +9,14 @@ import { boardView } from '../core/board';
 import { historyMessage, stackAfter } from '../core/history';
 import { rankingMessage, rankingUnavailable } from '../core/ranking';
 import { mapSourceLine, nameBook } from '../core/names';
+import { mapDisplayName, mapNameCandidates, resolveMapId } from '../core/map-names';
 import type { HistoryPage, RankingOrder, RankingPage } from '@mbrg/protocol';
 import { cleanDisplayName } from '../core/display-name';
 import { DEFAULT_LANG } from '../core/language';
 import type { Lang } from '../core/language';
 import type { Reply, TimePeriod } from '../core/model';
 import { matchCandidates } from '../core/text';
+import type { Named } from '../core/text';
 import { effectivePace, paceTiming } from '../core/paces';
 import { chosenText, closedSentence, errorSentence, offerFor, openPhaseOf, resolveText, suggestionsFor } from '../core/predict';
 import { fill, stringsFor } from '../core/strings';
@@ -68,14 +70,18 @@ export function createHandler(options: HandlerOptions): (action: Action, who: Wh
     const name = cleanDisplayName(who.displayName);
     const sent = await client.submit(entry.matchId, { kind, round, faction, playerId: who.userId, ...(name === undefined ? {} : { name }) });
     if (!sent.ok) return failed(sent.failure, lang);
-    return text(chosenText(await names.get(entry.mapId, lang), faction, lang));
+    return text(chosenText(await names.get(entry.mapId, lang, 'reply'), faction, lang));
   }
 
   /** A history page as the public message: the faction names of each map shown (a map no longer served has none: the number shows). */
   async function historyReply(page: HistoryPage, number: number, pages: readonly HistoryPage[], community: string, who: Who): Promise<Reply> {
     const lang = store.language(community);
     const books = new Map<string, NameBook>();
-    for (const mapId of new Set(page.items.map((item) => item.mapId))) books.set(mapId, await names.get(mapId, lang));
+    await Promise.all(
+      [...new Set(page.items.map((item) => item.mapId))].map(async (mapId) => {
+        books.set(mapId, await names.get(mapId, lang, 'reply'));
+      }),
+    );
     const message = historyMessage(page, { page: number, lang, book: (mapId) => books.get(mapId) ?? nameBook([], lang), viewerUrl: options.viewerUrl }, { askerId: who.userId, community, pages });
     return { type: 'channel', messages: [message] };
   }
@@ -117,13 +123,14 @@ export function createHandler(options: HandlerOptions): (action: Action, who: Wh
         const config = await client.config();
         if (!config.ok) return failed(config.failure, serverLang);
         if (!config.value.enabled) return text(s.createDisabled);
-        if (!config.value.maps.includes(action.mapId)) return text(s.unknownMap);
+        const mapId = resolveMapId(config.value.maps, action.mapId, serverLang);
+        if (mapId === undefined) return text(s.unknownMap);
         // Spec 044: with images on, a fast match on a map with thousands of territories is made as normal (its round image would not be ready in time).
         let pace = action.pace;
-        if (pace === 'fast' && options.capture !== undefined) pace = effectivePace(pace, await territoriesOf(action.mapId));
+        if (pace === 'fast' && options.capture !== undefined) pace = effectivePace(pace, await territoriesOf(mapId));
         // Spec 052 FR-988: read before the match exists, so nothing is announced while it loads; unreadable: no line.
-        const source = await client.mapSource(action.mapId);
-        const made = await client.create({ mapId: action.mapId, timing: paceTiming(pace, config.value), requestId: options.newRequestId(), community: action.community });
+        const source = await client.mapSource(mapId);
+        const made = await client.create({ mapId, timing: paceTiming(pace, config.value), requestId: options.newRequestId(), community: action.community });
         if (!made.ok) return failed(made.failure, serverLang, true);
         // Two creations at once in one channel: the second finds the channel taken and creates nothing more.
         if (store.get(who.channelId) !== undefined) return text(s.alreadyFollowing);
@@ -209,7 +216,7 @@ export function createHandler(options: HandlerOptions): (action: Action, who: Wh
         if (!match.ok) return failed(match.failure, userLang);
         const open = openPhaseOf(match.value);
         if (!open.open) return text(closedSentence(open.reason, userLang));
-        const book = await names.get(entry.mapId, userLang);
+        const book = await names.get(entry.mapId, userLang, 'reply');
         if (action.do === 'predict-open') return offerFor(open, book, userLang);
         const typed = action.do === 'find' ? action : action as Extract<Action, { do: 'predict-text' }>;
         // A window typed for another phase than the open one (the phase moved on) finds nothing to choose from.
@@ -222,14 +229,19 @@ export function createHandler(options: HandlerOptions): (action: Action, who: Wh
       case 'suggest': {
         if (action.option === 'map') {
           const config = await client.config();
-          const maps = config.ok ? config.value.maps.map((id, i) => ({ id: i + 1, name: id })) : [];
-          return { type: 'suggest', choices: matchCandidates(action.text, maps).map((m) => ({ name: m.name, value: m.name })) };
+          const maps = config.ok ? config.value.maps : [];
+          const candidates: Named[] = maps.map((id, i) => {
+            const name = mapDisplayName(id, userLang);
+            const alt = mapNameCandidates(id, userLang).filter((text) => text !== name);
+            return { id: i + 1, name, ...(alt.length === 0 ? {} : { alt }) };
+          });
+          return { type: 'suggest', choices: matchCandidates(action.text, candidates).map((m) => ({ name: m.name, value: maps[m.id - 1] ?? m.name })) };
         }
         if (entry === undefined) return { type: 'suggest', choices: [] };
         const match = await client.match(entry.matchId);
         const open = match.ok ? openPhaseOf(match.value) : undefined;
         if (open === undefined || !open.open) return { type: 'suggest', choices: [] };
-        return suggestionsFor(open.candidates, await names.get(entry.mapId, userLang), action.text);
+        return suggestionsFor(open.candidates, await names.get(entry.mapId, userLang, 'reply'), action.text);
       }
     }
   };

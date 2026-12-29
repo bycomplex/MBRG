@@ -109,7 +109,7 @@ describe('spec 023 e2e: real server + real bot core, Discord faked', () => {
     // The oracle is another route: the public leaderboard of the match, read over HTTP by the run.
     const scored = r.leaderboard.filter((row) => row.total > 0);
     expect(scored.length).toBeGreaterThan(0);
-    expect(field!.name).toMatch(/^#1 · <t:\d+:d> · dev$/);
+    expect(field!.name).toMatch(/^#1 · <t:\d+:d> · Europa Occidental$/);
     // The top compacted onto one line: medals for the first three scored rows, their position number for the rest.
     const medals = ['🥇', '🥈', '🥉'];
     const top = scored.slice(0, 5).map((row, i) => `${i < 3 ? medals[i] : `${i + 1}.`} <@${row.playerId.slice('discord:'.length)}> ${row.total}`).join(' · ') + (scored.length > 5 ? ` · y ${scored.length - 5} más` : '');

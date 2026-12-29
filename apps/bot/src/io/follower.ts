@@ -2,6 +2,8 @@
 // An event is announced in this order: decode, fetch the public data it needs, post, then save the new last number. A failure
 // before the save throws, the stream is re-opened after the backoff and the same event is tried again; an event whose number is
 // not above the saved one is never announced again (a restart or a re-sent event). The bot never asks for a future round.
+import { withEnglishNames } from '@mbrg/shared';
+import type { PresentationData } from '@mbrg/shared';
 import { readEvent } from '@mbrg/protocol';
 import { COUNTDOWN_STEP, advanceFollow, buildAnnouncement, closedMessage, closesPhase, countdownMessage, endsFollowing, lateByMs, needOf, openPhaseSeconds, serverTimeOf } from '../core/announce';
 import type { Extras, TimeAnchor } from '../core/announce';
@@ -11,7 +13,6 @@ import type { Lang } from '../core/language';
 import type { ImageFile, OutMessage } from '../core/model';
 import { nameBook } from '../core/names';
 import type { NameBook } from '../core/names';
-import type { Named } from '../core/text';
 import { summarizeWinners } from '../core/results';
 import type { SseFrame } from '../core/sse-parser';
 import type { Boards } from './boards';
@@ -43,21 +44,109 @@ const everyMs: Every = (ms, tick) => {
 };
 
 export interface NamesProvider {
-  get(mapId: string, lang: Lang): Promise<NameBook>;
+  /** `reply` (a person is waiting) waits 500 ms at most for the names file; `public` waits the normal client limit. */
+  get(mapId: string, lang: Lang, wait?: NamesWait): Promise<NameBook>;
 }
 
-/** The names of the factions of a map, read once from its public presentation file; unreadable: numbers only (not remembered). */
-export function createNames(client: ServerClient): NamesProvider {
-  const cache = new Map<string, { readonly factions: readonly Named[]; readonly hasFlags: boolean }>();
-  return {
-    async get(mapId, lang) {
-      const known = cache.get(mapId);
-      if (known !== undefined) return nameBook(known.factions, lang, known.hasFlags);
-      const read = await client.presentation(mapId);
+export type NamesWait = 'reply' | 'public';
+
+/** How long a reply waits for a slow English names file before answering with the original names. */
+export const NAMES_REPLY_WAIT_MS = 500;
+/** How long a failed, timed-out or mismatched names file is not asked for again for the same map. */
+export const NAMES_RETRY_MS = 60_000;
+
+export interface NamesTiming {
+  /** The bot's clock, injected by the tests. */
+  readonly now?: () => number;
+  /** The bot's one-shot timer, injected by the tests. */
+  readonly after?: After;
+}
+
+/**
+ * The names of the factions of a map, read once from its public presentation file and, for a built-in map, its English names
+ * file. Both languages stay in the remembered map data, never the first caller's language. Unreadable presentation: numbers
+ * only (not remembered). A missing names file is definitive; a failure, time-out or mismatched file is tried again after 60 s.
+ * Never two names-file requests at once for the same map; a late result serves the next call.
+ */
+export function createNames(client: ServerClient, timing: NamesTiming = {}): NamesProvider {
+  const now = timing.now ?? Date.now;
+  const after = timing.after ?? realAfter;
+  interface Known {
+    data: PresentationData;
+    readonly hasFlags: boolean;
+    /** True once the English names file was merged or definitely absent; a temporary failure leaves it false. */
+    namesSettled: boolean;
+    /** Instant before which no new names-file request is made (after a failure, a time-out or a mismatch). */
+    retryAt: number;
+  }
+  const cache = new Map<string, Known>();
+  const reads = new Map<string, Promise<Known | undefined>>();
+  const settles = new Map<string, Promise<void>>();
+  async function knownOf(mapId: string): Promise<Known | undefined> {
+    const known = cache.get(mapId);
+    if (known !== undefined) return known;
+    const pending = reads.get(mapId);
+    if (pending !== undefined) return pending;
+    const read: Promise<Known | undefined> = (async () => {
+      const got = await client.presentation(mapId);
       // An unreadable presentation keeps the number fallback and shows the flag credit link (a credit too many is safer).
-      if (!read.ok) return nameBook([], lang, true);
-      cache.set(mapId, read.value);
-      return nameBook(read.value.factions, lang, read.value.hasFlags);
+      if (!got.ok) return undefined;
+      const made: Known = { data: got.value.data, hasFlags: got.value.hasFlags, namesSettled: false, retryAt: 0 };
+      cache.set(mapId, made);
+      return made;
+    })().finally(() => reads.delete(mapId));
+    reads.set(mapId, read);
+    return read;
+  }
+  function requestNames(mapId: string, known: Known): Promise<void> {
+    const pending = settles.get(mapId);
+    if (pending !== undefined) return pending;
+    const settle: Promise<void> = (async () => {
+      const extra = await client.namesFile(mapId);
+      if (extra.ok) {
+        const merged = withEnglishNames(known.data, extra.value.file);
+        if (merged !== known.data) {
+          known.data = merged;
+          known.namesSettled = true;
+        } else {
+          known.retryAt = now() + NAMES_RETRY_MS;
+        }
+      } else if (extra.failure.type === 'refused' && (extra.failure.error.kind === 'unknown-path' || extra.failure.error.kind === 'unknown-map')) {
+        // The map has no English names file (or is a private map, whose names travel in presentation.json): definitive.
+        known.namesSettled = true;
+        known.retryAt = 0;
+      } else {
+        known.retryAt = now() + NAMES_RETRY_MS;
+      }
+    })().finally(() => settles.delete(mapId));
+    settles.set(mapId, settle);
+    return settle;
+  }
+  /** Waits at most `ms` for a pending names-file request; the request keeps running and serves the next call. */
+  function waitAtMost(pending: Promise<void>, ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      let done = false;
+      let cancel: (() => void) | undefined;
+      const finish = (): void => {
+        if (done) return;
+        done = true;
+        cancel?.();
+        resolve();
+      };
+      cancel = after(ms, finish);
+      pending.then(finish, finish);
+    });
+  }
+  return {
+    async get(mapId, lang, wait: NamesWait = 'reply') {
+      const known = await knownOf(mapId);
+      if (known === undefined) return nameBook([], lang, true);
+      if (!known.namesSettled && now() >= known.retryAt) {
+        const pending = requestNames(mapId, known);
+        if (wait === 'public') await pending;
+        else await waitAtMost(pending, NAMES_REPLY_WAIT_MS);
+      }
+      return nameBook(known.data.factions, lang, known.hasFlags);
     },
   };
 }
@@ -276,7 +365,7 @@ export function createFollower(options: FollowerOptions): Follower {
     let messages: OutMessage[];
     try {
       const extras = await extrasFor(channelId, entry.matchId, needOf(event, entry));
-      const book = await names.get(entry.mapId, lang);
+      const book = await names.get(entry.mapId, lang, 'public');
       messages = buildAnnouncement(event, { follow: entry, names: book, lang, ...(options.viewerUrl === undefined ? {} : { viewerUrl: options.viewerUrl }) }, extras);
     } catch (error) {
       cancelLimit?.();

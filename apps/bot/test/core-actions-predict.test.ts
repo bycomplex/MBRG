@@ -128,7 +128,7 @@ describe('FR-454 prediction flow', () => {
     expect(resolveText(o, manyNames, 'zzz', 'es')).toMatchObject({ type: 'many', reply: { type: 'select' } });
     expect(resolveText(o, manyNames, 'REGION 117', 'es')).toEqual({ type: 'one', faction: 117 });
     expect(resolveText(o, manyNames, '42', 'es')).toEqual({ type: 'one', faction: 42 });
-    const several = resolveText(o, manyNames, 'region 1', 'es');
+    const several = resolveText(o, manyNames, 'region', 'es');
     expect(several.type).toBe('many');
     if (several.type === 'many' && several.reply.type === 'select') expect(several.reply.options.length).toBe(25);
     const small = open(matchOf({ stage: 'phase-1' }));

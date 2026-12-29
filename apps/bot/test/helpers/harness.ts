@@ -127,7 +127,6 @@ export function boot(
   }
   const defaultLang: Lang = options.language ?? DEFAULT_LANG;
   const client = createServerClient({ baseUrl: server.url, credential: CREDENTIAL, timeoutMs: 1500 });
-  const names = createNames(client);
   const posts = options.posts ?? [];
   const logs: string[] = [];
   const edits: Edited[] = [];
@@ -136,14 +135,31 @@ export function boot(
   const ticker: Ticker = { active: () => timers.size, fire: () => [...timers].forEach((tick) => tick()), periods };
   const pendingTimers = new Map<number, { at: number; fn: () => void }>();
   let timerId = 0;
+  const afterTimed: After = (ms, fn) => {
+    const id = (timerId += 1);
+    pendingTimers.set(id, { at: bot.clock + ms, fn });
+    return () => void pendingTimers.delete(id);
+  };
+  // The names wait timer fires on the bot's fake clock (`elapse`) and, when a test supplies its own, on that timer too.
+  const namesAfter: After = (ms, fn) => {
+    let fired = false;
+    const run = (): void => {
+      if (fired) return;
+      fired = true;
+      fn();
+    };
+    const cancelOther = options.after?.(ms, run);
+    const cancelTimed = afterTimed(ms, run);
+    return () => {
+      cancelTimed();
+      cancelOther?.();
+    };
+  };
+  const names = createNames(client, { now: () => bot.clock, after: namesAfter });
   const disables: Disabled[] = [];
   const boards = createBoards({
     now: () => bot.clock,
-    after: (ms, fn) => {
-      const id = (timerId += 1);
-      pendingTimers.set(id, { at: bot.clock + ms, fn });
-      return () => pendingTimers.delete(id);
-    },
+    after: afterTimed,
     disable: async (channelId, messageId) => {
       if (bot.failDisables) throw new Error('discord down');
       disables.push({ channelId, messageId });

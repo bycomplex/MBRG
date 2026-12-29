@@ -2,7 +2,7 @@
 // the Authorization header of a prediction and of a creation (spec 018 FR-505: the match is created client-only), and a host token
 // only in that of a start (NFR-89). Every reply is read by the
 // protocol's strict readers; anything unreadable is "the server is down" (no value is ever echoed into a message or a log).
-import { readErrorReply, readHistoryPage, readLeaderboardPage, readPredictionReply, readPublicConfig, readPublicMatch, readRankingPage, readStateReply } from '@mbrg/protocol';
+import { MAP_NAMES_FILE, readErrorReply, readHistoryPage, readLeaderboardPage, readPredictionReply, readPublicConfig, readPublicMatch, readRankingPage, readStateReply } from '@mbrg/protocol';
 import type { CreationBody, ErrorReply, HistoryPage, LeaderboardRow, PredictionKind, PredictionReply, PublicConfig, PublicMatch, RankingOrder, RankingPage } from '@mbrg/protocol';
 import { HISTORY_PAGE_SIZE } from '../core/history';
 import { RANKING_PAGE_SIZE } from '../core/ranking';
@@ -12,7 +12,8 @@ import type { TimePeriod } from '../core/model';
 import { pngSize } from '../core/capture';
 import type { Size } from '../core/capture';
 import { readTerritoryCount } from '../core/map-count';
-import { readFactionNames, readMapHasFlags, readMapSource } from '../core/names';
+import { readFactionNames, readMapSource, readPresentation } from '../core/names';
+import type { PresentationRead } from '../core/names';
 import type { MapSourceId } from '@mbrg/shared/map-sources';
 import type { Named } from '../core/text';
 
@@ -44,8 +45,10 @@ export interface ServerClient {
   /** The number of factions alive in the state at an applied round. */
   livingAt(matchId: string, round: number): Promise<Result<number>>;
   factions(mapId: string): Promise<Result<Named[]>>;
-  /** Faction names and whether the presentation declares a flag atlas, from one read of `presentation.json`. */
-  presentation(mapId: string): Promise<Result<{ readonly factions: readonly Named[]; readonly hasFlags: boolean }>>;
+  /** The map's presentation data (factions, territories, whether it declares a flag atlas), from one read of `presentation.json`. */
+  presentation(mapId: string): Promise<Result<PresentationRead>>;
+  /** The English names file of a built-in map (`MAP_NAMES_FILE`), parsed JSON as it came; the caller checks it fits the map. */
+  namesFile(mapId: string): Promise<Result<{ readonly file: unknown }>>;
   /** The source the map's presentation file names (spec 052 FR-988); none when it names no known one or cannot be read. */
   mapSource(mapId: string): Promise<MapSourceId | undefined>;
   /** The pixel size of a map, from the header of its public id image (spec 038 FR-723); none when it cannot be read. */
@@ -135,11 +138,8 @@ export function createServerClient(options: ClientOptions): ServerClient {
       }
     },
     factions: (mapId) => call('GET', `/maps/${enc(mapId)}/presentation.json`, (json) => readFactionNames(json)),
-    presentation: (mapId) =>
-      call('GET', `/maps/${enc(mapId)}/presentation.json`, (json) => ({
-        factions: readFactionNames(json),
-        hasFlags: readMapHasFlags(json),
-      })),
+    presentation: (mapId) => call('GET', `/maps/${enc(mapId)}/presentation.json`, (json) => readPresentation(json)),
+    namesFile: (mapId) => call('GET', `/maps/${enc(mapId)}/${MAP_NAMES_FILE}`, (json) => ({ file: json })),
     async mapSource(mapId) {
       const read = await call('GET', `/maps/${enc(mapId)}/presentation.json`, (json) => ({ source: readMapSource(json) }));
       return read.ok ? read.value.source : undefined;

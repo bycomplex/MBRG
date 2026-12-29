@@ -6,6 +6,7 @@ import { clampPage } from './board';
 import { historyId } from './custom-ids';
 import type { Lang } from './language';
 import type { ButtonSpec, EmbedField, HistoryTag, OutMessage } from './model';
+import { mapDisplayName } from './map-names';
 import type { NameBook } from './names';
 import { mentionOf, userIdOf } from './results';
 import { fill, stringsFor } from './strings';
@@ -83,7 +84,7 @@ interface Shown {
 }
 
 function shown(entry: HistoryEntry, ctx: HistoryContext, ordinal: number, s: Catalogue): Shown {
-  const map = ctx.mapName?.(entry.mapId) ?? entry.mapId;
+  const map = ctx.mapName?.(entry.mapId) ?? mapDisplayName(entry.mapId, ctx.lang);
   const name = fill(s.historyEntry, { n: ordinal, date: `<t:${Math.floor(entry.finishedAt / 1000)}:d>`, map });
   const winner = fill(s.historyWinner, { winner: ctx.book(entry.mapId).nameOf(entry.winner), players: playersOf(entry.playerCount, s) });
   const top = entry.top.length === 0 ? s.historyNobody : topLine(entry, s);

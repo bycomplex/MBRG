@@ -228,7 +228,7 @@ describe('FR-454 predictions', () => {
     const near = await bot.run({ type: 'modal', customId: findId('victim', 1), text: 'regoin 117' }, MEMBER);
     expect(near.type === 'select' && near.options[0]).toEqual({ label: 'Region 117', value: '117' });
     expect(near.type === 'select' && near.text).toContain('/ff predict faction:');
-    const several = await bot.run({ type: 'modal', customId: findId('victim', 1), text: 'region 1' }, MEMBER);
+    const several = await bot.run({ type: 'modal', customId: findId('victim', 1), text: 'region' }, MEMBER);
     expect(several.type === 'select' && several.options.length).toBe(25);
     expect(fake.predictions).toHaveLength(0);
     expect(textOf(await bot.run({ type: 'modal', customId: findId('victim', 1), text: 'REGION 117' }, MEMBER))).toBe('Elegido: Region 117.');

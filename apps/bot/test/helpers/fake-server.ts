@@ -30,7 +30,11 @@ export interface ResultRow {
 export type Unnumbered = MatchEvent extends infer E ? (E extends { seq: number } ? Omit<E, 'seq'> : never) : never;
 
 export interface FakeOptions {
-  readonly factions?: readonly { readonly id: number; readonly name: string }[];
+  readonly factions?: readonly { readonly id: number; readonly name: string; readonly nameEn?: unknown; readonly shortName?: unknown; readonly shortNameEn?: unknown }[];
+  /** The map id of the match created (default `europe`). */
+  readonly mapId?: string;
+  /** The map ids the public config lists (default `['europe', 'asia']`). */
+  readonly maps?: readonly string[];
 }
 
 /** What the fake knows of the ranking of one community (spec 025): the rows of each order, already ranked, and the answer for an asker. */
@@ -67,6 +71,16 @@ export interface Fake {
   refusePeriod: boolean;
   /** The number of territories of the `map.json` every map serves (spec 044); none: the file is not served (404). */
   mapTerritories: number | undefined;
+  /** The map id of the match this server creates and starts. */
+  mapId: string;
+  /** The map ids the public config lists. */
+  maps: string[];
+  /** The body of the English names file every map serves; `undefined`: 404 unknown-path. A string is sent raw (to test corruption). */
+  namesFile: unknown;
+  /** While true the English names file fails with a 500. */
+  namesFileBroken: boolean;
+  /** Milliseconds the English names file waits before answering (0: at once). */
+  namesFileDelayMs: number;
   /** The `source` the `presentation.json` of every map carries (spec 052); undefined: the field is absent, as today. */
   mapSource: unknown;
   /** The `flags` descriptor the `presentation.json` of every map carries; undefined: the field is absent. */
@@ -113,6 +127,7 @@ async function bodyOf(req: IncomingMessage): Promise<unknown> {
 export async function startFake(options: FakeOptions = {}): Promise<Fake> {
   const factions = options.factions ?? [{ id: 1, name: 'Alemania' }, { id: 2, name: 'España' }, { id: 3, name: 'Francia' }, { id: 99, name: FUTURE_SECRET }];
   const streams = new Set<ServerResponse>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
   const events: MatchEvent[] = [];
   const state = {} as Fake;
 
@@ -129,12 +144,12 @@ export async function startFake(options: FakeOptions = {}): Promise<Fake> {
       state.requests.push({ method: req.method ?? 'GET', path: path + url.search, bearer, lastEventId, body });
       if (state.down) return req.socket.destroy();
 
-      if (path === '/config') return json(res, 200, { maps: ['europe', 'asia'], minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 50, enabled: true, signIn: false });
+      if (path === '/config') return json(res, 200, { maps: state.maps, minInterval: 30, maxInterval: 3600, minPhase1: 10, minPhase2: 5, maxPlayers: 50, enabled: true, signIn: false });
       if (path === '/matches' && req.method === 'POST') {
         if (state.createError !== undefined) return json(res, state.createError.status, state.createError.body);
         events.length = 0;
         events.push({ type: 'schedule', seq: 1, stage: 'lobby', reportedTime: 1000 });
-        state.match = baseMatch({ lastSeq: 1 });
+        state.match = baseMatch({ mapId: state.mapId, lastSeq: 1 });
         return json(res, 201, { matchId: MATCH_ID, match: JSON.parse(encodePublicMatch(state.match)), hostToken: HOST_TOKEN });
       }
       if (path === `/matches/${MATCH_ID}/start` && req.method === 'POST') {
@@ -221,6 +236,23 @@ export async function startFake(options: FakeOptions = {}): Promise<Fake> {
         return json(res, 200, { items, ...(from + limit < state.leaderboard.length ? { next: String(from + limit) } : {}) });
       }
       if (/^\/maps\/[^/]+\/presentation\.json$/.test(path)) return state.presentationBroken ? json(res, 500, { kind: 'unavailable' }) : json(res, 200, { factions, territories: [], ...(state.mapSource === undefined ? {} : { source: state.mapSource }), ...(state.mapFlags === undefined ? {} : { flags: state.mapFlags }) });
+      if (/^\/maps\/[^/]+\/names-en\.json$/.test(path)) {
+        const answer = (): void => {
+          if (res.destroyed || res.writableEnded) return;
+          if (state.namesFileBroken) return json(res, 500, { kind: 'unavailable' });
+          if (state.namesFile === undefined) return json(res, 404, { kind: 'unknown-path' });
+          return json(res, 200, state.namesFile);
+        };
+        if (state.namesFileDelayMs > 0) {
+          const timer = setTimeout(() => {
+            timers.delete(timer);
+            answer();
+          }, state.namesFileDelayMs);
+          timers.add(timer);
+          return;
+        }
+        return answer();
+      }
       if (/^\/maps\/[^/]+\/map\.json$/.test(path) && state.mapTerritories !== undefined) return json(res, 200, { territories: Array.from({ length: state.mapTerritories }, (_, i) => ({ id: i + 1 })) });
       return json(res, 404, { kind: 'unknown-path' });
     })().catch(() => {
@@ -235,7 +267,12 @@ export async function startFake(options: FakeOptions = {}): Promise<Fake> {
     url: `http://127.0.0.1:${port}`,
     requests: [] as Recorded[],
     events,
-    match: baseMatch(),
+    match: baseMatch({ mapId: options.mapId ?? 'europe' }),
+    mapId: options.mapId ?? 'europe',
+    maps: [...(options.maps ?? ['europe', 'asia'])],
+    namesFile: undefined,
+    namesFileBroken: false,
+    namesFileDelayMs: 0,
     results: new Map<string, ResultRow[]>(),
     leaderboard: [],
     submitError: undefined,
@@ -269,6 +306,8 @@ export async function startFake(options: FakeOptions = {}): Promise<Fake> {
     streamCount: () => streams.size,
     close(): Promise<void> {
       state.dropStreams();
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
       return new Promise((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();
