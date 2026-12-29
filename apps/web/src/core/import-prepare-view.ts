@@ -1,6 +1,6 @@
 // Spec 052 FR-959, FR-960: pure helpers for the Prepare step UI (2-D projection for preview and sea pins,
 // point-in-polygon hit-testing, territory filtering, faction counts, and live PrepareError notices).
-import { namesIn } from '@mbrg/shared';
+import { namesIn, type NameLanguage } from '@mbrg/shared';
 import type { Extent } from '@mbrg/build-map/importer';
 import type { ImportState } from './import-curation';
 import type { PreparedMap, PreparedTerritory, Rings } from './import-messages';
@@ -112,6 +112,21 @@ export function territoryDisplayName(
 ): string {
   const base = state.territoryNames[territory.key] ?? territory.name ?? territory.key;
   return namesIn({ name: base, nameEn: state.territoryNamesEn?.[territory.key] }, language).name;
+}
+
+/**
+ * Resolves an inline name edit against the CURRENT entry's displayed name in `language`.
+ * Returns `undefined` when the trimmed value equals what is currently displayed (leave both languages intact).
+ * Otherwise returns `{ name }` (even if the user deliberately typed the original Spanish name in English mode).
+ */
+export function resolveEditedName(
+  entry: { readonly name: string; readonly nameEn?: string },
+  input: string,
+  language: NameLanguage,
+): { readonly name: string } | undefined {
+  const trimmed = input.trim();
+  if (trimmed === namesIn(entry, language).name) return undefined;
+  return { name: trimmed };
 }
 
 /** Counts how many land territories each faction currently owns. */

@@ -14,6 +14,7 @@ import type { EntryIndex } from '../core/entries';
 import { ownersOf } from '../core/live-rounds';
 import { mapSourceOf } from '../core/map-source';
 import { presentationIn } from '../core/map-names';
+import { awaitEnglishNames } from './map-names';
 import { currentLanguage } from '../core/strings';
 import { checkPackage, parsePackage } from '../core/package';
 import type { PieceIndex } from '../core/regions';
@@ -64,7 +65,7 @@ async function draw(request: CaptureRequest): Promise<boolean> {
   const pkg = parsed.value;
   if (checkPackage(pkg.map, pkg.presentation, pkg.width, pkg.height, pkg.values).length > 0) return false;
   const map = pkg.map as MapData;
-  const namesFile = lang === 'en' && !('matchId' in source) ? await namesPromise : undefined;
+  const namesFile = lang === 'en' && !('matchId' in source) ? await awaitEnglishNames(namesPromise) : undefined;
   const presentation = presentationIn(pkg.presentation as PresentationData, lang, namesFile);
   if (checkCounts(map).length > 0) return false;
   if (checkCapabilities(probeCapabilities(), pkg.width, pkg.height).length > 0) return false;

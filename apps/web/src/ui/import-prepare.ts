@@ -31,6 +31,7 @@ import {
   lonLatToCanvas,
   prepareWarningText,
   previewFrame,
+  resolveEditedName,
   territoryDisplayName,
   territoryFactionKey,
 } from '../core/import-prepare-view';
@@ -237,16 +238,16 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
       const sw = h('span', 'prep-swatch', row);
       sw.style.background = isSea ? '#3b697c' : (fac?.color ?? FALLBACK_COLOR);
 
-      const shownTerr = territoryDisplayName(state, t);
       const nameIn = h('input', 'prep-inline-in', row) as HTMLInputElement;
       nameIn.type = 'text';
-      nameIn.value = shownTerr;
+      nameIn.value = territoryDisplayName(state, t);
       nameIn.setAttribute('aria-label', STRINGS.prepTerritoryNameLabel);
       nameIn.addEventListener('change', () => {
-        const trimmed = nameIn.value.trim();
-        // Do not overwrite the Spanish original when the English display name was not actually changed.
-        if (trimmed === shownTerr) return;
-        state = setTerritoryName(state, t.key, trimmed === '' ? undefined : trimmed);
+        const currentBase = state.territoryNames[t.key] ?? t.name ?? t.key;
+        const currentEn = state.territoryNamesEn?.[t.key];
+        const edited = resolveEditedName({ name: currentBase, ...(currentEn === undefined ? {} : { nameEn: currentEn }) }, nameIn.value, currentLanguage());
+        if (edited === undefined) return;
+        state = setTerritoryName(state, t.key, edited.name === '' ? undefined : edited.name, edited.name !== '');
         syncWarnings();
       });
 
@@ -514,8 +515,9 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     }
 
     const q = facSearchQuery.trim().toLowerCase();
+    const lang = currentLanguage();
     const visible = state.factions.filter((f) => {
-      if (q !== '' && !f.name.toLowerCase().includes(q)) return false;
+      if (q !== '' && !f.name.toLowerCase().includes(q) && !(f.nameEn?.toLowerCase().includes(q) ?? false)) return false;
       const entry = flags.get(f.key);
       if (facFilter === 'flagged') return entry !== undefined;
       if (facFilter === 'notices') return entry !== undefined && (entry.status === 'red' || entry.status === 'amber');
@@ -542,11 +544,12 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
 
       const flagBtn = h('button', 'prep-flag-btn', row) as HTMLButtonElement;
       flagBtn.type = 'button';
+      const facLabel = namesIn(fac, lang).name;
       flagBtn.setAttribute(
         'aria-label',
         entry === undefined
-          ? fillTemplate(STRINGS.prepFlagSetLabel, { name: fac.name })
-          : fillTemplate(STRINGS.prepFlagChangeLabel, { name: fac.name }),
+          ? fillTemplate(STRINGS.prepFlagSetLabel, { name: facLabel })
+          : fillTemplate(STRINGS.prepFlagChangeLabel, { name: facLabel }),
       );
       const flagFrame = entry !== undefined ? createFlagFrame(entry.cell, fac.color ?? FALLBACK_COLOR, false) : undefined;
       if (flagFrame !== undefined) {
@@ -565,16 +568,16 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
         syncWarnings();
       });
 
-      const shownFac = namesIn(fac, currentLanguage()).name;
       const nameIn = h('input', 'prep-inline-in', row) as HTMLInputElement;
       nameIn.type = 'text';
-      nameIn.value = shownFac;
+      nameIn.value = namesIn(fac, lang).name;
       nameIn.setAttribute('aria-label', STRINGS.prepFactionNameLabel);
       nameIn.addEventListener('change', () => {
-        const trimmed = nameIn.value.trim();
-        // Do not overwrite the Spanish original when the English display name was not actually changed.
-        if (trimmed === shownFac) return;
-        state = renameFaction(state, fac.key, trimmed);
+        const current = state.factions.find((f) => f.key === fac.key);
+        if (current === undefined) return;
+        const edited = resolveEditedName(current, nameIn.value, currentLanguage());
+        if (edited === undefined) return;
+        state = renameFaction(state, fac.key, edited.name, true);
         syncBulkBar();
         syncWarnings();
       });
@@ -670,25 +673,27 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
         },
         'prep-sea-num hud-num',
       );
-      const shownSea = namesIn(sea, currentLanguage()).name;
-      numBtn.setAttribute('aria-label', shownSea);
+      const seaLabel = namesIn(sea, currentLanguage()).name;
+      numBtn.setAttribute('aria-label', seaLabel);
 
       const nameIn = h('input', 'prep-inline-in', row) as HTMLInputElement;
       nameIn.type = 'text';
-      nameIn.value = shownSea;
+      nameIn.value = seaLabel;
       nameIn.setAttribute('aria-label', STRINGS.prepSeaNameLabel);
       nameIn.addEventListener('focus', () => {
         selectedSea = idx;
         renderPins();
       });
       nameIn.addEventListener('change', () => {
-        const trimmed = nameIn.value.trim();
-        // Do not overwrite the Spanish original when the English display name was not actually changed.
-        if (trimmed === '' || trimmed === shownSea) {
-          nameIn.value = shownSea;
+        const current = state.seas[idx];
+        if (current === undefined) return;
+        const edited = resolveEditedName(current, nameIn.value, currentLanguage());
+        if (edited === undefined) return;
+        if (edited.name === '') {
+          nameIn.value = namesIn(current, currentLanguage()).name;
           return;
         }
-        state = updateSea(state, idx, { name: trimmed });
+        state = updateSea(state, idx, { name: edited.name }, true);
         renderPins();
         syncWarnings();
       });
@@ -815,8 +820,9 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     state.seas.forEach((sea, idx) => {
       const btn = h('button', `prep-pt${idx === selectedSea ? ' is-sel' : ''}`, mapWrap) as HTMLButtonElement;
       btn.type = 'button';
-      btn.title = sea.name;
-      btn.setAttribute('aria-label', sea.name);
+      const seaTitle = namesIn(sea, currentLanguage()).name;
+      btn.title = seaTitle;
+      btn.setAttribute('aria-label', seaTitle);
       h('i', '', btn).textContent = String(idx + 1);
 
       const place = (lon: number, lat: number): void => {
@@ -900,7 +906,8 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
       hoveredText = STRINGS.prepHoverHint;
     } else {
       const fk = territoryFactionKey(state, hit);
-      const fn = state.factions.find((f) => f.key === fk)?.name ?? STRINGS.hudUnknown;
+      const facHit = state.factions.find((f) => f.key === fk);
+      const fn = facHit === undefined ? STRINGS.hudUnknown : namesIn(facHit, currentLanguage()).name;
       hoveredText = fillTemplate(STRINGS.mapTipLine, { name: territoryDisplayName(state, hit), owner: fn });
     }
     hoverInfo.textContent = hoveredText;
@@ -948,10 +955,11 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     bulkCount.textContent = n === 1 ? STRINGS.prepBulkCountOne : fillTemplate(STRINGS.prepBulkCount, { count: n });
     const prev = bulkSelect.value;
     bulkSelect.replaceChildren();
+    const bulkLang = currentLanguage();
     for (const f of state.factions) {
       const opt = h('option', '', bulkSelect) as HTMLOptionElement;
       opt.value = f.key;
-      opt.textContent = f.name;
+      opt.textContent = namesIn(f, bulkLang).name;
     }
     if (prev !== '' && state.factions.some((f) => f.key === prev)) bulkSelect.value = prev;
   };
@@ -967,14 +975,16 @@ export function mountImportPrepare(parent: HTMLElement, deps: ImportPrepareDeps)
     const redItems: { name: string; reason: string }[] = [];
     const amberItems: { name: string; reason: string }[] = [];
     let totalFlagged = 0;
+    const warnLang = currentLanguage();
     for (const f of state.factions) {
       const entry = flags.get(f.key);
       if (entry === undefined) continue;
       totalFlagged++;
+      const fLabel = namesIn(f, warnLang).name;
       if (!isFlagEntryValid(entry)) {
-        redItems.push({ name: f.name, reason: entry.reason ?? STRINGS.prepFlagRedDefaultReason });
+        redItems.push({ name: fLabel, reason: entry.reason ?? STRINGS.prepFlagRedDefaultReason });
       } else if (entry.status === 'amber') {
-        amberItems.push({ name: f.name, reason: entry.reason ?? entry.label });
+        amberItems.push({ name: fLabel, reason: entry.reason ?? entry.label });
       }
     }
 

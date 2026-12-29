@@ -31,6 +31,7 @@ import { overlayOf } from '../core/round-overlay';
 import type { Owners } from '../core/live-rounds';
 import { STRINGS, currentLanguage } from '../core/strings';
 import { presentationIn } from '../core/map-names';
+import { awaitEnglishNames } from './map-names';
 import type { FactionName, TourReport } from '../core/live-view';
 import { checkPackage, packageErrorMessage, parsePackage } from '../core/package';
 import type { PackageData } from '../core/package';
@@ -187,7 +188,7 @@ export function startLiveScene(matchId: string, player?: PlayerCredentials, spec
       const errors = checkPackage(pkg.map, pkg.presentation, pkg.width, pkg.height, pkg.values);
       if (errors.length > 0) return { ok: false, message: packageErrorMessage(errors) };
       const map = pkg.map as MapData;
-      const namesFile = lang === 'en' && !('matchId' in source) ? await namesPromise : undefined;
+      const namesFile = lang === 'en' && !('matchId' in source) ? await awaitEnglishNames(namesPromise) : undefined;
       const presentation = presentationIn(pkg.presentation as PresentationData, lang, namesFile);
       // The viewer's own tables refuse the counts first (spec 029), before any browser check.
       const refusals = checkCounts(map);

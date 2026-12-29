@@ -57,7 +57,7 @@ import {
 } from '@mbrg/protocol';
 import { FLAG_ATLAS_MAX_BYTES, MAP_SOURCES, checkFlagAtlasHeader, mapSourceIdOf, type FlagsDescriptor } from '@mbrg/shared';
 import { parseMapCounts, type MapCounts } from '../core/map-catalog';
-import { MAP_NAMES_TIMEOUT_MS } from '../core/map-names';
+import devNamesEnUrl from '../../../../maps/dev/names-en.json?url';
 import { readCreation, type OwnCreationBody } from '../core/play-forms';
 import type { MapSource } from '../core/map-source';
 import { classifyReply, retryAfterMs } from '../core/live-retry';
@@ -122,9 +122,10 @@ export interface LiveNet {
   readFlagAtlas(source: MapSource, descriptor: FlagsDescriptor): Promise<Uint8Array | undefined>;
   /**
    * Optional English names file of a built-in map (`GET /maps/:mapId/names-en.json`). Never requested for private matches.
-   * Returns `undefined` on any missing, slow, broken or failed reply without throwing.
+   * Returns `undefined` on any missing, broken or failed reply without throwing. Callers bound waiting with `awaitEnglishNames`
+   * after the map is ready so slow map decoding never drops a reply that already arrived.
    */
-  readMapNames?(source: MapSource, timeoutMs?: number): Promise<unknown>;
+  readMapNames?(source: MapSource): Promise<unknown>;
   /** First connection: the `lastEventId` parameter; later ones: the `Last-Event-ID` header (FR-289 (d)). */
   openStream(matchId: string, start: { readonly after: number; readonly via: 'parameter' | 'header' }, handlers: StreamHandlers, signal: AbortSignal): Promise<StreamEnd>;
 }
@@ -214,29 +215,14 @@ export function createLiveNet(deps: LiveNetDeps): LiveNet {
       }
     },
 
-    async readMapNames(source, timeoutMs = MAP_NAMES_TIMEOUT_MS) {
+    async readMapNames(source) {
       if ('matchId' in source) return undefined;
-      const controller = new AbortController();
-      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const timed = new Promise<undefined>((resolve) => {
-          timer = setTimeout(() => {
-            controller.abort();
-            resolve(undefined);
-          }, timeoutMs);
-        });
-        const load = (async (): Promise<unknown> => {
-          try {
-            const response = await get(`${mapPath(source)}/${MAP_NAMES_FILE}`, { signal: controller.signal });
-            if (response.status !== 200) return undefined;
-            return JSON.parse(await response.text()) as unknown;
-          } catch {
-            return undefined;
-          }
-        })();
-        return await Promise.race([load, timed]);
-      } finally {
-        if (timer !== undefined) clearTimeout(timer);
+        const response = await get(`${mapPath(source)}/${MAP_NAMES_FILE}`);
+        if (response.status !== 200) return undefined;
+        return JSON.parse(await response.text()) as unknown;
+      } catch {
+        return undefined;
       }
     },
 
@@ -680,6 +666,19 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
       return call(path, post(body), readCreation, 'include');
     },
   };
+}
+
+/** Fetches the optional English names file of the committed dev map without a timer (callers bound via `awaitEnglishNames`). */
+export async function readDevEnglishNames(
+  fetchImpl: (url: string) => Promise<{ ok: boolean; text(): Promise<string> }> = (url) => fetch(url),
+): Promise<unknown> {
+  try {
+    const response = await fetchImpl(devNamesEnUrl);
+    if (!response.ok) return undefined;
+    return JSON.parse(await response.text()) as unknown;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Fetches static library bytes from the viewer's own origin; returns null on HTTP or network error. */

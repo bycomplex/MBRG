@@ -108,12 +108,12 @@ export function addFaction(state: ImportState, name: string, color?: string): { 
  * FR-959 (3): renames a faction; a derived faction not yet listed is added to `factions`. A new name removes the faction's
  * short name, which would no longer belong to it (FR-989).
  */
-export function renameFaction(state: ImportState, key: string, name: string): ImportState {
+export function renameFaction(state: ImportState, key: string, name: string, force = false): ImportState {
   if (!state.factions.some((entry) => entry.key === key)) {
     return { ...state, factions: [...freeingName(state.factions, name), { key, name }] };
   }
   const renamed = state.factions.map((entry) => {
-    if (entry.key !== key || entry.name === name) return entry;
+    if (entry.key !== key || (!force && entry.name === name)) return entry;
     return { ...withoutOtherNames(entry), name };
   });
   return { ...state, factions: freeingName(renamed, name) };
@@ -145,7 +145,7 @@ export function removeFaction(state: ImportState, key: string): ImportState {
 }
 
 /** FR-959 (3): sets or clears (with `undefined`) the curated name of a territory. */
-export function setTerritoryName(state: ImportState, territoryKey: string, name: string | undefined): ImportState {
+export function setTerritoryName(state: ImportState, territoryKey: string, name: string | undefined, force = false): ImportState {
   const entries: [string, string][] = [];
   let found = false;
   for (const [key, value] of Object.entries(state.territoryNames)) {
@@ -158,7 +158,7 @@ export function setTerritoryName(state: ImportState, territoryKey: string, name:
   }
   if (!found && name !== undefined) entries.push([territoryKey, name]);
   const next = { ...state, territoryNames: Object.fromEntries(entries) };
-  if (state.territoryNamesEn === undefined || state.territoryNames[territoryKey] === name) return next;
+  if (state.territoryNamesEn === undefined || (!force && state.territoryNames[territoryKey] === name)) return next;
   // A name written by hand is shown in both languages.
   return { ...next, territoryNamesEn: Object.fromEntries(Object.entries(state.territoryNamesEn).filter(([key]) => key !== territoryKey)) };
 }
@@ -175,12 +175,12 @@ export function removeSea(state: ImportState, index: number): ImportState {
 }
 
 /** FR-959: changes the name or coordinates of one sea seed; an index outside the list changes nothing. */
-export function updateSea(state: ImportState, index: number, change: Partial<SeaEntry>): ImportState {
+export function updateSea(state: ImportState, index: number, change: Partial<SeaEntry>, force = false): ImportState {
   if (!Number.isInteger(index) || index < 0 || index >= state.seas.length) return state;
   const seas = state.seas.map((sea, i) => {
     if (i !== index) return { ...sea };
     const next = { ...sea, ...change };
-    if (next.name !== sea.name) delete next.nameEn;
+    if (force || (Object.hasOwn(change, 'name') && next.name !== sea.name)) delete next.nameEn;
     return next;
   });
   return { ...state, seas };

@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { regionalFlagCountries, regionalFlagCountryName } from '../src/core/flag-catalogue';
 import { emptyImportState, type ImportState } from '../src/core/import-curation';
-import { filterTerritories, prepareWarningText, territoryDisplayName } from '../src/core/import-prepare-view';
+import { filterTerritories, prepareWarningText, resolveEditedName, territoryDisplayName } from '../src/core/import-prepare-view';
 import { renameFaction, setFactionColor, setTerritoryName, updateSea } from '../src/core/import-prepare';
 import { atlasPlates } from '../src/core/landing-atlas';
 import { mapCatalogCard } from '../src/core/map-catalog';
@@ -41,8 +41,8 @@ describe('changing language during a live match', () => {
   });
 });
 import { continentsOf, regionsInContinent } from '../src/ui/import-library';
-import { createLiveNet } from '../src/ui/live-net';
-import { loadDevEnglishNames } from '../src/ui/load';
+import { createLiveNet, readDevEnglishNames } from '../src/ui/live-net';
+import { awaitEnglishNames, MAP_NAMES_WAIT_MS } from '../src/ui/map-names';
 
 const SAMPLE_PRESENTATION: PresentationData = {
   factions: [
@@ -123,7 +123,7 @@ describe('readMapNames and loadDevEnglishNames', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('reads built-in names-en.json and falls back on missing, corrupt, or slow replies', async () => {
+  it('reads built-in names-en.json and falls back on missing or corrupt replies', async () => {
     const okNet = createLiveNet({
       base: 'https://mbrg.test/api',
       fetch: async (url) => {
@@ -144,19 +144,34 @@ describe('readMapNames and loadDevEnglishNames', () => {
       fetch: async () => new Response('{broken', { status: 200 }),
     });
     expect(await corruptNet.readMapNames?.({ mapId: 'dev' })).toBeUndefined();
-
-    const slowNet = createLiveNet({
-      base: 'https://mbrg.test/api',
-      fetch: () => new Promise(() => undefined),
-    });
-    expect(await slowNet.readMapNames?.({ mapId: 'dev' }, 20)).toBeUndefined();
   });
 
-  it('loadDevEnglishNames handles ok, 404, corrupt JSON and timeout', async () => {
-    expect(await loadDevEnglishNames(async () => ({ ok: true, text: async () => JSON.stringify(NAMES_FILE_VALID) }))).toStrictEqual(NAMES_FILE_VALID);
-    expect(await loadDevEnglishNames(async () => ({ ok: false, text: async () => '' }))).toBeUndefined();
-    expect(await loadDevEnglishNames(async () => ({ ok: true, text: async () => '{bad' }))).toBeUndefined();
-    expect(await loadDevEnglishNames(() => new Promise(() => undefined), 20)).toBeUndefined();
+  it('awaitEnglishNames lets an arrived reply win and bounds a hanging reply from when the map is ready', async () => {
+    const arrived = Promise.resolve(NAMES_FILE_VALID);
+    const neverTimer = vi.fn(() => () => undefined);
+    expect(await awaitEnglishNames(arrived, MAP_NAMES_WAIT_MS, neverTimer)).toStrictEqual(NAMES_FILE_VALID);
+    expect(neverTimer).not.toHaveBeenCalled();
+
+    let fire: (() => void) | undefined;
+    const cancel = vi.fn();
+    const fakeSchedule = vi.fn((ms: number, fn: () => void) => {
+      expect(ms).toBe(MAP_NAMES_WAIT_MS);
+      fire = fn;
+      return cancel;
+    });
+    const hanging = new Promise(() => undefined);
+    const waitPromise = awaitEnglishNames(hanging, MAP_NAMES_WAIT_MS, fakeSchedule);
+    await Promise.resolve();
+    expect(fakeSchedule).toHaveBeenCalledTimes(1);
+    fire?.();
+    expect(await waitPromise).toBeUndefined();
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('readDevEnglishNames handles ok, 404 and corrupt JSON', async () => {
+    expect(await readDevEnglishNames(async () => ({ ok: true, text: async () => JSON.stringify(NAMES_FILE_VALID) }))).toStrictEqual(NAMES_FILE_VALID);
+    expect(await readDevEnglishNames(async () => ({ ok: false, text: async () => '' }))).toBeUndefined();
+    expect(await readDevEnglishNames(async () => ({ ok: true, text: async () => '{bad' }))).toBeUndefined();
   });
 });
 
@@ -302,6 +317,33 @@ describe('importer English names protection and search', () => {
     const renamedTerr = setTerritoryName(s, 'a', 'Hispalis');
     expect(renamedTerr.territoryNames.a).toBe('Hispalis');
     expect(renamedTerr.territoryNamesEn?.a).toBeUndefined();
+  });
+
+  it('resolveEditedName handles round-trip edits in ES and intentional original-name typing in EN', () => {
+    const entry = { name: 'Sevilla', nameEn: 'Seville' };
+    // Unchanged field leaves both languages untouched.
+    expect(resolveEditedName(entry, 'Seville', 'en')).toBeUndefined();
+    expect(resolveEditedName(entry, '  Sevilla  ', 'es')).toBeUndefined();
+
+    // Round-trip Sevilla -> X -> Sevilla in ES saves both transitions.
+    const step1 = renameFaction(baseState(), 'a', resolveEditedName(entry, 'X', 'es')!.name, true);
+    expect(step1.factions[0]).toStrictEqual({ key: 'a', name: 'X', color: '#111111' });
+    const step2 = renameFaction(step1, 'a', resolveEditedName(step1.factions[0]!, 'Sevilla', 'es')!.name, true);
+    expect(step2.factions[0]).toStrictEqual({ key: 'a', name: 'Sevilla', color: '#111111' });
+
+    // Deliberately typing the Spanish original ("Sevilla") over "Seville" in EN replaces both languages.
+    const typedOrigFac = resolveEditedName(entry, 'Sevilla', 'en');
+    expect(typedOrigFac).toStrictEqual({ name: 'Sevilla' });
+    const forcedFac = renameFaction(baseState(), 'a', typedOrigFac!.name, true);
+    expect(forcedFac.factions[0]).toStrictEqual({ key: 'a', name: 'Sevilla', color: '#111111' });
+    expect(forcedFac.factions[0]?.nameEn).toBeUndefined();
+
+    const forcedTerr = setTerritoryName(baseState(), 'a', 'Sevilla', true);
+    expect(forcedTerr.territoryNames.a).toBe('Sevilla');
+    expect(forcedTerr.territoryNamesEn?.a).toBeUndefined();
+
+    const forcedSea = updateSea(baseState(), 0, { name: 'Mar 1' }, true);
+    expect(forcedSea.seas[0]).toStrictEqual({ name: 'Mar 1', lon: 0, lat: 0 });
   });
 });
 

@@ -1049,7 +1049,8 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
       if (myReq !== regionReqId) return;
       loadingRegion = false;
       if (!canPaintStep1Regions()) return;
-      const errName = regions?.find((r) => r.id === id)?.name ?? regionCache.get(id)?.name ?? id;
+      const errEntry = regions?.find((r) => r.id === id) ?? regionCache.get(id);
+      const errName = errEntry === undefined ? id : namesIn(errEntry, currentLanguage()).name;
       regionError = { id, name: errName, mode };
       render();
     };
@@ -2510,10 +2511,10 @@ export function mountImportLibrary(parent: HTMLElement, deps: ImportLibraryDeps)
 
       const setRegionMode = (next: LibraryRegionMode): void => {
         if (next === 'provinces' && whole) return;
+        setImportWorkDirty(true);
         const regionName = namesIn(currentRegion, currentLanguage()).name;
         const prevDefault = regionDefaultName(regionName, selectedRegionMode);
         selectedRegionMode = next;
-        setImportWorkDirty(true);
         const nextMap = next === 'countries' ? countriesMap : regionLibraryMap(selectedRegionParts, currentRegion.id, 'provinces');
         currentMap = nextMap;
         selectedMap = nextMap;

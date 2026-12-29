@@ -13,6 +13,7 @@ import { panelView } from '../core/live-view';
 import type { FactionName } from '../core/live-view';
 import { STRINGS, currentLanguage, fillTemplate } from '../core/strings';
 import { presentationIn } from '../core/map-names';
+import { awaitEnglishNames } from './map-names';
 import { mapSourceOf } from '../core/map-source';
 import type { PresentationData } from '@mbrg/shared';
 import { createBackLink } from './back-nav';
@@ -173,8 +174,9 @@ function start(): void {
         try {
           const lang = currentLanguage();
           const source = mapSourceOf(match);
-          const namesFile = lang === 'en' && !('matchId' in source) ? await liveNet.readMapNames?.(source) : undefined;
+          const namesPromise = lang === 'en' && !('matchId' in source) ? (liveNet.readMapNames?.(source) ?? Promise.resolve(undefined)) : Promise.resolve(undefined);
           const raw = JSON.parse(new TextDecoder().decode(files['presentation.json'])) as PresentationData;
+          const namesFile = lang === 'en' && !('matchId' in source) ? await awaitEnglishNames(namesPromise) : undefined;
           const presentation = presentationIn(raw, lang, namesFile);
           factions = (presentation.factions ?? []).map((f) => ({ id: f.id, name: f.name }));
         } catch {
