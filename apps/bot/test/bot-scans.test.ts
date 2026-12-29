@@ -9,6 +9,33 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => (sta
 const all = files(SRC).map((path) => ({ path: relative(SRC, path).split('\\').join('/'), text: readFileSync(path, 'utf8') }));
 const core = all.filter((f) => f.path.startsWith('core/'));
 
+/** The closed list of what the bot may import from the shared package's root: the names helpers and types it uses. */
+const ALLOWED_SHARED = new Set(['withEnglishNames', 'factionNamesIn', 'PresentationData', 'NamedEntry']);
+
+/** What a source file imports from `@mbrg/shared` that is not the map-sources module or the allowed names names/types. */
+export function sharedImportProblems(text: string): string[] {
+  const problems: string[] = [];
+  const imports = /import\s+(type\s+)?(\{[^}]*\}|[A-Za-z_$][\w$]*|\*\s+as\s+[A-Za-z_$][\w$]*)\s+from\s+['"](@mbrg\/shared(?:\/[^'"]*)?)['"]/g;
+  for (const match of text.matchAll(imports)) {
+    const spec = match[3] as string;
+    if (spec === '@mbrg/shared/map-sources') continue;
+    if (spec !== '@mbrg/shared') {
+      problems.push(spec);
+      continue;
+    }
+    const clause = (match[2] as string).trim();
+    if (!clause.startsWith('{') || !clause.endsWith('}')) {
+      problems.push(clause);
+      continue;
+    }
+    for (const raw of clause.slice(1, -1).split(',').map((part) => part.trim()).filter((part) => part !== '')) {
+      const name = raw.replace(/^type\s+/, '').split(/\s+as\s+/)[0]!.trim();
+      if (!ALLOWED_SHARED.has(name)) problems.push(name);
+    }
+  }
+  return problems;
+}
+
 describe('FR-461 one strings module', () => {
   it('FR-461 every file but the strings module is ASCII only, so no sentence lives elsewhere', () => {
     for (const file of all) {
@@ -39,9 +66,16 @@ describe('NFR-90 the core is pure', () => {
     const importers = all.filter((f) => /from 'discord\.js'/.test(f.text)).map((f) => f.path);
     expect(importers).toEqual(['discord/shell.ts']);
     for (const file of all) {
-      // Spec 052 FR-988: the shared modules the bot may read are the map sources and the pure English names helpers (no map format, no rules).
-      expect(file.text, file.path).not.toMatch(/@mbrg\/sim|@mbrg\/shared(?!\/map-sources'|')|apps\/web|apps\/server/);
+      // Spec 052 FR-988: the shared package gives the bot only the map sources and the closed list of names helpers and types it uses.
+      expect(file.text, file.path).not.toMatch(/@mbrg\/sim|apps\/web|apps\/server/);
+      expect(sharedImportProblems(file.text), file.path).toEqual([]);
     }
+    // The closed list refuses anything else, a map rule included: importing `validateMap` fails this test.
+    expect(sharedImportProblems("import { validateMap } from '@mbrg/shared';")).toEqual(['validateMap']);
+    expect(sharedImportProblems("import { factionNamesIn, validateMap } from '@mbrg/shared';")).toEqual(['validateMap']);
+    expect(sharedImportProblems("import { validateMap as v } from '@mbrg/shared';")).toEqual(['validateMap']);
+    expect(sharedImportProblems("import * as shared from '@mbrg/shared';")).not.toEqual([]);
+    expect(sharedImportProblems("import type { PresentationData } from '@mbrg/shared';")).toEqual([]);
   });
 });
 

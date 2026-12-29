@@ -164,12 +164,14 @@ export function resolveText(open: Extract<OpenPhase, { open: true }>, names: Nam
 
 /**
  * The autocomplete suggestions: up to 25 candidates filtered by the typed text, in the reader's language and matching either language.
- * An exact match in either language wins over partial matches; the value is the faction number, one choice per faction.
+ * Exact matches in either language come first, then the other matches; one choice per faction, capped at 25.
  */
 export function suggestionsFor(candidates: readonly number[], names: NameBook, text: string): Reply {
   const all = names.named(candidates);
   const exact = exactCandidates(text, all);
-  const found = exact.length > 0 ? exact.slice(0, DISCORD.optionsPerMenu) : matchCandidates(text, all);
+  const taken = new Set(exact.map((c) => c.id));
+  const rest = matchCandidates(text, all, exact.length + DISCORD.optionsPerMenu).filter((c) => !taken.has(c.id));
+  const found = [...exact, ...rest].slice(0, DISCORD.optionsPerMenu);
   return { type: 'suggest', choices: found.map((c) => ({ name: clip(c.name, DISCORD.labelChars), value: String(c.id) })) };
 }
 

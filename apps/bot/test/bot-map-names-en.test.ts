@@ -4,11 +4,15 @@ import { PREDICT_ID, START_ID, findId } from '../src/core/custom-ids';
 import type { Reply } from '../src/core/model';
 import { nameBook } from '../src/core/names';
 import type { FactionEntry } from '../src/core/names';
-import { mapDisplayName } from '../src/core/map-names';
+import { NAMES_REPLY_WAIT_MS, NAMES_RETRY_MS, createNames } from '../src/io/follower';
+import type { NamesWait } from '../src/io/follower';
+import { createServerClient } from '../src/io/server-client';
+import type { After } from '../src/io/capture';
+import { mapDisplayName, resolveMapId } from '../src/core/map-names';
 import { offerFor, resolveText, suggestionsFor } from '../src/core/predict';
 import type { OpenPhase } from '../src/core/predict';
 import { closestCandidates, exactCandidates, matchCandidates } from '../src/core/text';
-import { FUTURE_SECRET, startFake } from './helpers/fake-server';
+import { CREDENTIAL, FUTURE_SECRET, startFake } from './helpers/fake-server';
 import type { Fake, FakeOptions } from './helpers/fake-server';
 import { fakeService } from './helpers/fake-capture';
 import type { FakeService } from './helpers/fake-capture';
@@ -206,9 +210,35 @@ describe('core: one book holds both languages and uses the shared fallback rules
         { name: 'Germany', value: '1' },
       ],
     });
-    // An exact name in either language wins over partial matches in autocomplete too.
-    expect(suggestionsFor([1, 2, 3, 4], en, 'Alemania')).toEqual({ type: 'suggest', choices: [{ name: 'Germany', value: '1' }] });
-    expect(suggestionsFor([1, 2, 3, 4], es, 'Germany')).toEqual({ type: 'suggest', choices: [{ name: 'Alemania', value: '1' }] });
+    // Exact matches in either language come first, then the other matches: nothing is hidden.
+    expect(suggestionsFor([1, 2, 3, 4], en, 'Alemania')).toEqual({
+      type: 'suggest',
+      choices: [
+        { name: 'Germany', value: '1' },
+        { name: 'East Germany', value: '4' },
+      ],
+    });
+    expect(suggestionsFor([1, 2, 3, 4], es, 'Germany')).toEqual({
+      type: 'suggest',
+      choices: [
+        { name: 'Alemania', value: '1' },
+        { name: 'Alemania del Este', value: '4' },
+      ],
+    });
+    const niger = nameBook(
+      [
+        { id: 1, name: 'Níger', nameEn: 'Niger' },
+        { id: 2, name: 'Nigeria', nameEn: 'Nigeria' },
+      ],
+      'en',
+    );
+    expect(suggestionsFor([1, 2], niger, 'Niger')).toEqual({
+      type: 'suggest',
+      choices: [
+        { name: 'Niger', value: '1' },
+        { name: 'Nigeria', value: '2' },
+      ],
+    });
     const nearEs = closestCandidates('germny', es.named([1, 2, 3]));
     expect([nearEs[0]?.id, nearEs[0]?.name]).toEqual([1, 'Alemania']);
     const nearEn = closestCandidates('alemnia', en.named([1, 2, 3]));
@@ -225,6 +255,19 @@ describe('core: one book holds both languages and uses the shared fallback rules
     expect(mapDisplayName('spain-provinces', 'en')).toBe('Spain · Provinces');
     expect(mapDisplayName('europe', 'es')).toBe('europe');
     expect(mapDisplayName('europe', 'en')).toBe('europe');
+  });
+
+  it('resolves a map id or a readable name typed in either language, and refuses unknown or ambiguous names', () => {
+    const maps = ['world-countries', 'spain-provinces'];
+    expect(resolveMapId(maps, 'world-countries', 'es')).toBe('world-countries');
+    expect(resolveMapId(maps, 'Mundo · Países', 'es')).toBe('world-countries');
+    expect(resolveMapId(maps, 'mundo paises', 'en')).toBe('world-countries');
+    expect(resolveMapId(maps, 'WORLD · COUNTRIES', 'es')).toBe('world-countries');
+    expect(resolveMapId(maps, 'Espana · Provincias', 'en')).toBe('spain-provinces');
+    expect(resolveMapId(maps, 'Paises', 'es')).toBeUndefined();
+    expect(resolveMapId(maps, '', 'en')).toBeUndefined();
+    // Two configured maps whose id and readable name share a normalized text are ambiguous.
+    expect(resolveMapId(['world-countries', 'world countries'], 'World Countries', 'en')).toBeUndefined();
   });
 });
 
@@ -308,17 +351,22 @@ describe('flows: missing, slow, corrupt or mismatched names-en.json', () => {
     await waitFor(() => bot.posts.some((p) => p.message.text.includes('**Alemania** falls and **España** absorbs')));
   });
 
-  it('corrupt: uses the original names, keeps working, and retries the file on the next read', async () => {
+  it('corrupt: uses the original names, does not ask again for 60 s, and retries after that', async () => {
     const { fake, bot } = await world({ language: 'en', names: '{ not json' });
     await createAndStart(bot, fake);
     revealRound1(fake);
     await waitFor(() => bot.posts.some((p) => p.message.text.includes('the victim is **Alemania**')));
     fake.namesFile = EN_FILE;
     applyRound1(fake);
-    await waitFor(() => bot.posts.some((p) => p.message.text.includes('**Germany** falls and **Spain** absorbs')));
+    await waitFor(() => bot.posts.some((p) => p.message.text.includes('**Alemania** falls and **España** absorbs')));
+    expect(fake.requests.filter((r) => r.path.endsWith('/names-en.json'))).toHaveLength(1);
+    bot.elapse(NAMES_RETRY_MS);
+    revealRound2Forced(fake);
+    await waitFor(() => bot.posts.some((p) => p.message.text.includes('the victim is **Spain** and only **France** can absorb it')));
+    expect(fake.requests.filter((r) => r.path.endsWith('/names-en.json'))).toHaveLength(2);
   });
 
-  it('does not match the map: uses the original names, keeps working, and retries the file on the next read', async () => {
+  it('does not match the map: uses the original names, keeps working, and retries after 60 s', async () => {
     const wrong = { v: 1, factions: [{ id: 1, name: 'Otro', nameEn: 'Germany' }], territories: [] };
     const { fake, bot } = await world({ language: 'en', names: wrong });
     await createAndStart(bot, fake);
@@ -326,27 +374,146 @@ describe('flows: missing, slow, corrupt or mismatched names-en.json', () => {
     await waitFor(() => bot.posts.some((p) => p.message.text.includes('the victim is **Alemania**')));
     fake.namesFile = EN_FILE;
     applyRound1(fake);
-    await waitFor(() => bot.posts.some((p) => p.message.text.includes('**Germany** falls and **Spain** absorbs')));
+    await waitFor(() => bot.posts.some((p) => p.message.text.includes('**Alemania** falls and **España** absorbs')));
+    expect(fake.requests.filter((r) => r.path.endsWith('/names-en.json'))).toHaveLength(1);
+    bot.elapse(NAMES_RETRY_MS);
+    revealRound2Forced(fake);
+    await waitFor(() => bot.posts.some((p) => p.message.text.includes('the victim is **Spain** and only **France** can absorb it')));
+    expect(fake.requests.filter((r) => r.path.endsWith('/names-en.json'))).toHaveLength(2);
   });
 
-  it('slow: times out to the original names and does not remember the failure for ever', async () => {
+  it('slow: the public message waits the normal client limit, falls back, and retries after 60 s', async () => {
     const { fake, bot } = await world({ language: 'en', names: EN_FILE, namesDelayMs: 2500 });
     await createAndStart(bot, fake);
     revealRound1(fake);
     await waitFor(() => bot.posts.some((p) => p.message.text.includes('the victim is **Alemania**')), 10_000);
     fake.namesFileDelayMs = 0;
     applyRound1(fake);
-    await waitFor(() => bot.posts.some((p) => p.message.text.includes('**Germany** falls and **Spain** absorbs')));
+    await waitFor(() => bot.posts.some((p) => p.message.text.includes('**Alemania** falls and **España** absorbs')));
+    expect(fake.requests.filter((r) => r.path.endsWith('/names-en.json'))).toHaveLength(1);
+    bot.elapse(NAMES_RETRY_MS);
+    revealRound2Forced(fake);
+    await waitFor(() => bot.posts.some((p) => p.message.text.includes('the victim is **Spain** and only **France** can absorb it')));
   });
 
-  it('a server error is temporary and is tried again on the next message', async () => {
+  it('a server error is not retried for 60 s and is tried again after that', async () => {
     const { fake, bot } = await world({ language: 'en', names: EN_FILE, namesBroken: true });
     await createAndStart(bot, fake);
     revealRound1(fake);
     await waitFor(() => bot.posts.some((p) => p.message.text.includes('the victim is **Alemania**')));
     fake.namesFileBroken = false;
     applyRound1(fake);
-    await waitFor(() => bot.posts.some((p) => p.message.text.includes('**Germany** falls and **Spain** absorbs')));
+    await waitFor(() => bot.posts.some((p) => p.message.text.includes('**Alemania** falls and **España** absorbs')));
+    expect(fake.requests.filter((r) => r.path.endsWith('/names-en.json'))).toHaveLength(1);
+    bot.elapse(NAMES_RETRY_MS);
+    revealRound2Forced(fake);
+    await waitFor(() => bot.posts.some((p) => p.message.text.includes('the victim is **Spain** and only **France** can absorb it')));
+    expect(fake.requests.filter((r) => r.path.endsWith('/names-en.json'))).toHaveLength(2);
+  });
+
+  it('three reply calls in a row with a slow file wait 500 ms each on the fake clock, share one request, and the late result serves the next call', async () => {
+    const fake = await startFake();
+    fakes.push(fake);
+    fake.namesFile = EN_FILE;
+    fake.namesFileDelayMs = 600;
+    const client = createServerClient({ baseUrl: fake.url, credential: CREDENTIAL, timeoutMs: 1500 });
+    let clock = 0;
+    interface Timer {
+      readonly id: number;
+      readonly at: number;
+      readonly fn: () => void;
+    }
+    const timers: Timer[] = [];
+    let nextId = 0;
+    const after: After = (ms, fn) => {
+      const timer: Timer = { id: (nextId += 1), at: clock + ms, fn };
+      timers.push(timer);
+      return () => {
+        const at = timers.findIndex((t) => t.id === timer.id);
+        if (at >= 0) timers.splice(at, 1);
+      };
+    };
+    const advance = (ms: number): void => {
+      clock += ms;
+      for (const timer of [...timers]) {
+        if (timer.at <= clock) {
+          const at = timers.findIndex((t) => t.id === timer.id);
+          if (at >= 0) {
+            timers.splice(at, 1);
+            timer.fn();
+          }
+        }
+      }
+    };
+    const names = createNames(client, { now: () => clock, after });
+    for (let i = 0; i < 3; i += 1) {
+      const started = clock;
+      const call = names.get('europe', 'en', 'reply');
+      await waitFor(() => timers.length > 0);
+      advance(NAMES_REPLY_WAIT_MS);
+      const book = await call;
+      expect(book.nameOf(1)).toBe('Alemania');
+      expect(clock - started).toBe(NAMES_REPLY_WAIT_MS);
+    }
+    expect(fake.requests.filter((r) => r.path.endsWith('/names-en.json'))).toHaveLength(1);
+    // The background request finishes and its result serves the next call with no waiting at all.
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    const later = await names.get('europe', 'en', 'reply');
+    expect(later.nameOf(1)).toBe('Germany');
+    expect(timers).toHaveLength(0);
+  });
+
+  it('replies to a person cut a slow names file at 500 ms on the fake clock and go on with the original names', async () => {
+    const { fake, bot } = await world({ language: 'en', names: EN_FILE, namesDelayMs: 2500 });
+    await createAndStart(bot, fake);
+    const menuCall = bot.run({ type: 'predict', faction: undefined }, { channelId: CHANNEL, userId: MEMBER, lang: 'en' });
+    await waitFor(() => fake.requests.some((r) => r.path.endsWith('/names-en.json')));
+    const startedMenu = bot.clock;
+    bot.elapse(NAMES_REPLY_WAIT_MS);
+    const menu = await menuCall;
+    expect(bot.clock - startedMenu).toBe(NAMES_REPLY_WAIT_MS);
+    expect(menu.type).toBe('select');
+    if (menu.type === 'select') expect(menu.options.map((o) => o.label)).toEqual(['Alemania', 'España', 'Francia']);
+    const suggestionCall = bot.run({ type: 'autocomplete', option: 'faction', text: '' }, { channelId: CHANNEL, userId: MEMBER, lang: 'en' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const startedSuggest = bot.clock;
+    bot.elapse(NAMES_REPLY_WAIT_MS);
+    const suggested = await suggestionCall;
+    expect(bot.clock - startedSuggest).toBe(NAMES_REPLY_WAIT_MS);
+    expect(suggested).toEqual({
+      type: 'suggest',
+      choices: [
+        { name: 'Alemania', value: '1' },
+        { name: 'España', value: '2' },
+        { name: 'Francia', value: '3' },
+      ],
+    });
+    expect(fake.requests.filter((r) => r.path.endsWith('/names-en.json'))).toHaveLength(1);
+  });
+
+  it('two servers in different languages while the names file is late both wait for it and get their own language names', async () => {
+    const { fake, bot } = await world({ names: EN_FILE, namesDelayMs: 700 });
+    bot.store.setLanguage(KEY_A, 'es');
+    bot.store.setLanguage(KEY_B, 'en');
+    const lobby = await bot.run(manager({ community: KEY_A }), { channelId: CHANNEL, userId: MANAGER.userId, lang: 'en' });
+    expect(lobby.type).toBe('channel');
+    const entry = bot.store.get(CHANNEL)!;
+    bot.store.set(CHANNEL_B, { ...entry, community: KEY_B });
+    bot.follower.follow(CHANNEL_B);
+    await waitFor(() => fake.streamCount() === 2);
+    await bot.run({ type: 'button', customId: START_ID, canManage: true, userId: MANAGER.userId }, { channelId: CHANNEL, userId: MANAGER.userId, lang: 'en' });
+    await waitFor(() => bot.posts.length === 2);
+    revealRound1(fake);
+    await waitFor(() => fake.requests.some((r) => r.path.endsWith('/names-en.json')));
+    // A reply would already have gone on after 500 ms; public announcements keep waiting for the normal client limit.
+    bot.elapse(NAMES_REPLY_WAIT_MS);
+    await waitFor(
+      () =>
+        bot.posts.some((p) => p.channelId === CHANNEL && p.message.text.includes('la víctima es **Alemania**')) &&
+        bot.posts.some((p) => p.channelId === CHANNEL_B && p.message.text.includes('the victim is **Germany**')),
+      10_000,
+    );
+    expect(fake.requests.filter((r) => r.path.endsWith('/names-en.json'))).toHaveLength(1);
   });
 });
 
@@ -459,5 +626,29 @@ describe('flows: every message, history, map names, autocomplete and future roun
     expect(fromEnglish).toEqual({ type: 'suggest', choices: [{ name: 'Mundo · Países', value: 'world-countries' }] });
     const unknown = await bot.run({ type: 'autocomplete', option: 'map', text: 'eur' }, { channelId: CHANNEL, userId: MEMBER, lang: 'en' });
     expect(unknown).toEqual({ type: 'suggest', choices: [{ name: 'europe', value: 'europe' }] });
+  });
+
+  it('/ff create finds a map by a hand-typed name in either language and by its id; unknown or ambiguous names are refused', async () => {
+    const createWith = async (typed: string, maps: readonly string[] = ['world-countries', 'spain-provinces']) => {
+      const { fake, bot } = await world({ language: 'es', fake: { maps, mapId: 'world-countries' } });
+      const reply = await bot.run(manager({ map: typed }), { channelId: CHANNEL, userId: MANAGER.userId, lang: 'en' });
+      const created = fake.requests.filter((r) => r.method === 'POST' && r.path === '/matches');
+      return { reply, created };
+    };
+    for (const typed of ['Mundo · Países', 'WORLD · COUNTRIES', 'mundo paises']) {
+      const { reply, created } = await createWith(typed);
+      expect(reply.type, typed).toBe('channel');
+      if (reply.type === 'channel') expect(reply.messages[0]?.text, typed).toContain('Mundo · Países');
+      expect(created, typed).toHaveLength(1);
+      expect(created[0]?.body, typed).toMatchObject({ mapId: 'world-countries' });
+    }
+    const byId = await createWith('world-countries');
+    expect(byId.created[0]?.body).toMatchObject({ mapId: 'world-countries' });
+    const unknown = await createWith('Países');
+    expect(unknown.reply).toEqual({ type: 'text', text: 'Ese mapa no está disponible.' });
+    expect(unknown.created).toHaveLength(0);
+    const ambiguous = await createWith('World Countries', ['world-countries', 'world--countries']);
+    expect(ambiguous.reply).toEqual({ type: 'text', text: 'Ese mapa no está disponible.' });
+    expect(ambiguous.created).toHaveLength(0);
   });
 });

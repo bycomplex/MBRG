@@ -31,7 +31,7 @@ async function main(): Promise<void> {
   }
   const store = createStateStore(config.stateFile, loaded.state);
   const client = createServerClient({ baseUrl: config.serverUrl, credential: config.credential });
-  const names = createNames(client);
+  const names = createNames(client, { now: Date.now, after: realAfter });
   // Spec 038 FR-726: the map images need the viewer's address and the headless browser; without either they are off, said once.
   const capture =
     config.viewerUrl === undefined || config.chromePath === undefined
