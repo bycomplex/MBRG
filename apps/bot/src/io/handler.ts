@@ -9,12 +9,14 @@ import { boardView } from '../core/board';
 import { historyMessage, stackAfter } from '../core/history';
 import { rankingMessage, rankingUnavailable } from '../core/ranking';
 import { mapSourceLine, nameBook } from '../core/names';
+import { mapDisplayName, mapNameCandidates } from '../core/map-names';
 import type { HistoryPage, RankingOrder, RankingPage } from '@mbrg/protocol';
 import { cleanDisplayName } from '../core/display-name';
 import { DEFAULT_LANG } from '../core/language';
 import type { Lang } from '../core/language';
 import type { Reply, TimePeriod } from '../core/model';
 import { matchCandidates } from '../core/text';
+import type { Named } from '../core/text';
 import { effectivePace, paceTiming } from '../core/paces';
 import { chosenText, closedSentence, errorSentence, offerFor, openPhaseOf, resolveText, suggestionsFor } from '../core/predict';
 import { fill, stringsFor } from '../core/strings';
@@ -222,8 +224,13 @@ export function createHandler(options: HandlerOptions): (action: Action, who: Wh
       case 'suggest': {
         if (action.option === 'map') {
           const config = await client.config();
-          const maps = config.ok ? config.value.maps.map((id, i) => ({ id: i + 1, name: id })) : [];
-          return { type: 'suggest', choices: matchCandidates(action.text, maps).map((m) => ({ name: m.name, value: m.name })) };
+          const maps = config.ok ? config.value.maps : [];
+          const candidates: Named[] = maps.map((id, i) => {
+            const name = mapDisplayName(id, userLang);
+            const alt = mapNameCandidates(id, userLang).filter((text) => text !== name);
+            return { id: i + 1, name, ...(alt.length === 0 ? {} : { alt }) };
+          });
+          return { type: 'suggest', choices: matchCandidates(action.text, candidates).map((m) => ({ name: m.name, value: maps[m.id - 1] ?? m.name })) };
         }
         if (entry === undefined) return { type: 'suggest', choices: [] };
         const match = await client.match(entry.matchId);

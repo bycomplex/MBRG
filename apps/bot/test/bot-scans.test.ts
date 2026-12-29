@@ -39,8 +39,8 @@ describe('NFR-90 the core is pure', () => {
     const importers = all.filter((f) => /from 'discord\.js'/.test(f.text)).map((f) => f.path);
     expect(importers).toEqual(['discord/shell.ts']);
     for (const file of all) {
-      // Spec 052 FR-988: the one module of `shared` the bot may read is the closed list of map sources (no map format, no rules).
-      expect(file.text, file.path).not.toMatch(/@mbrg\/sim|@mbrg\/shared(?!\/map-sources')|apps\/web|apps\/server/);
+      // Spec 052 FR-988: the shared modules the bot may read are the map sources and the pure English names helpers (no map format, no rules).
+      expect(file.text, file.path).not.toMatch(/@mbrg\/sim|@mbrg\/shared(?!\/map-sources'|')|apps\/web|apps\/server/);
     }
   });
 });

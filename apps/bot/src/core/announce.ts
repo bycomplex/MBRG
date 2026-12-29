@@ -6,6 +6,7 @@ import { boardView } from './board';
 import { PREDICT_ID, START_ID } from './custom-ids';
 import { appliedEmbed, finishedEmbed, forcedEmbed, haltedEmbed, openedEmbed, scoredEmbed, victimEmbed } from './embeds';
 import type { Lang } from './language';
+import { mapDisplayName } from './map-names';
 import type { ButtonSpec, OutMessage } from './model';
 import type { NameBook } from './names';
 import { winnersText } from './results';
@@ -122,7 +123,7 @@ export function lobbyLink(base: string | undefined, matchId: string): string | u
 export const lobbyMessage = (matchId: string, mapId: string, viewerUrl: string | undefined, note: string | undefined, source: string | undefined, lang: Lang): OutMessage => {
   const s = stringsFor(lang);
   return {
-    text: [fill(s.lobby, { match: matchId, map: mapId }), note, source].filter((line) => line !== undefined).join('\n'),
+    text: [fill(s.lobby, { match: matchId, map: mapDisplayName(mapId, lang) }), note, source].filter((line) => line !== undefined).join('\n'),
     buttons: withLink([{ type: 'custom', customId: START_ID, label: s.startButton, style: 'success' }], lobbyLink(viewerUrl, matchId), s),
   };
 };

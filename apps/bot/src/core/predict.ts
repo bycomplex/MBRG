@@ -9,7 +9,7 @@ import type { PhaseKind, Reply, SelectMenu } from './model';
 import type { NameBook } from './names';
 import { fill, stringsFor } from './strings';
 import type { StringKey } from './strings';
-import { closestCandidates, matchCandidates, sortedCandidates } from './text';
+import { closestCandidates, exactCandidates, matchCandidates, sortedCandidates } from './text';
 import type { Named } from './text';
 
 type Catalogue = Readonly<Record<StringKey, string>>;
@@ -117,7 +117,13 @@ function menusFor(open: Extract<OpenPhase, { open: true }>, names: NameBook, lan
 export function offerFor(open: Extract<OpenPhase, { open: true }>, names: NameBook, lang: Lang): Reply {
   const s = stringsFor(lang);
   if (open.candidates.length <= DISCORD.optionsPerMenu) {
-    return { type: 'select', text: phaseSentence(open.kind, s), customId: pickId(open.kind, open.round), placeholder: s.pickPlaceholder, options: optionsOf(names.named(open.candidates)) };
+    return {
+      type: 'select',
+      text: phaseSentence(open.kind, s),
+      customId: pickId(open.kind, open.round),
+      placeholder: s.pickPlaceholder,
+      options: optionsOf(sortedCandidates(names.named(open.candidates))),
+    };
   }
   if (open.candidates.length <= DISCORD.menuCandidates) return menusFor(open, names, lang);
   return { type: 'modal', customId: findId(open.kind, open.round), title: s.findTitle, label: s.findLabel };
@@ -129,19 +135,25 @@ export type Resolution =
   | { readonly type: 'many'; readonly reply: Reply };
 
 /**
- * Typed text against the candidates: a single match is chosen at once, several are offered as a select menu of at most 25 (FR-454),
- * and none gives the 25 closest names as a menu (spec 041 FR-748); both end with the pointer to the command with autocomplete (FR-750).
- * An exact number naming a candidate is that candidate (the autocomplete value).
+ * Typed text against the candidates: a single exact name in either language is chosen at once and wins over partial matches; several exact
+ * matches are offered as a menu, never silently picked between. Without an exact match, a single partial match is chosen at once, several are
+ * offered as a select menu of at most 25 (FR-454), and none gives the 25 closest names as a menu (spec 041 FR-748); both end with the
+ * pointer to the command with autocomplete (FR-750). An exact number naming a candidate is that candidate (the autocomplete value).
  */
 export function resolveText(open: Extract<OpenPhase, { open: true }>, names: NameBook, text: string, lang: Lang): Resolution {
   const s = stringsFor(lang);
   const trimmed = text.trim();
   if (/^[0-9]{1,16}$/.test(trimmed) && open.candidates.includes(Number(trimmed))) return { type: 'one', faction: Number(trimmed) };
   const candidates = names.named(open.candidates);
-  const found = matchCandidates(text, candidates);
+  const exact = exactCandidates(text, candidates);
+  if (exact.length === 1) return { type: 'one', faction: exact[0]!.id };
+  const found = exact.length > 1 ? exact : matchCandidates(text, candidates);
   const only = found[0];
-  if (only !== undefined && found.length === 1) return { type: 'one', faction: only.id };
-  const shown = only === undefined ? closestCandidates(text, candidates) : found;
+  if (exact.length <= 1 && only !== undefined && found.length === 1) return { type: 'one', faction: only.id };
+  const shown =
+    exact.length > 1 || only !== undefined
+      ? found.slice(0, DISCORD.optionsPerMenu)
+      : closestCandidates(text, candidates);
   if (shown.length === 0) return { type: 'none', reply: { type: 'text', text: fill(s.findNone, { text: clip(text, 40) }) } };
   const sentence = fill(only === undefined ? s.findNear : s.findPick, { text: clip(text, 40) });
   return {
@@ -150,9 +162,14 @@ export function resolveText(open: Extract<OpenPhase, { open: true }>, names: Nam
   };
 }
 
-/** The autocomplete suggestions: up to 25 candidates filtered by the typed text, the value being the faction number. */
+/**
+ * The autocomplete suggestions: up to 25 candidates filtered by the typed text, in the reader's language and matching either language.
+ * An exact match in either language wins over partial matches; the value is the faction number, one choice per faction.
+ */
 export function suggestionsFor(candidates: readonly number[], names: NameBook, text: string): Reply {
-  const found = matchCandidates(text, names.named(candidates));
+  const all = names.named(candidates);
+  const exact = exactCandidates(text, all);
+  const found = exact.length > 0 ? exact.slice(0, DISCORD.optionsPerMenu) : matchCandidates(text, all);
   return { type: 'suggest', choices: found.map((c) => ({ name: clip(c.name, DISCORD.labelChars), value: String(c.id) })) };
 }
 

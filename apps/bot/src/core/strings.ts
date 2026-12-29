@@ -7,6 +7,11 @@ import type { Lang } from './language';
 export const SPANISH = {
   // Lobby, rounds and results announced in the channel (FR-451, FR-453, FR-456).
   lobby: 'Nueva partida **{match}** en el mapa **{map}**. Solo quien la creó puede iniciarla.',
+  mapNameDev: 'Europa Occidental',
+  mapNameSpainProvinces: 'España · Provincias',
+  mapNameWorldCountries: 'Mundo · Países',
+  mapNameWorld1815: 'Mundo · 1815',
+  mapNameSpainMunicipios: 'España · Municipios',
   // Where the map data comes from (spec 052 FR-988), said once, in the message that opens the match. The link is in <> so Discord
   // shows no preview of it.
   mapSource: 'Mapa: {name} ({license}), {changes}. <{url}>',
@@ -214,6 +219,11 @@ export type StringKey = keyof typeof SPANISH;
 
 export const ENGLISH: Readonly<Record<StringKey, string>> = {
   lobby: 'New match **{match}** on map **{map}**. Only its creator can start it.',
+  mapNameDev: 'Western Europe',
+  mapNameSpainProvinces: 'Spain · Provinces',
+  mapNameWorldCountries: 'World · Countries',
+  mapNameWorld1815: 'World · 1815',
+  mapNameSpainMunicipios: 'Spain · Municipalities',
   mapSource: 'Map: {name} ({license}), {changes}. <{url}>',
   mapSourceDoi: ' doi: {doi}',
   mapSourcePublicDomain: 'public domain',

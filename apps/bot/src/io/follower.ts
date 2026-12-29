@@ -2,6 +2,8 @@
 // An event is announced in this order: decode, fetch the public data it needs, post, then save the new last number. A failure
 // before the save throws, the stream is re-opened after the backoff and the same event is tried again; an event whose number is
 // not above the saved one is never announced again (a restart or a re-sent event). The bot never asks for a future round.
+import { withEnglishNames } from '@mbrg/shared';
+import type { PresentationData } from '@mbrg/shared';
 import { readEvent } from '@mbrg/protocol';
 import { COUNTDOWN_STEP, advanceFollow, buildAnnouncement, closedMessage, closesPhase, countdownMessage, endsFollowing, lateByMs, needOf, openPhaseSeconds, serverTimeOf } from '../core/announce';
 import type { Extras, TimeAnchor } from '../core/announce';
@@ -11,7 +13,6 @@ import type { Lang } from '../core/language';
 import type { ImageFile, OutMessage } from '../core/model';
 import { nameBook } from '../core/names';
 import type { NameBook } from '../core/names';
-import type { Named } from '../core/text';
 import { summarizeWinners } from '../core/results';
 import type { SseFrame } from '../core/sse-parser';
 import type { Boards } from './boards';
@@ -46,18 +47,63 @@ export interface NamesProvider {
   get(mapId: string, lang: Lang): Promise<NameBook>;
 }
 
-/** The names of the factions of a map, read once from its public presentation file; unreadable: numbers only (not remembered). */
+/**
+ * The names of the factions of a map, read once from its public presentation file and, for a built-in map, its English names
+ * file. Both languages stay in the remembered map data, never the first caller's language. Unreadable presentation: numbers
+ * only (not remembered). A missing names file is remembered; a slow, broken or mismatched one is not, so it is tried again.
+ */
 export function createNames(client: ServerClient): NamesProvider {
-  const cache = new Map<string, { readonly factions: readonly Named[]; readonly hasFlags: boolean }>();
+  interface Known {
+    data: PresentationData;
+    readonly hasFlags: boolean;
+    /** True once the English names file was merged or definitely absent; a temporary failure leaves it false. */
+    namesSettled: boolean;
+  }
+  const cache = new Map<string, Known>();
+  const reads = new Map<string, Promise<Known | undefined>>();
+  const settles = new Map<string, Promise<void>>();
+  async function knownOf(mapId: string): Promise<Known | undefined> {
+    const known = cache.get(mapId);
+    if (known !== undefined) return known;
+    const pending = reads.get(mapId);
+    if (pending !== undefined) return pending;
+    const read: Promise<Known | undefined> = (async () => {
+      const got = await client.presentation(mapId);
+      // An unreadable presentation keeps the number fallback and shows the flag credit link (a credit too many is safer).
+      if (!got.ok) return undefined;
+      const made: Known = { data: got.value.data, hasFlags: got.value.hasFlags, namesSettled: false };
+      cache.set(mapId, made);
+      return made;
+    })().finally(() => reads.delete(mapId));
+    reads.set(mapId, read);
+    return read;
+  }
+  async function settleNames(mapId: string, known: Known): Promise<void> {
+    if (known.namesSettled) return;
+    const pending = settles.get(mapId);
+    if (pending !== undefined) return pending;
+    const settle: Promise<void> = (async () => {
+      const extra = await client.namesFile(mapId);
+      if (extra.ok) {
+        const merged = withEnglishNames(known.data, extra.value.file);
+        if (merged !== known.data) {
+          known.data = merged;
+          known.namesSettled = true;
+        }
+      } else if (extra.failure.type === 'refused' && (extra.failure.error.kind === 'unknown-path' || extra.failure.error.kind === 'unknown-map')) {
+        // The map has no English names file (or is a private map, whose names travel in presentation.json): definitive.
+        known.namesSettled = true;
+      }
+    })().finally(() => settles.delete(mapId));
+    settles.set(mapId, settle);
+    return settle;
+  }
   return {
     async get(mapId, lang) {
-      const known = cache.get(mapId);
-      if (known !== undefined) return nameBook(known.factions, lang, known.hasFlags);
-      const read = await client.presentation(mapId);
-      // An unreadable presentation keeps the number fallback and shows the flag credit link (a credit too many is safer).
-      if (!read.ok) return nameBook([], lang, true);
-      cache.set(mapId, read.value);
-      return nameBook(read.value.factions, lang, read.value.hasFlags);
+      const known = await knownOf(mapId);
+      if (known === undefined) return nameBook([], lang, true);
+      await settleNames(mapId, known);
+      return nameBook(known.data.factions, lang, known.hasFlags);
     },
   };
 }
