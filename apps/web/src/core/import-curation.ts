@@ -53,6 +53,8 @@ export interface ImportState {
   units: Record<string, UnitEntry>;
   territoryBy?: GroupBy;
   territoryNames: Record<string, string>;
+  /** English territory names by territory key; a territory named by hand has none. */
+  territoryNamesEn?: Record<string, string>;
   factions: FactionEntry[];
   factionBy?: GroupBy;
   seas: SeaEntry[];
@@ -69,6 +71,8 @@ export interface CurationFile {
   units: Record<string, UnitEntry>;
   territoryBy?: GroupBy;
   territoryNames: Record<string, string>;
+  /** English territory names by territory key; a territory named by hand has none. */
+  territoryNamesEn?: Record<string, string>;
   factions: FactionEntry[];
   factionBy?: GroupBy;
   seas: SeaEntry[];
@@ -104,12 +108,19 @@ function cleanUnit(entry: UnitEntry): UnitEntry {
   return out;
 }
 
+/** A sea seed with only its defined members, in schema order. */
+export function cleanSea(sea: SeaEntry): SeaEntry {
+  return { name: sea.name, ...(sea.nameEn === undefined ? {} : { nameEn: sea.nameEn }), lon: sea.lon, lat: sea.lat };
+}
+
 /** A faction entry with only its defined members, in schema order. */
 export function cleanFaction(entry: FactionEntry): FactionEntry {
   return {
     key: entry.key,
     name: entry.name,
     ...(entry.shortName === undefined ? {} : { shortName: entry.shortName }),
+    ...(entry.nameEn === undefined ? {} : { nameEn: entry.nameEn }),
+    ...(entry.shortNameEn === undefined ? {} : { shortNameEn: entry.shortNameEn }),
     ...(entry.color === undefined ? {} : { color: entry.color }),
   };
 }
@@ -171,9 +182,10 @@ export function curationFile(state: ImportState): CurationFile {
     units: recordOf(state.units, cleanUnit),
     ...(territoryBy === undefined ? {} : { territoryBy }),
     territoryNames: Object.fromEntries(Object.entries(state.territoryNames)),
+    ...(state.territoryNamesEn === undefined ? {} : { territoryNamesEn: Object.fromEntries(Object.entries(state.territoryNamesEn)) }),
     factions: state.factions.map(cleanFaction),
     ...(factionBy === undefined ? {} : { factionBy }),
-    seas: state.seas.map((sea) => ({ name: sea.name, lon: sea.lon, lat: sea.lat })),
+    seas: state.seas.map(cleanSea),
     insets: [],
   };
   return file;
@@ -226,6 +238,7 @@ export function curationOf(state: ImportState): Curation {
   };
   if (file.territoryBy !== undefined) curation.territoryBy = file.territoryBy;
   if (file.factionBy !== undefined) curation.factionBy = file.factionBy;
+  if (file.territoryNamesEn !== undefined) curation.territoryNamesEn = new Map(Object.entries(file.territoryNamesEn));
   return curation;
 }
 
@@ -310,10 +323,11 @@ export function stateOfCuration(curation: Curation, mapName = ''): ImportState {
     units: recordOf(Object.fromEntries(curation.units), cleanUnit),
     territoryNames: Object.fromEntries(curation.territoryNames),
     factions: curation.factions.map(cleanFaction),
-    seas: curation.seas.map((sea) => ({ name: sea.name, lon: sea.lon, lat: sea.lat })),
+    seas: curation.seas.map(cleanSea),
   };
   if (territoryBy !== undefined) state.territoryBy = territoryBy;
   if (factionBy !== undefined) state.factionBy = factionBy;
+  if (curation.territoryNamesEn !== undefined) state.territoryNamesEn = Object.fromEntries(curation.territoryNamesEn);
   return state;
 }
 

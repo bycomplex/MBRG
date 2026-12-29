@@ -10,7 +10,7 @@
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
-import { MAP_FILE_NAMES, mapDigestBytes } from '@mbrg/protocol';
+import { MAP_FILE_NAMES, MAP_NAMES_FILE, mapDigestBytes } from '@mbrg/protocol';
 import type { MapFileName } from '@mbrg/protocol';
 import { FLAG_ATLAS_MAX_BYTES, FLAG_FILE_NAMES, checkFlagAtlasHeader, isFlagsDescriptor, validateMap } from '@mbrg/shared';
 import type { FlagFileName, FlagsDescriptor } from '@mbrg/shared';
@@ -57,7 +57,16 @@ export interface MapCatalog {
    * the two fixed names (never joined as given). Optional like `file`: a catalog without it serves no atlas.
    */
   flagAtlas?(mapId: string, name: FlagFileName): FlagAtlas | 'absent' | 'unreadable' | undefined;
+  /**
+   * The English names file of a listed map (`MAP_NAMES_FILE`), as stored. undefined: the map id is not listed; `null`: there
+   * is none that can be served. It is outside the package and its digest: `load` never reads it, so a missing or broken one
+   * changes nothing for a match. The reader decides whether it fits the map (`withEnglishNames`). Optional like `file`.
+   */
+  namesFile?(mapId: string): Uint8Array | null | undefined;
 }
+
+/** The largest names file served: far above the largest a built-in map needs. */
+export const NAMES_FILE_MAX_BYTES = 1024 * 1024;
 
 const hasOwn = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -192,6 +201,17 @@ export const createMapCatalog = (folders: Readonly<Record<string, string>>): Map
       return null;
     }
     return { name: fixed, size, open: () => createReadStream(path) };
+  },
+  namesFile(mapId: string): Uint8Array | null | undefined {
+    if (typeof mapId !== 'string' || !hasOwn(folders, mapId)) return undefined;
+    const path = join(folders[mapId] as string, MAP_NAMES_FILE);
+    try {
+      const stat = statSync(path);
+      if (!stat.isFile() || stat.size > NAMES_FILE_MAX_BYTES) return null;
+      return Uint8Array.from(readFileSync(path));
+    } catch {
+      return null;
+    }
   },
   flagAtlas(mapId: string, name: FlagFileName): FlagAtlas | 'absent' | 'unreadable' | undefined {
     if (typeof mapId !== 'string' || !hasOwn(folders, mapId)) return undefined;

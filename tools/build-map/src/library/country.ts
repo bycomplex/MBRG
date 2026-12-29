@@ -2,7 +2,8 @@
 // planning insets and really converting the result with the importer until it succeeds or a zone is excluded.
 // Pure and deterministic: no file system, no clock, no randomness.
 
-import { isValidName } from '@mbrg/shared';
+import { isValidName, uniqueEnglishNames } from '@mbrg/shared';
+import { differing } from './english';
 import type { Curation, Filter, InsetEntry, Params, SeaEntry, UnitEntry } from '../importer/curation';
 import { checkCuration } from '../importer/check-curation';
 import { convertMap, type Converted, type ImportError, type ImportFailure } from '../importer/import';
@@ -52,6 +53,9 @@ export interface StoredZone {
   r?: string;
   /** Compact #rrggbb colour for zones mode (absent in older files). */
   col?: string;
+  /** English zone and region names, only where they differ from `n` and `r`. */
+  ne?: string;
+  re?: string;
 }
 
 /** The stored country file: zones, compact geometry and the fixed part of the curation. */
@@ -59,6 +63,7 @@ export interface StoredCountry {
   v: 1;
   id: string;
   name: string;
+  nameEn?: string;
   zones: StoredZone[];
   grid: number;
   geometry: [number, string[][]][];
@@ -112,6 +117,7 @@ export type CountryOutcome =
 export interface BuildCountryInput {
   id: string;
   name: string;
+  nameEn?: string;
   zones: readonly RawZone[];
 }
 
@@ -122,6 +128,8 @@ export interface BuildCountryOptions {
   minPieceSize?: number;
   /** Reviewable raw region name -> Spanish name table of this country; a used region missing here fails the country. */
   regions?: Readonly<Record<string, string>>;
+  /** Raw region name -> English name table of this country; with it, a used region missing here fails the country. */
+  regionsEn?: Readonly<Record<string, string>>;
   /** Shared world-land context; when present, coastal countries get automatic sea seeds, ocean tiling and grey neighbours. */
   context?: LibraryContext;
 }
@@ -136,6 +144,8 @@ export interface QPolygon {
 export interface WZone {
   key: string;
   name: string;
+  /** The English name candidate of the zone; made unique and dropped when equal to `name` on storing. */
+  nameEn?: string;
   region?: string;
   /** Natural Earth raw `region` value (used to group unreadable provinces into player-facing regions). */
   sourceRegion?: string;
@@ -186,6 +196,25 @@ function spanishType(typeEn: string | undefined): string {
   return cleanName(trimmed, '');
 }
 
+/** Readable label of a Natural Earth `type_en` value in English ("Municipality|Prefecture" -> "municipality or prefecture"). */
+function englishType(typeEn: string | undefined): string {
+  return (typeEn ?? '')
+    .split('|')
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => part !== '')
+    .join(' or ');
+}
+
+/** The English counterpart of `readableSourceName`: "City of Buenos Aires" repeats a base name -> "Buenos Aires (city)". */
+function readableSourceNameEn(base: string, source: string): string {
+  const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`^(?:ciudad de|city of) ${escaped}$`, 'iu').test(source) || new RegExp(`^${escaped} city$`, 'iu').test(source)) {
+    return nameWithSuffix(base, ' (city)');
+  }
+  if (new RegExp(`^${escaped} province$`, 'iu').test(source)) return nameWithSuffix(base, ' (province)');
+  return source;
+}
+
 function nameWithSuffix(base: string, suffix: string): string {
   const room = Math.max(1, MAX_NAME_CODE_POINTS - [...suffix].length);
   return [...base].slice(0, room).join('').trimEnd() + suffix;
@@ -207,16 +236,40 @@ function readableSourceName(base: string, source: string): string {
  * Returns the duplicate that remains, if any, so the tool can fail instead of storing repeated names.
  */
 export function resolveZoneNames(zones: readonly RawZone[]): { ok: true; names: string[] } | { ok: false; duplicate: string } {
-  const names = zones.map((zone) => zone.name);
+  const names = tellApart(zones, zones.map((zone) => zone.name), spanishType, readableSourceName);
+  const seenNames = new Set<string>();
+  for (const name of names) {
+    if (!isValidName(name) || seenNames.has(name)) return { ok: false, duplicate: name };
+    seenNames.add(name);
+  }
+  return { ok: true, names };
+}
+
+/**
+ * The English name of every zone (the Spanish one where the source has none), repeated ones told apart by the same rule
+ * as the Spanish ones. A repetition the rule cannot solve is left for the caller's final numbering.
+ */
+export function resolveZoneNamesEn(zones: readonly RawZone[]): string[] {
+  return tellApart(zones, zones.map((zone) => zone.nameEn ?? zone.name), englishType, readableSourceNameEn);
+}
+
+/** Repeated names take their type label, else the source name, else numbered type labels. */
+function tellApart(
+  zones: readonly RawZone[],
+  bases: readonly string[],
+  typeLabel: (typeEn: string | undefined) => string,
+  readable: (base: string, source: string) => string,
+): string[] {
+  const names = [...bases];
   const groups = new Map<string, number[]>();
-  zones.forEach((zone, index) => {
-    const list = groups.get(zone.name);
-    if (list === undefined) groups.set(zone.name, [index]);
+  bases.forEach((name, index) => {
+    const list = groups.get(name);
+    if (list === undefined) groups.set(name, [index]);
     else list.push(index);
   });
   for (const [base, indices] of groups) {
     if (indices.length < 2) continue;
-    const labels = indices.map((index) => spanishType(zones[index]!.typeEn));
+    const labels = indices.map((index) => typeLabel(zones[index]!.typeEn));
     const sources = indices.map((index) => cleanName(zones[index]!.sourceName ?? '', ''));
     const labelsUnique = labels.every((label) => label !== '') && new Set(labels).size === labels.length;
     const sourcesUnique = sources.every((source) => source !== '') && new Set(sources).size === sources.length;
@@ -228,7 +281,7 @@ export function resolveZoneNames(zones: readonly RawZone[]): { ok: true; names: 
     }
     if (sourcesUnique) {
       indices.forEach((index, k) => {
-        names[index] = readableSourceName(base, sources[k]!);
+        names[index] = readable(base, sources[k]!);
       });
       continue;
     }
@@ -247,12 +300,7 @@ export function resolveZoneNames(zones: readonly RawZone[]): { ok: true; names: 
       names[index] = nameWithSuffix(base, total > 1 && n > 1 ? ` (${label} ${n})` : ` (${label})`);
     });
   }
-  const seenNames = new Set<string>();
-  for (const name of names) {
-    if (!isValidName(name) || seenNames.has(name)) return { ok: false, duplicate: name };
-    seenNames.add(name);
-  }
-  return { ok: true, names };
+  return names;
 }
 
 /** Makes faction names unique while keeping within the 80-code-point name limit. */
@@ -1680,12 +1728,13 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
     return { ok: false, report: reportBase({ error: `duplicate-zone-name:${nameResult.duplicate}` }), errors: [] };
   }
   const resolvedNames = nameResult.names;
+  const resolvedNamesEn = resolveZoneNamesEn(filteredBase);
   droppedPieces = droppedEntries.map((entry) => ({
     key: entry.zone.key,
     name: resolvedNames[entry.index]!,
     pieces: entry.pieces,
   }));
-  const filtered = filteredBase.map((zone, index) => ({ ...zone, name: resolvedNames[index]! }));
+  const filtered = filteredBase.map((zone, index) => ({ ...zone, name: resolvedNames[index]!, nameEn: resolvedNamesEn[index]! }));
   const geoForCluster = rawZones.map((z) => ({ polygons: z.polygons }));
   const rawClusters = clusterZones(geoForCluster, CLUSTER_DEGREES, {
     threshold: MERGE_DEGREES,
@@ -1718,6 +1767,7 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
     return {
       key: zone.key,
       name: zone.name,
+      nameEn: zone.nameEn,
       ...(zone.region === undefined ? {} : { region: zone.region }),
       polygons,
       clusterPolygons: rawByKey.get(zone.key) ?? [],
@@ -1845,6 +1895,7 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
       if (playable.length < 2) return fail('too-few-zones-left', [], attempt);
       const rawRegions = validRegions(playable);
       const storedRegionOf = new Map<string, string>();
+      const storedRegionEnOf = new Map<string, string>();
       const regionNames: string[] = [];
       if (rawRegions.ok) {
         for (const zone of zones) {
@@ -1853,6 +1904,10 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
           if (translated === undefined) return fail(`region-not-in-table:${zone.region}`, [], attempt);
           if (!isValidName(translated)) return fail(`region-name-invalid:${zone.region}`, [], attempt);
           storedRegionOf.set(zone.key, translated);
+          if (options.regionsEn !== undefined) {
+            if (!Object.hasOwn(options.regionsEn, zone.region)) return fail(`region-not-in-english-table:${zone.region}`, [], attempt);
+            storedRegionEnOf.set(zone.key, options.regionsEn[zone.region]!);
+          }
         }
         const seen = new Set<string>();
         for (const zone of playable) {
@@ -1899,13 +1954,16 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
         };
         regionColors = [...assignLibraryColors(regionFactions, regionTouch).colors];
       }
-      const storedZones: StoredZone[] = zones.map((z) => {
+      const englishNames = uniqueEnglishNames(zones.map((z) => z.name), zones.map((z) => z.nameEn));
+      const storedZones: StoredZone[] = zones.map((z, index) => {
         const region = regionNames.length > 0 ? storedRegionOf.get(z.key) : undefined;
         const color = zoneColorOf.get(z.key);
         return {
           k: z.key,
           n: z.name,
+          ...(englishNames[index] === undefined ? {} : { ne: englishNames[index] }),
           ...(region === undefined ? {} : { r: region }),
+          ...differing('re', region === undefined ? undefined : storedRegionEnOf.get(z.key), region ?? ''),
           ...(color === undefined ? {} : { col: color }),
         };
       });
@@ -1924,6 +1982,7 @@ function buildCountryCore(input: BuildCountryInput, options: BuildCountryOptions
         v: 1,
         id,
         name,
+        ...differing('nameEn', input.nameEn, name),
         zones: storedZones,
         grid: step,
         geometry,

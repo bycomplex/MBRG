@@ -115,7 +115,7 @@ export function planAutoSea(input: AutoSeaInput): AutoSeaOutcome {
   let seedCount = 0;
   const addSeed = (lon: number, lat: number): void => {
     seedCount++;
-    seeds.push({ name: `Mar ${seedCount}`, lon, lat });
+    seeds.push({ name: `Mar ${seedCount}`, nameEn: `Sea ${seedCount}`, lon, lat });
   };
   const verifySeed = (sea: SeaEntry, expectedInset: number): boolean => {
     const located = locateSeed(views, sea.lon, sea.lat);

@@ -32,6 +32,7 @@ const inputs = () =>
 const regionalInput = () => ({
   manifest: lf(join(data, REGIONS_FOLDER, 'manifest.json')),
   png: (file: string) => new Uint8Array(readFileSync(join(data, REGIONS_FOLDER, file))),
+  namesEn: lf(join(data, REGIONS_FOLDER, 'names-en.json')),
 });
 
 describe('spec 052 T4.2 the generated catalogue data', () => {
@@ -55,7 +56,7 @@ describe('spec 052 T4.2 the generated catalogue data', () => {
     expect(regional.credits).not.toContain('flag-change');
     expect(regional.credits).not.toMatch(/&lt;|&gt;|\[\d+\]|\bOwn work\b|<\/?ref/i);
     expect(regional.countriesData).toContain('"ESP"');
-    const countryList = JSON.parse(regional.countriesData.slice(regional.countriesData.indexOf('= ') + 2).replace(/;\s*$/, '')) as Record<string, string>;
+    const countryList = JSON.parse(regional.countriesData.slice(regional.countriesData.indexOf('= {') + 2, regional.countriesData.indexOf('};') + 1)) as Record<string, string>;
     expect(Object.keys(countryList).length).toBeLessThan(150);
     expect(Object.keys(countryList).length).toBeGreaterThan(100);
   }, 120_000);

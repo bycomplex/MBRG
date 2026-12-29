@@ -195,7 +195,7 @@ describe('spec 052 T4.9 the regional flag catalogue and its provenance', () => {
   it('holds exactly the manifest, sources, provenance note, builder and rasters; the data stays compact', () => {
     const files = readdirSync(catalogueDir).sort();
     expect(files).toStrictEqual(
-      ['PROVENANCE.md', 'build-catalogue.mjs', 'manifest.json', 'sources.json', ...manifest.flags.map((e) => e.file)].sort(),
+      ['PROVENANCE.md', 'build-catalogue.mjs', 'manifest.json', 'names-en.json', 'sources.json', ...manifest.flags.map((e) => e.file)].sort(),
     );
     expect(manifest.flags.every((e) => existsSync(join(catalogueDir, e.file)))).toBe(true);
     expect(readFileSync(join(catalogueDir, 'PROVENANCE.md'), 'utf8')).toContain('flags-regions');

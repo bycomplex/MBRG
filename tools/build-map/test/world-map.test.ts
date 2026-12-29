@@ -343,8 +343,8 @@ describe('the world map files stay within the size limits', () => {
     expect(total).toBeLessThanOrEqual(10 * 1000 * 1000);
   });
 
-  it('holds exactly the four package files (no preview): the three core files and flags.png', () => {
-    expect(readdirSync(committed).sort()).toStrictEqual(['flags.png', 'ids.png', 'map.json', 'presentation.json']);
+  it('holds the three core files, flags.png and the English names (no preview)', () => {
+    expect(readdirSync(committed).sort()).toStrictEqual(['flags.png', 'ids.png', 'map.json', 'names-en.json', 'presentation.json']);
     expect(size(join(committed, 'flags.png'))).toBeLessThanOrEqual(512 * 1024);
   });
 

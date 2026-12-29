@@ -17,6 +17,7 @@ export interface NumberedSeaZone {
   id: number;
   /** The name of the zone, exactly as the curation or the source gave it (absent only for a nameless sea territory). */
   name: string | undefined;
+  nameEn?: string;
   /** The sea territory, absent for a seed zone. */
   territory?: Territory;
   /** The position in the seed list, absent for a sea territory. */
@@ -26,7 +27,7 @@ export interface NumberedSeaZone {
 /** FR-605: the ids of the whole map and the values built from them. */
 export interface ImportNumbering {
   /** The factions with their ids 1..K, in faction order. */
-  factions: { id: number; key: string; name: string; shortName?: string; color?: string }[];
+  factions: { id: number; key: string; name: string; shortName?: string; nameEn?: string; shortNameEn?: string; color?: string }[];
   /** The land territories with ids 1..L, grouped by faction. */
   land: NumberedLandTerritory[];
   /** The sea zones with ids L+1.., sea territories before seeds. */
@@ -46,7 +47,12 @@ export interface NumberingInput {
   /** The faction key of each land territory, by territory key. */
   factionOf: ReadonlyMap<string, string>;
   seas: readonly SeaEntry[];
+  /** English territory names by territory key. */
+  territoryNamesEn?: ReadonlyMap<string, string>;
 }
+
+/** The English name member of an entry, absent when there is none. */
+const english = (nameEn: string | undefined): { nameEn?: string } => (nameEn === undefined ? {} : { nameEn });
 
 /**
  * FR-605: numbers the map. Factions 1..K in faction order (the curation's list, then the other keys in code-unit
@@ -61,6 +67,8 @@ export function numberMap(input: NumberingInput): ImportNumbering {
     key: faction.key,
     name: faction.name,
     ...(faction.shortName === undefined ? {} : { shortName: faction.shortName }),
+    ...english(faction.nameEn),
+    ...(faction.shortNameEn === undefined ? {} : { shortNameEn: faction.shortNameEn }),
     ...(faction.color === undefined ? {} : { color: faction.color }),
   }));
   const land: NumberedLandTerritory[] = [];
@@ -72,8 +80,9 @@ export function numberMap(input: NumberingInput): ImportNumbering {
   }
   const sea: NumberedSeaZone[] = [];
   const seaTerritories = input.territories.filter((t) => t.kind === 'sea').sort((a, b) => compareCodeUnits(a.key, b.key));
-  for (const territory of seaTerritories) sea.push({ id: land.length + sea.length + 1, name: territory.name, territory });
-  input.seas.forEach((seed, i) => sea.push({ id: land.length + sea.length + 1, name: seed.name, seed: i }));
+  const englishOf = (key: string): { nameEn?: string } => english(input.territoryNamesEn?.get(key));
+  for (const territory of seaTerritories) sea.push({ id: land.length + sea.length + 1, name: territory.name, ...englishOf(territory.key), territory });
+  input.seas.forEach((seed, i) => sea.push({ id: land.length + sea.length + 1, name: seed.name, ...english(seed.nameEn), seed: i }));
 
   const plan: NumberedPlan = {
     factions: factions.map((f) => (f.color === undefined ? { id: f.id, country: f.key } : { id: f.id, country: f.key, color: f.color })),
@@ -96,11 +105,13 @@ export function numberMap(input: NumberingInput): ImportNumbering {
       id: f.id,
       name: f.name,
       ...(f.shortName === undefined ? {} : { shortName: f.shortName }),
+      ...english(f.nameEn),
+      ...(f.shortNameEn === undefined ? {} : { shortNameEn: f.shortNameEn }),
       ...(f.color === undefined ? {} : { color: f.color }),
     })),
     territories: [
-      ...land.map((l) => (l.territory.name === undefined ? { id: l.id } : { id: l.id, name: l.territory.name })),
-      ...sea.map((s) => (s.name === undefined ? { id: s.id } : { id: s.id, name: s.name })),
+      ...land.map((l) => (l.territory.name === undefined ? { id: l.id } : { id: l.id, name: l.territory.name, ...englishOf(l.territory.key) })),
+      ...sea.map((s) => (s.name === undefined ? { id: s.id } : { id: s.id, name: s.name, ...english(s.nameEn) })),
     ],
   };
   return { factions, land, sea, plan, pieceEntries, presentation };
@@ -110,9 +121,9 @@ export function numberMap(input: NumberingInput): ImportNumbering {
  * Spec 035, FR-678: the numbering after tiling. Factions and land territories are unchanged; the sea zones are replaced
  * by the tiles, numbered after the land territories in tile order, each a sea entry with the name it was given.
  */
-export function tileNumbering(base: ImportNumbering, tiles: readonly { name: string }[]): ImportNumbering {
+export function tileNumbering(base: ImportNumbering, tiles: readonly { name: string; nameEn?: string }[]): ImportNumbering {
   const first = base.land.length + 1;
-  const sea: NumberedSeaZone[] = tiles.map((t, i) => ({ id: first + i, name: t.name }));
+  const sea: NumberedSeaZone[] = tiles.map((t, i) => ({ id: first + i, name: t.name, ...english(t.nameEn) }));
   return {
     ...base,
     sea,
@@ -120,7 +131,7 @@ export function tileNumbering(base: ImportNumbering, tiles: readonly { name: str
     pieceEntries: [...base.land.map((l): PieceEntry => ({ id: l.id, kind: 'land', owner: l.owner })), ...sea.map((s): PieceEntry => ({ id: s.id, kind: 'sea' }))],
     presentation: {
       factions: base.presentation.factions,
-      territories: [...base.presentation.territories.slice(0, base.land.length), ...sea.map((s) => ({ id: s.id, name: s.name! }))],
+      territories: [...base.presentation.territories.slice(0, base.land.length), ...sea.map((s) => ({ id: s.id, name: s.name!, ...english(s.nameEn) }))],
     },
   };
 }

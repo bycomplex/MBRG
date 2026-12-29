@@ -201,10 +201,10 @@ describe('NFR-17 the committed files stay within the size limits', () => {
     expect(total).toBeLessThanOrEqual(10 * 1000 * 1000);
   });
 
-  it('NFR-17 the package directory holds exactly the three package files (no preview)', () => {
+  it('NFR-17 the package directory holds exactly the three package files and the English names (no preview)', () => {
     const names = ['map.json', 'presentation.json', 'ids.png'];
     for (const n of names) expect(size(join(devMap, n))).toBeGreaterThan(0);
-    expect(readdirSync(devMap).slice().sort()).toStrictEqual([...names].sort());
+    expect(readdirSync(devMap).slice().sort()).toStrictEqual([...names, 'names-en.json'].sort());
   });
 });
 

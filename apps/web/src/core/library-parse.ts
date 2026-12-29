@@ -258,16 +258,25 @@ export function parseSeaList(value: unknown, path: string): LibraryRead<LibraryS
     const item: unknown = value[i];
     const ipath = `${path}[${i}]`;
     if (!isRec(item)) return fail(ipath);
-    for (const key of Object.keys(item)) if (!['name', 'lon', 'lat'].includes(key)) return fail(`${ipath}.${key}`);
+    for (const key of Object.keys(item)) if (!['name', 'nameEn', 'lon', 'lat'].includes(key)) return fail(`${ipath}.${key}`);
+    const nameEn = parseOptionalName(item, 'nameEn', ipath);
+    if (!nameEn.ok) return nameEn;
     const name = own(item, 'name');
     const lon = own(item, 'lon');
     const lat = own(item, 'lat');
     if (typeof name !== 'string' || !isValidName(name)) return fail(`${ipath}.name`);
     if (!isNum(lon) || lon < -180 || lon > 180) return fail(`${ipath}.lon`);
     if (!isNum(lat) || lat < -90 || lat > 90) return fail(`${ipath}.lat`);
-    out.push({ name, lon, lat });
+    out.push({ name, ...(nameEn.value === undefined ? {} : { nameEn: nameEn.value }), lon, lat });
   }
   return { ok: true, value: out };
+}
+
+/** An optional name member (the English names of the library files): absent, or a valid name. */
+export function parseOptionalName(item: Rec, key: string, path: string): LibraryRead<string | undefined> {
+  if (!Object.hasOwn(item, key)) return { ok: true, value: undefined };
+  const value = item[key];
+  return isValidName(value) ? { ok: true, value } : fail(`${path}.${key}`);
 }
 
 /** The `exclude` list of a map file: distinct keys of its own zones. */

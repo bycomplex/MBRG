@@ -30,6 +30,7 @@ const legacy = generateFlagCatalogue(
 const regions = generateRegionalFlagCatalogue({
   manifest: readFileSync(join(data, REGIONS_FOLDER, 'manifest.json'), 'utf8'),
   png: (file: string) => new Uint8Array(readFileSync(join(data, REGIONS_FOLDER, file))),
+  namesEn: readFileSync(join(data, REGIONS_FOLDER, 'names-en.json'), 'utf8'),
 });
 writeFileSync(join(root, DIGESTS_PATH), withRegionalDigests(legacy.digests, regions));
 writeFileSync(join(root, DATA_PATH), legacy.data);

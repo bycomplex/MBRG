@@ -44,6 +44,7 @@ import {
   encodeRankingPage,
   encodeRecord,
   encodeState,
+  MAP_NAMES_FILE,
   errorReply,
   isLocalId,
   isPlayerId,
@@ -671,6 +672,17 @@ export const productionRoutes = (service: MatchService, settings: ServerSettings
       // `beyond` (past 2^53 - 1): no event will ever be later, so the largest safe number filters everything.
       const after = start.kind === 'after' ? start.after : start.kind === 'beyond' ? Number.MAX_SAFE_INTEGER : undefined;
       return { kind: 'stream', matchId: ctx.params.id as string, after };
+    },
+  },
+  {
+    // The English names of a listed map: a fixed file name of its own, outside the package and its digest.
+    method: 'GET',
+    path: `/maps/:mapId/${MAP_NAMES_FILE}`,
+    body: 'none',
+    checkQuery: noQuery,
+    decide: (ctx) => {
+      const found = service.namesFile(ctx.params.mapId as string);
+      return found.ok ? { kind: 'file', contentType: 'application/json', body: found.reply } : { kind: 'error', error: found.error };
     },
   },
   {

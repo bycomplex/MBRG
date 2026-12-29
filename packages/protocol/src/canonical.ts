@@ -9,6 +9,12 @@ import type { PublicState } from './wire';
 export const MAP_FILE_NAMES = ['map.json', 'ids.png', 'presentation.json'] as const;
 export type MapFileName = (typeof MAP_FILE_NAMES)[number];
 
+/**
+ * The optional file with the English names of a listed map, next to the package files. It is NOT one of them: it is left
+ * out of the map digest, so adding or correcting it never halts a running match.
+ */
+export const MAP_NAMES_FILE = 'names-en.json';
+
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
 /**

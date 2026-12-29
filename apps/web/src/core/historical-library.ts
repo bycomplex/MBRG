@@ -2,7 +2,7 @@
 // (Cliopatria). Returns the same `LibraryMap` the country/region readers return and reuses `libraryRequest`.
 // No DOM, no I/O, no clock and no randomness.
 import { isValidColor, isValidName } from '@mbrg/shared';
-import { decodeJsonBytes, fail, isInt, isNum, isRec, own, parseExclude, parseGeometry, parseInsets, parseParams, parseSeaList } from './library-parse';
+import { decodeJsonBytes, fail, isInt, isNum, isRec, own, parseExclude, parseGeometry, parseInsets, parseOptionalName, parseParams, parseSeaList } from './library-parse';
 import {
   LIBRARY_BASE,
   libraryRequest,
@@ -29,9 +29,11 @@ export function libraryHistoricalThumbUrl(id: string): string {
 export interface HistoricalIndexEntry {
   readonly id: string;
   readonly name: string;
+  readonly nameEn?: string;
   readonly year: number;
   /** Spanish zone name (Europa, Asia del Sur...). */
   readonly zone: string;
+  readonly zoneEn?: string;
   /** Playable factions of the map. */
   readonly zones: number;
   /** Uncompressed bytes of the map file. */
@@ -71,7 +73,7 @@ export function parseHistoricalIndex(raw: unknown): LibraryRead<HistoricalIndex>
     const path = `historical-index.maps[${i}]`;
     if (!isRec(item)) return fail(path);
     for (const key of Object.keys(item)) {
-      if (!['id', 'name', 'year', 'zone', 'zones', 'bytes'].includes(key)) return fail(`${path}.${key}`);
+      if (!['id', 'name', 'year', 'zone', 'zones', 'bytes', 'nameEn', 'zoneEn'].includes(key)) return fail(`${path}.${key}`);
     }
     const id = own(item, 'id');
     const name = own(item, 'name');
@@ -87,7 +89,11 @@ export function parseHistoricalIndex(raw: unknown): LibraryRead<HistoricalIndex>
     if (typeof zone !== 'string' || !isValidName(zone)) return fail(`${path}.zone`);
     if (!isInt(zones) || zones < 2) return fail(`${path}.zones`);
     if (!isInt(bytes) || bytes < 0) return fail(`${path}.bytes`);
-    maps.push({ id, name, year, zone, zones, bytes });
+    const nameEn = parseOptionalName(item, 'nameEn', path);
+    if (!nameEn.ok) return nameEn;
+    const zoneEn = parseOptionalName(item, 'zoneEn', path);
+    if (!zoneEn.ok) return zoneEn;
+    maps.push({ id, name, ...(nameEn.value === undefined ? {} : { nameEn: nameEn.value }), year, zone, ...(zoneEn.value === undefined ? {} : { zoneEn: zoneEn.value }), zones, bytes });
   }
   return { ok: true, value: { maps } };
 }
@@ -102,7 +108,7 @@ export function readHistoricalMap(bytes: Uint8Array): LibraryRead<LibraryMap> {
 export function parseHistoricalMap(raw: unknown): LibraryRead<LibraryMap> {
   if (!isRec(raw)) return fail('historical-map');
   for (const key of Object.keys(raw)) {
-    if (!['v', 'id', 'name', 'zones', 'grid', 'geometry', 'params', 'insets', 'seas', 'exclude', 'rotation', 'source'].includes(key)) {
+    if (!['v', 'id', 'name', 'zones', 'grid', 'geometry', 'params', 'insets', 'seas', 'exclude', 'rotation', 'source', 'nameEn'].includes(key)) {
       return fail(`historical-map.${key}`);
     }
   }
@@ -118,13 +124,17 @@ export function parseHistoricalMap(raw: unknown): LibraryRead<LibraryMap> {
   if (!isNum(grid) || grid <= 0) return fail('historical-map.grid');
   const zonesRaw = own(raw, 'zones');
   if (!Array.isArray(zonesRaw) || zonesRaw.length === 0) return fail('historical-map.zones');
-  const zones: { key: string; name: string; shortName?: string; color?: string; polygons: LibraryPolygon[] }[] = [];
+  const zones: { key: string; name: string; shortName?: string; nameEn?: string; shortNameEn?: string; color?: string; polygons: LibraryPolygon[] }[] = [];
   const keys = new Set<string>();
   for (let i = 0; i < zonesRaw.length; i++) {
     const item: unknown = zonesRaw[i];
     const path = `historical-map.zones[${i}]`;
     if (!isRec(item)) return fail(path);
-    for (const key of Object.keys(item)) if (key !== 'k' && key !== 'n' && key !== 'sn' && key !== 'col') return fail(`${path}.${key}`);
+    for (const key of Object.keys(item)) if (!['k', 'n', 'sn', 'ne', 'sne', 'col'].includes(key)) return fail(`${path}.${key}`);
+    const nameEn = parseOptionalName(item, 'ne', path);
+    if (!nameEn.ok) return nameEn;
+    const shortNameEn = parseOptionalName(item, 'sne', path);
+    if (!shortNameEn.ok) return shortNameEn;
     const key = own(item, 'k');
     const zoneName = own(item, 'n');
     const shortName = own(item, 'sn');
@@ -138,6 +148,8 @@ export function parseHistoricalMap(raw: unknown): LibraryRead<LibraryMap> {
       key,
       name: zoneName,
       ...(typeof shortName === 'string' ? { shortName } : {}),
+      ...(nameEn.value === undefined ? {} : { nameEn: nameEn.value }),
+      ...(shortNameEn.value === undefined ? {} : { shortNameEn: shortNameEn.value }),
       ...(typeof color === 'string' ? { color } : {}),
       polygons: [],
     });
@@ -171,14 +183,19 @@ export function parseHistoricalMap(raw: unknown): LibraryRead<LibraryMap> {
     key: zone.key,
     name: zone.name,
     ...(zone.shortName === undefined ? {} : { shortName: zone.shortName }),
+    ...(zone.nameEn === undefined ? {} : { nameEn: zone.nameEn }),
+    ...(zone.shortNameEn === undefined ? {} : { shortNameEn: zone.shortNameEn }),
     ...(zone.color === undefined ? {} : { color: zone.color }),
     polygons: zone.polygons,
   }));
+  const mapNameEn = parseOptionalName(raw, 'nameEn', 'historical-map');
+  if (!mapNameEn.ok) return mapNameEn;
   return {
     ok: true,
     value: {
       id,
       name,
+      ...(mapNameEn.value === undefined ? {} : { nameEn: mapNameEn.value }),
       zones: mapped,
       exclude,
       regions: [],

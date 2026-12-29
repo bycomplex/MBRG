@@ -188,6 +188,20 @@ untouched). **The copy holds account data: delete it 7 days after the deploy**, 
 - **Deleting an account** keeps its maps until the next sweep (hourly) and removes them then; a match that already uses one of its versions keeps that version's files until the match is purged.
 - **Logs** hold closed events only: `user-map-saved`, `user-map-deleted`, `upload-refused {reason}`, `validator {busy|timeout|out-of-memory|crashed}`, `user-maps-sweep {counts}`. No account id, map id, name or path.
 
+## English map names: rolling back
+
+New maps hold optional `nameEn` / `shortNameEn` in `presentation.json`. A version from before them does not know those fields:
+
+- an older **viewer** refuses to load a map that holds them, private maps already stored included (the server does not
+  re-check them when it serves them), and its library rejects the regenerated library files (the same happens in a tab
+  left open across the deploy: reload it);
+- an older **server** refuses uploads that hold them (`presentation-unknown-field`). The new viewer then retries without
+  them, so that map is saved with its original names only.
+
+So once maps with English names exist, fix forward instead of rolling back past this version. If you must go back, those
+maps have to be created again with the older viewer; predefined maps are unaffected (their English names live in
+`names-en.json`, which an older version ignores).
+
 ## Flag licences, credits and Wikimedia Commons (spec 052 M4)
 
 With `MBRG_USER_MAPS=1`, a signed-in user can attach flags to a map from the built-in verified catalogues, drawn stripes, their own file, or a Wikimedia Commons file chosen in the browser.

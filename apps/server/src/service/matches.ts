@@ -532,6 +532,8 @@ export interface MatchService {
   publicConfig(): { readonly ok: true; readonly reply: PublicConfig };
   /** FR-281 (j): one of the three files of a listed map package; `unknown-map`, `unknown-path` (another name), `unavailable` (unreadable). */
   mapFile(mapId: string, name: string): ReadOutcome<MapFile>;
+  /** The English names file of a listed map; `unknown-path` when it has none. */
+  namesFile(mapId: string): ReadOutcome<Uint8Array>;
   /**
    * Spec 050 FR-913: the verified flag atlas of a listed map package; `unknown-map`, `unknown-path` (not one of the two fixed
    * names, or the package declares no atlas of that name), `unavailable` (declared but unreadable or failing its checks).
@@ -2071,6 +2073,12 @@ export function createMatchService(options: ServiceOptions): MatchService {
       // A listed package whose file cannot be read now: the server cannot serve it (retry later).
       if (file === null) return { ok: false, error: errorReply('unavailable') };
       return { ok: true, reply: file };
+    },
+
+    namesFile(mapId: string): ReadOutcome<Uint8Array> {
+      const found = maps.namesFile?.(mapId);
+      if (found === undefined) return { ok: false, error: errorReply('unknown-map') };
+      return found === null ? { ok: false, error: errorReply('unknown-path') } : { ok: true, reply: found };
     },
 
     flagAtlas(mapId: string, name: string): ReadOutcome<FlagAtlas> {

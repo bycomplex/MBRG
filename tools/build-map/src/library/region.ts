@@ -2,7 +2,8 @@
 // A subregion file stores its provinces once (geometry + both mode plans); a whole-continent
 // descriptor reuses the subregion files and plans only the countries mode. Pure and deterministic.
 
-import { isValidName } from '@mbrg/shared';
+import { isValidName, uniqueEnglishNames } from '@mbrg/shared';
+import { differing } from './english';
 import type { InsetEntry, Params, SeaEntry } from '../importer/curation';
 import type { ImportError, ImportFailure } from '../importer/import';
 import type { ImportFeature } from '../importer/types';
@@ -18,6 +19,7 @@ import {
   planInsets,
   prepareLibraryConversion,
   resolveZoneNames,
+  resolveZoneNamesEn,
   widenedParams,
   type LibraryContext,
   type QPolygon,
@@ -177,11 +179,14 @@ const FAR_PART_MIN_MAIN_ZONES = 4;
 export interface RegionCountry {
   id: string;
   name: string;
+  nameEn?: string;
 }
 
 export interface StoredRegionZone {
   k: string;
   n: string;
+  /** The English name, only where it differs from `n`. */
+  ne?: string;
   c: string;
 }
 
@@ -201,7 +206,9 @@ export interface StoredRegion {
   id: string;
   name: string;
   continent: string;
-  countries: { id: string; name: string }[];
+  nameEn?: string;
+  continentEn?: string;
+  countries: { id: string; name: string; nameEn?: string }[];
   parts?: string[];
   zones?: StoredRegionZone[];
   grid?: number;
@@ -233,23 +240,9 @@ function nameWithSuffix(base: string, suffix: string): string {
   return [...base].slice(0, room).join('').trimEnd() + suffix;
 }
 
-/** Makes the names of one region unique: repeated names across countries take the Spanish country name. */
-export function resolveRegionNames(zones: readonly RawZone[], countryOf: (key: string) => string | undefined, countryNameOf: (iso: string) => string | undefined): RawZone[] {
-  // within-country duplicates first (same rule as country maps)
-  const byCountry = new Map<string, RawZone[]>();
-  zones.forEach((zone) => {
-    const iso = countryOf(zone.key) ?? '';
-    const list = byCountry.get(iso);
-    if (list === undefined) byCountry.set(iso, [zone]);
-    else list.push(zone);
-  });
-  const resolved = new Map<string, string>();
-  for (const [iso, list] of byCountry) {
-    const result = resolveZoneNames(list);
-    if (!result.ok) throw new Error(`duplicate-zone-name:${result.duplicate}`);
-    list.forEach((zone, i) => resolved.set(zone.key, result.names[i]!));
-  }
-  const names = zones.map((zone) => resolved.get(zone.key) ?? zone.name);
+/** Repeated names across the zones take their country name in brackets, numbered when that is not enough. */
+function suffixByCountry(bases: readonly string[], countryNameAt: (index: number) => string): string[] {
+  const names = [...bases];
   const groups = new Map<string, number[]>();
   names.forEach((name, index) => {
     const list = groups.get(name);
@@ -259,17 +252,14 @@ export function resolveRegionNames(zones: readonly RawZone[], countryOf: (key: s
   for (const [base, indices] of groups) {
     if (indices.length < 2) continue;
     indices.forEach((index) => {
-      const iso = countryOf(zones[index]!.key) ?? '';
-      const countryName = countryNameOf(iso) ?? iso;
-      names[index] = nameWithSuffix(base, ` (${countryName})`);
+      names[index] = nameWithSuffix(base, ` (${countryNameAt(index)})`);
     });
   }
   const used = new Set<string>();
   for (let i = 0; i < names.length; i++) {
     let name = names[i]!;
     if (!isValidName(name) || used.has(name)) {
-      const iso = countryOf(zones[i]!.key) ?? '';
-      const countryName = countryNameOf(iso) ?? iso;
+      const countryName = countryNameAt(i);
       let n = 2;
       let candidate = nameWithSuffix(name, ` (${countryName})`);
       while (used.has(candidate)) candidate = nameWithSuffix(name, ` (${countryName} ${n++})`);
@@ -278,7 +268,39 @@ export function resolveRegionNames(zones: readonly RawZone[], countryOf: (key: s
     used.add(name);
     names[i] = name;
   }
-  return zones.map((zone, i) => ({ ...zone, name: names[i]! }));
+  return names;
+}
+
+/** Makes the names of one region unique: repeated names across countries take the country name, in each language. */
+export function resolveRegionNames(
+  zones: readonly RawZone[],
+  countryOf: (key: string) => string | undefined,
+  countryNameOf: (iso: string) => string | undefined,
+  countryNameEnOf: (iso: string) => string | undefined = countryNameOf,
+): RawZone[] {
+  // within-country duplicates first (same rule as country maps)
+  const byCountry = new Map<string, RawZone[]>();
+  zones.forEach((zone) => {
+    const iso = countryOf(zone.key) ?? '';
+    const list = byCountry.get(iso);
+    if (list === undefined) byCountry.set(iso, [zone]);
+    else list.push(zone);
+  });
+  const resolved = new Map<string, string>();
+  const resolvedEn = new Map<string, string>();
+  for (const [, list] of byCountry) {
+    const result = resolveZoneNames(list);
+    if (!result.ok) throw new Error(`duplicate-zone-name:${result.duplicate}`);
+    const english = resolveZoneNamesEn(list);
+    list.forEach((zone, i) => {
+      resolved.set(zone.key, result.names[i]!);
+      resolvedEn.set(zone.key, english[i]!);
+    });
+  }
+  const isoAt = (index: number): string => countryOf(zones[index]!.key) ?? '';
+  const names = suffixByCountry(zones.map((zone) => resolved.get(zone.key) ?? zone.name), (i) => countryNameOf(isoAt(i)) ?? isoAt(i));
+  const english = suffixByCountry(zones.map((zone) => resolvedEn.get(zone.key) ?? zone.name), (i) => countryNameEnOf(isoAt(i)) ?? isoAt(i));
+  return zones.map((zone, i) => ({ ...zone, name: names[i]!, nameEn: english[i]! }));
 }
 
 /** Drops small far pieces of every zone, keeping each zone's own geometry. */
@@ -338,6 +360,7 @@ export function quantizeWZone(zone: RawZone, step: number): WZone {
   return {
     key: zone.key,
     name: zone.name,
+    ...(zone.nameEn === undefined ? {} : { nameEn: zone.nameEn }),
     ...(zone.region === undefined ? {} : { region: zone.region, sourceRegion: zone.region }),
     polygons,
     clusterPolygons: zone.polygons,
@@ -673,6 +696,11 @@ export interface SubregionBuildInput {
   provinceGroups?: ProvinceGroupsTable;
   /** Spanish names of dependent territories (not countries of this map) for grouping their provinces. */
   dependencyNames?: ReadonlyMap<string, string>;
+  dependencyNamesEn?: ReadonlyMap<string, string>;
+  nameEn?: string;
+  continentEn?: string;
+  /** English names of the grouped provinces, like `provinceGroups.nameTranslations`. */
+  provinceGroupsEn?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 export interface SubregionBuildOutcome {
@@ -757,37 +785,16 @@ function zoneEdges(zone: WZone, edges: Map<string, number>, visit: (key: string,
   }
 }
 
-function makeZoneNamesUnique(zones: WZone[], countryOf: ReadonlyMap<string, string>, countryNameOf: ReadonlyMap<string, string>): WZone[] {
-  const names = zones.map((z) => z.name);
-  const groups = new Map<string, number[]>();
-  names.forEach((name, index) => {
-    const list = groups.get(name);
-    if (list === undefined) groups.set(name, [index]);
-    else list.push(index);
-  });
-  for (const [base, indices] of groups) {
-    if (indices.length < 2) continue;
-    indices.forEach((index) => {
-      const iso = countryOf.get(zones[index]!.key) ?? '';
-      const countryName = countryNameOf.get(iso) ?? iso;
-      names[index] = nameWithSuffix(base, ` (${countryName})`);
-    });
-  }
-  const used = new Set<string>();
-  for (let i = 0; i < zones.length; i++) {
-    let name = names[i]!;
-    if (!isValidName(name) || used.has(name)) {
-      const iso = countryOf.get(zones[i]!.key) ?? '';
-      const countryName = countryNameOf.get(iso) ?? iso;
-      let n = 2;
-      let candidate = nameWithSuffix(name, ` (${countryName})`);
-      while (used.has(candidate)) candidate = nameWithSuffix(name, ` (${countryName} ${n++})`);
-      name = candidate;
-    }
-    used.add(name);
-    names[i] = name;
-  }
-  return zones.map((zone, i) => (zone.name === names[i] ? zone : { ...zone, name: names[i]! }));
+function makeZoneNamesUnique(
+  zones: WZone[],
+  countryOf: ReadonlyMap<string, string>,
+  countryNameOf: ReadonlyMap<string, string>,
+  countryNameEnOf: ReadonlyMap<string, string>,
+): WZone[] {
+  const isoAt = (index: number): string => countryOf.get(zones[index]!.key) ?? '';
+  const names = suffixByCountry(zones.map((z) => z.name), (i) => countryNameOf.get(isoAt(i)) ?? isoAt(i));
+  const english = suffixByCountry(zones.map((z) => z.nameEn ?? z.name), (i) => countryNameEnOf.get(isoAt(i)) ?? isoAt(i));
+  return zones.map((zone, i) => (zone.name === names[i] && zone.nameEn === english[i] ? zone : { ...zone, name: names[i]!, nameEn: english[i]! }));
 }
 
 /**
@@ -811,6 +818,8 @@ function transformUnreadableProvinces(
   const countryOf = input.countryOf;
   const countryNameOf = new Map<string, string>(input.dependencyNames ?? []);
   for (const country of input.countries) countryNameOf.set(country.id, country.name);
+  const countryNameEnOf = new Map<string, string>(input.dependencyNamesEn ?? []);
+  for (const country of input.countries) countryNameEnOf.set(country.id, country.nameEn ?? country.name);
   const table = input.provinceGroups;
   const byCountry = new Map<string, WZone[]>();
   for (const zone of zones) {
@@ -859,9 +868,11 @@ function transformUnreadableProvinces(
           const anchor = members[0]!.key;
           groupedZoneKeys.add(anchor);
           const translated = byRegion.size === 1 ? countryNameOf.get(iso) ?? region : table.nameTranslations[iso]?.[region] ?? region;
+          const translatedEn = byRegion.size === 1 ? countryNameEnOf.get(iso) ?? region : input.provinceGroupsEn?.[iso]?.[region] ?? region;
           record(anchor, members.map((z) => z.key), {
             key: anchor,
             name: translated,
+            nameEn: translatedEn,
             polygons: members.flatMap((z) => z.polygons),
             clusterPolygons: members.flatMap((z) => z.clusterPolygons),
           });
@@ -881,6 +892,7 @@ function transformUnreadableProvinces(
       record(anchor, active.map((z) => z.key), {
         key: anchor,
         name,
+        nameEn: countryNameEnOf.get(iso) ?? active[0]!.nameEn ?? name,
         polygons: active.flatMap((z) => z.polygons),
         clusterPolygons: active.flatMap((z) => z.clusterPolygons),
       });
@@ -948,13 +960,11 @@ function transformUnreadableProvinces(
       const bordered = sources.filter((source) => source.bordered).map((source) => source.zone);
       // When a grouped country collapses to one territory (Malta: Gozo and the south-east below readability),
       // name that territory after the country itself rather than an arbitrary surviving region.
-      const collapseName =
-        groupedCountries.has(iso) && readable.length === 1 && sources.length === unreadableHere.length
-          ? countryNameOf.get(iso)
-          : undefined;
+      const collapsed = groupedCountries.has(iso) && readable.length === 1 && sources.length === unreadableHere.length;
+      const collapseName = collapsed ? countryNameOf.get(iso) : undefined;
       record(target.key, [target.key, ...sources.map((source) => source.zone.key)], {
         ...target,
-        ...(collapseName === undefined ? {} : { name: collapseName }),
+        ...(collapseName === undefined ? {} : { name: collapseName, nameEn: countryNameEnOf.get(iso) ?? collapseName }),
         polygons: bordered.length === 0 ? target.polygons : [...target.polygons, ...bordered.flatMap((z) => z.polygons)],
         clusterPolygons: target.clusterPolygons,
       });
@@ -970,7 +980,7 @@ function transformUnreadableProvinces(
     const replacement = replacements.get(zone.key);
     if (replacement !== undefined) out.push(replacement);
   }
-  return makeZoneNamesUnique(out, countryOf, countryNameOf);
+  return makeZoneNamesUnique(out, countryOf, countryNameOf, countryNameEnOf);
 }
 
 /** Builds one subregion file: provinces once, plus the plans of both modes (countries and provinces). */
@@ -1143,6 +1153,7 @@ export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuild
     merged.push({
       key: country.id,
       name: country.name,
+      ...(country.nameEn === undefined ? {} : { nameEn: country.nameEn }),
       polygons: own.flatMap((z) => z.polygons),
       clusterPolygons: own.flatMap((z) => z.clusterPolygons),
     });
@@ -1165,9 +1176,11 @@ export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuild
 
   const countryPlayable = merged.filter((z) => !countriesResult.excluded.has(z.key));
   const countryColors = assignLibraryColors(zoneFactions(countryPlayable), countriesResult.touching ?? emptyTouch).colors;
-  const storedZones: StoredRegionZone[] = zones.map((z) => ({
+  const englishNames = uniqueEnglishNames(zones.map((z) => z.name), zones.map((z) => z.nameEn));
+  const storedZones: StoredRegionZone[] = zones.map((z, index) => ({
     k: z.key,
     n: z.name,
+    ...(englishNames[index] === undefined ? {} : { ne: englishNames[index] }),
     c: input.countryOf.get(z.key) ?? '',
   }));
   const geometry: [number, string[][]][] = zones.map((zone, index) => [
@@ -1181,7 +1194,9 @@ export function buildRegionSubregion(input: SubregionBuildInput): SubregionBuild
     id: input.id,
     name: input.name,
     continent: input.continent,
-    countries: input.countries.map((c) => ({ id: c.id, name: c.name })),
+    ...differing('nameEn', input.nameEn, input.name),
+    ...differing('continentEn', input.continentEn, input.continent),
+    countries: input.countries.map((c) => ({ id: c.id, name: c.name, ...differing('nameEn', c.nameEn, c.name) })),
     zones: storedZones,
     grid: input.step,
     geometry,
@@ -1233,6 +1248,8 @@ export interface ContinentBuildInput {
   provinceGroups?: ProvinceGroupsTable;
   /** Original names of the continent's zones before subregion transformations (for omitted far-part names). */
   sourceNames?: ReadonlyMap<string, string>;
+  nameEn?: string;
+  continentEn?: string;
 }
 
 /** Builds a whole-continent descriptor (countries mode only), reusing the subregion files. */
@@ -1254,6 +1271,7 @@ export function buildRegionContinent(input: ContinentBuildInput): { stored: Stor
       out.push({
         key: country.id,
         name: country.name,
+        ...(country.nameEn === undefined ? {} : { nameEn: country.nameEn }),
         polygons: own.flatMap((z) => z.polygons.map((p) => ({
           gridOuter: p.gridOuter.map(([x, y]) => [x, y] as GridPoint),
           gridHoles: p.gridHoles.map((h) => h.map(([x, y]) => [x, y] as GridPoint)),
@@ -1298,6 +1316,7 @@ export function buildRegionContinent(input: ContinentBuildInput): { stored: Stor
       const override: WZone = {
         key: `${key}:grow`,
         name: zone.name,
+        ...(zone.nameEn === undefined ? {} : { nameEn: zone.nameEn }),
         polygons: clonePolygons(zone.polygons),
         clusterPolygons: [],
       };
@@ -1383,6 +1402,7 @@ export function buildRegionContinent(input: ContinentBuildInput): { stored: Stor
     return extraStoreKeys.has(z.key);
   });
   const allExtraZones = [...extraZones, ...overrides];
+  const extraNamesEn = uniqueEnglishNames(allExtraZones.map((z) => z.name), allExtraZones.map((z) => z.nameEn));
   const countryPlayable = finalMerged.filter((z) => !result.excluded.has(z.key));
   const countryColors = assignLibraryColors(
     zoneFactions(countryPlayable),
@@ -1393,15 +1413,18 @@ export function buildRegionContinent(input: ContinentBuildInput): { stored: Stor
     id: input.id,
     name: input.name,
     continent: input.continent,
-    countries: countries.map((c) => ({ id: c.id, name: c.name })),
+    ...differing('nameEn', input.nameEn, input.name),
+    ...differing('continentEn', input.continentEn, input.continent),
+    countries: countries.map((c) => ({ id: c.id, name: c.name, ...differing('nameEn', c.nameEn, c.name) })),
     parts: [...input.parts],
     ...(rotation === 0 ? {} : { rotation }),
     ...(allExtraZones.length === 0
       ? {}
       : {
-          zones: allExtraZones.map((z) => ({
+          zones: allExtraZones.map((z, index) => ({
             k: z.key,
             n: z.name,
+            ...(extraNamesEn[index] === undefined ? {} : { ne: extraNamesEn[index] }),
             c: input.countryOf.get(z.key) ?? z.key.slice(0, Math.max(0, z.key.indexOf(':'))),
           })),
           grid,

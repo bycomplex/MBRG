@@ -399,6 +399,16 @@ function rewritePresentation(files: readonly UploadFile[], strip: (data: unknown
   return files.map((f) => (f === file ? { name: f.name, bytes } : f));
 }
 
+/** The presentation data without its English names (`nameEn`, `shortNameEn`), or undefined when it has none. */
+function withoutEnglishNames(data: unknown): unknown {
+  const { factions, territories } = (data ?? {}) as { factions?: unknown; territories?: unknown };
+  if (!Array.isArray(factions) || !Array.isArray(territories)) return undefined;
+  const has = (e: unknown): boolean => typeof e === 'object' && e !== null && (Object.hasOwn(e, 'nameEn') || Object.hasOwn(e, 'shortNameEn'));
+  if (![...factions, ...territories].some(has)) return undefined;
+  const plain = (list: unknown[]): unknown[] => (list as Record<string, unknown>[]).map(({ nameEn: _, shortNameEn: __, ...rest }) => rest);
+  return { ...(data as object), factions: plain(factions), territories: plain(territories) };
+}
+
 /** The presentation data without its short names (FR-989), or undefined when it has none. */
 function withoutShortNames(data: unknown): unknown {
   const factions = (data as { factions?: unknown } | null)?.factions;
@@ -464,13 +474,13 @@ export function createPlayNet(deps: PlayNetDeps): PlayNet {
   };
   /**
    * A server that predates an optional field refuses it as unknown, and stores nothing, so the upload is sent again without
-   * it: first the short names (FR-989, the newer field, so a server that knows `source` still gets it), then a source no
-   * licence asks to name (FR-987).
+   * it, newest field first so that an older server still gets what it knows: the English names, then the short names
+   * (FR-989), then a source no licence asks to name (FR-987).
    */
   const upload = async (path: string, name: string, files: readonly UploadFile[]): Promise<PlayRead<OwnMap>> => {
     let reply = await send(path, name, files);
     let sent = files;
-    for (const strip of [withoutShortNames, withoutFreeSource]) {
+    for (const strip of [withoutEnglishNames, withoutShortNames, withoutFreeSource]) {
       if (reply.ok || reply.outcome !== 'invalid-package' || reply.items?.join() !== 'presentation-unknown-field') break;
       const plain = rewritePresentation(sent, strip);
       if (plain === undefined) continue;

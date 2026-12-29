@@ -94,6 +94,8 @@ export interface RegionalCatalogueInput {
   readonly manifest: string;
   /** The bytes of a PNG of the regional catalogue by its file name. */
   readonly png: (file: string) => Uint8Array;
+  /** The text of `tools/build-map/data/flags-regions/names-en.json`: the English name of every flag and country. */
+  readonly namesEn: string;
 }
 
 interface RegionalManifestFlag extends ManifestFlag {
@@ -131,9 +133,15 @@ function regionalLicence(raw: string): { readonly id: FlagLicence; readonly url?
 const escapeHtml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+/** The `data-en` attribute of a credits name, only where the English name differs from the one shown. */
+const englishAttribute = (english: string, shown: string): string => (english === shown ? '' : ` data-en="${escapeHtml(english)}"`);
+
 interface CreditEntry {
   readonly name: string;
   readonly country: string;
+  /** Kept in the page for the English view; only the stored names are shown. */
+  readonly nameEn: string;
+  readonly countryEn: string;
   readonly author: string;
   readonly licence: string;
   readonly licenceUrl?: string;
@@ -160,13 +168,13 @@ function creditsPage(entries: readonly CreditEntry[]): string {
               ? `<span class="flag-licence">${escapeHtml(e.licence)}</span>`
               : `<span class="flag-licence"><a href="${escapeHtml(e.licenceUrl)}" rel="license noopener noreferrer">${escapeHtml(e.licence)}</a></span>`;
           return (
-            `<li><span class="flag-name">${escapeHtml(e.name)}</span><span class="flag-author">${escapeHtml(e.author)}</span>` +
+            `<li><span class="flag-name"${englishAttribute(e.nameEn, e.name)}>${escapeHtml(e.name)}</span><span class="flag-author">${escapeHtml(e.author)}</span>` +
             `${licence}` +
             `<span class="flag-source"><a href="${escapeHtml(e.source)}" rel="noopener noreferrer">Wikimedia Commons</a></span></li>`
           );
         })
         .join('\n');
-      return `<section><h2>${escapeHtml(country)}</h2><ul>${items}</ul></section>`;
+      return `<section><h2${englishAttribute(list[0]!.countryEn, country)}>${escapeHtml(country)}</h2><ul>${items}</ul></section>`;
     })
     .join('\n');
   return `<!doctype html>
@@ -336,9 +344,15 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
     set.add(digest);
     cells.set(licence, set);
   };
+  const english = JSON.parse(input.namesEn) as { countries: Record<string, string>; flags: Record<string, string> };
+  const englishOf = (table: Record<string, string>, key: string): string => {
+    const value = Object.hasOwn(table, key) ? table[key] : undefined;
+    if (value === undefined) throw new Error(`${key}: no English name in names-en.json`);
+    return value;
+  };
   const countryNames: Record<string, string> = {};
-  const rowsByCountry = new Map<string, (readonly [string, string | null, string, string, FlagLicence, string, string, string])[]>();
-  const credits: { name: string; country: string; author: string; licence: string; licenceUrl?: string; source: string }[] = [];
+  const rowsByCountry = new Map<string, (readonly [string, string | null, string, string, FlagLicence, string, string, string, string?])[]>();
+  const credits: CreditEntry[] = [];
   for (const flag of manifest.flags) {
     const licence = regionalLicence(flag.licence);
     if (licence === undefined) {
@@ -354,6 +368,8 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
     if (flag.countryName !== undefined && countryNames[flag.country] === undefined) countryNames[flag.country] = flag.countryName;
     addCell(licence.id, sha256Hex(decoded.value.rgba));
     const author = flag.attribution.trim();
+    const nameEn = englishOf(english.flags, flag.key);
+    const countryEn = englishOf(english.countries, flag.country);
     const row = [
       flag.key,
       flag.zoneCode ?? null,
@@ -363,7 +379,8 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
       flag.sourceFile.replace(/^File:/, ''),
       author,
       Buffer.from(encodeIndexedPng(decoded.value.width, decoded.value.height, decoded.value.rgba)).toString('base64'),
-    ] as const;
+      ...(nameEn === flag.name ? [] : [nameEn]),
+    ] as unknown as readonly [string, string | null, string, string, FlagLicence, string, string, string, string?];
     const countryRows = rowsByCountry.get(flag.country);
     if (countryRows === undefined) rowsByCountry.set(flag.country, [row]);
     else countryRows.push(row);
@@ -371,11 +388,13 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
       const source =
         'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(flag.sourceFile.replace(/^File:/, '').replace(/ /g, '_'));
       if (isAttributionFlagLicence(licence.id)) {
-        credits.push({ name: flag.name, country: flag.countryName ?? flag.country, author, licence: licence.id, licenceUrl: FLAG_LICENCE_URLS[licence.id], source });
+        credits.push({ name: flag.name, country: flag.countryName ?? flag.country, nameEn, countryEn, author, licence: licence.id, licenceUrl: FLAG_LICENCE_URLS[licence.id], source });
       } else {
         credits.push({
           name: flag.name,
           country: flag.countryName ?? flag.country,
+          nameEn,
+          countryEn,
           author,
           licence: licence.id === 'PD' ? 'Dominio p\u00fablico (atribuci\u00f3n)' : 'CC0 (atribuci\u00f3n)',
           source,
@@ -385,10 +404,13 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
   }
   for (const flag of manifest.flags) if (countryNames[flag.country] === undefined) countryNames[flag.country] = flag.country;
   const sortedCountries = Object.fromEntries(Object.entries(countryNames).sort(([a], [b]) => a.localeCompare(b)));
+  const englishCountries = Object.fromEntries(Object.keys(sortedCountries).map((code) => [code, englishOf(english.countries, code)]));
   const countriesData =
     `${REGIONS_HEADER}// ISO 3166-1 alpha-3 codes and Spanish names of the countries/territories with regional flags: lets the app\n` +
     `// skip downloading the regional chunk for maps whose countries have none (spec 052 T4.9).\n` +
-    `export const REGIONAL_FLAG_COUNTRIES: Readonly<Record<string, string>> = ${literal(sortedCountries)};\n`;
+    `export const REGIONAL_FLAG_COUNTRIES: Readonly<Record<string, string>> = ${literal(sortedCountries)};\n\n` +
+    `/** The same countries with their English names. */\n` +
+    `export const REGIONAL_FLAG_COUNTRIES_EN: Readonly<Record<string, string>> = ${literal(englishCountries)};\n`;
   const sortedCodes = [...rowsByCountry.keys()].sort();
   const countryFiles: Record<string, string> = {};
   for (const code of sortedCodes) {
@@ -397,7 +419,7 @@ export function generateRegionalFlagCatalogue(input: RegionalCatalogueInput): Ge
     for (const row of rows) if (isAttributionFlagLicence(row[4])) licences.add(row[4]);
     const urls = Object.fromEntries(Object.entries(FLAG_LICENCE_URLS).filter(([id]) => licences.has(id as AttributionFlagLicence)));
     countryFiles[code] =
-      `${REGIONS_HEADER}// Regional catalogue rows for ${code}: compact tuples [key, zoneCode, name, nameLocal, licence, commonsFile, author, indexedPng].\n` +
+      `${REGIONS_HEADER}// Regional catalogue rows for ${code}: compact tuples [key, zoneCode, name, nameLocal, licence, commonsFile, author, indexedPng, nameEn?].\n` +
       `// Mapped into catalogue flags by \`flag-catalogue.ts\` when this country is requested (one lazy chunk per country).\n` +
       `import type { RegionalCatalogueRow } from '../flag-catalogue-regions-types';\n\n` +
       `export const LICENCE_URLS: Readonly<Record<string, string>> = ${literal(urls)};\n` +

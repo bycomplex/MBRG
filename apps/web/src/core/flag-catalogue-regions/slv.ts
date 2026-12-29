@@ -1,5 +1,5 @@
 // GENERATED from tools/build-map/data/flags-regions by `npm run flag-catalogue -w @mbrg/build-map`. Do not edit.
-// Regional catalogue rows for SLV: compact tuples [key, zoneCode, name, nameLocal, licence, commonsFile, author, indexedPng].
+// Regional catalogue rows for SLV: compact tuples [key, zoneCode, name, nameLocal, licence, commonsFile, author, indexedPng, nameEn?].
 // Mapped into catalogue flags by `flag-catalogue.ts` when this country is requested (one lazy chunk per country).
 import type { RegionalCatalogueRow } from '../flag-catalogue-regions-types';
 
