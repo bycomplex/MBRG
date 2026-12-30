@@ -62,3 +62,9 @@ Read before touching the server, the protocol, scoring or the store.
 - With the switch off but the user-maps folder present, private matches still load and the sweeps still run.
 - A new service method must be added to the list in `server/service-seam` (it proves the service offers no way to read a seed source).
 - A map name is NFC everywhere past `readUploadHeader`; its readers refuse any other form, so never store an unnormalized one.
+
+## Lessons: off-site backups
+- `node:sqlite` `backup()` works on the exclusive connection while it writes. A first step that meets an open write transaction rejects with `errcode` 0 ("not an error"): retry. Never `db.close()` while a copy runs (Node frees the backup under its worker thread): the store defers the close; a throw in `progress` is the only abort.
+- Heavy synchronous SQLite (`integrity_check`) runs in a worker (`store/verify.ts`); its stdout/stderr are captured so the SQLite warning stays out of the log.
+- A streamed `fetch` body with `Content-Length`: too short fails, too long hangs until aborted. In `pull`, keep the source's errors apart from the stream refusing a piece.
+- A new environment variable is pinned in `server/service-seam` too (the whole list); a new outbound caller in `outbound-scan`.

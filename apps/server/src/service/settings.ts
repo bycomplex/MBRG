@@ -135,6 +135,22 @@ export interface AccountSettings {
   readonly adminIds: readonly string[];
 }
 
+/**
+ * The daily off-site backup (docs/deployment.md "Backups"): present only when configured. Nothing here is ever logged or
+ * echoed. The public key can write a backup and never open one.
+ */
+export interface BackupSettings {
+  /** The S3 endpoint, `scheme://host[:port]` (Cloudflare R2). */
+  readonly endpoint: string;
+  readonly bucket: string;
+  readonly accessKeyId: string;
+  readonly secretAccessKey: string;
+  /** The operator's X25519 public key, base64 of its DER form. */
+  readonly publicKey: string;
+  /** Where to report a finished upload, when given. */
+  readonly pingUrl?: string;
+}
+
 /** The settings of the HTTP server: the service settings plus clients, origins, listener and limits. */
 export interface ServerSettings extends Settings {
   readonly clients: readonly ClientSetting[];
@@ -146,6 +162,8 @@ export interface ServerSettings extends Settings {
   readonly limits: Limits;
   /** How many trusted reverse proxies sit in front of the listener, whole number 0 to 8 (spec 011 plan P12); 0 trusts no header. */
   readonly trustedProxyHops: number;
+  /** Absent while backups are off. */
+  readonly backup?: BackupSettings;
 }
 
 export const DEFAULT_RUNNING_MATCH_LIMIT = 20;
@@ -268,6 +286,13 @@ export const SETTING_VARIABLES = [
   'MBRG_VALIDATOR_TIMEOUT_SECONDS',
   'MBRG_VALIDATOR_QUEUE',
   'MBRG_LIMIT_UPLOAD',
+  // Off-site backups (all absent: off; the first five go together, the ping address is optional).
+  'MBRG_BACKUP_ENDPOINT',
+  'MBRG_BACKUP_BUCKET',
+  'MBRG_BACKUP_ACCESS_KEY_ID',
+  'MBRG_BACKUP_SECRET_ACCESS_KEY',
+  'MBRG_BACKUP_PUBLIC_KEY',
+  'MBRG_BACKUP_PING_URL',
 ] as const;
 
 /** The four variables that together turn sign-in on (spec 048 FR-816, plan PD3): all present, or all absent. */
@@ -528,6 +553,41 @@ const userMapsOf = (env: Readonly<Record<string, string | undefined>>, databaseP
   return { enabled, directory, uploadBytes, maxSide, maxTerritories, maxFactions, mapsPerAccount, accountBytes, uploadsPerDay, totalBytes, validatorHeapMb, validatorTimeoutSeconds, validatorQueue, uploadsPerMinute };
 };
 
+/** A bucket name of S3 and R2. */
+const BUCKET = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+const ACCESS_KEY_ID = /^[A-Za-z0-9]{16,128}$/;
+/** An X25519 public key as base64 of its 44 DER bytes; a private key is longer and never passes. */
+const BACKUP_PUBLIC_KEY = /^MCowBQYDK2VuAyEA[A-Za-z0-9+/]{43}=$/;
+
+/** An endpoint: scheme, host and port alone, over HTTPS (HTTP on a local host). */
+const isEndpoint = (text: string): boolean => viewerOriginOf(text) !== undefined;
+/** A ping address: an HTTPS address (HTTP on a local host) of printable characters. */
+const isPingUrl = (text: string): boolean => {
+  const match = ADDRESS.exec(text);
+  return match !== null && /^[\x21-\x7e]{1,512}$/.test(text) && allowedHost(match[1] as string, match[2] as string, match[3]);
+};
+
+/** The backup settings, or undefined while every variable is absent; problems are pushed in variable order. */
+const backupOf = (env: Readonly<Record<string, string | undefined>>, databasePath: string, problems: string[]): BackupSettings | undefined => {
+  const endpoint = given(env.MBRG_BACKUP_ENDPOINT);
+  const bucket = given(env.MBRG_BACKUP_BUCKET);
+  const accessKeyId = given(env.MBRG_BACKUP_ACCESS_KEY_ID);
+  const secretAccessKey = given(env.MBRG_BACKUP_SECRET_ACCESS_KEY);
+  const publicKey = given(env.MBRG_BACKUP_PUBLIC_KEY);
+  const pingUrl = given(env.MBRG_BACKUP_PING_URL);
+  if ([endpoint, bucket, accessKeyId, secretAccessKey, publicKey, pingUrl].every((v) => v === undefined)) return undefined;
+  // A database in memory has no file to copy and no folder to keep the copy in.
+  if (databasePath === ':memory:') problems.push('MBRG_DATABASE');
+  if (endpoint === undefined || !isEndpoint(endpoint)) problems.push('MBRG_BACKUP_ENDPOINT');
+  if (bucket === undefined || !BUCKET.test(bucket)) problems.push('MBRG_BACKUP_BUCKET');
+  if (accessKeyId === undefined || !ACCESS_KEY_ID.test(accessKeyId)) problems.push('MBRG_BACKUP_ACCESS_KEY_ID');
+  if (secretAccessKey === undefined || !SECRET.test(secretAccessKey)) problems.push('MBRG_BACKUP_SECRET_ACCESS_KEY');
+  if (publicKey === undefined || !BACKUP_PUBLIC_KEY.test(publicKey)) problems.push('MBRG_BACKUP_PUBLIC_KEY');
+  if (pingUrl !== undefined && !isPingUrl(pingUrl)) problems.push('MBRG_BACKUP_PING_URL');
+  if (endpoint === undefined || bucket === undefined || accessKeyId === undefined || secretAccessKey === undefined || publicKey === undefined) return undefined;
+  return { endpoint, bucket, accessKeyId, secretAccessKey, publicKey, ...(pingUrl === undefined ? {} : { pingUrl }) };
+};
+
 /** Reads the settings from an environment object. Variables that are not in `SETTING_VARIABLES` are ignored. */
 export function readSettings(env: Readonly<Record<string, string | undefined>>): SettingsResult {
   const problems: string[] = [];
@@ -607,6 +667,7 @@ export function readSettings(env: Readonly<Record<string, string | undefined>>):
   const accountLimit = limitOf(given(env.MBRG_LIMIT_ACCOUNT), DEFAULT_LIMITS.account);
   if (accountLimit === undefined) problems.push('MBRG_LIMIT_ACCOUNT');
   const userMaps = userMapsOf(env, databasePath, signIn.on !== undefined, problems);
+  const backup = backupOf(env, databasePath, problems);
   if (
     problems.length > 0 ||
     !signIn.ok ||
@@ -664,6 +725,7 @@ export function readSettings(env: Readonly<Record<string, string | undefined>>):
       trustedProxyHops,
       accounts: { signIn: signIn.on, sessionDays, adminIds },
       userMaps,
+      ...(backup === undefined ? {} : { backup }),
     },
   };
 }

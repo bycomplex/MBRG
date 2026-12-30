@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-// Spec 052 NFR-280: the server calls out from two places only, `service/discord.ts` (sign-in) and `service/commons.ts` (the flag
-// licence check). A new outbound caller is a decision, not a detail: this scan stops it.
+// Spec 052 NFR-280: the server calls out from three places only, `service/discord.ts` (sign-in), `service/commons.ts` (the flag
+// licence check) and `service/backup-upload.ts` (the off-site backup and its ping, to the addresses the operator configures).
+// A new outbound caller is a decision, not a detail: this scan stops it.
 
 const server = import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
@@ -24,8 +25,8 @@ const callers = (files: Record<string, string>): string[] =>
     .sort();
 
 describe('outbound calls of the server', () => {
-  it('NFR-280 only the Discord sign-in and the Commons check call out', () => {
-    expect(callers(server)).toStrictEqual(['service/commons.ts', 'service/discord.ts']);
+  it('NFR-280 only the Discord sign-in, the Commons check and the backup upload call out', () => {
+    expect(callers(server)).toStrictEqual(['service/backup-upload.ts', 'service/commons.ts', 'service/discord.ts']);
   });
 
   it('NFR-280 each names its one host', () => {
@@ -35,5 +36,7 @@ describe('outbound calls of the server', () => {
     };
     expect(hosts('service/commons.ts')).toStrictEqual(['commons.wikimedia.org']);
     expect(hosts('service/discord.ts')).toStrictEqual(['discord.com']);
+    // The backup names no host: only the operator's settings say where it goes.
+    expect(hosts('service/backup-upload.ts')).toStrictEqual([]);
   });
 });

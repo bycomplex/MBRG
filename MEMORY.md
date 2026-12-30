@@ -4,9 +4,6 @@ Decisions, limits and lessons (`docs/decisions.md`, `docs/board.md`, `docs/lesso
 ## State
 Specs 001–052 done. PRs target `main`. Prod: Coolify `factionfall` (factionfall.bycomplex.dev, `/api` + bot, 5 maps, IP allowlist): `docs/deployment.md`. Next: V3, painted importer, replay.
 
-## Game
-Spectator battle royale on EU4/RISK maps: rounds eliminate a faction, a neighbor absorbs it; players predict only.
-
 ## Decisions (why)
 - FactionFall, `/ff`; code `@mbrg/*`, `MBRG_*`, `mbrg:*` keep MBRG. TypeScript everywhere: one deterministic engine; tag `legacy-v0.1` keeps old code.
 - Three.js/WebGL EU4 technique (id texture + owner palette + shader borders): 3D later = material change.
@@ -24,6 +21,8 @@ Spectator battle royale on EU4/RISK maps: rounds eliminate a faction, a neighbor
 - Labels/captures: in-land tiers, dashed `<=1.2%` islands; annexed `>=3%` white-outlined + `<absorber> anexa <annexed>`.
 - Language: EN+ES; web selector; bot per server: public lang (`languages` by community, `/ff language`), private locale; captures `lang` URL+key; commands EN base + `es` loc. Map names: `nameEn`, built-ins `names-en.json` (no digest; fetched only in EN with timeout + silent fallback); English landing plates `/atlas/*-en.webp`; no rollback past it.
 
+- Backups: in-server daily, public-key encrypted, to R2; off unless `MBRG_BACKUP_*`; lock/expiry are bucket rules (deployment.md).
+
 ## Limits
 - Anti-spoiler: future rounds never reach client. Determinism: same seed, same match.
 - Out: painted importer (route A), editor, 3D. Node >=24 (`.nvmrc`; ask user to raise).
@@ -33,7 +32,6 @@ Spectator battle royale on EU4/RISK maps: rounds eliminate a faction, a neighbor
 - Mutation checks: affected tests/mutant, full suite in CI; survivor = missing test. Backup, timeout loop, 1 chain/time, non-round constants.
 - Windows: edit files, not heredocs; no backticks/`${}` in `node -e`.
 - Perf alone is noisy; explicit timeouts near 5 s. Never commit `.vitest/`. Orchestrator-chat approvals need quoting in child briefs.
-- Never link/junction `node_modules`/workspace folders between worktrees (no `--force` remove).
 
 ## Glossary
 Territory (unit) · Faction (owner) · Round (1 elimination) · Match (seeded game).

@@ -11,6 +11,7 @@ import { createShutdown, wireProcess } from './http/shutdown';
 import { createStreamHub } from './http/streams';
 import { createBoundMaps, createMapCatalog } from './service/maps';
 import { createAccountService } from './service/accounts';
+import { createBackupService } from './service/backup';
 import { createDiscordOAuth } from './service/discord';
 import { createMatchService } from './service/matches';
 import { createCommonsClient, createCommonsVerifier } from './service/commons';
@@ -100,15 +101,23 @@ const start = async (): Promise<void> => {
       : undefined;
   const userMaps = manages && validator !== undefined ? createUserMapService({ store, clock, settings: caps, volume, validator, commons: createCommonsVerifier({ client: createCommonsClient(), clock }), log }) : undefined;
   const server = createServer({ service, settings, clock, log, streams, accounts, ...(userMaps === undefined ? {} : { userMaps }) });
+  // The daily off-site backup, only when configured.
+  const backups =
+    settings.backup === undefined
+      ? undefined
+      : createBackupService({ store, clock, scheduler, settings: settings.backup, databasePath: settings.databasePath, userMapsDir: caps?.directory, log });
+  // The process leaves once a backup in flight has stopped (it holds the database until its current step ends).
+  const exit = backups === undefined ? exitFlushed : (code: number): void => void backups.stop().finally(() => exitFlushed(code));
   // The shutdown closes the service once; the private maps stop with it (the sweep timer, the child that may be running).
   const closing = {
     close(): void {
+      void backups?.stop();
       userMaps?.close();
       void validator?.close();
       service.close();
     },
   };
-  const shutdown = createShutdown({ server, service: closing, scheduler, clock, log, exit: exitFlushed, graceMs: SHUTDOWN_GRACE_MS, streams });
+  const shutdown = createShutdown({ server, service: closing, scheduler, clock, log, exit, graceMs: SHUTDOWN_GRACE_MS, streams });
   wireProcess(process, shutdown, log);
   server.on('error', (error) => {
     if (server.listening) {
@@ -123,6 +132,7 @@ const start = async (): Promise<void> => {
     log(startReportEvent(service.start()));
     if (signIn === undefined) log({ event: 'sign-in-off' });
     accounts.startPurge();
+    backups?.start();
     if (volume !== undefined && userMaps !== undefined) {
       volume.prepare();
       userMaps.startSweeps(scheduler);

@@ -125,6 +125,36 @@ export interface UserMapsSweepEvent {
   readonly failed: boolean;
 }
 
+/** The step of a backup that failed (`state`: it was uploaded, but its instant could not be recorded). */
+export type BackupStage = 'snapshot' | 'verify' | 'files' | 'upload' | 'state';
+
+/** A complete backup was uploaded: counts only (no name, path, address or key, here or in the other backup events). */
+export interface BackupDoneEvent {
+  readonly event: 'backup-done';
+  readonly files: number;
+  readonly bytes: number;
+}
+
+/** Uploaded without the files of `missing` private map versions the database names: no ping was sent. */
+export interface BackupIncompleteEvent {
+  readonly event: 'backup-incomplete';
+  readonly missing: number;
+  readonly files: number;
+  readonly bytes: number;
+}
+
+export interface BackupFailedEvent {
+  readonly event: 'backup-failed';
+  readonly stage: BackupStage;
+  /** The HTTP status of a refused upload. */
+  readonly status?: number;
+  readonly error: ErrorDescription;
+}
+
+export interface BackupPingFailedEvent {
+  readonly event: 'backup-ping-failed';
+}
+
 export type FatalSource = 'uncaughtException' | 'unhandledRejection' | 'server-error' | 'open-store' | 'start' | 'shutdown';
 
 export interface FatalEvent {
@@ -170,7 +200,11 @@ export type LogEvent =
   | UserMapDeletedEvent
   | UploadRefusedEvent
   | ValidatorLogEvent
-  | UserMapsSweepEvent;
+  | UserMapsSweepEvent
+  | BackupDoneEvent
+  | BackupIncompleteEvent
+  | BackupFailedEvent
+  | BackupPingFailedEvent;
 
 /** Where events go: injected, never a global. */
 export type LogSink = (event: LogEvent) => void;
@@ -258,6 +292,7 @@ export function streamOf(event: LogEvent): LogStream {
     case 'user-map-saved':
     case 'user-map-deleted':
     case 'user-maps-sweep':
+    case 'backup-done':
       return 'stdout';
     default:
       return 'stderr';

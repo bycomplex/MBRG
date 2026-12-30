@@ -586,6 +586,16 @@ export interface Store {
   memoPurge(now: number): number;
   /** The first-use instant of the oldest memo entry, or undefined with none: where the purge timer is armed (FR-238). */
   memoOldest(): number | undefined;
-  /** Releases the connection and the exclusive lock. */
+  /**
+   * Copies the database to the new file `destination` while the server goes on reading and writing it (the online backup of
+   * SQLite on this very connection, in steps off the main thread). What is committed while it runs is in the copy or comes
+   * after its end; nothing half-written is in it. `aborted` is read between steps. Rejects with a `StoreError` when it is
+   * stopped, when the storage fails, when the store is closed or while another copy runs.
+   */
+  snapshot(destination: string, aborted?: () => boolean): Promise<void>;
+  /**
+   * Releases the connection and the exclusive lock. While a copy runs, the copy is stopped and the release happens as soon as
+   * its current step ends (closing under a running step is not safe in Node).
+   */
   close(): void;
 }

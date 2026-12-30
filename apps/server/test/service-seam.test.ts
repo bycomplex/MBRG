@@ -113,7 +113,7 @@ describe('the production entry point', () => {
     expect(call).not.toBeNull();
     // The service gets its store, clock, maps, settings, the scheduler, the failure report (T4') and the bound versions of private maps (052): nothing seed-like.
     expect(call![1]!.split(',').map((part) => part.trim().split(':')[0]!.trim())).toStrictEqual(['store', 'clock', 'maps', 'boundMaps', 'settings', 'scheduler', 'onFailure']);
-    // The settings module reads the 52 listed variables and never anything seed-like.
+    // The settings module reads the listed variables and never anything seed-like.
     expect(SEED_WORDS.test(settings)).toBe(false);
     expect([...new Set([...settings.matchAll(/env\.([A-Z0-9_]+)/g)].map((m) => m[1]))].sort()).toStrictEqual(
       [
@@ -131,6 +131,8 @@ describe('the production entry point', () => {
         'MBRG_USER_MAPS', 'MBRG_USER_MAPS_DIR', 'MBRG_USER_MAPS_MAX_UPLOAD_MB', 'MBRG_USER_MAPS_MAX_SIDE', 'MBRG_USER_MAPS_MAX_TERRITORIES',
         'MBRG_USER_MAPS_MAX_FACTIONS', 'MBRG_USER_MAPS_PER_ACCOUNT', 'MBRG_USER_MAPS_ACCOUNT_MB', 'MBRG_USER_MAPS_UPLOADS_PER_DAY',
         'MBRG_USER_MAPS_TOTAL_MB', 'MBRG_VALIDATOR_HEAP_MB', 'MBRG_VALIDATOR_TIMEOUT_SECONDS', 'MBRG_VALIDATOR_QUEUE', 'MBRG_LIMIT_UPLOAD',
+        // Off-site backups: where they go, the key that encrypts them and the ping.
+        'MBRG_BACKUP_ENDPOINT', 'MBRG_BACKUP_BUCKET', 'MBRG_BACKUP_ACCESS_KEY_ID', 'MBRG_BACKUP_SECRET_ACCESS_KEY', 'MBRG_BACKUP_PUBLIC_KEY', 'MBRG_BACKUP_PING_URL',
       ].sort(),
     );
   });
