@@ -3,6 +3,7 @@ Live work, one row per task; the orchestrator updates it, the feature PR closes 
 
 | task | tier | model | thread | branch | state | next step |
 |---|---|---|---|---|---|---|
+| Compute win: map library region tests convert each map once and split per mode | Normal | opencode-go/deepseek-v4.1-flash | this thread | `perf/map-tests` | PR to `main` | review |
 | Predefined map: Spain by its 52 provinces | content (no spec) | opencode-go/glm-5.3 implements | this thread | `feat/map-spain-provinces` | merged (#89) | done |
 | Predefined map: the world by countries | content (no spec) | opencode-go/glm-5.3 implements | this thread | `feat/map-world-countries` | merged (#89-era; now Robinson via spec 036, #103) | done |
 | Spec 028: map importer (vector route) | Full SDD | strong review + medium impl | — | `feat/028-map-importer` | merged (#94) | done (archived in `specs/archive/028-map-importer`) |

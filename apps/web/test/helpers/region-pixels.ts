@@ -1,79 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { convertMap, parseCuration, rotateContextBytes } from '@mbrg/build-map/importer';
+import { expect } from 'vitest';
+import type { LibraryRegionMode } from '../../src/core/map-library';
 import { unproject } from '../../../../tools/build-map/src/core/projection';
 import { WATER } from '../../../../tools/build-map/src/core/rasterize';
 import type { View } from '../../../../tools/build-map/src/importer/views';
-import {
-  libraryRegionRequest,
-  parseLibraryRegion,
-  readLibraryIndex,
-  readLibraryRegion,
-  regionLibraryMap,
-  type LibraryMap,
-  type LibraryRegion,
-  type LibraryRegionMode,
-} from '../../src/core/map-library';
-
-const MAIN_FIXTURE = process.env.MBRG_PIXELS_BEFORE === undefined
-  ? new URL('../fixtures/library-main-regions.json.gz', import.meta.url)
-  : new URL(`file:///${process.env.MBRG_PIXELS_BEFORE.replace(/\\/g, '/')}`);
-const LIBRARY = new URL('../../public/library/', import.meta.url);
+import { convertRegion, type ConvertedRegion } from './region-converted';
+import type { RegionTarget } from './region-targets';
 export const CONTINENTS = ['africa', 'america', 'asia', 'europe', 'oceania'] as const;
 export type Continent = (typeof CONTINENTS)[number];
-
-let mainRaw: Record<string, unknown> | undefined;
-function mainRegionsRaw(): Record<string, unknown> {
-  if (mainRaw === undefined) {
-    mainRaw = JSON.parse(gunzipSync(readFileSync(MAIN_FIXTURE)).toString('utf8')) as Record<string, unknown>;
-  }
-  return mainRaw;
-}
-
-function readRegionFrom(root: 'main' | 'current', id: string): LibraryRegion {
-  if (root === 'main') {
-    const parsed = parseLibraryRegion(mainRegionsRaw()[id]);
-    if (!parsed.ok) throw new Error(`main ${id}: ${parsed.error}`);
-    return parsed.value;
-  }
-  const parsed = readLibraryRegion(new Uint8Array(readFileSync(new URL(`regions/${id}.json`, LIBRARY))));
-  if (!parsed.ok) throw new Error(`current ${id}: ${parsed.error}`);
-  return parsed.value;
-}
-
-function regionsWithParts(root: 'main' | 'current', id: string): LibraryRegion[] {
-  const target = readRegionFrom(root, id);
-  return target.parts.length === 0 ? [target] : [target, ...target.parts.map((p) => readRegionFrom(root, p))];
-}
-
-export interface ConvertedRegion {
-  readonly outcome: Extract<ReturnType<typeof convertMap>, { ok: true }>;
-  readonly map: LibraryMap;
-  readonly mapSide: number;
-}
-
-async function convertAsync(root: 'main' | 'current', id: string, mode: LibraryRegionMode): Promise<ConvertedRegion> {
-  const regions = regionsWithParts(root, id);
-  const target = regions[0]!;
-  const contextBytes = new Uint8Array(readFileSync(new URL('context.geojson', LIBRARY)));
-  const copy = new ArrayBuffer(contextBytes.length);
-  new Uint8Array(copy).set(contextBytes);
-  const request = libraryRegionRequest(regions, id, { name: target.name, mode, context: new Blob([copy]) });
-  const parsed = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
-  if (!parsed.ok) throw new Error(`${root} ${id}:${mode}: ${JSON.stringify(parsed.errors)}`);
-  const { crop: _crop, ...params } = parsed.value.params;
-  const curation = { ...parsed.value, params };
-  const source = new TextEncoder().encode(await request.file.text());
-  const rotated = rotateContextBytes(contextBytes, request.contextRotation ?? 0);
-  if (!rotated.ok) throw new Error(`${root} ${id}:${mode}: ${JSON.stringify(rotated.errors)}`);
-  const outcome = convertMap({
-    curation,
-    primary: { file: curation.primary, bytes: source },
-    context: request.context === undefined ? [] : [{ file: 'context.geojson', bytes: rotated.value }],
-  });
-  if (!outcome.ok) throw new Error(`${root} ${id}:${mode}: ${outcome.stage} ${JSON.stringify(outcome.errors).slice(0, 300)}`);
-  return { outcome, map: regionLibraryMap(regions, id, mode), mapSide: params.side };
-}
 
 interface FactionData {
   readonly id: number;
@@ -83,6 +16,8 @@ interface PixelModel {
   readonly converted: ConvertedRegion;
   readonly width: number;
   readonly height: number;
+  readonly cropX: number;
+  readonly cropY: number;
   readonly pixels: Uint32Array;
   /** territory id -> owner faction id, only land territories. */
   readonly ownerOfTerritory: ReadonlyMap<number, number>;
@@ -105,6 +40,8 @@ function modelOf(converted: ConvertedRegion): PixelModel {
     converted,
     width: outcome.width,
     height: outcome.height,
+    cropX: converted.map.params.crop?.x ?? 0,
+    cropY: converted.map.params.crop?.y ?? 0,
     pixels: outcome.pixels,
     ownerOfTerritory,
     factionName,
@@ -119,11 +56,13 @@ function landOwner(model: PixelModel, value: number): number | undefined {
 }
 
 function viewForPixel(model: PixelModel, x: number, y: number): { view: View; u: number; v: number } {
+  const fx = x + model.cropX;
+  const fy = y + model.cropY;
   for (const inset of model.converted.outcome.details.views.insets) {
     const { x: rx, y: ry, w, h } = inset.rect;
-    if (x >= rx && x < rx + w && y >= ry && y < ry + h) return { view: inset, u: x - rx + 0.5, v: y - ry + 0.5 };
+    if (fx >= rx && fx < rx + w && fy >= ry && fy < ry + h) return { view: inset, u: fx - rx + 0.5, v: fy - ry + 0.5 };
   }
-  return { view: model.converted.outcome.details.views.main, u: x + 0.5, v: y + 0.5 };
+  return { view: model.converted.outcome.details.views.main, u: fx + 0.5, v: fy + 0.5 };
 }
 
 function pixelToLonLat(model: PixelModel, x: number, y: number): [number, number] {
@@ -140,16 +79,16 @@ function sampleAtLonLatPoint(model: PixelModel, lon: number, lat: number): { x: 
   for (const inset of views.insets) {
     const [u, v] = inset.toUV(lon, lat);
     if (u >= 0 && v >= 0 && u < inset.rect.w && v < inset.rect.h) {
-      const x = inset.rect.x + Math.floor(u);
-      const y = inset.rect.y + Math.floor(v);
+      const x = inset.rect.x + Math.floor(u) - model.cropX;
+      const y = inset.rect.y + Math.floor(v) - model.cropY;
       if (x >= 0 && x < model.width && y >= 0 && y < model.height) return { x, y, value: model.pixels[y * model.width + x]! };
     }
   }
   const [u, v] = views.main.toUV(lon, lat);
-  if (u >= 0 && v >= 0 && u < model.width && v < model.height) {
-    const x = Math.floor(u);
-    const y = Math.floor(v);
-    return { x, y, value: model.pixels[y * model.width + x]! };
+  if (u >= 0 && v >= 0 && u < model.converted.mapSide && v < model.converted.mapSide) {
+    const x = Math.floor(u) - model.cropX;
+    const y = Math.floor(v) - model.cropY;
+    if (x >= 0 && x < model.width && y >= 0 && y < model.height) return { x, y, value: model.pixels[y * model.width + x]! };
   }
   return null;
 }
@@ -180,7 +119,7 @@ function landNear(model: PixelModel, cx: number, cy: number, radius: number): bo
 function sameFrame(a: PixelModel, b: PixelModel): boolean {
   const va = a.converted.outcome.details.views;
   const vb = b.converted.outcome.details.views;
-  if (a.width !== b.width || a.height !== b.height || a.converted.mapSide !== b.converted.mapSide) return false;
+  if (a.width !== b.width || a.height !== b.height || a.cropX !== b.cropX || a.cropY !== b.cropY || a.converted.mapSide !== b.converted.mapSide) return false;
   const key = (v: View): string => JSON.stringify({ k: v.kind, p: v.projection, lon0: v.lon0, lat0: v.lat0, frame: v.frame, side: v.side, rect: (v as { rect?: unknown }).rect });
   if (key(va.main) !== key(vb.main)) return false;
   if (va.insets.length !== vb.insets.length) return false;
@@ -310,12 +249,16 @@ function locateLonLat(model: PixelModel, lon: number, lat: number): { x: number;
   for (const inset of views.insets) {
     const [u, v] = inset.toUV(lon, lat);
     if (u >= 0 && v >= 0 && u < inset.rect.w && v < inset.rect.h) {
-      return { x: inset.rect.x + Math.floor(u), y: inset.rect.y + Math.floor(v) };
+      const x = inset.rect.x + Math.floor(u) - model.cropX;
+      const y = inset.rect.y + Math.floor(v) - model.cropY;
+      if (x >= 0 && x < model.width && y >= 0 && y < model.height) return { x, y };
     }
   }
   const [u, v] = views.main.toUV(lon, lat);
-  if (u >= 0 && v >= 0 && u < model.width && v < model.height) {
-    return { x: Math.floor(u), y: Math.floor(v) };
+  if (u >= 0 && v >= 0 && u < model.converted.mapSide && v < model.converted.mapSide) {
+    const x = Math.floor(u) - model.cropX;
+    const y = Math.floor(v) - model.cropY;
+    if (x >= 0 && x < model.width && y >= 0 && y < model.height) return { x, y };
   }
   return null;
 }
@@ -428,12 +371,12 @@ function realLocation(cur: PixelModel, name: string, piece: Component): RealPoin
     }
   }
   return {
-    px: offsetX + (minX + maxX) / 2,
-    py: offsetY + (minY + maxY) / 2,
-    x0: offsetX + minX,
-    y0: offsetY + minY,
-    x1: offsetX + maxX,
-    y1: offsetY + maxY,
+    px: offsetX + (minX + maxX) / 2 - cur.cropX,
+    py: offsetY + (minY + maxY) / 2 - cur.cropY,
+    x0: offsetX + minX - cur.cropX,
+    y0: offsetY + minY - cur.cropY,
+    x1: offsetX + maxX - cur.cropX,
+    y1: offsetY + maxY - cur.cropY,
     lon: (minLon + maxLon) / 2,
     lat: (minLat + maxLat) / 2,
   };
@@ -508,28 +451,18 @@ export interface RegionPixelReport {
 
 const WATCHED_NAMES = ['Liechtenstein', 'San Marino', 'Vaticano', 'Mónaco', 'Andorra'] as const;
 
-export async function checkRegionPixels(continent: Continent): Promise<RegionPixelReport> {
-  const index = readLibraryIndex(new Uint8Array(readFileSync(new URL('index.json', LIBRARY))));
-  if (!index.ok) throw new Error(index.error);
+export async function checkRegionPixels(targets: readonly RegionTarget[]): Promise<RegionPixelReport> {
   const failures: string[] = [];
   const dims: DiminutoMetrics[] = [];
   const named: NamedMetric[] = [];
   let checkedMaps = 0;
   let lostPixels = 0;
   let gainedPixels = 0;
-  const regionIds = index.value.regions.filter((r) => r.continent === continent || r.id.startsWith(`${continent}-`) || r.id === continent).map((r) => r.id);
-  // The index stores Spanish continent names; select using the English continent id prefix and the continent descriptor id.
-  const targets = new Set(regionIds);
-  // Include regional entries whose id is the continent or starts with `<continent>-`.
-  for (const entry of index.value.regions) if (entry.id === continent || entry.id.startsWith(`${continent}-`)) targets.add(entry.id);
-  for (const id of [...targets].sort()) {
-    const entry = index.value.regions.find((r) => r.id === id);
-    if (entry === undefined) continue;
-    const modes: LibraryRegionMode[] = entry.modes.provinces === undefined ? ['countries'] : ['countries', 'provinces'];
-    for (const mode of modes) {
+  for (const { id, mode } of targets) {
+    {
       checkedMaps++;
-      const mainC = await convertAsync('main', id, mode);
-      const newC = await convertAsync('current', id, mode);
+      const mainC = await convertRegion('main', id, mode);
+      const newC = await convertRegion('current', id, mode);
       const main = modelOf(mainC);
       const cur = modelOf(newC);
       const direct = sameFrame(main, cur);
@@ -703,4 +636,23 @@ export async function checkRegionPixels(continent: Continent): Promise<RegionPix
     }
   }
   return { dims, named, checkedMaps, lostPixels, gainedPixels, failures };
+}
+
+/** Common pixel-growth assertions for one region or a group of target maps. */
+export async function expectRegionPixelsOk(targets: readonly RegionTarget[]): Promise<RegionPixelReport> {
+  const report = await checkRegionPixels(targets);
+  expect(report.checkedMaps).toBe(targets.length);
+  expect(report.failures).toStrictEqual([]);
+  expect(report.lostPixels).toBe(0);
+  for (const entry of report.named) {
+    const label = `${entry.region}:${entry.mode}:${entry.name}`;
+    if (entry.mainArea >= 40) {
+      // A territory that already fitted keeps its exact pixel count.
+      expect(entry.area, label).toBe(entry.mainArea);
+    } else {
+      expect(entry.area, label).toBeGreaterThanOrEqual(40);
+      expect(entry.area, label).toBeLessThanOrEqual(60);
+    }
+  }
+  return report;
 }
