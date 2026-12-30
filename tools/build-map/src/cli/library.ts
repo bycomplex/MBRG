@@ -792,7 +792,11 @@ export async function runLibrary(args: string[], deps: LibraryCliDeps): Promise<
     const regionBatches = await Promise.all(
       regionChunks
         .filter((c) => c.length > 0)
-        .map(async (chunk) => (await Promise.all(chunk.map((c) => spawnRegionWorker(scriptPath, opts, c, deps.root)))).flat()),
+        .map(async (chunk) => {
+          const lines: WorkerLine[] = [];
+          for (const c of chunk) lines.push(...(await spawnRegionWorker(scriptPath, opts, c, deps.root)));
+          return lines;
+        }),
     );
     const regionResults = regionBatches.flat();
     regionLines = regionResults.filter((r): r is Extract<WorkerLine, { kind: 'region' }> => r.kind === 'region');
