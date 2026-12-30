@@ -3,7 +3,7 @@ Live work, one row per task; the orchestrator updates it, the feature PR closes 
 
 | task | tier | model | thread | branch | state | next step |
 |---|---|---|---|---|---|---|
-| Compute win: map library region tests convert each map once and split per mode | Normal | opencode-go/deepseek-v4.1-flash | this thread | `perf/map-tests` | PR to `main` | review |
+| Compute win: map library region tests convert each map once and split per mode | Normal | opencode-go/deepseek-v4.1-flash | this thread | `perf/map-tests` | merged (#169) | done |
 | Predefined map: Spain by its 52 provinces | content (no spec) | opencode-go/glm-5.3 implements | this thread | `feat/map-spain-provinces` | merged (#89) | done |
 | Predefined map: the world by countries | content (no spec) | opencode-go/glm-5.3 implements | this thread | `feat/map-world-countries` | merged (#89-era; now Robinson via spec 036, #103) | done |
 | Spec 028: map importer (vector route) | Full SDD | strong review + medium impl | — | `feat/028-map-importer` | merged (#94) | done (archived in `specs/archive/028-map-importer`) |
@@ -39,4 +39,4 @@ Live work, one row per task; the orchestrator updates it, the feature PR closes 
 | Bot English and Spanish per Discord server | Normal (approved) | opencode-go/deepseek-v4.1-flash | own thread | `feat/bot-english` | implemented; PR to `main` | review; country/province names later PR |
 | English map, province and region names, PR 1 of 2: data and format, nothing visible | Sensitive (approved) | claude-sonnet-5-6 | own thread | `feat/map-names-en-data` | merged (#164) | done |
 | English map, province and region names in `apps/web` (PR 2a) | Normal (approved) | gemini-helium | own thread | `feat/map-names-en-web` | PR to `main` | review and CI; `apps/bot` in parallel thread |
-| Compute win: region map workers respect `--workers` | Small | opencode-go/deepseek-v4.1-flash | this thread | `fix/region-worker-concurrency` | PR to `main` | review |
+| Compute win: region map workers respect `--workers` | Small | opencode-go/deepseek-v4.1-flash | this thread | `fix/region-worker-concurrency` | merged (#168) | done |
