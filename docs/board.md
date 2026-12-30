@@ -38,3 +38,4 @@ Live work, one row per task; the orchestrator updates it, the feature PR closes 
 | Bot English and Spanish per Discord server | Normal (approved) | opencode-go/deepseek-v4.1-flash | own thread | `feat/bot-english` | implemented; PR to `main` | review; country/province names later PR |
 | English map, province and region names, PR 1 of 2: data and format, nothing visible | Sensitive (approved) | claude-sonnet-5-6 | own thread | `feat/map-names-en-data` | merged (#164) | done |
 | English map, province and region names in `apps/web` (PR 2a) | Normal (approved) | gemini-helium | own thread | `feat/map-names-en-web` | PR to `main` | review and CI; `apps/bot` in parallel thread |
+| Compute win: region map workers respect `--workers` | Small | opencode-go/deepseek-v4.1-flash | this thread | `fix/region-worker-concurrency` | PR to `main` | review |
