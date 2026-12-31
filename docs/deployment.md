@@ -211,6 +211,77 @@ With `MBRG_USER_MAPS=1`, a signed-in user can attach flags to a map from the bui
 - **Public credits page.** `apps/web/public/credits.html` is published as `/credits.html` at the viewer root, with no sign-in and no API route. It lists the CC BY / CC BY-SA flags of the built-in regional catalogue with author, licence and Commons source, and is linked from the map's credit detail and from the bot's round/final embeds (`<MBRG_VIEWER_URL>/credits.html`). Keep it publicly reachable and outside any login wall; the default web server serves it as a static file.
 - The world/1815 built-in catalogue holds PD/CC0 flags only (209 world flags, including 16 official dependency flags added 2026-12-27, so no extra credit rows). Regional catalogue cells and any atlas containing them are distributed under their CC BY / CC BY-SA licence; the rest of the game is not.
 
+## Backups (off site, encrypted)
+
+While the `MBRG_BACKUP_*` variables are set, the server backs itself up once a day to a Cloudflare R2 bucket. It does it
+itself (it holds the database exclusively, so nothing else can copy it): no program, cron job or script on the host.
+
+**In a backup:** a checked copy of the database, the imported maps (`maps/` beside the database) and the files of every
+private map version the database names. **Not in it:** the predefined maps (they are in the repo), uploads in flight
+(`staging/`), the **bot's state** (`factionfall-bot-data`), the **Coolify environment variables and secrets**, and the proxy
+configuration (the IP list). Keep those somewhere else.
+
+The object is encrypted before it leaves the machine for a key only you hold (X25519 + AES-256-GCM). The server has the
+public half: it can write backups and never open one.
+
+| Variable | Value |
+|---|---|
+| `MBRG_BACKUP_ENDPOINT` | `https://<account id>.r2.cloudflarestorage.com` (no bucket, no trailing `/`) |
+| `MBRG_BACKUP_BUCKET` | the bucket name |
+| `MBRG_BACKUP_ACCESS_KEY_ID`, `MBRG_BACKUP_SECRET_ACCESS_KEY` | the R2 API token's S3 credentials |
+| `MBRG_BACKUP_PUBLIC_KEY` | printed by the key script |
+| `MBRG_BACKUP_PING_URL` | optional: the healthchecks.io ping address of the check |
+
+All absent: off. The first five go together; a partial or invalid set stops the start and names the variables.
+
+### Setting it up
+
+1. **Keys**, on your own computer (from `apps/server`, with an absolute path):
+   `node --import tsx scripts/backup-keygen.ts /path/to/mbrg-backup.key`. Keep the file in two safe places off the server
+   (a password manager): **without it no backup can ever be opened**. Copy the printed `MBRG_BACKUP_PUBLIC_KEY`.
+2. **Bucket**, its own for this project. In R2: create it; add a **bucket lock rule** that retains every object for
+   **30 days** (nothing, this server included, can delete or overwrite one before that); add an **object lifecycle rule**
+   that deletes objects **31 days** after upload (the server never deletes anything). Create an API token with **Object Read
+   & Write on this bucket only**, never an admin one (it could remove the lock).
+3. **Alert**: a check in healthchecks.io with period 1 day and grace 6 hours, with your e-mail as its integration. A missing
+   ping is the alert.
+4. Set the variables on `factionfall-server` in Coolify and redeploy. Within a minute of the start: a `backup-done` line
+   in the log, an object `mbrg/<UTC time>-<random>.mbrgbak` in the bucket and a green check.
+5. **Try a restore** (below) with that first object, into a folder of your computer.
+
+### How it behaves
+
+- Once every 24 hours from the last upload; a restart takes no extra one, and an overdue one runs 10 s after the start.
+- A failure is retried after 5, 15 and 60 minutes and then every 3 hours. No upload, no ping.
+- The volume keeps one unencrypted copy, `/data/backup/latest.sqlite`, replaced only by a new one that passed
+  `integrity_check`. It is as sensitive as the database. It needs free space for twice the database.
+- Log events (closed; no name, address or key): `backup-done {files, bytes}`, `backup-failed {stage, status?, error}`,
+  `backup-incomplete {missing, files, bytes}` (uploaded, but a private map the database names has no complete folder: no
+  ping; look at the volume), `backup-ping-failed`.
+- One upload is at most about 5 GiB (a single `PUT`). With more private maps than that the upload fails (`TOO_LARGE`) and
+  needs a multipart upload, which is not written.
+- Measured here (`apps/server/scripts/backup-perf.ts`, by hand; a 17 MB database, Windows, local sink): with 20 MB of maps
+  a run took under 1 s, the server's timer (the match clock) was late by 21 to 61 ms at worst (14 to 21 ms idle) and the
+  worst database write took 59 ms (3 to 11 ms idle); with 500 MB of maps, 4 s and 36 ms at worst.
+
+### Restoring a backup
+
+1. Download the object from the R2 dashboard.
+2. On your computer, from `apps/server`, into an empty folder:
+   `node --import tsx scripts/backup-restore.ts /path/object.mbrgbak /path/mbrg-backup.key /path/empty-folder`
+   It decrypts, checks and unpacks; a wrong key or a changed or cut file leaves the folder empty. Exit code 2 means a
+   private map version is named but not in the backup (it prints which).
+3. **Accounts deleted after that backup come back**, with their maps, and so do sessions signed out since. Before copying
+   the database to the server, on the restored `mbrg.sqlite` run `PRAGMA foreign_keys = ON;` then `DELETE FROM sessions;`
+   (everyone signs in again) and `DELETE FROM accounts WHERE discord_id = '<id>';` for each account to delete again. The
+   log only says that a deletion happened, not whose: compare with the accounts of the old database if it can still be
+   read, or ask the people concerned. Anything else written after the backup (matches, predictions, uploads) is lost.
+4. Stop the server. Move the whole content of its volume aside, **including `mbrg.sqlite-wal` and `mbrg.sqlite-shm`** (an
+   old write-ahead log next to a restored database damages it). Copy the content of the restored folder to the volume root
+   (`mbrg.sqlite`, `maps/`, `user-maps/`), owned by uid 1000. With `MBRG_USER_MAPS_DIR` set, `user-maps/` goes there.
+5. Start it and check `GET /api/config`, the match list and one private map. Running matches resume and their overdue
+   steps run at start.
+
 ## The Discord bot
 
 Run from the repo root: `npm run start -w @mbrg/bot`.
@@ -352,6 +423,7 @@ add it to `MBRG_MAPS` (and `MBRG_PUBLIC_MAPS`), and restart the server app.
   Sign-in with Discord (optional, spec 048; see "Accounts"): `MBRG_DISCORD_CLIENT_ID`,
   `MBRG_DISCORD_CLIENT_SECRET`, `MBRG_DISCORD_REDIRECT_URI=https://factionfall.bycomplex.dev/api/auth/callback`,
   `MBRG_VIEWER_ORIGIN=https://factionfall.bycomplex.dev`, optionally `MBRG_ADMIN_IDS`.
+  Off-site backups (optional, see "Backups"): `MBRG_BACKUP_*`.
 - bot: `DISCORD_TOKEN`, `MBRG_DISCORD_CREDENTIAL` (same value as in
   `MBRG_CLIENTS`), `MBRG_SERVER_URL=http://zdzbz91ck79h4cawa658eccc:8787` (the
   server container on the Docker network, not the public address),

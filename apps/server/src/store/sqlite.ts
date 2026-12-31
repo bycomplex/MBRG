@@ -1,7 +1,7 @@
 // The SQLite adapter (spec 008 FR-291, FR-292; plan PD9, PD10): the only module that imports `node:sqlite`.
 // It does not depend on the ExperimentalWarning being printed: warnings.ts only hides it where Node prints it.
 import { existsSync, renameSync, rmSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { backup, DatabaseSync } from 'node:sqlite';
 import { isCommunityKey, isDiscordPlayerId, isJoinedPlayerId, isLocalId, isPlayerId, isNamespace, isTokenPlayerId, NAMESPACE_SEPARATOR, PREDICTION_KINDS } from '@mbrg/protocol';
 import type { MatchEvent, MatchSummary, PredictionKind, PublicState, PublicVictim, Timing } from '@mbrg/protocol';
 import { MEMO_RETENTION_MS, type MemoScope } from '../core/memo';
@@ -125,6 +125,20 @@ const guard = <T>(action: () => T): T => {
   } catch (error) {
     throw classifyStoreError(error);
   }
+};
+
+/** Pages of one step of an online copy (400 KiB with 4 KiB pages): a statement of the server waits for at most one step. */
+const SNAPSHOT_PAGES = 100;
+/** How often a copy whose first step met an open write transaction is started again. */
+const SNAPSHOT_ATTEMPTS = 20;
+
+/**
+ * Whether a copy was refused because its first step met an open write transaction of this connection: Node reports that as an
+ * error of the destination with result code 0 ("not an error"), or as busy or locked.
+ */
+const metWriter = (error: unknown): boolean => {
+  const code = (error as { errcode?: unknown }).errcode;
+  return typeof code === 'number' && (code === 0 || LOCKED_CODES.has(code & 0xff));
 };
 
 const closeQuietly = (db: DatabaseSync): void => {
@@ -431,6 +445,7 @@ export const openStore = (path: string): Store => {
   }
   let inTransaction = false;
   let closed = false;
+  let copying = false;
   try {
     db.exec('PRAGMA locking_mode = EXCLUSIVE');
     if (path !== ':memory:') {
@@ -1322,10 +1337,37 @@ export const openStore = (path: string): Store => {
       const row = one('SELECT MIN(created_ms) AS oldest FROM memo');
       return row === undefined || row.oldest === null ? undefined : num(row, 'oldest');
     },
+    async snapshot(destination: string, aborted: () => boolean = () => false): Promise<void> {
+      if (closed || copying) throw new StoreError('store-failure', 'the database cannot be copied now');
+      copying = true;
+      const stop = (): boolean => closed || aborted();
+      try {
+        for (let attempt = 1; ; attempt++) {
+          if (stop()) throw new StoreError('store-failure', 'the copy was stopped');
+          try {
+            await backup(db, destination, {
+              rate: SNAPSHOT_PAGES,
+              // The only place a running copy can be stopped: a throw here rejects it.
+              progress: () => {
+                if (stop()) throw new StoreError('store-failure', 'the copy was stopped');
+              },
+            });
+            return;
+          } catch (error) {
+            // Transactions are synchronous, so none is open when this runs: the next attempt starts outside one.
+            if (attempt >= SNAPSHOT_ATTEMPTS || !metWriter(error)) throw classifyStoreError(error);
+          }
+        }
+      } finally {
+        copying = false;
+        // Closed while copying: the connection was kept until no step could still use it.
+        if (closed) closeQuietly(db);
+      }
+    },
     close(): void {
       if (closed) return;
       closed = true;
-      closeQuietly(db);
+      if (!copying) closeQuietly(db);
     },
   };
 };

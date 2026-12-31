@@ -178,6 +178,7 @@ export const withFaults = (store: Store, plan: FaultPlan): Store => {
         return value;
       });
     },
+    snapshot: (destination, aborted) => store.snapshot(destination, aborted),
     close: () => store.close(),
   };
 };

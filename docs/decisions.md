@@ -254,6 +254,13 @@ The important decisions behind FactionFall (internal name: MBRG): the problem, w
 - **Cost:** a second name per entry to keep reviewed, larger library files, and no rollback of the viewer or server past this change while maps with English names are in use (`docs/deployment.md`).
 - **Where:** `packages/shared/src/english-names.ts`, `apps/server/src/service/maps.ts`, `maps/*/names-en.json`, `tools/build-map/data/library/english.json`, `tools/build-map/data/flags-regions/names-en.json`, this PR.
 
+### 38. The server backs itself up, encrypted, to R2 (December 2026)
+- **Problem:** production had no off-site copy. The server opens its database with an exclusive lock, so no other process can copy it, and the user wanted nothing new installed on the VPS.
+- **Decision:** the game server itself takes a daily online copy (SQLite backup on its own connection), checks it, adds the imported and private maps and uploads one object to its own R2 bucket with a single signed `PUT`, without a new dependency. It is encrypted before it leaves with a public key; only the user holds the private key. 30 days of retention and the delete lock are rules of the bucket. A healthchecks.io ping is sent only after a complete upload, so a missing one raises the alert. The bot's state is left out for now.
+- **Rejected:** a job or script on the host (it cannot read the locked database and would be one more thing on the VPS); uploading unencrypted (the backup holds account data).
+- **Cost:** backup code inside the server; the private key is one more thing that must not be lost; one `PUT` limits a backup to about 5 GiB; someone who had both the public key and write access to the bucket could add a false backup (not change an existing one).
+- **Where:** `apps/server/src/service/backup*.ts`, `docs/deployment.md` "Backups".
+
 ## Adding a decision
 
 Only if someone would ask "why was it done this way?" six months from now. Problem, decision, what was rejected, what it cost and where it is. Use real reasons only, and mark reconstructed ones with ✎. A decision that changes is not deleted: note which one replaces it.
