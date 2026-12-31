@@ -1,9 +1,9 @@
 // The full-pipeline check of every region map (spec 052). It lives here so that each continent is its own test file:
 // one file with all 45 maps took about four minutes and set the length of the whole suite.
 import { readFileSync } from 'node:fs';
-import { convertMap, parseCuration, rotateContextBytes } from '@mbrg/build-map/importer';
+import { rotateContextBytes } from '@mbrg/build-map/importer';
+import { expect } from 'vitest';
 import {
-  libraryRegionRequest,
   readLibraryIndex,
   readLibraryRegion,
   regionLibraryMap,
@@ -12,6 +12,8 @@ import {
 } from '../../src/core/map-library';
 import { placeLibraryMap } from '../../src/ui/import-library';
 import { convertedTouching, okLabDistance, touchingAdjacency, type ColorFaction } from '../../../../tools/build-map/src/library/colors';
+import { convertRegion } from './region-converted';
+import type { RegionTarget } from './region-targets';
 
 const LIBRARY = new URL('../../public/library/', import.meta.url);
 export const readLibrary = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(name, LIBRARY)));
@@ -60,8 +62,6 @@ function addPoint(acc: Box | undefined, x: number, y: number): Box {
   return acc;
 }
 
-type Mode = 'countries' | 'provinces';
-
 export const CONTINENTS = ['africa', 'america', 'asia', 'europe', 'oceania'] as const;
 export type Continent = (typeof CONTINENTS)[number];
 
@@ -85,19 +85,18 @@ export interface RegionMapsReport {
   candidateNames: Map<string, Record<string, string[]>>;
 }
 
-/** Converts every map of the continent and lists what is wrong: pixels, relative directions, insets, colours, links. */
-export async function checkRegionMaps(continent: Continent): Promise<RegionMapsReport> {
+/** Converts every target map and lists what is wrong: pixels, relative directions, insets, colours, links. */
+export async function checkRegionMaps(targets: readonly RegionTarget[]): Promise<RegionMapsReport> {
   const problems: string[] = [];
   const centres: Record<string, Record<string, [number, number]>> = {};
   const candidateNames = new Map<string, Record<string, string[]>>();
   let maps = 0;
-  for (const entry of regionsOfContinent(continent)) {
-    const target = readRegion(entry.id);
-    const regions = regionWithParts(entry.id);
-    const modes: Mode[] = entry.modes.provinces === undefined ? ['countries'] : ['countries', 'provinces'];
-    for (const mode of modes) {
+  for (const { id, mode } of targets) {
+    {
+      const entry = { id };
+      const regions = regionWithParts(id);
       maps++;
-      const map = regionLibraryMap(regions, entry.id, mode);
+      const map = regionLibraryMap(regions, id, mode);
       const placed = placeLibraryMap(map);
       if (placed === null) {
         problems.push(`${entry.id}-${mode}: no placement`);
@@ -214,20 +213,7 @@ export async function checkRegionMaps(continent: Continent): Promise<RegionMapsR
       }
       // Every playable zone converts through the real map pipeline (with grey context and rotation) and
       // has visible pixels; no bridge lines, every territory reachable, every faction has absorption candidates.
-      const request = libraryRegionRequest(regions, entry.id, { name: target.name, mode, context: blobOf(contextBytes) });
-      const curation = parseCuration(new TextEncoder().encode(request.curation), 'curation.json');
-      if (!curation.ok) throw new Error(`${entry.id}-${mode}: ${JSON.stringify(curation.errors)}`);
-      const source = new TextEncoder().encode(await request.file.text());
-      const rotatedContext = rotateContext(contextBytes, request.contextRotation ?? 0);
-      const outcome = convertMap({
-        curation: curation.value,
-        primary: { file: curation.value.primary, bytes: source },
-        context: request.context === undefined ? [] : [{ file: 'context.geojson', bytes: rotatedContext }],
-      });
-      if (!outcome.ok) {
-        problems.push(`${entry.id}-${mode}: conversion failed ${JSON.stringify(outcome.errors).slice(0, 300)}`);
-        continue;
-      }
+      const { outcome } = await convertRegion('current', id, mode);
       if (outcome.details.bridges.length > 0) problems.push(`${entry.id}-${mode}: ${outcome.details.bridges.length} bridges`);
       const fullSide = map.params.side;
       const crop = map.params.crop ?? { x: 0, y: 0, width: fullSide, height: fullSide };
@@ -343,4 +329,12 @@ export async function checkRegionMaps(continent: Continent): Promise<RegionMapsR
     }
   }
   return { maps, problems, centres, candidateNames };
+}
+
+/** Common shape assertions for one region or a group of target maps. */
+export async function expectRegionShapesOk(targets: readonly RegionTarget[]): Promise<RegionMapsReport> {
+  const report = await checkRegionMaps(targets);
+  expect(report.maps).toBe(targets.length);
+  expect(report.problems).toStrictEqual([]);
+  return report;
 }

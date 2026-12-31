@@ -3,6 +3,7 @@ Live work, one row per task; the orchestrator updates it, the feature PR closes 
 
 | task | tier | model | thread | branch | state | next step |
 |---|---|---|---|---|---|---|
+| Compute win: map library region tests convert each map once and split per mode | Normal | opencode-go/deepseek-v4.1-flash | this thread | `perf/map-tests` | merged (#169) | done |
 | Predefined map: Spain by its 52 provinces | content (no spec) | opencode-go/glm-5.3 implements | this thread | `feat/map-spain-provinces` | merged (#89) | done |
 | Predefined map: the world by countries | content (no spec) | opencode-go/glm-5.3 implements | this thread | `feat/map-world-countries` | merged (#89-era; now Robinson via spec 036, #103) | done |
 | Spec 028: map importer (vector route) | Full SDD | strong review + medium impl | — | `feat/028-map-importer` | merged (#94) | done (archived in `specs/archive/028-map-importer`) |
@@ -38,4 +39,5 @@ Live work, one row per task; the orchestrator updates it, the feature PR closes 
 | Bot English and Spanish per Discord server | Normal (approved) | opencode-go/deepseek-v4.1-flash | own thread | `feat/bot-english` | merged (#162) | done |
 | English map, province and region names, PR 1 of 2: data and format, nothing visible | Sensitive (approved) | claude-sonnet-5-6 | own thread | `feat/map-names-en-data` | merged (#164) | done |
 | English map, province and region names in `apps/web` (PR 2a) | Normal (approved) | gemini-helium | own thread | `feat/map-names-en-web` | merged (#165) | done |
-| Server backups: daily, encrypted, to R2 | Sensitive (approved) | claude-sonnet-5-6 | own thread | `feat/server-backups` | PR to `main` | review; merging deploys (off until the variables are set); then keys, bucket with 30-day lock, healthchecks, Coolify variables and one restore from R2 |
+| Compute win: region map workers respect `--workers` | Small | opencode-go/deepseek-v4.1-flash | this thread | `fix/region-worker-concurrency` | merged (#168) | done |
+| Server backups: daily, encrypted, to R2 | Sensitive (approved) | claude-sonnet-5-6 | own thread | `feat/server-backups` | PR to `main` (#167); review approved; `main` merged in (board rows only); keys made, bucket lock and expiry confirmed | merge; user saves the private key; then `MBRG_BACKUP_*` in Coolify, first backup to R2, one restore test (no healthchecks ping for now, the user's call) |
